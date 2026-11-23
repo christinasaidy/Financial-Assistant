@@ -361,3 +361,12 @@ def test_a_question_about_all_spending_keeps_only_the_earlier_period():
     assert "keeps only the earlier period, never the earlier item, shop or category" in prompt
     assert '("w marti?", "w el shaher el jeye?") is UNSUPPORTED' in prompt
     assert prompt.index("what it leaves out") < prompt.index("keeps only the earlier period") < prompt.index("Today:")
+
+
+def test_the_prompt_lists_the_lbp_columns_and_answers_in_lira_like_in_dollars():
+    """Her rulings (2026-11-23); the columns come from migration 0009."""
+    prompt = build_prompt("aday sarafet bel lira?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    assert "receipts(receipt_id, receipt_date, vendor, currency, total, total_usd, total_lbp)" in prompt
+    assert "line_total_usd, brand, line_total_lbp)" in prompt and "amount, amount_usd, amount_lbp)" in prompt
+    assert 'In lira ("bel lira", "bl lira", "bel LBP"),\n  return only the LBP value' in prompt
+    assert "for the receipts paid in lira (\"li dafa3to bel lira\"), use currency = 'LBP'." in prompt
