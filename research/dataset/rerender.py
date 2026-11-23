@@ -60,9 +60,13 @@ CHANGED_RULES = ((
     '- "How much / how many do I usually buy a month": the last 3 complete months added up and divided by 3 (months\n  with none count as 0).',
     '- "How much / how many do I usually buy or spend a month" (on an item, a category or in total): the last 3\n  complete months added up and divided by 3 (months with none count as 0).'), (  # the new kinds (her decisions, 2026-11-23)
     '- "My last receipt from <shop>" (ekher fatoura): the latest receipt from that vendor, with its date and total.',
-    '- "My last receipt" (ekher fatoura): the latest receipt (from <shop>, if named), ORDER BY receipt_date DESC,\n  receipt_id DESC, with its date, vendor and total; "what was on it" is its items.'), (  # the new kinds (her decisions, 2026-11-23)
-    'Reply CLARIFY for "kanoun" alone, a semester, or\n  "the start of the year" (bi awal el sene) without "since".',
-    'Reply CLARIFY for "kanoun" alone, a semester, a\n  quarter (Q1-Q4, awal 3 eshhor), or "the start of the year" (bi awal el sene) without "since".')
+    '- "My last receipt" (ekher fatoura): the latest receipt (from <shop>, if named), ORDER BY receipt_date DESC,\n  receipt_id DESC, with its date, vendor and total; "what was on it" is its items.'), (  # "teshreen" alone is asked back (her ruling, 2026-11-23)
+    '  Friday. "Kanoun el awal" is December and "kanoun el tene" January. Reply CLARIFY for "kanoun" alone, a semester, or\n  "the start of the year" (bi awal el sene) without "since".',
+    '  Friday. "Kanoun el awal" is December and "kanoun el tene" January; "teshreen el awal" is October and "teshreen el\n  tene" November. Reply CLARIFY for "kanoun" or "teshreen" alone, a semester, or "the start of the year" (bi awal el\n  sene) without "since".'), (  # "teshreen" alone is asked back (her ruling, 2026-11-23)
+    '  (b ekher shaher teshreen) or the one just asked about',
+    '  (b ekher teshreen el awal) or the one just asked about'), (  # the trend is one USD total a month (her answer, 2026-11-23)
+    '\n  Weeks the same way: date_trunc(\'week\', receipt_date) AS week. Spending month by month (a trend) is per month;\n  with no period, the last 6 complete months and this one: receipt_date >= date_trunc(\'month\', CURRENT_DATE) -\n  INTERVAL \'6 months\'. "The month / day I spent the most" ranks by the USD total (SUM(total_usd)), top one.',
+    '\n  Weeks the same way: date_trunc(\'week\', receipt_date) AS week. Spending month by month (a trend) is one USD\n  total a month, SUM(total_usd) per month; with no period, the last 6 complete months and this one:\n  receipt_date >= date_trunc(\'month\', CURRENT_DATE) - INTERVAL \'6 months\'. "The month / day I spent the most"\n  ranks by the USD total (SUM(total_usd)), top one.')
 )  # fmt: skip
 
 

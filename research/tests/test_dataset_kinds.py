@@ -160,7 +160,7 @@ def test_the_part_4_rules_are_in_the_prompt_and_older_prompts_still_rebuild():
     taken_back = INSTRUCTIONS
     for before, now in reversed(CHANGED_RULES):
         taken_back = taken_back.replace(now, before, 1)
-    assert PART4_RULES in taken_back and PART4_PERIOD_RULE in INSTRUCTIONS
+    assert PART4_RULES in taken_back and PART4_PERIOD_RULE in taken_back  # teshreen el awal in the example too
     without = without_batch5_lines(INSTRUCTIONS)
     assert "aghla fatoura" not in without and "bi ekher heda el shaher" not in without
 

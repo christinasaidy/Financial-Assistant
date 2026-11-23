@@ -83,6 +83,7 @@ QUESTION_WORDS = ((re.compile(r"(?<!\w)man2ish(?!\w)", re.IGNORECASE), "mana2ish
                   # "bel 5 shhour li fetou" -> her "bi ekher 5 shhour"
                   (re.compile(r"(?<!\w)jem3at(?!\w)", re.IGNORECASE), "jema3"),
                   (re.compile(r"(?<!\w)3alla2at(?!\w)", re.IGNORECASE), "3ela2at"),
+                  (re.compile(r"(?<!\w)ekhe(?!\w)", re.IGNORECASE), "khaye"),  # my brother: her "khaye" (2026-11-23)
                   (re.compile(r"(?<!\w)(?:bel|bl|bi|b) ((?:\w+ )?\w+) li fetou(?!\w)", re.IGNORECASE), r"bi ekher \1"))
 QUESTION_RULES = (batch1_cleanup.sarfet, batch1_cleanup.kam_money, batch1_cleanup.rejected_word, batch1_cleanup.dual,
                   batch1_cleanup.period)  # batch 1's order

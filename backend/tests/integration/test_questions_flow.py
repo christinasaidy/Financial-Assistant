@@ -230,6 +230,9 @@ def test_e2_and_last_month_uses_the_earlier_question_and_sql_never_its_numbers(c
     assert "8.00" not in prompt
     assert prompt.endswith("Question: and last month?\nReply:")
     assert "Column totals: total_spent_usd = 29.70" in model.answer_prompts[1]
+    # the answer step sees the earlier question too (her decision, 2026-11-23); the first answer saw none
+    assert "- How much did I spend on groceries this month?\nQuestion: and last month?" in model.answer_prompts[1]
+    assert "Earlier questions" not in model.answer_prompts[0]
 
 
 # --- E3-E8: items and prices ---

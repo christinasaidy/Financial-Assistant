@@ -1,0 +1,49 @@
+{
+ "about": "Fine-tune 5's test users (approved 2026-11-23): research.dataset.users users made with the batch-3 + batch-4 catalogue on a fixed today. 900-999 are reserved for tests. T3H is T3 with every printed shop renamed to a held-out made-up name (shop_names.pool(kind, held_out=True)); bills, subscriptions, taxis and department stores keep their names, as in training. 'speaker' is how the user's own questions are worded (def3a / defe3); the app sends 'not given' to the model.",
+ "users": {
+  "T1": {
+   "number": 935,
+   "today": "2026-11-26",
+   "speaker": "woman"
+  },
+  "T2": {
+   "number": 929,
+   "today": "2027-01-16",
+   "speaker": "man"
+  },
+  "T3": {
+   "number": 912,
+   "today": "2027-03-10",
+   "speaker": "not given"
+  },
+  "T3H": {
+   "base": "T3",
+   "rename": {
+    "Wooden Bakery": "Boulangerie Kfoury",
+    "Boucherie Kassab": "Boucherie Matar",
+    "Abou Jihad": "Mini Market Abou Walid",
+    "Hibou": "Épicerie Rahme",
+    "Bou Khalil": "Supermarché Tannous",
+    "Carrefour": "Supermarket Chamoun",
+    "Foodies": "Market Sabbagh",
+    "Coral": "Station Azar",
+    "Medco": "Station Boustany",
+    "Car Spa": "Jabbour Car Wash",
+    "JouéClub": "Sleiman Toys",
+    "Librairie Antoine": "Librairie Maroun",
+    "Barista": "Café Mouawad",
+    "Glow Paradise": "Tawk Coffee",
+    "Starbucks": "Café Abou Georges",
+    "Pharmacie Mazloum": "Pharmacie Abdallah",
+    "Pharmacie Nassar": "Pharmacie Bou Saab",
+    "Zara": "Boutique Haddad",
+    "Bershka": "Kfoury Fashion",
+    "Roadster Diner": "Chez Abou Fouad",
+    "Lakkis": "Restaurant Abou Salim",
+    "Sushi Co": "Restaurant Mouawad",
+    "Sephora": "Salon Tawk",
+    "Abed Tahan": "Jabbour Electronics"
+   }
+  }
+ }
+}

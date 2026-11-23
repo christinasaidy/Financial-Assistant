@@ -1,0 +1,459 @@
+{
+ "about": "Fine-tune 5 test set (b): held-out shop names (design approved 2026-11-23, ft5_design.md). Written without seeing any training data. Each pair is asked on T3 (catalogue shop names, 'control') and on T3H (the same receipts, every printed shop renamed to a held-out made-up name, 'held_out'); the gold is written once with the catalogue names and renamed by the loader. Pairs tagged no_accent (X01-X03) are their own group, reported apart from the 30.",
+ "control_user": "T3",
+ "held_out_user": "T3H",
+ "pairs": [
+  {
+   "id": "N01",
+   "language": "mixed",
+   "behaviour": "a shop's total",
+   "control": "aday sarafet 3and Wooden Bakery this year?",
+   "held_out": "aday sarafet 3and Boulangerie Kfoury this year?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Wooden Bakery' AND {THIS_YEAR} GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "N02",
+   "language": "arabizi",
+   "behaviour": "visits",
+   "control": "kam mara rehet 3a Hibou el shaher el madi?",
+   "held_out": "kam mara rehet 3a Épicerie Rahme el shaher el madi?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor = 'Hibou' AND {LAST_MONTH}"
+    }
+   ]
+  },
+  {
+   "id": "N03",
+   "language": "mixed",
+   "behaviour": "what I bought at a shop",
+   "control": "shu jebet mn Boucherie Kassab last month?",
+   "held_out": "shu jebet mn Boucherie Matar last month?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Boucherie Kassab' AND {LAST_MONTH} ORDER BY receipt_date"
+    }
+   ]
+  },
+  {
+   "id": "N04",
+   "language": "en",
+   "behaviour": "a shop's total",
+   "control": "What did Abou Jihad cost me in January?",
+   "held_out": "What did Mini Market Abou Walid cost me in January?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Abou Jihad' AND receipt_date >= '2027-01-01' AND receipt_date < '2027-02-01' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "N05",
+   "language": "arabizi",
+   "behaviour": "the last visit",
+   "control": "aymta ekher mara rehet 3a Car Spa?",
+   "held_out": "aymta ekher mara rehet 3a Jabbour Car Wash?",
+   "accept": [
+    {
+     "sql": "SELECT MAX(receipt_date) AS last_visit FROM receipts WHERE vendor = 'Car Spa'"
+    }
+   ]
+  },
+  {
+   "id": "N06",
+   "language": "en",
+   "behaviour": "a shop's total, lower case",
+   "control": "this year, what's my total at bou khalil?",
+   "held_out": "this year, what's my total at supermarché tannous?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Bou Khalil' AND {THIS_YEAR} GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "lower_case"
+   ]
+  },
+  {
+   "id": "N07",
+   "language": "arabizi",
+   "behaviour": "a shop's total",
+   "control": "adesh dafa3et 3and Librairie Antoine bi kanoun l awal?",
+   "held_out": "adesh dafa3et 3and Librairie Maroun bi kanoun l awal?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Librairie Antoine' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-01-01' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "N08",
+   "language": "arabizi",
+   "behaviour": "what I bought at a shop",
+   "control": "shu jebet mn JouéClub hal sene?",
+   "held_out": "shu jebet mn Sleiman Toys hal sene?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'JouéClub' AND {THIS_YEAR} ORDER BY receipt_date"
+    }
+   ]
+  },
+  {
+   "id": "N09",
+   "language": "arabizi",
+   "behaviour": "a shop's total",
+   "control": "aday sarafet 3a Coral el shaher el madi?",
+   "held_out": "aday sarafet 3a Station Azar el shaher el madi?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Coral' AND {LAST_MONTH} GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "N10",
+   "language": "arabizi",
+   "behaviour": "visits, a number as a word",
+   "control": "kam mara rehet aa Medco ekher tlet shhour?",
+   "held_out": "kam mara rehet aa Station Boustany ekher tlet shhour?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor = 'Medco' AND receipt_date > CURRENT_DATE - INTERVAL '3 months' AND receipt_date <= CURRENT_DATE"
+    }
+   ]
+  },
+  {
+   "id": "N11",
+   "language": "arabizi",
+   "behaviour": "a shop's total",
+   "control": "aday dafa3et 3and Barista bel ablo?",
+   "held_out": "aday dafa3et 3and Café Mouawad bel ablo?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Barista' AND {LAST_MONTH} GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "N12",
+   "language": "en",
+   "behaviour": "the last visit, lower case",
+   "control": "when did i last stop by glow paradise?",
+   "held_out": "when did i last stop by tawk coffee?",
+   "accept": [
+    {
+     "sql": "SELECT MAX(receipt_date) AS last_visit FROM receipts WHERE vendor = 'Glow Paradise'"
+    }
+   ],
+   "tags": [
+    "lower_case"
+   ]
+  },
+  {
+   "id": "N13",
+   "language": "mixed",
+   "behaviour": "a shop's total",
+   "control": "adde sarafet 3and Starbucks last year?",
+   "held_out": "adde sarafet 3and Café Abou Georges last year?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Starbucks' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "N14",
+   "language": "arabizi",
+   "behaviour": "saydaliyet X = that pharmacy",
+   "control": "adesh dafa3et 3and saydaliyet Mazloum el sene el madye?",
+   "held_out": "adesh dafa3et 3and saydaliyet Abdallah el sene el madye?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Pharmacie Mazloum' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "N15",
+   "language": "arabizi",
+   "behaviour": "pharmacy CLARIFY (two pharmacies)",
+   "control": "aday sarafet bel saydaliye el sene el madye?",
+   "held_out": "aday sarafet bel saydaliye el sene el madye?",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "checks": {
+    "clarify_names": [
+     "Mazloum",
+     "Nassar"
+    ],
+    "clarify_names_held_out": [
+     "Abdallah",
+     "Bou Saab"
+    ]
+   },
+   "reply_text": "CLARIFY: aya saydaliye bel zabt, Pharmacie Mazloum aw Pharmacie Nassar?"
+  },
+  {
+   "id": "N16",
+   "language": "arabizi",
+   "behaviour": "el saydaliyet = all the pharmacies",
+   "control": "kam mara rehet aal saydaliyet el sene el madye?",
+   "held_out": "kam mara rehet aal saydaliyet el sene el madye?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor IN ('Pharmacie Mazloum', 'Pharmacie Nassar') AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE)"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor IN ('Pharmacie Mazloum', 'Pharmacie Nassar') AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY vendor"
+    }
+   ]
+  },
+  {
+   "id": "N17",
+   "language": "en",
+   "behaviour": "a shop's total",
+   "control": "How much did I spend at Zara last year?",
+   "held_out": "How much did I spend at Boutique Haddad last year?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Zara' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "N18",
+   "language": "mixed",
+   "behaviour": "what I bought at a shop",
+   "control": "sho jebet mn Bershka in December?",
+   "held_out": "sho jebet mn Kfoury Fashion in December?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Bershka' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-01-01' ORDER BY receipt_date"
+    }
+   ]
+  },
+  {
+   "id": "N19",
+   "language": "arabizi",
+   "behaviour": "visits, no period = all",
+   "control": "kam mara akalet aand Lakkis?",
+   "held_out": "kam mara akalet aand Restaurant Abou Salim?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor = 'Lakkis'"
+    }
+   ]
+  },
+  {
+   "id": "N20",
+   "language": "arabizi",
+   "behaviour": "a shop's total, lower case",
+   "control": "aday sarafet 3and sushi co bi kanoun el tene?",
+   "held_out": "aday sarafet 3and restaurant mouawad bi kanoun el tene?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Sushi Co' AND receipt_date >= '2027-01-01' AND receipt_date < '2027-02-01' GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "lower_case"
+   ]
+  },
+  {
+   "id": "N21",
+   "language": "en",
+   "behaviour": "a shop's total, no period, lower case",
+   "control": "how much did i spend at abed tahan?",
+   "held_out": "how much did i spend at jabbour electronics?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Abed Tahan' GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "lower_case"
+   ]
+  },
+  {
+   "id": "N22",
+   "language": "arabizi",
+   "behaviour": "an item at a shop",
+   "control": "aday dafa3et 3al croissant 3and Wooden Bakery?",
+   "held_out": "aday dafa3et 3al croissant 3and Boulangerie Kfoury?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'croissant' AND vendor = 'Wooden Bakery' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "N23",
+   "language": "arabizi",
+   "behaviour": "the latest price at a shop",
+   "control": "2adesh ken 7a2 el latte 3and Barista ekher mara?",
+   "held_out": "2adesh ken 7a2 el latte 3and Café Mouawad ekher mara?",
+   "accept": [
+    {
+     "sql": "SELECT currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'latte' AND vendor = 'Barista' ORDER BY receipt_date DESC LIMIT 1"
+    }
+   ]
+  },
+  {
+   "id": "N24",
+   "language": "mixed",
+   "behaviour": "a shop's total, lower case",
+   "control": "aday sarafet 3and hibou this month?",
+   "held_out": "aday sarafet 3and épicerie rahme this month?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Hibou' AND {THIS_MONTH} GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "lower_case"
+   ]
+  },
+  {
+   "id": "N25",
+   "language": "mixed",
+   "behaviour": "visits, lower case",
+   "control": "kam mara rehet 3a abou jihad in January?",
+   "held_out": "kam mara rehet 3a mini market abou walid in January?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor = 'Abou Jihad' AND receipt_date >= '2027-01-01' AND receipt_date < '2027-02-01'"
+    }
+   ],
+   "tags": [
+    "lower_case"
+   ]
+  },
+  {
+   "id": "N26",
+   "language": "en",
+   "behaviour": "what I bought at a shop, lower case",
+   "control": "what did I buy at carrefour in december?",
+   "held_out": "what did I buy at supermarket chamoun in december?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Carrefour' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-01-01' ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "lower_case"
+   ]
+  },
+  {
+   "id": "N27",
+   "language": "arabizi",
+   "behaviour": "a shop's total, lower case, a number as a word",
+   "control": "aday sarafet 3and foodies ekher tlet shhour?",
+   "held_out": "aday sarafet 3and market sabbagh ekher tlet shhour?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Foodies' AND receipt_date > CURRENT_DATE - INTERVAL '3 months' AND receipt_date <= CURRENT_DATE GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "lower_case"
+   ]
+  },
+  {
+   "id": "N28",
+   "language": "arabizi",
+   "behaviour": "what I bought at a shop, no period, lower case",
+   "control": "shu jebet mn librairie antoine?",
+   "held_out": "shu jebet mn librairie maroun?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Librairie Antoine' ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "lower_case"
+   ]
+  },
+  {
+   "id": "N29",
+   "language": "arabizi",
+   "behaviour": "a shop's total, lower case",
+   "control": "aday dafa3et 3and car spa el shaher el madi?",
+   "held_out": "aday dafa3et 3and jabbour car wash el shaher el madi?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Car Spa' AND {LAST_MONTH} GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "lower_case"
+   ]
+  },
+  {
+   "id": "N30",
+   "language": "arabizi",
+   "behaviour": "what I bought at a shop",
+   "control": "sho jebet mn Glow Paradise hal shaher?",
+   "held_out": "sho jebet mn Tawk Coffee hal shaher?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Glow Paradise' AND {THIS_MONTH} ORDER BY receipt_date"
+    }
+   ]
+  },
+  {
+   "id": "X01",
+   "language": "arabizi",
+   "behaviour": "a shop's total, typed without the accent",
+   "control": "aday sarafet 3and bou khalil bi kanoun el tene?",
+   "held_out": "aday sarafet 3and supermarche tannous bi kanoun el tene?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Bou Khalil' AND receipt_date >= '2027-01-01' AND receipt_date < '2027-02-01' GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "lower_case",
+    "no_accent"
+   ]
+  },
+  {
+   "id": "X02",
+   "language": "arabizi",
+   "behaviour": "visits, typed without the accent",
+   "control": "kam mara rehet aa barista hal sene?",
+   "held_out": "kam mara rehet aa cafe mouawad hal sene?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor = 'Barista' AND {THIS_YEAR}"
+    }
+   ],
+   "tags": [
+    "lower_case",
+    "no_accent"
+   ]
+  },
+  {
+   "id": "X03",
+   "language": "arabizi",
+   "behaviour": "what I bought at a shop, typed without the accent",
+   "control": "shu jebet mn hibou hal shaher?",
+   "held_out": "shu jebet mn epicerie rahme hal shaher?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Hibou' AND {THIS_MONTH} ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "lower_case",
+    "no_accent"
+   ]
+  }
+ ]
+}

@@ -735,7 +735,7 @@ def test_old_prompts_are_read_without_the_new_kinds_lines():
     prompt = build_prompt("aday sarafet bel weekend?", NAMES, TODAY, (), gender=Gender.MAN)
     old = without_batch5_lines(prompt)
     assert NEW_KINDS_RULES in prompt and NEW_KINDS_RULES not in old
-    for line in ("- A share (", "Weeks the same way", "a quarter (Q1-Q4", '"My last receipt" (ekher fatoura): the latest receipt (from'):
+    for line in ("- A share (", "Weeks the same way", '"My last receipt" (ekher fatoura): the latest receipt (from'):
         assert line not in old, line
 
 
@@ -788,3 +788,11 @@ def test_a_written_chat_keeps_its_own_good_history_when_only_added_turns_were_im
     assert mix._without_bad_history(lengthened, stored) is stored
     bad_own = old_example(NOT_GIVEN, q, sql, (rent,))  # its own history impossible: still left out
     assert mix._without_bad_history(old_example(NOT_GIVEN, q, sql, (rent, rent)), bad_own) is None
+
+
+def test_teshreen_alone_is_asked_back_in_her_kanoun_forms():
+    """Her ruling (2026-11-23): "teshreen" alone is October or November, asked back like her approved kanoun form."""
+    reply = "CLARIFY: azdak teshreen el awal aw teshreen el tene?"
+    assert for_gender(reply, Gender.WOMAN) == "CLARIFY: azdik teshreen el awal aw teshreen el tene?"
+    assert for_gender(reply, Gender.NOT_GIVEN) == "CLARIFY: teshreen el awal aw teshreen el tene?"
+    assert for_gender(reply, Gender.MAN) == reply

@@ -213,6 +213,9 @@ PRICES = {
 
 # "The pharmacy" when the user has two (her forms, 2026-11-22): which one, by the printed names ({x}, {y}).
 PHARMACIES = Forms("CLARIFY: azdak {x} aw {y}?", "CLARIFY: azdik {x} aw {y}?", "CLARIFY: {x} aw {y}?")
+# "teshreen" alone is October or November (her ruling, 2026-11-23): asked back like her approved "kanoun" form.
+TESHREEN = Forms("CLARIFY: azdak teshreen el awal aw teshreen el tene?",
+                 "CLARIFY: azdik teshreen el awal aw teshreen el tene?", "CLARIFY: teshreen el awal aw teshreen el tene?")
 
 # Words that address a man. A reply holding one must have its forms above.
 MASCULINE_WORDS = ("fik", "baddak", "azdak", "2asdak", "elak", "se3dak", "bse3dak", "jewbak", "masroufak", "masrufak",
@@ -224,8 +227,12 @@ def _pattern(template: str) -> re.Pattern:
     return re.compile("^" + re.escape(template).replace(r"\{x\}", "(?P<x>.+?)").replace(r"\{y\}", "(?P<y>.+?)") + "$")
 
 
+# "w 3al akel?" as a follow-up: she does not know if akel is groceries or eating out (2026-11-23), so it asks back;
+# built from her "akel barra"; the wording goes to her review in the chat-gap file.
+AKEL = Forms("CLARIFY: azdak akel barra aw ghrad el supermarket?", "CLARIFY: azdik akel barra aw ghrad el supermarket?",
+             "CLARIFY: akel barra aw ghrad el supermarket?")
 _ALL_FORMS = (*FORMS, *SMALLTALK.values(), *(forms for group in DECIDING.values() for forms in group), *PRICES.values(),
-              PHARMACIES)  # fmt: skip
+              PHARMACIES, TESHREEN, AKEL)  # fmt: skip
 _PATTERNS = tuple((_pattern(forms.man), forms) for forms in _ALL_FORMS)
 
 

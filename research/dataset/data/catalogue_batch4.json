@@ -18,7 +18,7 @@
     {"name": "Lakkis", "kind": "restaurant", "category": "Dining", "lbp_share": 0.3},
     {"name": "Sushi Star", "kind": "restaurant", "category": "Dining", "lbp_share": 0.1},
     {"name": "Glow Paradise", "kind": "cafe", "category": "Dining", "lbp_share": 0.2},
-    {"name": "Le Poulet", "kind": "fast_food", "category": "Dining", "lbp_share": 0.3, "nicknames": ["le poule"]},
+    {"name": "Le Poulet", "kind": "fast_food", "category": "Dining", "lbp_share": 0.3},
     {"name": "Coiffure Tony", "kind": "salon", "category": "Health", "lbp_share": 0.5},
     {"name": "Splash Club", "kind": "pool", "category": "Entertainment", "lbp_share": 0.3}
   ]

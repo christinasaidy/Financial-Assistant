@@ -235,10 +235,13 @@ def test_the_prompt_states_the_named_periods_written_out():
 def test_the_prompt_states_the_arabizi_period_words_and_when_to_ask_back():
     prompt = build_prompt("adde sarafet bi kanoun?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
     assert '"jem3a" alone is a week ("hal jem3a" this week, "el jem3a li mar2it" last week); "nhar el jem3a" is\n  Friday.' in prompt
-    assert '"Kanoun el awal" is December and "kanoun el tene" January.' in prompt
-    # a quarter asks back too (her new-kinds decisions, 2026-11-23)
-    assert ('Reply CLARIFY for "kanoun" alone, a semester, a\n  quarter (Q1-Q4, awal 3 eshhor), or "the start of the '
-            'year" (bi awal el sene) without "since".') in prompt  # fmt: skip
+    # teshreen like kanoun (her ruling, 2026-11-23: "teshreen has teshreen el awal w teshreen el tene"); the quarter
+    # was dropped by her the same day ("very niche time frame and confusing")
+    assert ('"Kanoun el awal" is December and "kanoun el tene" January; "teshreen el awal" is October and "teshreen el\n'
+            '  tene" November. Reply CLARIFY for "kanoun" or "teshreen" alone, a semester, or "the start of the year" (bi '
+            'awal el\n  sene) without "since".') in prompt  # fmt: skip
+    assert "(b ekher teshreen el awal)" in prompt and "shaher teshreen)" not in prompt
+    assert "quarter" not in prompt
 
 
 def test_the_prompt_states_the_unit_price_and_size_conventions():
@@ -397,3 +400,17 @@ def test_the_new_kinds_rules_follow_the_last_receipt_rule():
         assert start < prompt.index(rule) < prompt.index("Today:"), rule
     assert "Weeks the same way: date_trunc('week', receipt_date) AS week." in prompt
     assert "with no period, the last 6 complete months and this one" in prompt
+
+
+def test_the_answer_prompt_lists_the_chats_earlier_questions_only_when_there_are_some():
+    """Her decision (2026-11-23): the answer step sees the chat's earlier questions, so "w el shaher el madi?" can be
+    answered about the right thing; with none the prompt is exactly as before (the stored answer examples)."""
+    args = ("w el shaher el madi?", ["currency", "total_spent"], [("USD", Decimal("8.00"))], {}, None, False, TODAY)
+    alone = build_answer_prompt(*args, gender=Gender.NOT_GIVEN)
+    assert build_answer_prompt(*args, gender=Gender.NOT_GIVEN, earlier_questions=()) == alone
+    assert "Earlier questions" not in alone
+    chat = build_answer_prompt(*args, gender=Gender.NOT_GIVEN, earlier_questions=("aday sarafet 3al laban hal shaher?",))
+    assert ("Earlier questions in this chat (the question below may follow on from them; name what it is about):\n"
+            "- aday sarafet 3al laban hal shaher?\nQuestion: w el shaher el madi?\n") in chat  # fmt: skip
+    assert chat.replace("Earlier questions in this chat (the question below may follow on from them; name what it is "
+                        "about):\n- aday sarafet 3al laban hal shaher?\n", "") == alone  # fmt: skip

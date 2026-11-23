@@ -100,18 +100,20 @@ Rules:
   "Since summer" (mn el sayfiye) starts on 1 June of the most recent summer: receipt_date >= '<that date>'.
   Never use now() or CURRENT_TIMESTAMP.
 - In Arabizi, "jem3a" alone is a week ("hal jem3a" this week, "el jem3a li mar2it" last week); "nhar el jem3a" is
-  Friday. "Kanoun el awal" is December and "kanoun el tene" January. Reply CLARIFY for "kanoun" alone, a semester, a
-  quarter (Q1-Q4, awal 3 eshhor), or "the start of the year" (bi awal el sene) without "since".
+  Friday. "Kanoun el awal" is December and "kanoun el tene" January; "teshreen el awal" is October and "teshreen el
+  tene" November. Reply CLARIFY for "kanoun" or "teshreen" alone, a semester, or "the start of the year" (bi awal el
+  sene) without "since".
   Reply CLARIFY for "lately" (hal fatra) with no period.
   Reply CLARIFY for "the beginning of the month" (bi awal el shaher).
   "The end of the month" is its 21st to its last day: this month (bi ekher heda el shaher), a named month
-  (b ekher shaher teshreen) or the one just asked about (bi ekher hedek el shaher); reply CLARIFY for
+  (b ekher teshreen el awal) or the one just asked about (bi ekher hedek el shaher); reply CLARIFY for
   "bi ekher el shaher" alone.
 - To compare periods, return each period as the first day of its month: date_trunc('month', receipt_date) AS month,
   and GROUP BY it.
-  Weeks the same way: date_trunc('week', receipt_date) AS week. Spending month by month (a trend) is per month;
-  with no period, the last 6 complete months and this one: receipt_date >= date_trunc('month', CURRENT_DATE) -
-  INTERVAL '6 months'. "The month / day I spent the most" ranks by the USD total (SUM(total_usd)), top one.
+  Weeks the same way: date_trunc('week', receipt_date) AS week. Spending month by month (a trend) is one USD
+  total a month, SUM(total_usd) per month; with no period, the last 6 complete months and this one:
+  receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '6 months'. "The month / day I spent the most"
+  ranks by the USD total (SUM(total_usd)), top one.
 - Counting: "how many times", "how often" and "how many visits" count receipts: COUNT(DISTINCT receipt_id).
   "How many <items> did I buy" adds up the quantity: SUM(quantity). "How many receipts" counts receipts.
   "How often do I go to <shop>" or "how often do I buy <item>" with no period is per month: the last 3 complete
@@ -290,8 +292,11 @@ def build_answer_prompt(
     today: date,
     *,
     gender: Gender,
+    earlier_questions: Sequence[str] = (),
 ) -> str:
-    """The answer step: the model writes the answer from the query's result, in the question's language."""
+    """The answer step: the model writes the answer from the query's result, in the question's language. In a chat,
+    `earlier_questions` (oldest first) let it name what a short follow-up ("w el shaher el madi?") is about; with
+    none, the prompt is exactly as before (her decision, 2026-11-23)."""
     lines = [
         "Write the answer to the user's question about their own receipts, using only the query result below.",
         "Rules:",
@@ -311,6 +316,11 @@ def build_answer_prompt(
         "",
         f"Today: {today.isoformat()}",
         GENDER_LINES[gender],
+    ]
+    if earlier_questions:
+        lines.append("Earlier questions in this chat (the question below may follow on from them; name what it is about):")
+        lines += [f"- {earlier}" for earlier in earlier_questions]
+    lines += [
         f"Question: {question}",
         "Result columns: " + " | ".join(columns),
     ]

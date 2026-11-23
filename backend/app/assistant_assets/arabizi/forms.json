@@ -903,6 +903,10 @@
     "replacement": "3ela2at"
    },
    {
+    "pattern": "(?<!\\w)ekhe(?!\\w)",
+    "replacement": "khaye"
+   },
+   {
     "pattern": "(?<!\\w)(?:bel|bl|bi|b) ((?:\\w+ )?\\w+) li fetou(?!\\w)",
     "replacement": "bi ekher \\1"
    }
