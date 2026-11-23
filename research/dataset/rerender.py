@@ -54,7 +54,20 @@ CHANGED_RULES = ((
 , (  # a bill's rounding line (2026-11-23): changes the visits rule above; read newest first
     '- "The shop I went to most" counts visits, COUNT(DISTINCT receipt_id) per vendor, most first; "the shop I spent\n  most at" adds up money. Bills and subscriptions are not visits: leave out category = \'Utilities\' and the\n  user\'s Netflix, Shahid, Anghami or Spotify, e.g. FROM category_spending WHERE category <> \'Utilities\' AND\n  vendor NOT IN (\'Anghami\').',
     '- "The shop I went to most" counts visits, COUNT(DISTINCT receipt_id) per vendor, most first; "the shop I spent\n  most at" adds up money. Bills and subscriptions are not visits: leave out the categories \'Utilities\' and\n  \'Tax, discounts & rounding\' (a bill\'s rounding line) and the user\'s Netflix, Shahid, Anghami or Spotify, e.g.\n  FROM category_spending WHERE category NOT IN (\'Utilities\', \'Tax, discounts & rounding\') AND vendor NOT IN\n  (\'Anghami\').')
+, (  # the new kinds (her decisions, 2026-11-23)
+    "- To compare periods, return each period as the first day of its month: date_trunc('month', receipt_date) AS month,\n  and GROUP BY it.",
+    '- To compare periods, return each period as the first day of its month: date_trunc(\'month\', receipt_date) AS month,\n  and GROUP BY it.\n  Weeks the same way: date_trunc(\'week\', receipt_date) AS week. Spending month by month (a trend) is per month;\n  with no period, the last 6 complete months and this one: receipt_date >= date_trunc(\'month\', CURRENT_DATE) -\n  INTERVAL \'6 months\'. "The month / day I spent the most" ranks by the USD total (SUM(total_usd)), top one.'), (  # the new kinds (her decisions, 2026-11-23)
+    '- "How much / how many do I usually buy a month": the last 3 complete months added up and divided by 3 (months\n  with none count as 0).',
+    '- "How much / how many do I usually buy or spend a month" (on an item, a category or in total): the last 3\n  complete months added up and divided by 3 (months with none count as 0).'), (  # the new kinds (her decisions, 2026-11-23)
+    '- "My last receipt from <shop>" (ekher fatoura): the latest receipt from that vendor, with its date and total.',
+    '- "My last receipt" (ekher fatoura): the latest receipt (from <shop>, if named), ORDER BY receipt_date DESC,\n  receipt_id DESC, with its date, vendor and total; "what was on it" is its items.'), (  # the new kinds (her decisions, 2026-11-23)
+    'Reply CLARIFY for "kanoun" alone, a semester, or\n  "the start of the year" (bi awal el sene) without "since".',
+    'Reply CLARIFY for "kanoun" alone, a semester, a\n  quarter (Q1-Q4, awal 3 eshhor), or "the start of the year" (bi awal el sene) without "since".')
 )  # fmt: skip
+
+
+# The new kinds' rules (her decisions, 2026-11-23), after "My last receipt".
+NEW_KINDS_RULES = '\n- A share ("what percent of my spending", bl miyye, nesbit) is in USD: 100.0 * the part / all spending in that\n  period, ROUND(..., 1), e.g. SUM(amount_usd) FILTER (WHERE category = \'Dining\') / SUM(amount_usd).\n- Two or more shops, categories or items named together: filter IN them and return each one on its own row\n  (GROUP BY it); "together" (majmou3) adds them up into one total.\n- A yes / no question ("did I buy X", "did I go to <shop>") counts it in that period: COUNT(DISTINCT receipt_id)\n  AS times (or visits), with MAX(receipt_date) AS last_date.\n- The weekend (Saturday and Sunday: EXTRACT(ISODOW FROM receipt_date) IN (6, 7)) against weekdays, or by day of the\n  week (to_char(receipt_date, \'FMDay\')): in USD, with the days spent on (COUNT(DISTINCT receipt_date)) and the\n  average per day; bills and subscriptions left out, as for visits. With no period, the last 3 complete months.\n- "Where do I usually buy X": the vendors X was bought at, by receipts (COUNT(DISTINCT receipt_id)), most first;\n  with no period, all receipts.\n- An item\'s price history: every purchase with its date, vendor, currency and price (per kilo or litre when it has\n  a size in g or ml), in the latest purchase\'s currency, by date. "What got more expensive": per item, currency\n  and size unit, the first against the latest price in the period, rises only, the biggest percent first, top 3.\n- "When did I first go to <shop>": MIN(receipt_date), and the visits since. "New shops / new things" in a period:\n  those whose first receipt of all is in it (HAVING MIN(receipt_date) in the period), bills and subscriptions left\n  out for shops.\n- "What did I buy only once" (marra wa7de): the items on exactly one receipt in the period, HAVING\n  COUNT(DISTINCT receipt_id) = 1, with its date and vendor; shops visited once the same way.\n- "My average receipt": per currency, the average total and the number of receipts. "The smallest receipt": the\n  lowest total_usd, with its date, vendor and total.'
 
 
 # Part 4's rules (approved by Christina on 2026-11-22), after "List what I bought / spent".
@@ -141,7 +154,7 @@ def without_batch5_lines(prompt: str) -> str:
         prompt = prompt.replace(f"\n{line}\n", "\n", 1)
     for before, now in reversed(CHANGED_RULES):  # newest first: a newer pair may change an older one's text
         prompt = prompt.replace(now, before, 1)
-    return prompt.replace(NEW_RULE, "", 1).replace(PART4_RULES, "", 1).replace(PART4_PERIOD_RULE, "", 1).replace(SHORTCUT_RULES, "", 1).replace(CHAT_RULE, "", 1)
+    return prompt.replace(NEW_RULE, "", 1).replace(PART4_RULES, "", 1).replace(PART4_PERIOD_RULE, "", 1).replace(SHORTCUT_RULES, "", 1).replace(CHAT_RULE, "", 1).replace(NEW_KINDS_RULES, "", 1)
 
 
 def rerender(example: dict) -> dict:

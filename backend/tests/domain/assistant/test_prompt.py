@@ -236,8 +236,9 @@ def test_the_prompt_states_the_arabizi_period_words_and_when_to_ask_back():
     prompt = build_prompt("adde sarafet bi kanoun?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
     assert '"jem3a" alone is a week ("hal jem3a" this week, "el jem3a li mar2it" last week); "nhar el jem3a" is\n  Friday.' in prompt
     assert '"Kanoun el awal" is December and "kanoun el tene" January.' in prompt
-    assert ('Reply CLARIFY for "kanoun" alone, a semester, or\n  "the start of the year" (bi awal el sene) '
-            'without "since".') in prompt  # fmt: skip
+    # a quarter asks back too (her new-kinds decisions, 2026-11-23)
+    assert ('Reply CLARIFY for "kanoun" alone, a semester, a\n  quarter (Q1-Q4, awal 3 eshhor), or "the start of the '
+            'year" (bi awal el sene) without "since".') in prompt  # fmt: skip
 
 
 def test_the_prompt_states_the_unit_price_and_size_conventions():
@@ -287,8 +288,9 @@ def test_the_prompt_states_the_batch3_conventions():  # approved 2026-11-15, wor
             "return the\n  currency, both prices, their dates and the percent change. \"The average price went down\" "
             "compares this month's\n  average with last month's.") in prompt  # fmt: skip
     assert ('- "Since when have I been buying X": the first purchase\'s date, and how many times since.' in prompt)
-    assert ('- "How much / how many do I usually buy a month": the last 3 complete months added up and divided by 3 '
-            "(months\n  with none count as 0).") in prompt  # fmt: skip
+    # a category or the total too (her new-kinds decisions, 2026-11-23)
+    assert ('- "How much / how many do I usually buy or spend a month" (on an item, a category or in total): the last 3'
+            "\n  complete months added up and divided by 3 (months with none count as 0).") in prompt  # fmt: skip
 
 
 def test_the_prompt_states_the_batch4_conventions():  # approved 2026-11-16, worked examples with today 2028-01-12
@@ -344,7 +346,7 @@ def test_the_rules_tell_a_list_of_shops_from_the_top_one_and_name_the_new_query_
 def test_the_rules_say_last_time_and_usually_are_not_always_a_price():
     """The shortcut rules (approved by the user on 2026-11-22), right after the last-receipt rule."""
     prompt = build_prompt("ekher marra rehet 3a Spinneys, adde sarafet?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
-    last_receipt = prompt.index('- "My last receipt from <shop>"')
+    last_receipt = prompt.index('- "My last receipt" (ekher fatoura)')  # any shop since 2026-11-23
     last_time = prompt.index('- "The last time" (ekher marra) is not always a price')
     usually = prompt.index('- "Usually / on average" (3adatan, m3adal, bel 3ade) is not always a price')
     assert last_receipt < last_time < usually < prompt.index("Today:")
@@ -381,3 +383,17 @@ def test_a_question_that_also_asks_for_advice_answers_the_answerable_part():
     prompt = build_prompt("wayn 3am yekhtefe ma3ashe? w kif bwafir?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
     assert ('  when the question also asks for advice ("w kif bwafir?"), answer the part the receipts can answer; if that\n'
             "  part names no period, CLARIFY the period.\n") in prompt  # fmt: skip
+
+
+def test_the_new_kinds_rules_follow_the_last_receipt_rule():
+    """Her new-kinds decisions (2026-11-23): share in USD, items named together, yes / no, the weekend, where I
+    usually buy, price history, firsts, bought once, receipt stats; weeks and the 6-month trend."""
+    prompt = build_prompt("aday sarafet bel weekend?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    start = prompt.index('- "My last receipt" (ekher fatoura): the latest receipt (from <shop>, if named)')
+    for rule in ('- A share ("what percent of my spending"', "- Two or more shops, categories or items named together",
+                 "- A yes / no question", "- The weekend (Saturday and Sunday: EXTRACT(ISODOW FROM receipt_date) IN",
+                 '- "Where do I usually buy X"', "- An item's price history", '- "When did I first go to <shop>"',
+                 '- "What did I buy only once" (marra wa7de)', '- "My average receipt"'):
+        assert start < prompt.index(rule) < prompt.index("Today:"), rule
+    assert "Weeks the same way: date_trunc('week', receipt_date) AS week." in prompt
+    assert "with no period, the last 6 complete months and this one" in prompt

@@ -77,7 +77,13 @@ def _top_visited(reply: str, vendors) -> str:
 #   li mara2" -> "el jem3a li mar2it" (26), baskawit -> baskot (10), "kam total" -> "aday total" (1). Her "articles"
 #   rule is left out: written for batch 1's wording, it breaks batch 2's ("se3er el litre ma3 ..." -> "litre el ma3").
 QUESTION_WORDS = ((re.compile(r"(?<!\w)man2ish(?!\w)", re.IGNORECASE), "mana2ish"),
-                  (re.compile(r"(?<!\w)3al el (?=\w)", re.IGNORECASE), "3al "))
+                  (re.compile(r"(?<!\w)3al el (?=\w)", re.IGNORECASE), "3al "),
+                  # her rejected spellings still in stored batch 2-3 questions (found by the check table, 2026-11-23):
+                  # weeks are jema3 (never jem3at), 3ela2at (never 3alla2at), and "li fet / fetou" is never hers:
+                  # "bel 5 shhour li fetou" -> her "bi ekher 5 shhour"
+                  (re.compile(r"(?<!\w)jem3at(?!\w)", re.IGNORECASE), "jema3"),
+                  (re.compile(r"(?<!\w)3alla2at(?!\w)", re.IGNORECASE), "3ela2at"),
+                  (re.compile(r"(?<!\w)(?:bel|bl|bi|b) ((?:\w+ )?\w+) li fetou(?!\w)", re.IGNORECASE), r"bi ekher \1"))
 QUESTION_RULES = (batch1_cleanup.sarfet, batch1_cleanup.kam_money, batch1_cleanup.rejected_word, batch1_cleanup.dual,
                   batch1_cleanup.period)  # batch 1's order
 
@@ -197,12 +203,17 @@ def stored_reply_words(reply: str) -> str:
 _FAWATIR = re.compile(r"(?<!\w)fawatir(ak|ik)(?!\w)")
 
 
+_EITHER_FAWATIR = re.compile(r"(?<!\w)f(?:a)?watir(ak|ik)(?!\w)")  # fawatirak or fwatirak
+
+
 def reply_spellings(reply: str, question: str) -> str:
-    if reply.startswith("SELECT") or not _FAWATIR.search(reply):
+    """About 60% of the replies saying fawatirak / fwatirak say fwatirak, the rest fawatirak, whatever the stored reply
+    said (the check table, 2026-11-23: 37 stored replies already said fwatirak, so changing only the fawatirak ones
+    gave 76%)."""
+    if reply.startswith("SELECT") or not _EITHER_FAWATIR.search(reply):
         return reply
-    if int(hashlib.sha256(f"fwatir/{_usual(question)}".encode("utf-8")).hexdigest(), 16) % 10 >= 6:
-        return reply
-    return _FAWATIR.sub(lambda m: "fwatir" + m.group(1), reply)
+    short = int(hashlib.sha256(f"fwatir/{_usual(question)}".encode("utf-8")).hexdigest(), 16) % 10 < 6
+    return _EITHER_FAWATIR.sub(lambda m: ("fwatir" if short else "fawatir") + m.group(1), reply)
 
 
 # - A bill's rounding line is not a visit either (her ruling, 2026-11-23, found by the new-kinds work): the approved

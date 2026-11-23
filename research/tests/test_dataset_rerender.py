@@ -358,8 +358,8 @@ def test_the_shop_rule_now_says_bills_and_subscriptions_are_not_visits():
     before, now = CHANGED_RULES[1]
     # 2026-11-23 (her ruling, a bill's rounding line): the rule changed again; the newest pair takes the 11-19 text
     # to today's, and today's text still says bills and subscriptions are not visits
-    assert CHANGED_RULES[-1][0] == now
-    now = CHANGED_RULES[-1][1]
+    newer = next(pair for pair in CHANGED_RULES if pair[0] == now)
+    now = newer[1]
     assert now in INSTRUCTIONS and "Bills and subscriptions are not visits" in now
     old = old_example(MAN, "aya ma7al rehet aktar hal shaher?", TOP_VISITED)
     new = rerender(old)
@@ -725,3 +725,53 @@ def test_in_the_mix_no_count_over_category_spending_keeps_the_old_bills_clause()
             assert not ("FROM category_spending" in reply and "category <> 'Utilities'" in reply)
             new += NOT_BILLS in reply
     assert new > 150
+
+
+def test_old_prompts_are_read_without_the_new_kinds_lines():
+    """The stored examples were written before the new kinds' rules (2026-11-23): reading a prompt as the stored ones
+    were removes the block and takes every changed line back to its old text."""
+    from research.dataset.rerender import NEW_KINDS_RULES
+
+    prompt = build_prompt("aday sarafet bel weekend?", NAMES, TODAY, (), gender=Gender.MAN)
+    old = without_batch5_lines(prompt)
+    assert NEW_KINDS_RULES in prompt and NEW_KINDS_RULES not in old
+    for line in ("- A share (", "Weeks the same way", "a quarter (Q1-Q4", '"My last receipt" (ekher fatoura): the latest receipt (from'):
+        assert line not in old, line
+
+
+from research.dataset.fixes import reply_spellings  # noqa: E402
+
+
+def test_her_rejected_spellings_left_in_stored_questions_are_fixed():
+    """Found by the check table (2026-11-23): weeks are jema3 (never jem3at), 3ela2at (never 3alla2at), and "li fet /
+    fetou" is never hers ("bel 5 shhour li fetou" -> her "bi ekher 5 shhour")."""
+    assert fixed_question("kam tawouk jebt ekher 3 jem3at?").endswith("3 jema3?") or "tlet jema3" in fixed_question(
+        "kam tawouk jebt ekher 3 jem3at?")
+    assert "3ela2at" in fixed_question("Shu dafa3et 3al 3alla2at el shaher li mara2?")
+    assert fixed_question("Adde sarafet bel yomein li fetou?") == "Adde sarafet bi ekher yomein?"
+    assert fixed_question("3a shu sarafet aktar shi bel khamse shhour li fetou?") == (
+        "3a shu sarafet aktar shi bi ekher khamse shhour?")
+    for q in ("Adde sarafet bel yomein li fetou?", "ekher 3 jem3at", "3al 3alla2at"):
+        assert fixed_question(fixed_question(q)) == fixed_question(q)
+
+
+def test_about_60_percent_of_fawatirak_replies_say_fwatirak_whatever_was_stored():
+    for stored in ("CLARIFY: shu bi fawatirak?", "CLARIFY: shu bi fwatirak?"):
+        said = [reply_spellings(stored, f"q {i}") for i in range(1000)]
+        share = sum("fwatirak" in s for s in said) / len(said)
+        assert 0.55 <= share <= 0.65, (stored, share)
+        assert all(s in ("CLARIFY: shu bi fawatirak?", "CLARIFY: shu bi fwatirak?") for s in said)
+    assert reply_spellings("SELECT 'fawatirak'", "q") == "SELECT 'fawatirak'"
+
+
+def test_in_the_mix_no_prompt_keeps_jem3at_3alla2at_or_li_fetou():
+    import json as _json
+    import re as _re
+
+    from research.dataset.build import DATA_DIR
+
+    bad = _re.compile(r"(?<!\w)(jem3at|3alla2at|fetou)(?!\w)", _re.IGNORECASE)
+    for split in ("train", "validation"):
+        for line in (DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
+            row = _json.loads(line)
+            assert not bad.search(row["messages"][0]["content"]), row["labels"].get("spec")

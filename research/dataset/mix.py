@@ -56,7 +56,8 @@ SOURCES = ("{split}.jsonl", "batch2/{split}.jsonl", "batch2/extras_{split}.jsonl
            "batch5/chat_turns_{split}.jsonl",  # all spending after a filter, after a correction, refused (2026-11-23)
            "batch5/lira_{split}.jsonl",  # amounts in lira, and the receipts paid in lira (2026-11-23)
            "batch5/reask_{split}.jsonl",  # the thin new kinds asked again by other users (2026-11-23)
-           "batch5/how_often_{split}.jsonl")  # "how often do I buy X": per month, the last 3 complete months (2026-11-23)
+           "batch5/how_often_{split}.jsonl",  # "how often do I buy X": per month, the last 3 complete months (2026-11-23)
+           "batch5/texting_{split}.jsonl")  # approved questions typed as people text: lower case, u / pls / 2day, typos (2026-11-23)
 # Part 2 rebuilds every stored small-talk example (R1-R5) with a reply of its kind, so the stored ones are left out.
 SMALLTALK_SOURCE = "batch5/smalltalk_{split}.jsonl"
 SMALLTALK_TEMPLATES = frozenset({"R1", "R2", "R3", "R4", "R5"})
