@@ -14,7 +14,7 @@ from datetime import date
 
 from app.domain.assistant.prompt import GENDER_LINES, INSTRUCTIONS, Exchange, UserNames, build_prompt
 
-from research.dataset.fixes import fixed_question, fixed_reply, pharmacy_reply, reply_spellings
+from research.dataset.fixes import advice_reply, fixed_question, fixed_reply, pharmacy_reply, reply_spellings
 from research.dataset.genders import for_gender, question_for_gender
 from research.dataset.users import gender_of
 
@@ -46,7 +46,11 @@ CHANGED_RULES = ((
     '  If the user asks for dollars ("bel dollar"), return only the USD value. In lira ("bel lira", "bl lira", "bel LBP"),\n  return only the LBP value; for the receipts paid in lira ("li dafa3to bel lira"), use currency = \'LBP\'.'), (
     '  "How often do I go to <shop>" with no period is visits per month: the last 3 complete months\' visits divided by 3.',  # items too (her ruling, 2026-11-23)
     '  "How often do I go to <shop>" or "how often do I buy <item>" with no period is per month: the last 3 complete\n'
-    '  months\' visits (or receipts with the item) divided by 3. "How many times did I buy <item>" counts them all.')
+    '  months\' visits (or receipts with the item) divided by 3. "How many times did I buy <item>" counts them all.'), (
+    '- UNSUPPORTED, when the receipts cannot answer it (budgets, predictions, prices in shops in general, anything else);\n',  # answerable + advice (her ruling, 2026-11-23)
+    '- UNSUPPORTED, when the receipts cannot answer it (budgets, predictions, prices in shops in general, anything else);\n'
+    '  when the question also asks for advice ("w kif bwafir?"), answer the part the receipts can answer; if that\n'
+    '  part names no period, CLARIFY the period.\n')
 )  # fmt: skip
 
 
@@ -143,7 +147,7 @@ def rerender(example: dict) -> dict:
     gender = gender_of(labels["user"])
     old_prompt, old_reply = example["messages"][0]["content"], example["messages"][1]["content"]
     parts = read_prompt(old_prompt)
-    history = tuple(Exchange(question_for_gender(fixed_question(e.question), gender), reply_spellings(for_gender(fixed_reply(e.reply, parts.names.vendors), gender, e.question), e.question))
+    history = tuple(Exchange(question_for_gender(fixed_question(e.question), gender), reply_spellings(for_gender(advice_reply(fixed_reply(e.reply, parts.names.vendors), e.question), gender, e.question), e.question))
                     for e in parts.history)  # fmt: skip
     prompt = build_prompt(question_for_gender(fixed_question(parts.question), gender), parts.names, parts.today, history,
                           gender=gender)  # fmt: skip
@@ -158,6 +162,7 @@ def rerender(example: dict) -> dict:
     rebuilt["messages"][0]["content"] = prompt
     reply = pharmacy_reply(fixed_reply(old_reply, parts.names.vendors), parts.question, parts.names.vendors,
                            english=labels.get("language") == "english")  # "the pharmacy" with two: ask which (2026-11-22)
+    reply = advice_reply(reply, parts.question)  # answerable + advice with no period: ask the period (2026-11-23)
     rebuilt["messages"][1]["content"] = reply_spellings(for_gender(reply, gender, parts.question), parts.question)
     rebuilt["labels"]["gender"] = gender.value
     return rebuilt

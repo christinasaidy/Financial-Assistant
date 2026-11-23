@@ -234,8 +234,19 @@ class AssistantService:
             return None
         return tuple(int(row[0]) for row in result.rows if row[0] is not None)
 
+    def write_answer(
+        self, question: str, result: QueryResult, receipt_ids: tuple[int, ...] | None = None,
+        gender: Gender = Gender.NOT_GIVEN,
+    ) -> tuple[str | None, tuple[Attempt, ...]]:
+        """The answer step on its own, as `ask` runs it (with the same number check and one repair), for the
+        research evaluation; `gender` is the speaker's (the app sends NOT_GIVEN until sign-up asks). Nothing is saved.
+        Returns the answer (None if both attempts failed) and the attempts."""
+        attempts: list[Attempt] = []
+        return self._write_answer(question, result, receipt_ids, attempts, gender), tuple(attempts)
+
     def _write_answer(
-        self, question: str, result: QueryResult, receipt_ids: tuple[int, ...] | None, attempts: list[Attempt]
+        self, question: str, result: QueryResult, receipt_ids: tuple[int, ...] | None, attempts: list[Attempt],
+        gender: Gender = Gender.NOT_GIVEN,
     ) -> str | None:
         """The model's answer, once every number in it is found in the result. None if both attempts failed."""
         today = self._today()
@@ -248,7 +259,7 @@ class AssistantService:
             None if receipt_ids is None else len(receipt_ids),
             result.truncated,
             today,
-            gender=Gender.NOT_GIVEN,  # as in the SQL step, until sign-up asks
+            gender=gender,  # NOT_GIVEN from `ask`, as in the SQL step, until sign-up asks
         )
         allowed = [
             *answers.result_numbers(result.rows),

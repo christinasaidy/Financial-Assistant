@@ -644,3 +644,20 @@ def test_prompt_names_are_exactly_the_names_the_model_is_sent(client, container,
     for label, values in (("items", names.items), ("vendors", names.vendors), ("categories", names.categories)):
         assert f"The user's {label}: " + ", ".join(f'"{v}"' for v in values) in sent
     assert "laban" in names.items and "Spinneys" in names.vendors and "Uncategorized" in names.categories
+
+
+def test_the_answer_step_runs_alone_with_the_speakers_gender_and_saves_nothing(container, model):
+    """For the fine-tune 5 answer test set (2026-11-23): the same step `ask` runs, with the speaker's gender."""
+    from app.application.assistant.dtos import QueryResult
+    from app.domain.assistant.prompt import GENDER_LINES
+    from app.domain.assistant.prompt import Gender
+
+    result = QueryResult("SELECT 1", ["currency", "total_spent"], [("USD", Decimal("8.00"))], False)
+    model.answer_replies = ["Sarafte $8.00."]
+    text, attempts = container.assistant.write_answer("aday sarafet?", result, gender=Gender.WOMAN)
+    assert text == "Sarafte $8.00." and len(attempts) == 1
+    assert GENDER_LINES[Gender.WOMAN] in model.answer_prompts[0]
+    model.answer_replies = ["Sarafet $9.00.", "Sarafet $9.00."]  # a number not in the result, twice: no answer
+    text, attempts = container.assistant.write_answer("aday sarafet?", result)
+    assert text is None and len(attempts) == 2
+    assert GENDER_LINES[Gender.NOT_GIVEN] in model.answer_prompts[-1]

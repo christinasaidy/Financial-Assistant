@@ -243,6 +243,21 @@ _PERIOD = re.compile(r"\b(this|last) (month|year|week)\b|\bhal (shaher|sene|jem3
 _BILLS = ("Netflix", "Spotify", "Shahid", "Anghami", "Ishtirak el Hay", "Ogero", "EDL", "Alfa", "Touch")
 
 
+# - Answerable + advice (her ruling, 2026-11-23: "answer the answerable part"): two stored lines asking where the
+#   money goes AND how to save were refused. Their answerable part names no period, so they ask which period, with
+#   her approved period question (genders.PERIOD_QUESTIONS: for_gender picks the form). Advice-only lines stay
+#   UNSUPPORTED; with a period ("wayn 3am yekhtefe ma3ashe hal shaher?") the stored query already answers.
+ANSWERABLE_ADVICE = frozenset({"wayn 3am yekhtefe ma3ashe? w kif bwafir?",
+                               "badi a3ref wayn aam bi tiro mosriyete, w shu baamel la wafir"})
+ASK_THE_PERIOD = "CLARIFY: azdak mn emta la emta?"
+
+
+def advice_reply(reply: str, question: str) -> str:
+    if reply.strip() == "UNSUPPORTED" and question.strip() in ANSWERABLE_ADVICE:
+        return ASK_THE_PERIOD
+    return reply
+
+
 def wrong_gold(question: str, reply: str) -> str | None:
     """Why a stored gold reply must not be trained on, or None."""
     reads = reply.startswith("SELECT") and " FROM " in reply  # a query over the receipts, not a placeholder

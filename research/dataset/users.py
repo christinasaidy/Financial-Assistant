@@ -52,6 +52,9 @@ GENDER_USERS = {
     "train": (*range(1, 28), *range(32, 40), *range(42, 50)),
     "validation": (28, 29, 30, 40, 41, 50, 51),
 }
+# Reserved for fine-tune 5's test sets (research/evaluation/data/ft5_*, 2026-11-23): no batch may use them.
+TEST_USERS = range(900, 1000)
+assert not set(TEST_USERS) & {n for numbers in GENDER_USERS.values() for n in numbers}
 GENDER_SHARES = ((Gender.WOMAN, 0.4), (Gender.MAN, 0.4), (Gender.NOT_GIVEN, 0.2))
 GENDER_SEED = "fyp-dataset/gender"
 

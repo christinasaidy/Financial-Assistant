@@ -372,3 +372,10 @@ def test_the_prompt_lists_the_lbp_columns_and_answers_in_lira_like_in_dollars():
     assert "line_total_usd, brand, line_total_lbp)" in prompt and "amount, amount_usd, amount_lbp)" in prompt
     assert 'In lira ("bel lira", "bl lira", "bel LBP"),\n  return only the LBP value' in prompt
     assert "for the receipts paid in lira (\"li dafa3to bel lira\"), use currency = 'LBP'." in prompt
+
+
+def test_a_question_that_also_asks_for_advice_answers_the_answerable_part():
+    """Her ruling (2026-11-23): answerable + advice -> answer the answerable part; with no period, ask the period."""
+    prompt = build_prompt("wayn 3am yekhtefe ma3ashe? w kif bwafir?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    assert ('  when the question also asks for advice ("w kif bwafir?"), answer the part the receipts can answer; if that\n'
+            "  part names no period, CLARIFY the period.\n") in prompt  # fmt: skip

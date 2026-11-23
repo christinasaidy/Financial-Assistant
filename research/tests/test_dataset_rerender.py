@@ -640,3 +640,47 @@ def test_the_question_fix_itself_never_adds_a_capital():
     reviewed."""
     questions = [f"sho {w} sarafet ekher 3 shhour {i}?" for w in ("mish", "bas", "") for i in range(300)]
     assert all(fixed_question(q)[0].islower() for q in questions)
+
+
+from research.dataset.fixes import ANSWERABLE_ADVICE, ASK_THE_PERIOD, advice_reply  # noqa: E402
+from research.dataset.genders import PERIOD_QUESTIONS, Gender, for_gender  # noqa: E402
+
+
+def test_answerable_plus_advice_with_no_period_asks_the_period_in_her_approved_forms():
+    """Her ruling (2026-11-23): answer the answerable part; "wayn 3am yekhtefe ma3ashe? w kif bwafir?" names no period,
+    so it asks which, with her approved period question (any of PERIOD_QUESTIONS, in the user's form)."""
+    assert ASK_THE_PERIOD == PERIOD_QUESTIONS[0].man
+    for question in ANSWERABLE_ADVICE:
+        reply = advice_reply("UNSUPPORTED", question)
+        assert reply == ASK_THE_PERIOD
+        for gender in Gender:
+            assert for_gender(reply, gender, question) in {f.of(gender) for f in PERIOD_QUESTIONS}
+
+
+def test_advice_alone_stays_unsupported_and_other_replies_are_untouched():
+    for question in ("shu ra2yak lezem a3mol la wafir aktar?", "badi wafer shwey, shu ra2yak lezem a3mel?"):
+        assert advice_reply("UNSUPPORTED", question) == "UNSUPPORTED"
+    question = next(iter(ANSWERABLE_ADVICE))
+    assert advice_reply("SELECT 1 FROM receipts", question) == "SELECT 1 FROM receipts"
+
+
+def test_in_the_mix_the_two_lines_ask_the_period_and_no_refused_line_asks_where_the_money_goes():
+    import json as _json
+
+    from research.dataset.build import DATA_DIR
+
+    found = 0
+    for split in ("train", "validation"):
+        for line in (DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
+            row = _json.loads(line)
+            if row["labels"]["kind"] == "answer":
+                continue
+            parts = read_prompt(row["messages"][0]["content"])
+            question = parts.question[0].lower() + parts.question[1:]  # the capital stage
+            if question in ANSWERABLE_ADVICE:
+                found += 1
+                assert row["messages"][1]["content"].startswith("CLARIFY:")
+            for earlier in parts.history:
+                if earlier.question[0].lower() + earlier.question[1:] in ANSWERABLE_ADVICE:
+                    assert earlier.reply.startswith("CLARIFY:")
+    assert found >= 2
