@@ -893,6 +893,18 @@
    {
     "pattern": "(?<!\\w)3al el (?=\\w)",
     "replacement": "3al "
+   },
+   {
+    "pattern": "(?<!\\w)jem3at(?!\\w)",
+    "replacement": "jema3"
+   },
+   {
+    "pattern": "(?<!\\w)3alla2at(?!\\w)",
+    "replacement": "3ela2at"
+   },
+   {
+    "pattern": "(?<!\\w)(?:bel|bl|bi|b) ((?:\\w+ )?\\w+) li fetou(?!\\w)",
+    "replacement": "bi ekher \\1"
    }
   ],
   "single_letters": {
