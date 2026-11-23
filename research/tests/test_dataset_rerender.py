@@ -775,3 +775,16 @@ def test_in_the_mix_no_prompt_keeps_jem3at_3alla2at_or_li_fetou():
         for line in (DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
             row = _json.loads(line)
             assert not bad.search(row["messages"][0]["content"]), row["labels"].get("spec")
+
+
+def test_a_written_chat_keeps_its_own_good_history_when_only_added_turns_were_impossible():
+    """The check table (2026-11-23): chat b5-37-2's version had 1 good earlier turn; history.py put a "Rent" turn
+    in front, and the whole version was dropped. Now it goes back to its own chat."""
+    good = Exchange("aday sarafet bi Sushi Co?", "SELECT 1 FROM receipts WHERE vendor = 'Sushi Co'")  # in NAMES
+    rent = Exchange("rent?", "SELECT 1 FROM category_spending WHERE category = 'Rent'")  # not in NAMES
+    q, sql = "w bi O&C?", "SELECT 1 FROM receipts WHERE vendor = 'O&C'"
+    stored = old_example(NOT_GIVEN, q, sql, (good,))
+    lengthened = old_example(NOT_GIVEN, q, sql, (rent, good))
+    assert mix._without_bad_history(lengthened, stored) is stored
+    bad_own = old_example(NOT_GIVEN, q, sql, (rent,))  # its own history impossible: still left out
+    assert mix._without_bad_history(old_example(NOT_GIVEN, q, sql, (rent, rent)), bad_own) is None

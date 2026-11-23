@@ -217,15 +217,18 @@ def _wrong_gold(row: dict) -> bool:
 
 
 def _without_bad_history(row: dict, stored: dict) -> dict | None:
-    """The row, or its version without added history when the history could never come from the app
-    (fixes.history_problem); a stored chat with such history is left out (2026-11-22)."""
+    """The row, or its stored version (without the added history) when the history could never come from the app
+    (fixes.history_problem); a stored chat whose OWN history has such a problem is left out (2026-11-22). A stored
+    chat whose own history is fine keeps it when only the added turns were impossible (the check table, 2026-11-23:
+    one written chat version was dropped for an added "Rent" turn)."""
     try:
         parts = read_prompt(row["messages"][0]["content"])
     except UnreadablePrompt:
         return row
     if not parts.history or history_problem(parts.history, parts.names) is None:
         return row
-    return None if read_prompt(stored["messages"][0]["content"]).history else stored
+    own = read_prompt(stored["messages"][0]["content"])
+    return stored if not own.history or history_problem(own.history, own.names) is None else None
 
 
 def with_capital(row: dict) -> dict:
