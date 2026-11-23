@@ -12,6 +12,10 @@ from research.dataset import history
 from research.dataset.history import HistoryError, Turn, add_history, as_exchanges, follows_well
 from research.dataset.rerender import read_prompt, without_batch5_lines
 
+# The counting tests below were worked out at the first approved share (70% of chats ignore their history); the
+# builder aims at 68% since her OK of 2026-11-23 (test_the_builder_aims_at_68_percent_her_ok_of_2026_11_23).
+AT_70 = 0.70
+
 NAMES = UserNames(["sushi", "yoga mat", "socks"], ["O&C", "Sushi Co"], ["Dining", "Groceries"])
 TODAY = date(2026, 12, 9)
 SUSHI_TIMES = ("SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'sushi' AND receipt_date "
@@ -195,7 +199,8 @@ def test_a_question_is_never_its_own_earlier_exchange():
     assert not follows_well(reworded, [SUSHI])  # the same spec as SUSHI, though it looks different
 
 
-def test_a_question_with_one_arabizi_version_keeps_it_standalone():
+def test_a_question_with_one_arabizi_version_keeps_it_standalone(monkeypatch):
+    monkeypatch.setattr(history, "INDEPENDENT_SHARE", AT_70)
     rows = []
     for n in range(30):
         sql = f"SELECT SUM(line_total) FROM purchases WHERE item_name = 'item{n}' AND receipt_date >= CURRENT_DATE - 7"
@@ -232,7 +237,9 @@ def big_dataset():
 @pytest.fixture(scope="module")
 def big():
     rows = big_dataset()
-    return rows, add_history(rows, "train")[0]
+    with pytest.MonkeyPatch.context() as patch:  # the counts below were worked out at 70%
+        patch.setattr(history, "INDEPENDENT_SHARE", AT_70)
+        return rows, add_history(rows, "train")[0]
 
 
 def test_about_80_percent_of_earlier_exchanges_share_the_questions_language_and_70_percent_are_sql(big):
@@ -320,7 +327,8 @@ def test_written_chats_count_towards_the_70_30_balance_and_a_third_get_older_tur
     assert len(longer) == round(80 / 3)
 
 
-def test_the_history_added_is_exactly_what_70_30_needs_once_written_chats_count():
+def test_the_history_added_is_exactly_what_70_30_needs_once_written_chats_count(monkeypatch):
+    monkeypatch.setattr(history, "INDEPENDENT_SHARE", AT_70)
     rows = with_written(n_independent=20, n_dependent=4)
     _, report = add_history(rows, "train")
     # 8 follow-ups + 4 written ones use history: round(12 * 0.7 / 0.3) = 28 ignore it, 20 of them written ones.
@@ -382,3 +390,12 @@ def test_arabizi_history_share_rose_and_the_gap_to_english_closed():
         with_history[group] += bool(read_prompt(row["messages"][0]["content"]).history)
     arabizi, english = with_history["arabizi"] / counts["arabizi"], with_history["english"] / counts["english"]
     assert arabizi > 0.25 and english - arabizi < 0.20
+
+
+def test_the_builder_aims_at_68_percent_her_ok_of_2026_11_23():
+    # at 70% the chat gaps' extra "ignore it" chats all went to English (Arabizi at its limit): her OK to aim lower
+    assert history.INDEPENDENT_SHARE == 0.68 and history.INDEPENDENT_RANGE == (0.65, 0.75)
+    rows = with_written(n_independent=20, n_dependent=4)
+    _, report = add_history(rows, "train")
+    # 8 follow-ups + 4 written ones use history: round(12 * 0.68 / 0.32) = round(25.5) = 26 ignore it
+    assert report["independent"] == 26 and report["with_history"] == 38

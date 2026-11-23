@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 
 from app.domain.assistant.prompt import Gender, UserNames, build_prompt
-from research.dataset import mix
+from research.dataset import history, mix
 from research.dataset.genders import PERIOD_QUESTIONS, UnformedReply
 from research.dataset.rerender import rerender, without_batch5_lines
 
@@ -76,7 +76,9 @@ def empty_batch5(data):
                      f"kinds_chats_{split}.jsonl", f"kinds_more_{split}.jsonl", f"months_{split}.jsonl",
                      f"shortcuts_{split}.jsonl", f"until_now_{split}.jsonl",
                      f"pharmacies_{split}.jsonl", f"chat_turns_{split}.jsonl",
-                     f"lira_{split}.jsonl", f"reask_{split}.jsonl", f"how_often_{split}.jsonl", f"texting_{split}.jsonl", f"new_kinds_{split}.jsonl", f"new_kinds_unknown_{split}.jsonl"):
+                     f"lira_{split}.jsonl", f"reask_{split}.jsonl", f"how_often_{split}.jsonl", f"texting_{split}.jsonl", f"new_kinds_{split}.jsonl", f"new_kinds_unknown_{split}.jsonl",
+                     f"chat_gaps_{split}.jsonl", f"named_years_{split}.jsonl", f"new_kinds_answers_{split}.jsonl",
+                     f"chat_answers_{split}.jsonl"):
             (data / "batch5" / name).write_text("", encoding="utf-8")
 
 
@@ -230,7 +232,8 @@ def test_the_mix_refuses_a_masculine_reply_with_no_approved_forms_and_writes_not
     assert not (data / "mix").exists()
 
 
-def test_the_mix_puts_earlier_exchanges_in_front_so_that_70_percent_of_chats_ignore_them(tmp_path):
+def test_the_mix_puts_earlier_exchanges_in_front_so_that_70_percent_of_chats_ignore_them(tmp_path, monkeypatch):
+    monkeypatch.setattr(history, "INDEPENDENT_SHARE", 0.70)  # worked out at 70%; the builder aims at 68% since 2026-11-23
     data = tmp_path / "data"
     rows = [stored(r, user=46) for r in balanced() + batch4_balanced() + part5_balanced()]
     for n, r in enumerate(rows):

@@ -59,13 +59,29 @@ def test_every_stored_turn_is_her_approved_line_with_its_own_gold():
             assert source["user"] == job["user"]
 
 
+def test_an_added_month_has_her_two_forms_as_more_versions():
+    for job in _of("G1B-N7") + _of("G1B-her"):
+        extra = VERSIONS[job["job_id"]][len(chat_gaps.VERSIONS):]
+        assert [v["language"] for v in extra] == ["arabizi", "arabizi"], job["job_id"]
+        assert re.fullmatch(r"2aren ma3on .+", extra[0]["lines"][-1]) and re.fullmatch(r"2arenle .+ ma3on", extra[1]["lines"][-1])
+        assert not re.search(r"(teshreen|kanoun)(?! el (awal|tene))", " ".join(v["lines"][-1] for v in extra))
+    bad = json.loads(json.dumps(VERSIONS))
+    job_id = _of("G1B-N7")[0]["job_id"]
+    bad[job_id][-1]["language"] = "english"  # more versions after the English one are Arabizi only
+    with pytest.raises(chat_gaps.ChatGapError):
+        chat_gaps.check_versions(JOBS, bad)
+
+
 def test_her_own_form_of_the_comparison_is_her_line_with_the_same_sql():
     her = [j for j in JOBS if j["kind"].endswith("-her")]
     assert len(her) == sum(chat_gaps.MORE.values())
     for job in her:
         first = job["turns"][0]
         forms = {f.format(x=w) for f in chat_gaps.HER_FORMS for _, _, w in chat_gaps.HER_ITEMS}
-        assert all(q in forms for lang, q in first["versions"] if lang != "english")
+        edits = chat_gaps.HER_FIRST_EDITS.get(job["job_id"], {})
+        asked = [q for lang, q in first["versions"] if lang != "english"]
+        assert all(q in forms or q in edits.values() for q in asked)
+        assert all(new in asked and old not in asked for old, new in edits.items())  # her edits are in, the old lines out
         assert first["reply"] == chat_gaps._n7_target(first["compared"], first["name"], chat_gaps.N7_SPAN)
         if first["compared"] == "category":  # "7a2" is a price: never for a category
             assert not any("7a2" in q for _, q in first["versions"])
@@ -204,7 +220,7 @@ def examples():
 
 
 def test_each_version_is_one_example_with_its_chat_in_front_as_the_mix_reads_it(examples):
-    assert len(examples) == 252 and Counter(e["labels"]["split"] for e in examples) == {"train": 228, "validation": 24}
+    assert len(examples) == 266 and Counter(e["labels"]["split"] for e in examples) == {"train": 240, "validation": 26}
     for example in examples:
         job = BY_ID[example["labels"]["spec"].rsplit(".", 1)[0]]
         parts = read_prompt(example["messages"][0]["content"])

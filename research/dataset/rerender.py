@@ -93,6 +93,7 @@ SHORTCUT_RULES = """
   how often I go, or the shop I usually go to (the most visited, bills and subscriptions left out). "What I
   usually buy" (aam jib, 3am jibon) is the items on the most receipts (at <shop>, if named), top 5."""  # the shortcut words (2026-11-22)
 CHAT_RULE = '\n- A new question about all spending (a total, spending by category, the top shop, a receipt count, a summary)\n  keeps only the earlier period, never the earlier item, shop or category. A short follow-up about another person,\n  the future, income or a budget ("w marti?", "w el shaher el jeye?") is UNSUPPORTED.'  # whole spending keeps only the period; refused follow-ups (2026-11-23)
+CHAT_GAPS_RULES = '\n- "There" (honik, hunik, la 3endon) and "that shop / restaurant" (hedek el ma7al, hedek el mat3am) are the one shop\n  the nearest earlier question filtered on; reply CLARIFY when no shop came earlier, when it named two (naming\n  them), or when "that restaurant" points to a shop that is not one. "The other one" (el tene, 3and el tene) is\n  the other of two shops named earlier.\n- After a comparison ("this month or last month?", "Spinneys or Carrefour?"), a new item, shop or category keeps\n  both sides; a new shop or month ("w ma3 Bou Khalil?", "2aren ma3on ayyar") is added as another side.\n- A follow-up that names something from an older question ("w el laban?") takes what it leaves out from that\n  question; "back to the first question" (berja3 la awal su2al) asks it again. Food alone ("w 3al akel?") asks\n  back: eating out or groceries.'  # the chat gaps: there / that shop / the other one, after a comparison, back to an older question (her review, 2026-11-23)
 PART4_PERIOD_RULE = """
   "The end of the month" is its 21st to its last day: this month (bi ekher heda el shaher), a named month
   (b ekher shaher teshreen) or the one just asked about (bi ekher hedek el shaher); reply CLARIFY for
@@ -158,7 +159,7 @@ def without_batch5_lines(prompt: str) -> str:
         prompt = prompt.replace(f"\n{line}\n", "\n", 1)
     for before, now in reversed(CHANGED_RULES):  # newest first: a newer pair may change an older one's text
         prompt = prompt.replace(now, before, 1)
-    return prompt.replace(NEW_RULE, "", 1).replace(PART4_RULES, "", 1).replace(PART4_PERIOD_RULE, "", 1).replace(SHORTCUT_RULES, "", 1).replace(CHAT_RULE, "", 1).replace(NEW_KINDS_RULES, "", 1)
+    return prompt.replace(NEW_RULE, "", 1).replace(PART4_RULES, "", 1).replace(PART4_PERIOD_RULE, "", 1).replace(SHORTCUT_RULES, "", 1).replace(CHAT_GAPS_RULES, "", 1).replace(CHAT_RULE, "", 1).replace(NEW_KINDS_RULES, "", 1)
 
 
 def rerender(example: dict) -> dict:

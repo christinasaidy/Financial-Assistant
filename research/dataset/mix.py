@@ -59,13 +59,16 @@ SOURCES = ("{split}.jsonl", "batch2/{split}.jsonl", "batch2/extras_{split}.jsonl
            "batch5/how_often_{split}.jsonl",  # "how often do I buy X": per month, the last 3 complete months (2026-11-23)
            "batch5/texting_{split}.jsonl",  # approved questions typed as people text: lower case, u / pls / 2day, typos (2026-11-23)
            "batch5/new_kinds_{split}.jsonl",  # the 15 missing question kinds, her review (2026-11-23)
-           "batch5/new_kinds_unknown_{split}.jsonl")  # the new kinds' shop questions asked by users without that shop (2026-11-23)
+           "batch5/new_kinds_unknown_{split}.jsonl",  # the new kinds' shop questions asked by users without that shop (2026-11-23)
+           "batch5/chat_gaps_{split}.jsonl",  # after a comparison, the other shop, back to an older question, that place (2026-11-23)
+           "batch5/named_years_{split}.jsonl")  # a named year: bi 2025, senet 2025, mn 2025 (2026-11-23)
 # Part 2 rebuilds every stored small-talk example (R1-R5) with a reply of its kind, so the stored ones are left out.
 SMALLTALK_SOURCE = "batch5/smalltalk_{split}.jsonl"
 SMALLTALK_TEMPLATES = frozenset({"R1", "R2", "R3", "R4", "R5"})
 # The answer step's examples (batch 5 part 2, 2026-11-20): their prompt is the answer prompt, already as the app
 # builds it, so they are not rebuilt, get no earlier exchanges and are not counted among the questions.
-ANSWER_SOURCES = ("batch5/answers_{split}.jsonl",)
+ANSWER_SOURCES = ("batch5/answers_{split}.jsonl", "batch5/new_kinds_answers_{split}.jsonl",  # the new kinds' answers
+                  "batch5/chat_answers_{split}.jsonl")  # answers that see the chat's earlier questions (2026-11-23)
 _QUESTION_LINE = re.compile(r"^Question: (.*)$", re.MULTILINE)
 
 

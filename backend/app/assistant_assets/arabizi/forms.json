@@ -909,6 +909,10 @@
    {
     "pattern": "(?<!\\w)(?:bel|bl|bi|b) ((?:\\w+ )?\\w+) li fetou(?!\\w)",
     "replacement": "bi ekher \\1"
+   },
+   {
+    "pattern": "(?<!\\w)(ro7t|re7t|rehet|reht|ru7t|rohet) la (?!(?:3and|3end|aand|3andon|3endon|aandon|3endo|3ando|honik|hunik)(?!\\w))",
+    "replacement": "\\1 aa "
    }
   ],
   "single_letters": {

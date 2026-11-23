@@ -739,7 +739,14 @@ def test_old_prompts_are_read_without_the_new_kinds_lines():
         assert line not in old, line
 
 
-from research.dataset.fixes import reply_spellings  # noqa: E402
+def test_old_prompts_are_read_without_the_chat_gap_lines():
+    """Every stored example was written before the chat-gap rules (2026-11-23): the block comes out whole."""
+    from research.dataset.rerender import CHAT_GAPS_RULES, CHAT_RULE
+
+    prompt = build_prompt("w ma3 ayyar?", NAMES, TODAY, (), gender=Gender.MAN)
+    old = without_batch5_lines(prompt)
+    assert CHAT_GAPS_RULES in prompt and CHAT_GAPS_RULES not in old and CHAT_RULE not in old
+    assert "honik" not in old and "2aren ma3on" not in old and "akel barra" not in old
 
 
 def test_her_rejected_spellings_left_in_stored_questions_are_fixed():
@@ -796,3 +803,37 @@ def test_teshreen_alone_is_asked_back_in_her_kanoun_forms():
     assert for_gender(reply, Gender.WOMAN) == "CLARIFY: azdik teshreen el awal aw teshreen el tene?"
     assert for_gender(reply, Gender.NOT_GIVEN) == "CLARIFY: teshreen el awal aw teshreen el tene?"
     assert for_gender(reply, Gender.MAN) == reply
+
+
+# Her chat-gap review answers (2026-11-23): "la" is not used for going to a place, except "la 3end X"; and "hay el
+# jem3a" is more likely than "he el jem3a" (both fine).
+
+
+@pytest.mark.parametrize(("stored", "fixed"), [
+    ("ok w kam marra ro7t la Market Chahine mn awal ayar?", "ok w kam marra ro7t aa Market Chahine mn awal ayar?"),
+    ("merci, w kam marra ro7t la Sephora el weekend li ata3?", "merci, w kam marra ro7t aa Sephora el weekend li ata3?"),
+    ("W 3edele kam mara rehet la Hallab mn 1 la 9 August", "W 3edele kam mara rehet aa Hallab mn 1 la 9 August"),
+])  # fmt: skip
+def test_going_to_a_place_is_aa_not_la(stored, fixed):
+    assert fixed_question(stored) == fixed and fixed_question(fixed) == fixed
+
+
+@pytest.mark.parametrize("kept", [
+    "kam marra ro7t la 3and Barbar hal shaher?",  # "la 3end X" is hers ("rehet la 3end Mcdonalds")
+    "w kam marra ro7t la 3endon?",
+    "w kam marra rehet la honik?",  # not asked yet
+    "berja3 la awal su2al",  # going back to a question, not to a place
+])  # fmt: skip
+def test_la_3end_and_other_las_stay(kept):
+    assert " la " in fixed_question(kept)
+
+
+def test_about_60_percent_of_he_el_jem3a_say_hay_and_running_it_again_changes_nothing():
+    questions = [f"aday sarafet 3a item {i} he el jem3a?" for i in range(600)]
+    fixed = [fixed_question(q) for q in questions]
+    share = sum("hay el jem3a" in f for f in fixed) / len(fixed)
+    assert 0.5 < share < 0.7 and any("he el jem3a" in f for f in fixed)
+    assert all(fixed_question(f) == f for f in fixed)
+    starts = {fixed_question(f"He el jemaa {i}, aday sarafet?").split(" ", 3)[:3] == ["Hay", "el", "jemaa"]
+              for i in range(40)}
+    assert starts == {True, False}  # a capital stays a capital

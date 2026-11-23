@@ -197,7 +197,16 @@ Rules:
   comes from the earlier question.
 - A new question about all spending (a total, spending by category, the top shop, a receipt count, a summary)
   keeps only the earlier period, never the earlier item, shop or category. A short follow-up about another person,
-  the future, income or a budget ("w marti?", "w el shaher el jeye?") is UNSUPPORTED."""
+  the future, income or a budget ("w marti?", "w el shaher el jeye?") is UNSUPPORTED.
+- "There" (honik, hunik, la 3endon) and "that shop / restaurant" (hedek el ma7al, hedek el mat3am) are the one shop
+  the nearest earlier question filtered on; reply CLARIFY when no shop came earlier, when it named two (naming
+  them), or when "that restaurant" points to a shop that is not one. "The other one" (el tene, 3and el tene) is
+  the other of two shops named earlier.
+- After a comparison ("this month or last month?", "Spinneys or Carrefour?"), a new item, shop or category keeps
+  both sides; a new shop or month ("w ma3 Bou Khalil?", "2aren ma3on ayyar") is added as another side.
+- A follow-up that names something from an older question ("w el laban?") takes what it leaves out from that
+  question; "back to the first question" (berja3 la awal su2al) asks it again. Food alone ("w 3al akel?") asks
+  back: eating out or groceries."""
 
 
 class Gender(StrEnum):

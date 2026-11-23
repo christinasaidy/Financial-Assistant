@@ -10,7 +10,8 @@ Decided with Christina on 2026-11-17/18 (agent_documentation/PROGRESS.md):
   are given first: her OK of 2026-11-23, Arabizi had history on 21% vs English 56%), and at least one Arabizi
   version keeps none.
 - Among the examples with history about 70% ignore it (a new question that states what it needs; a refusal; thanks;
-  "ma fhemet") and about 30% use it (follow-ups). The share is checked: 65-75%.
+  "ma fhemet") and about 30% use it (follow-ups). The share is checked: 65-75%. The builder aims at 68% (her OK of
+  2026-11-23: at 70%, the Arabizi questions at their limit, the chat gaps' extra ones all went to English).
 - 1-6 earlier exchanges, 35 / 25 / 17 / 11 / 7 / 5%, under the app's own limits: the history goes through the app's
   `recent_exchanges` (6 exchanges, 6,000 characters), so it is exactly what the app would send.
 - English follow-ups (their earlier question is already in front) get older exchanges in front of about a third.
@@ -44,7 +45,7 @@ from research.dataset.users import gender_of
 MAX_EXCHANGES = 6  # the app's DEFAULT_HISTORY_EXCHANGES
 MAX_CHARACTERS = 6000  # the app's DEFAULT_HISTORY_CHARACTERS
 LENGTHS = ((1, 0.35), (2, 0.25), (3, 0.17), (4, 0.11), (5, 0.07), (6, 0.05))
-INDEPENDENT_SHARE = 0.70
+INDEPENDENT_SHARE = 0.68  # was 0.70; her OK 2026-11-23: the chat gaps' ~260 chats drew ~600 English "ignore it" ones
 INDEPENDENT_RANGE = (0.65, 0.75)
 SQL_SHARE = 0.70
 SAME_LANGUAGE = 0.80

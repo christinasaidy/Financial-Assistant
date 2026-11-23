@@ -402,6 +402,21 @@ def test_the_new_kinds_rules_follow_the_last_receipt_rule():
     assert "with no period, the last 6 complete months and this one" in prompt
 
 
+def test_the_chat_gap_rules_come_after_the_whole_spending_rule():
+    """Her chat-gap decisions (2026-11-23): there / that shop / the other one, after a comparison (a new month is
+    another side), back to an older question, and food alone asks back."""
+    prompt = build_prompt("w ma3 ayyar?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    start = prompt.index("- A new question about all spending")
+    for rule in ('- "There" (honik, hunik, la 3endon) and "that shop / restaurant"',
+                 '"The other one" (el tene, 3and el tene) is\n  the other of two shops named earlier.',
+                 '- After a comparison ("this month or last month?", "Spinneys or Carrefour?")',
+                 '("w ma3 Bou Khalil?", "2aren ma3on ayyar") is added as another side.',
+                 '"back to the first question" (berja3 la awal su2al) asks it again.',
+                 'Food alone ("w 3al akel?") asks\n  back: eating out or groceries.'):
+        assert start < prompt.index(rule) < prompt.index("Today:"), rule
+    assert "rje3" not in prompt
+
+
 def test_the_answer_prompt_lists_the_chats_earlier_questions_only_when_there_are_some():
     """Her decision (2026-11-23): the answer step sees the chat's earlier questions, so "w el shaher el madi?" can be
     answered about the right thing; with none the prompt is exactly as before (the stored answer examples)."""

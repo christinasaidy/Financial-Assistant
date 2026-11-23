@@ -84,7 +84,11 @@ QUESTION_WORDS = ((re.compile(r"(?<!\w)man2ish(?!\w)", re.IGNORECASE), "mana2ish
                   (re.compile(r"(?<!\w)jem3at(?!\w)", re.IGNORECASE), "jema3"),
                   (re.compile(r"(?<!\w)3alla2at(?!\w)", re.IGNORECASE), "3ela2at"),
                   (re.compile(r"(?<!\w)ekhe(?!\w)", re.IGNORECASE), "khaye"),  # my brother: her "khaye" (2026-11-23)
-                  (re.compile(r"(?<!\w)(?:bel|bl|bi|b) ((?:\w+ )?\w+) li fetou(?!\w)", re.IGNORECASE), r"bi ekher \1"))
+                  (re.compile(r"(?<!\w)(?:bel|bl|bi|b) ((?:\w+ )?\w+) li fetou(?!\w)", re.IGNORECASE), r"bi ekher \1"),
+                  # "la" is not used for going to a place (her, 2026-11-23: "ro7t aa / jit aa / ro7t aand X"); only
+                  # "la 3end X" is ("rehet la 3end Mcdonalds"). "la honik" is left as it is (not asked yet)
+                  (re.compile(r"(?<!\w)(ro7t|re7t|rehet|reht|ru7t|rohet) la (?!(?:3and|3end|aand|3andon|3endon|aandon|"
+                              r"3endo|3ando|honik|hunik)(?!\w))", re.IGNORECASE), r"\1 aa "))
 QUESTION_RULES = (batch1_cleanup.sarfet, batch1_cleanup.kam_money, batch1_cleanup.rejected_word, batch1_cleanup.dual,
                   batch1_cleanup.period)  # batch 1's order
 
@@ -115,12 +119,28 @@ _DIGITS = re.compile(rf"(?<![\w.])(3|4|5|6|10) ({_PERIOD_NOUNS})(?!\w)", re.IGNO
 _WORDS = re.compile(rf"(?<!\w)(tlet|arba3|khames|khamst|set|3ashr) ({_PERIOD_NOUNS})(?!\w)", re.IGNORECASE)
 _AS_DIGITS = {"tlet": "3", "arba3": "4", "khames": "5", "khamst": "5", "set": "6", "3ashr": "10"}
 
+# - This week (her, 2026-11-23: "hay el jem3a is more likely to be used than he el jem3a", both fine): the mix had he 32
+#   / hay 2. About 60% of the questions with "he el jem3a / jemaa" say "hay el ..." (a hash of the usual form, which
+#   reads hay as he, picks which, so no other pick changes and running it again changes nothing).
+_HE_JEM3A = re.compile(r"(?<!\w)(h)e el (jem3a|jemaa)(?!\w)", re.IGNORECASE)
+_HAY_JEM3A = re.compile(r"(?<!\w)hay el (jem3a|jemaa)(?!\w)")
+HAY_SHARE = 6  # in 10
+
+
+def hay_el_jem3a(question: str) -> str:
+    if not _HE_JEM3A.search(question):
+        return question
+    if int(hashlib.sha256(f"hay/{_usual(question)}".encode("utf-8")).hexdigest(), 16) % 10 >= HAY_SHARE:
+        return question
+    return _HE_JEM3A.sub(lambda m: f"{m.group(1)}ay el {m.group(2)}", question)
+
 
 def _usual(question: str) -> str:
     """The question in lower case with sho / mish / mesh written shu / msh and numbers before a period in digits:
     what the hash-picked fixes read, so none changes what another picks and running them again changes nothing."""
     q = re.sub(r"(?<!\w)(mish|mesh)(?!\w)", "msh", re.sub(r"(?<!\w)sho(?!\w)", "shu", question.lower()))
     q = re.sub(r"(?<!\w)bs(?!\w)", "bas", q)
+    q = _HAY_JEM3A.sub(r"he el \1", q)
     return _WORDS.sub(lambda m: f"{_AS_DIGITS[m.group(1)]} {m.group(2)}", q)
 
 
@@ -170,7 +190,7 @@ def fixed_question(question: str) -> str:
         question = rule(question)
     for word, fixed in QUESTION_WORDS:
         question = word.sub(fixed, question)
-    return numbers_in_words(her_spellings(single_letters(question)))
+    return hay_el_jem3a(numbers_in_words(her_spellings(single_letters(question))))
 
 
 # - Capitals (plan item A4, 2026-11-23): an iPhone starts a message with a capital, but the stored Arabizi / mixed

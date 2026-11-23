@@ -71,6 +71,14 @@ HER_ITEMS = (("item", "bread", "khebez"), ("item", "laban", "laban"), ("item", "
              ("item", "tuna", "ton"), ("item", "olives", "zaytoun"), ("item", "feta", "feta"),
              ("category", "Groceries", "groceries"), ("category", "Shopping", "shopping"),
              ("category", "Transport", "transport"), ("category", "Dining", "mata3em"))
+# Her edits of her-form first turns in her review (chat_gaps_review_more.md, 2026-11-23): chat -> {line: her line}
+HER_FIRST_EDITS = {
+    "b5-cg-h-0": {"aya shaher dafa3et aktar 7a2 khebez, heda aw li ablo?": "aya shaher dafa3et aktar 7a2 khobez, heda aw li ablo?",
+                  "aya shaher dafa3et aktar 3al khebez, heda aw li ablo?": "aya shaher dafa3et aktar 3al khebz, heda aw li ablo?"},
+    "b5-cg-h-7": {"aya shaher dafa3et aktar 7a2 tawouk, heda aw li ablo?":
+                  "aya shaher dafa3et aktar 7a2 tawouk, hayda shaher aw li ablo?",
+                  "aya shaher dafa3et aktar 3al tawouk, heda aw li ablo?": "aya shaher dafa3et aktar 3al tawouk, ekher shaher aw halae?"},
+}  # fmt: skip
 MORE = {"G1A": 3, "G1B": 3, "G1K": 2}  # her-form chats (train), ids b5-cg-h-N  # "akel" (food) is either (her "idk", 2026-11-23)
 VERSIONS = ("arabizi", "arabizi", "arabizi", "english")  # 3 Arabizi or mixed, 1 English, as part 1
 N7_SPAN = ("receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' "
@@ -434,6 +442,8 @@ def her_form_jobs() -> list[dict]:
                 compared, name, word = rng.choice(options)
                 usable = HER_FORMS if compared == "item" else tuple(f for f in HER_FORMS if "7a2" not in f)  # "7a2" is a price
                 forms = [usable[(len(jobs) + k) % len(usable)].format(x=word) for k in range(3)]
+                edits = HER_FIRST_EDITS.get(f"b5-cg-h-{len(jobs)}", {})
+                forms = [edits.get(f, f) for f in forms]
                 on = name.lower() if compared == "category" else name
                 first = {"who": "stored", "spec": f"her-form-{len(jobs)}", "template": "N7", "her_form": True,
                          "reply": _n7_target(compared, name, N7_SPAN), "compared": compared, "name": name,
@@ -611,8 +621,10 @@ def check_versions(jobs: list[dict], versions: dict) -> None:
         raise ChatGapError(f"versions for {sorted(set(versions) ^ set(by_id))[:5]} do not match the plan")
     for job_id, found in versions.items():
         job = by_id[job_id]
-        if len(found) != len(VERSIONS) or [v["language"] == "english" for v in found] != [x == "english" for x in VERSIONS]:
-            raise ChatGapError(f"{job_id}: {len(VERSIONS)} versions, the last one English")
+        head = found[: len(VERSIONS)]
+        if len(head) != len(VERSIONS) or [v["language"] == "english" for v in head] != [x == "english" for x in VERSIONS] \
+                or any(v["language"] == "english" for v in found[len(VERSIONS):]):
+            raise ChatGapError(f"{job_id}: {len(VERSIONS)} versions, the last one English (more after it only in Arabizi)")
         for v in found:
             if len(v["lines"]) != len(_new_turns(job)):
                 raise ChatGapError(f"{job_id}: a line for each new turn")
