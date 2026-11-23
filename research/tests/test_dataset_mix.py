@@ -76,7 +76,7 @@ def empty_batch5(data):
                      f"kinds_chats_{split}.jsonl", f"kinds_more_{split}.jsonl", f"months_{split}.jsonl",
                      f"shortcuts_{split}.jsonl", f"until_now_{split}.jsonl",
                      f"pharmacies_{split}.jsonl", f"chat_turns_{split}.jsonl",
-                     f"lira_{split}.jsonl"):
+                     f"lira_{split}.jsonl", f"reask_{split}.jsonl"):
             (data / "batch5" / name).write_text("", encoding="utf-8")
 
 
