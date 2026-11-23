@@ -31,6 +31,7 @@ from research.dataset.users import gender_of
 SEED = "fyp-dataset/batch5-shop-names"
 SWAP_SHARE, MOST_ANSWERS, PAD_LEAST, PAD_MOST = 0.3, 3, 20, 100
 LOWER_SHARE = 0.25  # questions typing a listed shop in lower case, as on a phone (the words audit, 2026-11-22)
+UNPADDED_SHARE = 0.15  # prompts keeping the user's own (short) shop list, not padded to 20-100 (2026-11-23)
 ASK_BACK_ONLY = ("McDonald's", "Sushi Co", "Maliks", "Dunkin", "Grand Cinemas", "Virgin Megastore", "Feel22",
                  "IQOS Boutique")  # fmt: skip
 SURNAMES = (
@@ -103,6 +104,11 @@ def pool(kind: str, held_out: bool = False) -> list[str]:
 
 
 POOLS = {kind: pool(kind) for kind in PRINTED}
+
+
+def unpadded(split: str, index: int) -> bool:
+    """Whether the mix's row `index` keeps the user's own shop list (its own draw: no other pick moves)."""
+    return random.Random(f"{SEED}/unpadded/{split}/{index}").random() < UNPADDED_SHARE
 
 
 def _spellings(shop: str) -> list[str]:
@@ -185,6 +191,8 @@ class Swapper:
         mentioned = {SHOPS[s]["kind"] for s in SHOPS if any(_named(x, s) for x in questions + replies)}
         mentioned |= {SHOPS[s]["kind"] for s in mapping}
         target = rng.randint(PAD_LEAST, PAD_MOST)
+        if unpadded(self.split, index):
+            target = 0  # a new user's short list, as the app shows it (plan item A5, 2026-11-23)
         kinds = [k for k in PRINTED if k not in mentioned and k != "pharmacy"]
         padded = 0
         while len(vendors) < target and kinds:

@@ -30,11 +30,14 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from research.dataset.fixes import fixed_question, history_problem, wrong_gold
+from app.domain.assistant.prompt import build_prompt
+
+from research.dataset.fixes import capitalised, fixed_question, history_problem, wrong_gold
 from research.dataset.shop_names import Swapper
 from research.dataset.genders import UnformedReply
 from research.dataset.history import HistoryError, add_history, history_report
 from research.dataset.rerender import UnreadablePrompt, read_prompt, rerender
+from research.dataset.users import gender_of
 
 DATA_DIR = Path(__file__).parent / "data"
 SPLITS = ("train", "validation")
@@ -223,10 +226,28 @@ def _without_bad_history(row: dict, stored: dict) -> dict | None:
     return None if read_prompt(stored["messages"][0]["content"]).history else stored
 
 
+def with_capital(row: dict) -> dict:
+    """The row's question with a capital first letter about 30% of the time, as an iPhone types it (plan item A4,
+    2026-11-23; fixes.capitalised picks); labels gain "capital". Only the question being answered: run with the
+    other typing effects (after the shop swap), not by fixed_question, so the stored fixes stay as reviewed."""
+    if row["labels"]["kind"] == "answer":
+        return row
+    try:
+        parts = read_prompt(row["messages"][0]["content"])
+    except UnreadablePrompt:
+        return row
+    question = capitalised(parts.question)
+    if question == parts.question:
+        return row
+    prompt = build_prompt(question, parts.names, parts.today, parts.history, gender=gender_of(row["labels"]["user"]))
+    return {**row, "messages": [{**row["messages"][0], "content": prompt}, *row["messages"][1:]],
+            "labels": {**row["labels"], "capital": True}}
+
+
 def build_mix(data_dir: Path = DATA_DIR, out_dir: Path | None = None, swap_shops: bool = True) -> dict[str, int]:
     """Every batch, whole, shuffled with a fixed seed. Refuses (CoverageError) before writing anything if the
     training split misses a threshold. `swap_shops` (on in the real mix): made-up shop names and padded lists
-    (shop_names.py, 2026-11-22); tests of the batches themselves turn it off."""
+    (shop_names.py, 2026-11-22) and capitals (with_capital, 2026-11-23); tests of the batches themselves turn it off."""
     out_dir = out_dir or data_dir / "mix"
     splits = {}
     for split in SPLITS:
@@ -241,7 +262,7 @@ def build_mix(data_dir: Path = DATA_DIR, out_dir: Path | None = None, swap_shops
         rebuilt = [row for row in (_without_bad_history(new, old) for new, old in zip(rebuilt, before)) if row]
         swapper = Swapper(split)  # made-up shop names and padded lists (2026-11-22)
         if swap_shops:
-            rebuilt = [swapper.swapped(row, index) for index, row in enumerate(rebuilt)]
+            rebuilt = [with_capital(swapper.swapped(row, index)) for index, row in enumerate(rebuilt)]
         answers = [with_fixed_question(json.loads(line)) for source in ANSWER_SOURCES
                    for line in (data_dir / source.format(split=split)).read_text(encoding="utf-8").splitlines()
                    if line.strip()]  # fmt: skip

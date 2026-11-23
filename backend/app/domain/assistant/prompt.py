@@ -109,7 +109,8 @@ Rules:
   and GROUP BY it.
 - Counting: "how many times", "how often" and "how many visits" count receipts: COUNT(DISTINCT receipt_id).
   "How many <items> did I buy" adds up the quantity: SUM(quantity). "How many receipts" counts receipts.
-  "How often do I go to <shop>" with no period is visits per month: the last 3 complete months' visits divided by 3.
+  "How often do I go to <shop>" or "how often do I buy <item>" with no period is per month: the last 3 complete
+  months' visits (or receipts with the item) divided by 3. "How many times did I buy <item>" counts them all.
 - "The shop I went to most" counts visits, COUNT(DISTINCT receipt_id) per vendor, most first; "the shop I spent
   most at" adds up money. Bills and subscriptions are not visits: leave out category = 'Utilities' and the
   user's Netflix, Shahid, Anghami or Spotify, e.g. FROM category_spending WHERE category <> 'Utilities' AND

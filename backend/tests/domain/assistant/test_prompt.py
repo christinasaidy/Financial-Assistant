@@ -300,8 +300,10 @@ def test_the_prompt_states_the_batch4_conventions():  # approved 2026-11-16, wor
     assert ('  "Since summer" (mn el sayfiye) starts on 1 June of the most recent summer: '
             "receipt_date >= '<that date>'.\n") in prompt  # fmt: skip
     assert '  Reply CLARIFY for "the beginning of the month" (bi awal el shaher).\n' in prompt
-    assert ('  "How often do I go to <shop>" with no period is visits per month: the last 3 complete months\' visits '
-            "divided by 3.\n") in prompt  # fmt: skip
+    # Items too, and "how many times did I buy" stays all of them (her ruling, 2026-11-23)
+    assert ('  "How often do I go to <shop>" or "how often do I buy <item>" with no period is per month: the last 3 '
+            "complete\n  months' visits (or receipts with the item) divided by 3. \"How many times did I buy <item>\" "
+            "counts them all.\n") in prompt  # fmt: skip
     # The pharmacy line, reworded by her rulings of 2026-11-22 (test_the_pharmacy_rule_asks_which_when_the_user_has_two)
     assert '  A pharmacy (pharmacie): "saydaliyet X" / "Pharmacie X" is that one shop;' in prompt
     assert '- "When was the last time I bought X / went to <shop>": the latest date, MAX(receipt_date).\n' in prompt

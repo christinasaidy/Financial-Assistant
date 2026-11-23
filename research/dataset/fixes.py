@@ -166,6 +166,21 @@ def fixed_question(question: str) -> str:
     return numbers_in_words(her_spellings(single_letters(question)))
 
 
+# - Capitals (plan item A4, 2026-11-23): an iPhone starts a message with a capital, but the stored Arabizi / mixed
+#   questions start in lower case. About 30% of the questions starting with a lower-case letter get a capital first
+#   letter (a hash of the usual form picks; it is read in lower case, so no other pick changes). Applied when the
+#   mix is built, with the other typing effects (shop_names.Swapper), not in fixed_question.
+CAPITAL_SHARE = 3  # in 10
+
+
+def capitalised(question: str) -> str:
+    if not question[:1].islower():
+        return question
+    if int(hashlib.sha256(f"capital/{_usual(question)}".encode("utf-8")).hexdigest(), 16) % 10 >= CAPITAL_SHARE:
+        return question
+    return question[0].upper() + question[1:]
+
+
 # - Reply words (her rulings, 2026-11-23): table C's man reply says "adde sarafet" (it said "sarfet", approved before
 #   her "sarfet is wrong"); stored replies are changed before their gender form is looked up. And fawatirak /
 #   fawatirik are correct but fwatirak / fwatirik a bit more common: about 60% of the replies that use them say

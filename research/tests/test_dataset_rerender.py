@@ -621,3 +621,22 @@ def test_a_stored_table_c_reply_says_sarafet_before_its_gender_form_is_looked_up
     stored = "REPLY: fie jewbak 3an masroufak men fawatirak: adde sarfet, aa shu, wen"
     assert stored_reply_words(stored) == "REPLY: fie jewbak 3an masroufak men fawatirak: adde sarafet, aa shu, wen"
     assert for_gender(stored_reply_words(stored), Gender.WOMAN).endswith("adde sarafte, aa shu, wen")
+
+
+from research.dataset.fixes import capitalised, fixed_question  # noqa: E402
+
+
+def test_about_30_percent_of_questions_starting_in_lower_case_get_a_capital_and_nothing_else_changes():
+    questions = [f"aday sarafet {i} hal shaher?" for i in range(1000)]
+    fixed = [capitalised(q) for q in questions]
+    share = sum(f != q for f, q in zip(fixed, questions)) / len(questions)
+    assert 0.25 <= share <= 0.35
+    assert all(f == q or f == "A" + q[1:] for f, q in zip(fixed, questions))
+    assert capitalised("Shu sarafet?") == "Shu sarafet?" and capitalised("3a shu sarafet?") == "3a shu sarafet?"
+
+
+def test_the_question_fix_itself_never_adds_a_capital():
+    """Capitals are a typing effect, added when the mix is built (shop_names.Swapper), so the stored fixes stay as
+    reviewed."""
+    questions = [f"sho {w} sarafet ekher 3 shhour {i}?" for w in ("mish", "bas", "") for i in range(300)]
+    assert all(fixed_question(q)[0].islower() for q in questions)
