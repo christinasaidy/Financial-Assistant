@@ -267,11 +267,13 @@ def test_the_prompt_states_the_batch3_conventions():  # approved 2026-11-15, wor
     assert 'Reply CLARIFY for "lately" (hal fatra) with no period.' in prompt
     assert ("- A kind of shop: restaurants are the vendors of Dining spending, supermarkets of Groceries spending; use\n"
             "  category_spending, e.g. COUNT(DISTINCT receipt_id) ... WHERE category = 'Dining'.") in prompt  # fmt: skip
-    # Changed requirement, approved by the user on 2026-11-19 (batch 5): bills and subscriptions are not visits.
+    # Changed requirement, approved by the user on 2026-11-19 (batch 5): bills and subscriptions are not visits;
+    # and on 2026-11-23: a bill's rounding line is not a visit either.
     assert ('- "The shop I went to most" counts visits, COUNT(DISTINCT receipt_id) per vendor, most first; "the shop I '
-            "spent\n  most at\" adds up money. Bills and subscriptions are not visits: leave out category = 'Utilities' "
-            "and the\n  user's Netflix, Shahid, Anghami or Spotify, e.g. FROM category_spending WHERE category <> "
-            "'Utilities' AND\n  vendor NOT IN ('Anghami').") in prompt  # fmt: skip
+            "spent\n  most at\" adds up money. Bills and subscriptions are not visits: leave out the categories "
+            "'Utilities' and\n  'Tax, discounts & rounding' (a bill's rounding line) and the user's Netflix, Shahid, "
+            "Anghami or Spotify, e.g.\n  FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & "
+            "rounding') AND vendor NOT IN\n  ('Anghami').") in prompt  # fmt: skip
     assert ('- "List what I bought / spent": the purchases, with receipt_date, vendor, item_name, currency and '
             "line_total, by\n  date.") in prompt  # fmt: skip
     assert ("- The cheapest or priciest shop for an item, with no shops named: compare every shop it was bought at "

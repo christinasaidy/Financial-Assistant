@@ -329,13 +329,16 @@ TOP_VISITED = ("SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM receipt
 
 
 def test_the_shop_visited_most_leaves_out_bills_and_the_users_subscriptions():
-    """Approved by Christina on 2026-11-19 (option B): one user's top shop was Anghami."""
+    """Approved by Christina on 2026-11-19 (option B): one user's top shop was Anghami. Since her ruling of
+    2026-11-23, a bill's rounding line is left out too (category NOT IN ('Utilities', 'Tax, discounts & rounding'))."""
     period = TOP_VISITED.split(" WHERE ", 1)[1].split(" GROUP BY")[0]
     assert fixed_reply(TOP_VISITED, ["Spinneys", "Anghami", "Netflix", "EDL"]) == (
-        "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category <> 'Utilities' "
+        "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN "
+        "('Utilities', 'Tax, discounts & rounding') "
         f"AND vendor NOT IN ('Netflix', 'Anghami') AND {period} GROUP BY vendor ORDER BY visits DESC LIMIT 1")
     assert fixed_reply(TOP_VISITED, ["Spinneys"]) == (
-        "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category <> 'Utilities' "
+        "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN "
+        "('Utilities', 'Tax, discounts & rounding') "
         f"AND {period} GROUP BY vendor ORDER BY visits DESC LIMIT 1")
     assert fixed_reply(fixed_reply(TOP_VISITED, ["Anghami"]), ["Anghami"]) == fixed_reply(TOP_VISITED, ["Anghami"])
 
@@ -353,7 +356,11 @@ def test_the_shop_rule_now_says_bills_and_subscriptions_are_not_visits():
     from research.dataset.rerender import CHANGED_RULES
 
     before, now = CHANGED_RULES[1]
-    assert now in INSTRUCTIONS and "Bills and subscriptions are not visits" in now  # the old text begins the new
+    # 2026-11-23 (her ruling, a bill's rounding line): the rule changed again; the newest pair takes the 11-19 text
+    # to today's, and today's text still says bills and subscriptions are not visits
+    assert CHANGED_RULES[-1][0] == now
+    now = CHANGED_RULES[-1][1]
+    assert now in INSTRUCTIONS and "Bills and subscriptions are not visits" in now
     old = old_example(MAN, "aya ma7al rehet aktar hal shaher?", TOP_VISITED)
     new = rerender(old)
     assert now in new["messages"][0]["content"]
@@ -684,3 +691,37 @@ def test_in_the_mix_the_two_lines_ask_the_period_and_no_refused_line_asks_where_
                 if earlier.question[0].lower() + earlier.question[1:] in ANSWERABLE_ADVICE:
                     assert earlier.reply.startswith("CLARIFY:")
     assert found >= 2
+
+
+from research.dataset.fixes import NOT_BILLS  # noqa: E402
+
+
+def test_a_bills_rounding_line_is_not_a_visit_and_only_counts_change():
+    """Her ruling (2026-11-23): category <> 'Utilities' still counted a bill's receipt by its rounding row."""
+    visits = ("SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category <> 'Utilities' "
+              "AND vendor NOT IN ('Anghami') GROUP BY vendor ORDER BY visits DESC")  # fmt: skip
+    assert fixed_reply(visits) == visits.replace("category <> 'Utilities'", NOT_BILLS)
+    assert fixed_reply(fixed_reply(visits)) == fixed_reply(visits)
+    money = ("SELECT currency, SUM(amount) AS total_spent FROM category_spending WHERE category <> 'Utilities' "
+             "GROUP BY currency")  # money without the bills keeps its rounding: it was paid
+    items = ("SELECT item_name, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE category <> 'Utilities' "
+             "GROUP BY item_name")  # purchases have no rounding rows
+    assert fixed_reply(money) == money and fixed_reply(items) == items
+
+
+def test_in_the_mix_no_count_over_category_spending_keeps_the_old_bills_clause():
+    import json as _json
+
+    from research.dataset.build import DATA_DIR
+
+    new = 0
+    for split in ("train", "validation"):
+        for line in (DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
+            row = _json.loads(line)
+            if row["labels"]["kind"] == "answer":
+                continue
+            assert "category <> 'Utilities'" not in row["messages"][0]["content"].split("The user's items:")[1]
+            reply = row["messages"][1]["content"]
+            assert not ("FROM category_spending" in reply and "category <> 'Utilities'" in reply)
+            new += NOT_BILLS in reply
+    assert new > 150

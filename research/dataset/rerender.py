@@ -51,6 +51,9 @@ CHANGED_RULES = ((
     '- UNSUPPORTED, when the receipts cannot answer it (budgets, predictions, prices in shops in general, anything else);\n'
     '  when the question also asks for advice ("w kif bwafir?"), answer the part the receipts can answer; if that\n'
     '  part names no period, CLARIFY the period.\n')
+, (  # a bill's rounding line (2026-11-23): changes the visits rule above; read newest first
+    '- "The shop I went to most" counts visits, COUNT(DISTINCT receipt_id) per vendor, most first; "the shop I spent\n  most at" adds up money. Bills and subscriptions are not visits: leave out category = \'Utilities\' and the\n  user\'s Netflix, Shahid, Anghami or Spotify, e.g. FROM category_spending WHERE category <> \'Utilities\' AND\n  vendor NOT IN (\'Anghami\').',
+    '- "The shop I went to most" counts visits, COUNT(DISTINCT receipt_id) per vendor, most first; "the shop I spent\n  most at" adds up money. Bills and subscriptions are not visits: leave out the categories \'Utilities\' and\n  \'Tax, discounts & rounding\' (a bill\'s rounding line) and the user\'s Netflix, Shahid, Anghami or Spotify, e.g.\n  FROM category_spending WHERE category NOT IN (\'Utilities\', \'Tax, discounts & rounding\') AND vendor NOT IN\n  (\'Anghami\').')
 )  # fmt: skip
 
 
@@ -136,7 +139,7 @@ def without_batch5_lines(prompt: str) -> str:
     """The prompt as batches 1-4 wrote it: no gender line, no new rules, the changed rules as they were."""
     for line in GENDER_LINES.values():
         prompt = prompt.replace(f"\n{line}\n", "\n", 1)
-    for before, now in CHANGED_RULES:
+    for before, now in reversed(CHANGED_RULES):  # newest first: a newer pair may change an older one's text
         prompt = prompt.replace(now, before, 1)
     return prompt.replace(NEW_RULE, "", 1).replace(PART4_RULES, "", 1).replace(PART4_PERIOD_RULE, "", 1).replace(SHORTCUT_RULES, "", 1).replace(CHAT_RULE, "", 1)
 

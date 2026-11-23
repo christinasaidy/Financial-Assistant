@@ -205,10 +205,23 @@ def reply_spellings(reply: str, question: str) -> str:
     return _FAWATIR.sub(lambda m: "fwatir" + m.group(1), reply)
 
 
+# - A bill's rounding line is not a visit either (her ruling, 2026-11-23, found by the new-kinds work): the approved
+#   clause category <> 'Utilities' still counted a bill's receipt through its 'Tax, discounts & rounding' row (one
+#   user: EDL 3, Ogero 3 "visits"). Counts over category_spending leave both categories out.
+_BILLS_CLAUSE = "category <> 'Utilities'"
+NOT_BILLS = "category NOT IN ('Utilities', 'Tax, discounts & rounding')"
+
+
+def _no_rounding_visits(reply: str) -> str:
+    if reply.startswith("SELECT") and "FROM category_spending" in reply and "COUNT(" in reply:
+        return reply.replace(_BILLS_CLAUSE, NOT_BILLS)
+    return reply
+
+
 def fixed_reply(reply: str, vendors=()) -> str:
     """The gold reply with every approved fix applied (`vendors`: the user's, as the prompt lists them); any other
     reply is returned as it is."""
-    return _top_visited(_price_change(_VISITS_PER_MONTH.sub(_WITH_VISITS, stored_reply_words(reply), count=1)), vendors)
+    return _no_rounding_visits(_top_visited(_price_change(_VISITS_PER_MONTH.sub(_WITH_VISITS, stored_reply_words(reply), count=1)), vendors))
 
 
 # - "The pharmacy" when the user has two (her ruling, 2026-11-22): a stored question about "el saydaliye / pharmacie /

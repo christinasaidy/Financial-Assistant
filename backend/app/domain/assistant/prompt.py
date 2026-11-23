@@ -114,9 +114,10 @@ Rules:
   "How often do I go to <shop>" or "how often do I buy <item>" with no period is per month: the last 3 complete
   months' visits (or receipts with the item) divided by 3. "How many times did I buy <item>" counts them all.
 - "The shop I went to most" counts visits, COUNT(DISTINCT receipt_id) per vendor, most first; "the shop I spent
-  most at" adds up money. Bills and subscriptions are not visits: leave out category = 'Utilities' and the
-  user's Netflix, Shahid, Anghami or Spotify, e.g. FROM category_spending WHERE category <> 'Utilities' AND
-  vendor NOT IN ('Anghami').
+  most at" adds up money. Bills and subscriptions are not visits: leave out the categories 'Utilities' and
+  'Tax, discounts & rounding' (a bill's rounding line) and the user's Netflix, Shahid, Anghami or Spotify, e.g.
+  FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN
+  ('Anghami').
 - For amounts, GROUP BY currency and return both the amount and its USD value, e.g.
   SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd ... GROUP BY currency.
   If the user asks for dollars ("bel dollar"), return only the USD value. In lira ("bel lira", "bl lira", "bel LBP"),
