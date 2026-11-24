@@ -171,3 +171,22 @@ def test_a_line_that_fails_a_check_is_refused(question, reply, message):
     with pytest.raises(SmalltalkError, match=message):
         smalltalk._check_line("x", "arabizi", question, reply)
     smalltalk._check_line("x", "arabizi", "merci", "REPLY: Walaw")  # a good line passes
+
+
+OLD_COMPLAINT = "REPLY: Ma3ak 7a2, kel shi sar ghale! Badak tshuf 3a shu ra7 aktar shi masari?"
+
+
+@pytest.mark.parametrize("gender, expected", [
+    (Gender.MAN, "REPLY: Ma3ak 7a2, kel shi sar ghale! Badak farjik 3a shu sarafet aktar shi?"),
+    (Gender.WOMAN, "REPLY: Ma3ik 7a2, kel shi sar ghale! Badik farjike aa shu sarafti aktar shi?"),
+    (Gender.NOT_GIVEN, "REPLY: Kel shi sar ghale!"),
+])
+def test_a_stored_everything_is_expensive_reply_gets_her_offer_of_2026_11_24(gender, expected):
+    assert genders.for_gender(OLD_COMPLAINT, gender) == expected
+    assert genders.for_gender(SMALLTALK[27].man, gender) == expected
+
+
+def test_no_reply_says_ra7_aktar_shi_any_more():
+    texts = [text for forms in genders._ALL_FORMS for text in (forms.man, forms.woman, forms.not_given)]
+    assert not [text for text in texts if "ra7 aktar shi" in text]
+    assert SMALLTALK[28].not_given == "REPLY: Ya latif!"

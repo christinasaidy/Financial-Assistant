@@ -837,3 +837,34 @@ def test_about_60_percent_of_he_el_jem3a_say_hay_and_running_it_again_changes_no
     starts = {fixed_question(f"He el jemaa {i}, aday sarafet?").split(" ", 3)[:3] == ["Hay", "el", "jemaa"]
               for i in range(40)}
     assert starts == {True, False}  # a capital stays a capital
+
+
+from research.dataset import fixes  # noqa: E402
+
+RA7_MASARI = ("3a shu ra7 aktar shi masari hal jemaa? 3tine awal 3", "3a shu ra7 aktar shi masari hal shaher? 3tine awal 3",
+              "3a shu ra7 aktar shi masari men awal el sene? 3tine awal 5",
+              "3a shu ra7 aktar shi mene masari heda el shaher? 3tine awal 3")
+HER_FORMS = ("3a shu sarafet aktar shi", "3a shu ra7 aktar shi masroufe")
+
+
+@pytest.mark.parametrize("stored", RA7_MASARI)
+def test_3a_shu_ra7_aktar_shi_masari_takes_one_of_her_forms_of_2026_11_24(stored):
+    fixed = fixes.money_went_on(stored)
+    assert [form for form in HER_FORMS if fixed.startswith(form + " ")]
+    assert fixed.endswith(stored.split(" masari ", 1)[1])
+    assert fixes.money_went_on(fixed) == fixed
+    assert "ra7 aktar shi masari" not in fixes.fixed_question(stored)
+
+
+def test_about_half_of_the_ra7_masari_questions_say_sarafet():
+    periods = ("hal jemaa", "hal shaher", "men awal el sene", "heda el shaher", "el osbou3 li mara2", "mbere7",
+               "hal sene", "el shaher el madi", "ekher 3 eshor", "lyom")
+    fixed = [fixes.money_went_on(f"3a shu ra7 aktar shi masari {p}? 3tine awal {n}") for p in periods for n in range(2, 7)]
+    sarafet = sum(f.startswith(HER_FORMS[0]) for f in fixed)
+    assert 15 <= sarafet <= 35 and len(fixed) == 50
+
+
+def test_her_month_and_day_forms_with_ra7_stay():
+    for kept in ("aya shaher ra7 fi aktar shi masari men awal el sene?", "shu el yom li ra7 fi aktar shi masari hal shaher?",
+                 "El osbou3 li mara2, 3a shu ra7 aktar shi masroufe?"):
+        assert fixes.money_went_on(kept) == kept

@@ -143,12 +143,14 @@ SMALLTALK = {
     26: Forms("REPLY: Hek tole3 bel fawatir! Fiye se3dak b shi tene?",
               "REPLY: Hek tole3 bel fawatir! Fiye se3dik b shi tene?",
               "REPLY: Hek tole3 bel fawatir! Fi shi tene fiye se3ed fi?"),
-    27: Forms("REPLY: Ma3ak 7a2, kel shi sar ghale! Badak tshuf 3a shu ra7 aktar shi masari?",
-              "REPLY: Ma3ik 7a2, kel shi sar ghale! Badik tshoufe 3a shu ra7 aktar shi masari?",
-              "REPLY: Kel shi sar ghale! Fiye farje 3a shu ra7 aktar shi masari."),
+    # 27 and 28: "3a shu / wen ra7 aktar shi masari" is wrong (her, 2026-11-24); the offer is hers, "badak farjik 3a
+    # shu sarafet aktar shi?" / "badik farjike aa shu sarafti aktar shi?"; with no gender the reply makes no offer.
+    27: Forms("REPLY: Ma3ak 7a2, kel shi sar ghale! Badak farjik 3a shu sarafet aktar shi?",
+              "REPLY: Ma3ik 7a2, kel shi sar ghale! Badik farjike aa shu sarafti aktar shi?",
+              "REPLY: Kel shi sar ghale!"),
     28: Forms("REPLY: Allah y3inak! Badak tshuf wen sarafet aktar shi?",
               "REPLY: Allah y3inik! Badik tshoufe wen sarafte aktar shi?",
-              "REPLY: Ya latif! Fiye farje wen ra7 aktar shi masari."),
+              "REPLY: Ya latif!"),
     29: Forms("REPLY: W nharak! Shu baddak ta3ref 3an fawatirak?",
               "REPLY: W nharik! Shu baddik ta3rfe 3an fawatirik?",
               "REPLY: Merci! fi shi fiye se3ed fi?"),
@@ -233,7 +235,10 @@ AKEL = Forms("CLARIFY: azdak akel barra aw ghrad el supermarket?", "CLARIFY: azd
              "CLARIFY: akel barra aw ghrad el supermarket?")
 _ALL_FORMS = (*FORMS, *SMALLTALK.values(), *(forms for group in DECIDING.values() for forms in group), *PRICES.values(),
               PHARMACIES, TESHREEN, AKEL)  # fmt: skip
-_PATTERNS = tuple((_pattern(forms.man), forms) for forms in _ALL_FORMS)
+# Stored replies whose man's form was changed after they were written: the old text still finds its new forms.
+RETIRED = {"REPLY: Ma3ak 7a2, kel shi sar ghale! Badak tshuf 3a shu ra7 aktar shi masari?": SMALLTALK[27]}
+_PATTERNS = (*((_pattern(forms.man), forms) for forms in _ALL_FORMS),
+             *((_pattern(old), forms) for old, forms in RETIRED.items()))
 
 
 # The assistant's question about the period, in Christina's forms (2026-11-19: "don't just have the model answer azdak

@@ -216,14 +216,14 @@
     "neutral": "REPLY: Hek tole3 bel fawatir! Fi shi tene fiye se3ed fi?"
    },
    "27": {
-    "man": "REPLY: Ma3ak 7a2, kel shi sar ghale! Badak tshuf 3a shu ra7 aktar shi masari?",
-    "woman": "REPLY: Ma3ik 7a2, kel shi sar ghale! Badik tshoufe 3a shu ra7 aktar shi masari?",
-    "neutral": "REPLY: Kel shi sar ghale! Fiye farje 3a shu ra7 aktar shi masari."
+    "man": "REPLY: Ma3ak 7a2, kel shi sar ghale! Badak farjik 3a shu sarafet aktar shi?",
+    "woman": "REPLY: Ma3ik 7a2, kel shi sar ghale! Badik farjike aa shu sarafti aktar shi?",
+    "neutral": "REPLY: Kel shi sar ghale!"
    },
    "28": {
     "man": "REPLY: Allah y3inak! Badak tshuf wen sarafet aktar shi?",
     "woman": "REPLY: Allah y3inik! Badik tshoufe wen sarafte aktar shi?",
-    "neutral": "REPLY: Ya latif! Fiye farje wen ra7 aktar shi masari."
+    "neutral": "REPLY: Ya latif!"
    },
    "29": {
     "man": "REPLY: W nharak! Shu baddak ta3ref 3an fawatirak?",

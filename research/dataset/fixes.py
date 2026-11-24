@@ -86,7 +86,7 @@ QUESTION_WORDS = ((re.compile(r"(?<!\w)man2ish(?!\w)", re.IGNORECASE), "mana2ish
                   (re.compile(r"(?<!\w)ekhe(?!\w)", re.IGNORECASE), "khaye"),  # my brother: her "khaye" (2026-11-23)
                   (re.compile(r"(?<!\w)(?:bel|bl|bi|b) ((?:\w+ )?\w+) li fetou(?!\w)", re.IGNORECASE), r"bi ekher \1"),
                   # "la" is not used for going to a place (her, 2026-11-23: "ro7t aa / jit aa / ro7t aand X"); only
-                  # "la 3end X" is ("rehet la 3end Mcdonalds"). "la honik" is left as it is (not asked yet)
+                  # "la 3end X" is ("rehet la 3end Mcdonalds"), and so is "la honik" (her, 2026-11-23: right)
                   (re.compile(r"(?<!\w)(ro7t|re7t|rehet|reht|ru7t|rohet) la (?!(?:3and|3end|aand|3andon|3endon|aandon|"
                               r"3endo|3ando|honik|hunik)(?!\w))", re.IGNORECASE), r"\1 aa "))
 QUESTION_RULES = (batch1_cleanup.sarfet, batch1_cleanup.kam_money, batch1_cleanup.rejected_word, batch1_cleanup.dual,
@@ -185,11 +185,27 @@ def her_spellings(question: str) -> str:
     return question
 
 
+# - "3a shu ra7 aktar shi masari" is wrong (her, 2026-11-24: "yes change it"). Her right forms for what the money
+#   went on: "3a shu saraft aktar shi ..." and "3a shu ra7 aktar shi masroufe?"; "aya shaher / yom ra7 fi aktar shi
+#   masari" stays (her form). Half the questions get each (a hash of the usual form picks), so running it again
+#   changes nothing: neither result matches again.
+_RA7_MASARI = re.compile(r"(?<!\w)(3a|aa) shu ra7 aktar shi (?:mene |men )?masari(?!\w)", re.IGNORECASE)
+
+
+def money_went_on(question: str) -> str:
+    if not _RA7_MASARI.search(question):
+        return question
+    if int(hashlib.sha256(f"went/{_usual(question)}".encode("utf-8")).hexdigest(), 16) % 2:
+        return _RA7_MASARI.sub(r"\1 shu ra7 aktar shi masroufe", question)
+    return _RA7_MASARI.sub(r"\1 shu sarafet aktar shi", question)
+
+
 def fixed_question(question: str) -> str:
     for rule in QUESTION_RULES:
         question = rule(question)
     for word, fixed in QUESTION_WORDS:
         question = word.sub(fixed, question)
+    question = money_went_on(question)
     return hay_el_jem3a(numbers_in_words(her_spellings(single_letters(question))))
 
 
