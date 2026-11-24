@@ -52,7 +52,7 @@ from research.finetune.examples import checkpoint_settings, latest_checkpoint  #
 
 
 def test_a_real_run_saves_every_100_steps_and_keeps_the_last_two():
-    assert checkpoint_settings(-1) == {"save_strategy": "steps", "save_steps": 100, "save_total_limit": 2}
+    assert checkpoint_settings(-1) == {"save_strategy": "steps", "save_steps": 100, "save_total_limit": None}  # all kept (pre-flight, 2026-11-24)
 
 
 def test_a_short_check_run_saves_nothing():
@@ -73,8 +73,8 @@ from pathlib import Path  # noqa: E402
 from research.finetune.examples import MAX_LENGTH, TooLong, encode_all, longest_first  # noqa: E402
 
 
-def test_the_limit_is_6144_tokens_and_the_training_script_uses_it():
-    assert MAX_LENGTH == 6144
+def test_the_limit_is_8192_tokens_and_the_training_script_uses_it():  # was 6,144 (pre-flight, 2026-11-24)
+    assert MAX_LENGTH == 8192
     script = (Path(__file__).parents[1] / "finetune" / "train.py").read_text(encoding="utf-8")
     assert 'add_argument("--max-length", type=int, default=MAX_LENGTH)' in script
 

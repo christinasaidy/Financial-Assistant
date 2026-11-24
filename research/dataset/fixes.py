@@ -200,7 +200,17 @@ def money_went_on(question: str) -> str:
     return _RA7_MASARI.sub(r"\1 shu sarafet aktar shi", question)
 
 
+# - "abssat" (simpler) was in 6 stored questions; she finds it too common (2026-11-24) and spells it "absat". Half get
+#   her other ways to ask for a simpler answer (her forms: "btari2a ashal", "bi tari2a tenye", "bi tari2a simple
+#   aktar"), the rest are spelled "absat".
+REWORDED = {"fik tshra7le abssat? ma fhemet li 2elto": "fik teshrahle btari2a ashal? ma fhemet li 2elto",
+            "ma fhemet, baddi shar7 abssat la ekher jaweb": "ma fhemet, shra7le ekher jaweb bi tari2a simple aktar",
+            "fik teshra7le abssat? ma fhemet el jawab": "ma fhemet el jawab, fik teshra7le bi tari2a tenye?"}
+_ABSSAT = re.compile(r"(?<!\w)(a)bssat(?!\w)", re.IGNORECASE)
+
+
 def fixed_question(question: str) -> str:
+    question = _ABSSAT.sub(r"\1bsat", REWORDED.get(question, question))
     for rule in QUESTION_RULES:
         question = rule(question)
     for word, fixed in QUESTION_WORDS:

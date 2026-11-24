@@ -228,6 +228,7 @@ def dates_checked(where: str, asked: str) -> None:
     [
         (YESTERDAY, "shu dafa3et 3al dekhan mberha"),
         (YESTERDAY, "How much did I spend on Monday?"),
+        (YESTERDAY, "how much did i spend on salad yday?"),  # texting (pre-flight, 2026-11-24)
         ("receipt_date = '2026-11-02'", "adde sraft nhar el tanayn"),
         (YESTERDAY, "adde sraft mbere7? bas bi Spinneys?"),  # a follow-up: its earlier question, then the question
         (OCTOBER_2026, "How much did I spend in October?"),

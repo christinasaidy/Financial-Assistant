@@ -138,8 +138,15 @@ def test_in_the_mix_about_30_percent_of_shop_examples_are_swapped_and_no_name_an
         for made_up in r["labels"]["shop_swap"].values():
             uses[made_up] = uses.get(made_up, 0) + 1
     assert max(uses.values()) <= 3 and len(uses) > 500
-    naming = [r for r in rows if r["labels"]["shop_swap"] or any(
-        t.quoted(s) in r["messages"][1]["content"] for s in shop_names.SHOPS if shop_names.SHOPS[s]["kind"] in shop_names.PRINTED)]
+    # A chat names a shop in its earlier replies too, as the swapper reads it (2026-11-24: counting only the last
+    # reply left unswapped chats out of the count, so more chats pushed the share to 50.5% while it was 40%).
+    printed = [s for s in shop_names.SHOPS if shop_names.SHOPS[s]["kind"] in shop_names.PRINTED]
+
+    def replies(r):
+        return [r["messages"][1]["content"], *(e.reply for e in read_prompt(r["messages"][0]["content"]).history)]
+
+    naming = [r for r in rows if r["labels"]["shop_swap"] or any(t.quoted(s) in reply for reply in replies(r)
+                                                                 for s in printed)]  # fmt: skip
     assert 0.25 < len(swapped) / len(naming) < 0.5
 
 

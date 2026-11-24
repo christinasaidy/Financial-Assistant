@@ -17,3 +17,28 @@ def test_no_test_question_is_in_the_training_data():
     assert training, "No questions were found in the training files: the reader is out of date"
     found = leaks(question_texts(), training)
     assert not found, "Test questions found in training (rewrite them in the test set):\n" + "\n".join(found)
+
+
+def test_spelling_alone_does_not_hide_a_copy_but_other_words_do():
+    from research.evaluation.ft5_leak import skeleton
+
+    assert skeleton("ma fhemet, azdi el masrouf mesh el fwatir") == skeleton("Ma fhemet, azdi el masrouf msh el fwatir")
+    assert skeleton("shu 3am jib 3adatan mn 3and X") == skeleton("shu aam jib aadatan mn 3and X")
+    assert skeleton("kam mara rehet 3al saydaliye") == skeleton("kam marra rehet 3al saydaliye")
+    assert skeleton("how much did i spend on 23 february") != skeleton("how much did i spend on 12 february")
+    assert skeleton("how much did i spend at hibou last month") != skeleton("how much did i spend at o&c last month")
+    assert skeleton("aday sarafet 3al sushi") != skeleton("adde sraft 3al shay")  # another item (builder, 2026-11-24)
+    assert skeleton("aday sarafet hal shaher") == skeleton("adde sarafet hal shaher")
+
+
+def test_the_training_mix_holds_no_test_question_but_for_spelling():
+    from research.dataset.mix import PARAPHRASED_TEST_COPIES
+    from research.evaluation.ft5_leak import near_copies, normal
+
+    mix = DATASET_DATA / "mix"
+    if not mix.exists() or not any(mix.glob("*.jsonl")):
+        pytest.skip("No training mix here (research/dataset/data/mix)")
+    training = training_questions(mix)
+    found = near_copies(question_texts(), training)
+    assert not found, "Test questions with a spelling-only copy in the mix:\n" + "\n".join(found)
+    assert not PARAPHRASED_TEST_COPIES & {normal(q) for q in training}

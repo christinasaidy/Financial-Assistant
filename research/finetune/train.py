@@ -5,7 +5,7 @@
     python train.py --data /workspace/data --out /root/x --lengths-only        # only the token lengths, no GPU
 
 Every example is tokenized before the model is loaded; the run prints the longest in real tokens and stops if any
-is over --max-length (6,144 since batch 5, 2026-11-17), naming all of them. A check run (--max-steps) trains on the
+is over --max-length (8,192 since the pre-flight check, 2026-11-24), naming all of them. A check run (--max-steps) trains on the
 longest examples, so it needs as much memory as the hardest batches of the real run.
 
 Only the language part of Qwen3.5 is trained (it is served with --language-model-only); the vision part is kept as

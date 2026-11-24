@@ -39,6 +39,35 @@ def test_main_refuses_a_real_model_without_yes_or_on_a_paid_api(monkeypatch):
         ft5_run.main(["--model", "ft5", "--base-url", "https://api.openai.com/v1", "--yes"])
 
 
+class _Built(Exception):
+    pass
+
+
+def test_a_pod_run_serves_the_fine_tune_as_trained_thinking_off_and_capped_by_default(monkeypatch):
+    def built(settings, model, *args, **kwargs):
+        raise _Built(model)
+
+    monkeypatch.setattr(ft5_run, "run_sets", built)
+    with pytest.raises(_Built) as found:
+        ft5_run.main(["--model", "ft5", "--base-url", "http://localhost:8000/v1", "--yes"])
+    model = found.value.args[0]
+    assert (model._thinking, model._max_tokens) == (False, 512)
+
+
+def test_any_think_tag_in_a_run_s_saved_outputs_is_found():
+    results = {"run": {}, "chats": [{"attempts": [{"output": "SELECT 1"}, {"output": "<think>\nhm</think>SELECT 1"}]}],
+               "answers": [{"answers": ["Saraft $5.", "</think>Saraft $5."]}]}
+    assert ft5_run.thinking_outputs(results) == ["<think>\nhm</think>SELECT 1", "</think>Saraft $5."]
+    assert ft5_run.thinking_outputs({"answers": [{"answers": ["Saraft $5."]}]}) == []
+
+
+def test_the_old_regression_run_refuses_a_real_model_without_a_thinking_choice(capsys):
+    from research.evaluation import run
+
+    assert run.main(["--model", "ft5", "--base-url", "http://localhost:8000/v1", "--yes"]) == 1
+    assert "--thinking off" in capsys.readouterr().out
+
+
 NAMES = UserNames(["bread"], ["Carrefour"], ["Groceries"])
 TODAY = date(2026, 11, 26)
 

@@ -2,7 +2,9 @@
 
 A test question leaks when, lower-cased with spaces squeezed and end punctuation dropped, it is a question of a
 training or validation example (questions of 4 words or more; short follow-ups such as "w el tene?" or "w marti?"
-are approved training lines too and cannot be kept out), or shares a run of 8 words with one.
+are approved training lines too and cannot be kept out), or shares a run of 8 words with one. `near_copies` finds
+the ones that differ only in spelling ("mesh" / "msh", "aday" / "adde", "3adatan" / "aadatan"), which the exact check
+missed (pre-flight check, 2026-11-24); the mix drops those training lines (mix.without_test_copies).
 The test set's author never opens the training data: the lead runs research/tests/test_ft5_leak.py.
 """
 
@@ -19,6 +21,26 @@ _QUESTION = re.compile(r"^Question: (.*)$", re.MULTILINE)
 
 def normal(text: str) -> str:
     return " ".join(text.lower().split()).rstrip("?.! ")
+
+
+_LETTER_DIGITS = re.compile(r"(?<=[a-z])[2357]|[2357](?=[a-z])")
+_DIGIT_LETTERS = {"2": "", "3": "a", "5": "kh", "7": "h"}
+
+
+def skeleton(text: str) -> str:
+    """A question with its spelling taken out: Arabizi digits inside words read as letters (so "3adatan" =
+    "aadatan"), doubled letters made single, then the vowels dropped except a word's first letter ("sushi" stays
+    apart from "shay"); numbers on their own ("23 february") are kept."""
+    text = re.sub(r"[^\w\s]", " ", normal(text))
+    text = _LETTER_DIGITS.sub(lambda m: _DIGIT_LETTERS[m.group()], text)
+    text = re.sub(r"(.)\1+", r"\1", text)
+    return " ".join(word[0] + re.sub(r"[aeiouy]", "", word[1:]) for word in text.split())
+
+
+def near_copies(test_questions: Iterable[str], training: Iterable[str]) -> list[str]:
+    """The test questions (of 4 words or more) that a training question matches once spelling is taken out."""
+    seen = {skeleton(q) for q in training}
+    return [q for q in dict.fromkeys(test_questions) if len(normal(q).split()) >= SHORTEST and skeleton(q) in seen]
 
 
 def runs(text: str, size: int = RUN) -> set[tuple[str, ...]]:

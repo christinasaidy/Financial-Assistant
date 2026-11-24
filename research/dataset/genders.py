@@ -221,7 +221,11 @@ TESHREEN = Forms("CLARIFY: azdak teshreen el awal aw teshreen el tene?",
 
 # Words that address a man. A reply holding one must have its forms above.
 MASCULINE_WORDS = ("fik", "baddak", "azdak", "2asdak", "elak", "se3dak", "bse3dak", "jewbak", "masroufak", "masrufak",
-                   "masarifak", "fawatirak", "jebto", "enta")  # fmt: skip
+                   "masarifak", "fawatirak", "jebto", "enta",
+                   # the talk replies' (table I below)
+                   "2elle", "2elteli", "3a2belak", "7a2ak", "7alak", "ajedak", "bshuflak", "btetzakar", "dale3", "farjik",
+                   "ghanej", "jebt", "ma3ak", "ntebeh", "rte7", "salemtak", "sheflak", "shuflak", "tenbeset", "terja3",
+                   "tru7", "tse3dak", "wa7dak", "ya3tik", "ze3jak")  # fmt: skip
 _MASCULINE = re.compile(r"(?<!\w)(" + "|".join(MASCULINE_WORDS) + r")(?!\w)", re.IGNORECASE)
 
 
@@ -233,8 +237,92 @@ def _pattern(template: str) -> re.Pattern:
 # built from her "akel barra"; the wording goes to her review in the chat-gap file.
 AKEL = Forms("CLARIFY: azdak akel barra aw ghrad el supermarket?", "CLARIFY: azdik akel barra aw ghrad el supermarket?",
              "CLARIFY: akel barra aw ghrad el supermarket?")
+
+# Table I: the talk replies (research/dataset/talk.py; reviewed by Christina 2026-11-24, her edits in, her rulings of
+# that day: "Allah ya3te el 3afye" with no gender; "2elteli / 2eltile mn shwe", never "7kitle").
+TALK = {
+    "pricey": Forms("REPLY: Ktir fi ghala, ma3ak 7a2!", "REPLY: Ktir fi ghala, ma3ik 7a2!", "REPLY: Ktir fi ghala, wallah!"),
+    "spent-too-much": Forms("REPLY: Ma3ley! Btsir ma3 ahla el aalam, ntebeh la ghair mara.",
+                            "REPLY: Ma3ley! Btsir ma3 ahla el aalam, ntebhe la ghair mara.",
+                            "REPLY: Ma3ley! Btsir ma3 ahla el aalam."),
+    "casual-1": Forms("REPLY: Wallah ma3ak 7a2, el wad3 ktir bu ta3ib! Eza baddak shuf adde sarafet, 2elle.",
+                      "REPLY: Wallah ma3ik 7a2, el wad3 ktir met3ib! Eza baddik shuf adde sarafte, 2elile.",
+                      "REPLY: Wallah el wad3 ktir b ta3ib! W eza fi shi bel fwatir, ana hon."),
+    "casual-2": Forms("REPLY: Ouf, ajedak! Badak farjik 3a shu sarafet aktar shi?",
+                      "REPLY: Ouf, ajedik! Badik farjike aa shu sarafti aktar shi?", "REPLY: Ouf, ma3ley!"),
+    "casual-3": Forms("REPLY: Hahaha, mesh enta wa7dak! Badak nshuf sawa adde sarafet?",
+                      "REPLY: Hahaha, mesh ente wa7dik! Badik nshuf sawa adde sarafte?", "REPLY: Hahaha, kelna hek!"),
+    "vent": Forms("REPLY: Eh akid, shu ze3jak?", "REPLY: Eh akid, shu ze3jik?", "REPLY: Eh akid, shu sayer?"),
+    "salary-offer": Forms("REPLY: Mabruk! W eza baddak tshuf adde sarafet hal shaher, 2elle.",
+                          "REPLY: Mabruk! W eza baddik tshoufe adde sarafte hal shaher, 2elile.",
+                          "REPLY: Mabruk! W eza fi shi bel fwatir, ana hon."),
+    "salary-gone": Forms("REPLY: Ouf say2a! badak sheflak 3a shu sarafet aktar shi?",
+                         "REPLY: Ouf say2a! badik sheflik 3a shu sarafit aktar shi?", "REPLY: Ouf say2a!"),
+    "regret": Forms("REPLY: Ouf! Yala maaley, ntebeh tene mara.", "REPLY: Ouf! Yala maaley, ntebhe tene mara.",
+                    "REPLY: Ouf! Yala maaley, btsir."),
+    "vow": Forms("REPLY: Hahaha, mnshuf!", "REPLY: Hahaha, mnshuf!", "REPLY: Hahaha, menshuf!"),
+    "vow-2": Forms("REPLY: Bravo! Eza baddak, bshuflak adey sarafet.", "REPLY: Bravo! Eza badik, bshuflik adde sarafte.",
+                   "REPLY: Bravo! W eza fi shi bel fwatir, ana hon."),
+    "life-wish": Forms("REPLY: Allah ma3ak! W eza baddak shi bel fawatir, ana hon.",
+                       "REPLY: Allah ma3ik! W eza baddik shi bel fawatir, ana hon.",
+                       "REPLY: Bel tawfi2! W eza fi shi bel fwatir, ana hon."),
+    "life-good": Forms("REPLY: Yiii ktir 7elo! Nshalla tenbeset.", "REPLY: Yiii ktir 7elo! Nshalla tenbesete.",
+                       "REPLY: Yiii ktir 7elo, enjoy!"),
+    "life-wedding": Forms("REPLY: Mabruk, 3a2belak!", "REPLY: Mabruk, 3a2belik!", "REPLY: Mabruk, 3a2bel el kel!"),
+    "life-tired": Forms("REPLY: Ya3tik el 3afye! Rte7 shwe.", "REPLY: Ya3tike el 3afye! Rte7e shwe.",
+                        "REPLY: Allah ya3te el 3afye"),
+    "life-trip": Forms("REPLY: Tru7 w terja3 bel salame!", "REPLY: Tru7e w terja3e bel salame!",
+                       "REPLY: Bel salame, raw7a w raj3a!"),
+    "life-idle": Forms("REPLY: Hahaha ok! W eza baddak shi bel fawatir, ana hon.",
+                       "REPLY: Hahaha ok! W eza baddik shi bel fawatir, ana hon.",
+                       "REPLY: Hahaha ok! W eza fi shi bel fwatir, ana hon."),
+    "life-sick": Forms("REPLY: Salemtak! Inshalla ma fi shi kbir. W eza baddak shi, ana hon",
+                       "REPLY: Salemtik! Inshalla ma fi shi kbir. W eza baddik shi, ana hon",
+                       "REPLY: Inshalla ma fi shi kbir! W eza fi shi, ana hon"),
+    "advice-smoke": Forms("REPLY: Ma fiye se3dak bi hayda shi, ana bas bel fawatir. Bas fiye shuflak adde sarafet 3al dekhan, "
+                          "yimken tse3dak!",
+                          "REPLY: Ma fiye se3dik bi hayda shi, ana bas bel fawatir. Bas fiye shuflik adde sarafte 3al dekhan, "
+                          "yimken tse3dik!",
+                          "REPLY: Hayda ma fiye se3ed fi, ana bas bel fawatir."),
+    "advice-outfit": Forms("REPLY: Hahaha ma fiye se3dak bel lebes, ana bas bel fawatir! Bas nshalla tenbeset.",
+                           "REPLY: Hahaha ma fiye se3dik bel lebs, ana bas bel fawatir! Bas nshalla tenbesete.",
+                           "REPLY: Hahaha ma fiye se3ed bel lebs, ana bas bel fawatir! Bas enjoy!"),
+    "crave-1": Forms("REPLY: Hahaha, sa7tein salaf!", "REPLY: Hahaha sahtein salaf!", "REPLY: Hahaha, sahtein!"),
+    "crave-2": Forms("REPLY: Yammm! W eza badak ta3ref mn wen jebto ekher mara, 2elle.",
+                     "REPLY: Yammm! W eza badik ta3rfe mn wen jebte ekher mara, 2elile.", "REPLY: Yammm!"),
+    "crave-3": Forms("REPLY: Hahaha, 7a2ak! Ghanej 7alak shwe.", "REPLY: Hahaha, 7a2ik! Ghanke 7alik shwe.",
+                     "REPLY: Hahaha, go for it!"),
+    "crave-4": Forms("REPLY: Hahaha, 7a2ak! Dale3 7alak shwe.", "REPLY: Hahaha, 7a2ik! Dal3e 7alik shwe.",
+                     "REPLY: Hahaha, go for it!"),
+    "react-happy": Forms("REPLY: Bravo! Fiye se3dak b shi tene?", "REPLY: Bravo! Fiye se3dik b shi tene?",
+                         "REPLY: Bravo! Fi shi tene fiye se3ed fi?"),
+    "memory": Forms("REPLY: Sorry, ma betzakkar el chats el adime. Bas fiye shuflak fawatirak.",
+                    "REPLY: Sorry, ma betzakkar el chats el adime. Bas fiye shuflik bel fawatirik.",
+                    "REPLY: Sorry, ma betzakkar el chats el adime. Bas fiye fettesh bel fawatir."),
+    "memory-said": Forms("REPLY: Eh akid, 2elteli mn shwe!", "REPLY: Eh akid, 2eltile mn shwe!",
+                         "REPLY: Eh akid, hkina abel shwey!"),
+    "khabas-spent": Forms("REPLY: Ma3ley! Badak farjik 3a shu sarafet aktar shi?",
+                          "REPLY: Ma3ley! Badik farjike aa shu sarafti aktar shi?", "REPLY: Ma3ley!"),
+    "khabas-akel": Forms("REPLY: Ma3ley! Badak sheflak adde sarafet 3al akel?",
+                         "REPLY: Ma3ley! Badik sheflik adde sarafit 3al akel?", "REPLY: Ma3ley!"),
+    "mind-1": Forms("REPLY: Meshe, ma fi mshkle! Eza baddak shi ba3den, ana hon.",
+                    "REPLY: Meshe, ma fi mshkle! Eza baddik shi ba3den, ana hon.",
+                    "REPLY: Meshe, ma fi meshkle! Eza fi shi ba3den, ana hon."),
+    "mind-3": Forms("REPLY: Meshe, mashak! Eza baddak shi ba3den, ana hon.",
+                    "REPLY: Meshe, mashak! Eza baddik shi ba3den, ana hon.",
+                    "REPLY: Meshe, mashak! Eza fi shi ba3den, ana hon."),
+    "mind-2": Forms("REPLY: Ok khalas! Aya wa2t baddak, ana hon.", "REPLY: Ok khalas! Aya wa2t baddik, ana hon.",
+                    "REPLY: Ok khalas! Aya wa2t, ana hon."),
+    "back-which-number": Forms("CLARIFY: aya ra2em azdak?", "CLARIFY: aya ra2em azdik?", "CLARIFY: aya ra2em bel zabt?"),
+    "back-which-receipt": Forms("CLARIFY: aya fatoura azdak? mn aya ma7al, aymta, aw shu jebt?",
+                                "CLARIFY: aya fatoura azdik? mn aya ma7al, aymta, aw shu jebte?",
+                                "CLARIFY: aya fatoura bel zabt? mn aya ma7al, aymta, aw shu fiya?"),
+    "back-find-date": Forms("CLARIFY: Eh akid! Shu btetzakar 3anha, el ma7al aw shu jebt?",
+                            "CLARIFY: Eh akid! Shu btetzakkari 3anha, el ma7al aw shu jebte?",
+                            "CLARIFY: Eh akid! Shu fi ma3loumet 3anha, el ma7al aw shu fiya?"),
+}  # fmt: skip
 _ALL_FORMS = (*FORMS, *SMALLTALK.values(), *(forms for group in DECIDING.values() for forms in group), *PRICES.values(),
-              PHARMACIES, TESHREEN, AKEL)  # fmt: skip
+              PHARMACIES, TESHREEN, AKEL, *TALK.values())  # fmt: skip
 # Stored replies whose man's form was changed after they were written: the old text still finds its new forms.
 RETIRED = {"REPLY: Ma3ak 7a2, kel shi sar ghale! Badak tshuf 3a shu ra7 aktar shi masari?": SMALLTALK[27]}
 _PATTERNS = (*((_pattern(forms.man), forms) for forms in _ALL_FORMS),

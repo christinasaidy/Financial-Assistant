@@ -409,6 +409,22 @@ def test_a_clarifying_question_with_a_made_up_number_is_asked_again(client, mode
     assert "numbers that are not in the question: 50" in model.sql_prompts[1]
 
 
+def test_a_question_back_may_name_a_small_count_the_user_did_not_type(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["CLARIFY: azdak awal 3 oshhor mn el sene?"]
+    answer = ask(client, headers, "adde sarafet bi awal el sene?")
+    assert (answer["kind"], answer["content"]) == ("clarify", "azdak awal 3 oshhor mn el sene?")
+    assert len(model.sql_prompts) == 1  # accepted on the first try
+
+
+def test_a_question_back_with_an_amount_the_user_did_not_type_is_asked_again(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["CLARIFY: azdak el $50 li dafa3eton?", "CLARIFY: shu baddak ta3ref bel zabt?"]
+    answer = ask(client, headers, "adde sarafet?")
+    assert answer["content"] == "shu baddak ta3ref bel zabt?"
+    assert "numbers that are not in the question: 50" in model.sql_prompts[1]
+
+
 # --- E13-E16: repairs and failure ---
 
 

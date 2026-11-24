@@ -70,6 +70,7 @@ def build_container(
                 settings.assistant_answer_model,
                 timeout=settings.assistant_timeout_seconds,
                 thinking=settings.assistant_thinking,
+                max_tokens=settings.assistant_max_tokens,
             )
             if api_key
             else UnavailableAssistantModel()

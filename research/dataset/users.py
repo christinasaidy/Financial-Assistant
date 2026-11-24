@@ -28,7 +28,7 @@ split, fixed from the user number by its own seed, so no receipt or other draw c
 import random
 import uuid
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Protocol
@@ -145,6 +145,26 @@ def _genders() -> dict[int, Gender]:
 
 GENDERS = _genders()
 
+# Short-history users for the pre-flight sets 14 / 15 (2026-11-24): 1-3 weeks of receipts, so their lists come to 5-30
+# items and 1-10 shops; 61 has no receipts at all, 65 has receipts that print no items. Each has a "today" no other
+# user has (a Saturday, a Sunday, a Monday, the 1st, the 2nd, a month's last day, early January, late February; none
+# a test user's: 2026-11-26, 2027-01-16, 2027-03-10). Outside GENDER_USERS, so no earlier user's gender moves.
+# number: (split, gender, today, what is special)
+SHORT_USERS = {
+    60: ("train", Gender.WOMAN, date(2026, 6, 13), "a Saturday"),
+    61: ("train", Gender.MAN, date(2026, 9, 20), "a Sunday; no receipts at all"),
+    62: ("train", Gender.NOT_GIVEN, date(2026, 10, 19), "a Monday"),
+    63: ("train", Gender.MAN, date(2026, 12, 1), "the 1st of a month"),
+    64: ("train", Gender.WOMAN, date(2027, 5, 2), "the 2nd of a month"),
+    65: ("train", Gender.MAN, date(2026, 4, 30), "a month's last day; receipts with no items printed"),
+    66: ("validation", Gender.WOMAN, date(2027, 1, 5), "early January (last month and last year are the year before)"),
+    67: ("validation", Gender.NOT_GIVEN, date(2027, 2, 26), "late February"),
+}  # fmt: skip
+NO_RECEIPTS, NO_ITEMS = (61,), (65,)
+SHORT_ITEMS, SHORT_SHOPS = (5, 30), (1, 10)
+assert not set(SHORT_USERS) & ({n for numbers in GENDER_USERS.values() for n in numbers} | set(TEST_USERS))
+GENDERS.update({number: gender for number, (_, gender, _, _) in SHORT_USERS.items()})
+
 
 def gender_of(number: int) -> Gender:
     """The user's gender as their prompts state it. KeyError for a user not listed in GENDER_USERS."""
@@ -159,6 +179,35 @@ def make_user(catalogue: Catalogue, number: int, today: date | None = None) -> S
     """`today` is set only for the batch-3 users (2026-11-15); the random draw for it still happens, so every other
     choice stays the same."""
     return _Planner(catalogue, number, today).user()
+
+
+def make_short_user(catalogue: Catalogue, number: int) -> SyntheticUser:
+    """A short-history user (SHORT_USERS): a full user planned for its "today", keeping only the last 1-3 weeks of
+    receipts (the fewest weeks that give at least 5 items, then fewer if over 30 items or 10 shops)."""
+    _, _, today, _ = SHORT_USERS[number]
+    full = make_user(catalogue, number, today=today)
+    if number in NO_RECEIPTS:
+        return replace(full, private_categories=(), shops=(), items=(), receipts=())
+
+    def window(weeks: int) -> tuple[PlannedReceipt, ...]:
+        start = today - timedelta(days=7 * weeks - 1)
+        return tuple(r for r in full.receipts if start <= r.day <= today)
+
+    def sizes(receipts) -> tuple[int, int]:
+        return len({line.item for r in receipts for line in r.lines}), len({r.shop for r in receipts})
+
+    weeks = random.Random(f"fyp-dataset/short/{number}").randint(1, 3)
+    while weeks < 3 and sizes(window(weeks))[0] < SHORT_ITEMS[0]:
+        weeks += 1
+    while weeks > 1 and (sizes(window(weeks))[0] > SHORT_ITEMS[1] or sizes(window(weeks))[1] > SHORT_SHOPS[1]):
+        weeks -= 1
+    receipts = window(weeks)
+    if number in NO_ITEMS:
+        receipts = tuple(replace(r, lines=()) for r in receipts)
+    used = {r.category for r in receipts} | {line.category for r in receipts for line in r.lines if line.category}
+    return replace(full, private_categories=tuple(c for c in full.private_categories if c in used),
+                   shops=tuple(sorted({r.shop for r in receipts})),
+                   items=tuple(sorted({line.item for r in receipts for line in r.lines})), receipts=receipts)
 
 
 class _Planner:

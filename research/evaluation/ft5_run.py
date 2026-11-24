@@ -385,7 +385,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--base-url", help="the model's OpenAI-compatible server: this machine or the RunPod pod")
     parser.add_argument("--sets", nargs="+", choices=SETS, default=list(SETS))
     parser.add_argument("--check-gold", action="store_true", help="only check that every gold tests something")
-    parser.add_argument("--thinking", choices=["on", "off"], help="turn the model's thinking on or off")
+    parser.add_argument("--thinking", choices=["on", "off"], default="off",
+                        help="the model's thinking; off (default), as the fine-tune was trained (pre-flight, 2026-11-24)")
     parser.add_argument("--yes", action="store_true", help="confirm a real model run (on the pod, with her OK)")
     args = parser.parse_args(argv)
 
@@ -407,10 +408,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(text)
     RESULTS_DIR.mkdir(exist_ok=True)
     path = RESULTS_DIR / f"ft5-{started.strftime('%Y%m%d-%H%M%S')}-{args.model}.json"
-    run = {"started": started.isoformat(timespec="seconds"), "model": args.model, "sets": args.sets}
-    path.write_text(json.dumps(results_json(found, run), indent=1, default=str), encoding="utf-8")
+    run = {"started": started.isoformat(timespec="seconds"), "model": args.model, "sets": args.sets,
+           "thinking": args.thinking if real else None, "base_url": args.base_url if real else None}
+    results = results_json(found, run)
+    path.write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")
     print(f"\nFull results: {path}")
+    if thought := thinking_outputs(results):
+        print(f"\nREFUSED: {len(thought)} outputs hold thinking text, so the run did not serve the model as trained.")
+        return 1
     return 0 if passed else 1
+
+
+def thinking_outputs(value) -> list[str]:
+    """Every saved text holding a think tag: the fine-tune was trained with thinking off, so any is a serving error."""
+    if isinstance(value, str):
+        return [value] if "<think>" in value or "</think>" in value else []
+    if isinstance(value, dict):
+        return [t for v in value.values() for t in thinking_outputs(v)]
+    if isinstance(value, list | tuple):
+        return [t for v in value for t in thinking_outputs(v)]
+    return []
+
+
+POD_MAX_TOKENS = 512  # a reply stuck repeating itself stops here, not at the 60 s timeout (pre-flight, 2026-11-24)
 
 
 def _pod_model(args, settings):
@@ -419,7 +439,8 @@ def _pod_model(args, settings):
 
     return OpenAiCompatibleAssistantModel(args.base_url, settings.assistant_api_key or "none", args.model, args.model,
                                           timeout=settings.assistant_timeout_seconds,
-                                          thinking={"on": True, "off": False}.get(args.thinking))  # fmt: skip
+                                          thinking={"on": True, "off": False}.get(args.thinking),
+                                          max_tokens=POD_MAX_TOKENS)  # fmt: skip
 
 
 if __name__ == "__main__":

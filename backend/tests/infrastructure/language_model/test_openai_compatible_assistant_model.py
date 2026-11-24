@@ -129,3 +129,26 @@ def test_the_thinking_setting_treats_empty_as_unset(value, expected, monkeypatch
 
     monkeypatch.setenv("ASSISTANT_THINKING", value)
     assert Settings().assistant_thinking is expected
+
+
+@pytest.mark.parametrize("max_tokens", [None, 512])
+def test_the_reply_cap_is_sent_only_when_set(max_tokens):
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return chat_reply("SELECT 1")
+
+    model = OpenAiCompatibleAssistantModel("https://example.test/v1", "k", "m", "m", max_tokens=max_tokens,
+                                           client=httpx.Client(transport=httpx.MockTransport(handler)))  # fmt: skip
+    model.write_sql("p")
+    model.write_answer("p")
+    assert [b.get("max_tokens") for b in bodies] == [max_tokens, max_tokens]  # None: no cap, as Gemini needs
+
+
+@pytest.mark.parametrize(("value", "expected"), [("", None), ("512", 512)])
+def test_the_reply_cap_setting_treats_empty_as_unset(value, expected, monkeypatch):
+    from app.infrastructure.config import Settings
+
+    monkeypatch.setenv("ASSISTANT_MAX_TOKENS", value)
+    assert Settings().assistant_max_tokens == expected

@@ -7,7 +7,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 29affb74-e0fa-40fe-9d3d-d5203fdc1615
-  modified: 2026-11-20T22:43:06.738Z
+  modified: 2026-11-24T15:37:36.998Z
 ---
 
 Corrections Christina gave on drafted Arabizi questions (2026-11-14):
@@ -121,3 +121,27 @@ Corrections Christina gave on drafted Arabizi questions (2026-11-14):
   fi aktar shi hal shaher?", "Hal shaher, b aya yom ken masroufe a3la shi?"; what on "El osbou3 li mara2, 3a shu ra7
   aktar shi masroufe?", "3a shu saraft aktar shi el osbou3 li mara2?". So "ra7" works with fi/mene + masari or with
   masroufe as the subject; "3a shu ra7 ... masari" does not.
+- (2026-11-24) **3anjad / aanjad** (seriously? / really?) is a common reaction, e.g. to a total or a price; 0 lines in
+  training before the talk job. The writer's "el wad3 ktir t3ib" (casual-1) is not hers; her own reply to price
+  complaints is "ktir fi ghala, ma3ak ha2 / ma3ik ha2".
+  Her uses (2026-11-24): shocked reply to a number ("you spent X" → "3anjad?" / "Aanjad?", "3anjad aam tehki?"),
+  "3anjad saraft hal2ad?" (did I really spend that much?), and to stress a sentence: "3anjad fi ktir ghala bl as3ar",
+  "Ana 3anjad te3bene" (I'm really tired).
+- (2026-11-24) **"absat", not "abssat"** (simpler); she finds it too common. Other ways: "fik teshrahle btari2a ashal",
+  "bi tari2a tenye", "shra7le bi tari2a simple aktar", or just "simpler". **Memory lines**, hers: "Btetzakar lamma
+  7kitelak 3an X?", "Marra 2eltelak 3an X, btetzakkar?", "Btetzakkar enno 7kitlak 3an X abel?", "7kitlak marra 3an X,
+  bteztakkar?", "bte2dar tetzakar shu hkina last week?"; reply "Sorry, ma betzakkar el chats el adime. Bas fiye shuflak
+  fawatirak." / "... shuflik bel fawatirik." / "... Bas fiye fettesh bel fawatir." **Can**: be2dar / 2e2dar / e2dar
+  (I), bte2dar (you), "adir" / "ra7 te2dar" (are you able): "Bte2dar t2elle adey saraft hal shaher?", "Ma 3am 2e2dar
+  la2e el fatoura", "Bade e2dar 2aren masroufe men shaher la shaher", "adir tshefli shu sarafet mn sene?".
+- (2026-11-24) **tkhabes / tkhabis** (you're mixing things up), **tokhbis** (nonsense / mess), **khabaset / khabis**
+  (I messed up). Hers: "3am tkhabes/tkhabis, ana 2eltelak hal shaher mish el shaher el madi.", "Shu hal tokhbis? El
+  majmou3 mish mazbout.", "Ma tkhabes/tkhabis, badde kel shaher la7alo.", "La2 balashet tkhabis, msh hek azde", "Ana
+  khabaset bel masrouf ktir hal shaher.", "3am khabis ktir bl akel" (reply: ma3ley + offer to check the food spending).
+- (2026-11-24) **"you told me earlier in this chat"**: never "7kitle / 7kitile mn shwe" (misspelled and the wrong verb
+  here). Hers: "Eh akid, 2elteli mn shwe!" (man), "Eh akid, 2eltile mn shwe!" (woman), "Eh akid, hkina abel shwey!"
+  (no gender). Neutral "Allah y3ate el 3afye" reply: "Allah ya3te el 3afye".
+- (2026-11-24, new_phrases.md) toys: **"2al3ab / al3ab"** ("aday sarafet 3al al3ab?"), never "el3ab". Chicken:
+  **"djej / farouj"** ("aday dafa3et 3al djej/farouj hal shaher?"), never "djeje". Top shop: "aktar ma7al bedfa3
+  3endo?" / "aktar mahal def3a/defe3 eendo?", not "aktar ma7al bel majmou3?"; top category: "aktar category def3a
+  aalaya?", not "aktar category kel?". "top shop {period}?" deleted. "...msh bas adey sarafet?" (not "msh bas adde").

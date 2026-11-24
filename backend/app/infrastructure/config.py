@@ -32,7 +32,8 @@ class Settings(BaseSettings):
 
     # The assistant's language model, through the OpenAI-compatible chat API (assistant phase 3). The defaults use
     # Gemini's OpenAI-compatible endpoint with GEMINI_API_KEY. For the fine-tuned model on RunPod, point the URL at
-    # vLLM and set the SQL model to the LoRA adapter's name and the answer model to the base model's.
+    # vLLM, set both models to the served fine-tune's name (fine-tune 5 is trained on both steps), thinking to false
+    # and a reply cap (e.g. 512 tokens).
     assistant_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
     assistant_api_key: str | None = None  # falls back to gemini_api_key
     assistant_sql_model: str = "gemini-3.5-flash-lite"
@@ -40,6 +41,9 @@ class Settings(BaseSettings):
     # Whether the model may think before answering. Empty sends nothing (the model's own default; Gemini needs this);
     # false turns thinking off (Qwen3 on vLLM thinks by default, which is much slower), true turns it on.
     assistant_thinking: bool | None = None
+    # The longest reply in tokens; empty sends no cap (Gemini counts its thinking in it). For the fine-tune, 512 stops
+    # a reply stuck repeating itself long before the timeout (pre-flight, 2026-11-24).
+    assistant_max_tokens: int | None = None
     assistant_timeout_seconds: float = 60  # Gemini calls took 16-20 s in the live run of 2026-11-04
     # How much of the chat is sent with a question: whole exchanges, the oldest dropped first. Starting values,
     # not tested ones: tune them in the evaluation.
@@ -48,7 +52,7 @@ class Settings(BaseSettings):
     # "Today" for questions such as "this month", as a date in this time zone.
     assistant_time_zone: str = "Asia/Beirut"
 
-    @field_validator("assistant_thinking", mode="before")
+    @field_validator("assistant_thinking", "assistant_max_tokens", mode="before")
     @classmethod
     def _empty_means_unset(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value

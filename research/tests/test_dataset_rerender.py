@@ -868,3 +868,23 @@ def test_her_month_and_day_forms_with_ra7_stay():
     for kept in ("aya shaher ra7 fi aktar shi masari men awal el sene?", "shu el yom li ra7 fi aktar shi masari hal shaher?",
                  "El osbou3 li mara2, 3a shu ra7 aktar shi masroufe?"):
         assert fixes.money_went_on(kept) == kept
+
+
+STORED_ABSSAT = {  # batch 2's six stored questions, and what her ruling of 2026-11-24 makes of them
+    "fik tshra7le abssat? ma fhemet li 2elto": "fik teshrahle btari2a ashal? ma fhemet li 2elto",
+    "ma fhemet, baddi shar7 abssat la ekher jaweb": "ma fhemet, shra7le ekher jaweb bi tari2a simple aktar",
+    "fik teshra7le abssat? ma fhemet el jawab": "ma fhemet el jawab, fik teshra7le bi tari2a tenye?",
+    "ekher shi elto ma fhemeto, teshrahle abssat?": "ekher shi elto ma fhemeto, teshrahle absat?",
+    "ma fhemet ekher jaweb, fik tshra7a abssat?": "ma fhemet ekher jaweb, fik tshra7a absat?",
+    "ma fhemet, fik tshra7a abssat?": "ma fhemet, fik tshra7a absat?",
+}
+
+
+@pytest.mark.parametrize("stored, expected", STORED_ABSSAT.items())
+def test_half_the_abssat_questions_take_her_other_forms_and_the_rest_say_absat(stored, expected):
+    assert fixes.REWORDED.get(stored, stored).replace("abssat", "absat") == expected
+    fixed = fixes.fixed_question(stored)
+    hers = [f for f in ("btari2a ashal", "bi tari2a simple aktar", "bi tari2a tenye", "absat?") if f in expected]
+    assert len(hers) == 1 and hers[0] in fixed
+    assert "abssat" not in fixed.lower()
+    assert fixes.fixed_question(fixed) == fixed

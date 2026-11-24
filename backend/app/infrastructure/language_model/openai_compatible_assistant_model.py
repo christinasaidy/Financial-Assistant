@@ -17,11 +17,13 @@ DEFAULT_TIMEOUT = 60.0  # seconds per call, like the receipt reader (Gemini ofte
 class OpenAiCompatibleAssistantModel:
     """The assistant's language model through the OpenAI-compatible chat API, which both Gemini (during
     development) and vLLM (serving the fine-tuned model on RunPod) offer. Switching between them is a settings change:
-    the base URL, the key and the two model names (for vLLM, the SQL model is the LoRA adapter and the answer model is
-    the same base model without it).
+    the base URL, the key and the two model names (for vLLM serving fine-tune 5, both are the served fine-tune: it
+    was trained on both steps).
 
     Every call uses temperature 0 and sends the prompt as one user message, exactly as `build_prompt` made it.
-    `thinking` turns the model's thinking on or off (vLLM's chat_template_kwargs); None sends nothing. A
+    `thinking` turns the model's thinking on or off (vLLM's chat_template_kwargs); None sends nothing.
+    `max_tokens` caps each reply, so a model stuck repeating itself stops instead of running to the timeout; None
+    sends no cap (a thinking Gemini model counts its thoughts in it, so the cap is for the fine-tune). A
     temporary failure (429, 5xx, a timeout) is tried once more after a short wait; anything else, or a second
     failure, raises ModelFailed."""
 
@@ -33,6 +35,7 @@ class OpenAiCompatibleAssistantModel:
         answer_model: str,
         timeout: float = DEFAULT_TIMEOUT,
         thinking: bool | None = None,
+        max_tokens: int | None = None,
         client: httpx.Client | None = None,
         wait: float = DEFAULT_WAIT,
         sleep: Callable[[float], None] = time.sleep,
@@ -42,6 +45,7 @@ class OpenAiCompatibleAssistantModel:
         self.sql_model = sql_model
         self.answer_model = answer_model
         self._thinking = thinking
+        self._max_tokens = max_tokens
         self._client = client or httpx.Client(timeout=timeout)
         self._wait = wait
         self._sleep = sleep
@@ -56,6 +60,8 @@ class OpenAiCompatibleAssistantModel:
         body: dict = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0}
         if self._thinking is not None:  # vLLM passes this to the model's chat template (Qwen3: enable_thinking)
             body["chat_template_kwargs"] = {"enable_thinking": self._thinking}
+        if self._max_tokens is not None:
+            body["max_tokens"] = self._max_tokens
         try:
             return self._ask(body)
         except _Retryable as first:

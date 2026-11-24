@@ -145,6 +145,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"This run makes up to {CALLS_PER_QUESTION * len(questions)} calls to {args.model} at {base_url}, "
               "which may cost money. Add --yes to start.")  # fmt: skip
         return 1
+    if real and args.thinking is None:
+        print("Say --thinking off for the fine-tune (it was trained with thinking off), or on/off for another model: "
+              "leaving it out lets Qwen think, and a fine-tune then looks broken (pre-flight, 2026-11-24).")  # fmt: skip
+        return 1
     model = _model(args, settings, base_url) if real else ExpectedAnswersModel(questions)
 
     started = datetime.now(UTC)

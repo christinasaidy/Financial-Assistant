@@ -45,7 +45,7 @@ _EXACT_COLUMN = {"item": "item_name", "item_name": "item_name", "vendor": "vendo
 # Queries that list rows keep their order and limit, so the sources are exactly the rows shown.
 _SOURCE_ALIAS = "source_receipt_id"
 # The words for yesterday, the weekdays and a year, as the research dataset spells them (research/dataset/periods.py).
-_YESTERDAY_WORDS = ("yesterday", "mbere7", "mberi7", "mbereh", "embere7", "mberha", "mberh")
+_YESTERDAY_WORDS = ("yesterday", "yday", "mbere7", "mberi7", "mbereh", "embere7", "mberha", "mberh")  # yday: texting
 _WEEKDAY_WORDS = (
     ("monday", "tanayn", "tanain", "tnen", "tnein", "etnen"), ("tuesday", "taleta", "tleeta", "tleta"),
     ("wednesday", "erb3a", "orb3a", "erbaa", "arbi3a"), ("thursday", "khamis", "5amis", "khamees"),

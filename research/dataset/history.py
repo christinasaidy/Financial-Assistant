@@ -30,6 +30,7 @@ leaves out comes from the earlier question):
   greeting comes only first, thanks only right after an answer.
 """
 
+import hashlib
 import random
 import re
 from collections import Counter, defaultdict
@@ -80,6 +81,7 @@ class Turn:
     reviewed: bool
     period: bool | None  # None: says nothing about a period (thanks, refusals)
     what: frozenset | None  # None: says nothing about an item, shop or category
+    chat: bool = False  # a batch 5 line that comes with its own earlier turns
 
     @property
     def is_sql(self) -> bool:
@@ -98,16 +100,21 @@ def _turn(index: int, row: dict) -> Turn:
     else:
         period, what = None, None
     spec = labels["spec"]
-    return Turn(index, read_prompt(row["messages"][0]["content"]).question, reply, template, kind,
+    parts = read_prompt(row["messages"][0]["content"])
+    # Batch 5's lines are all her reviewed ones; only those with earlier turns are written chats (pre-flight,
+    # 2026-11-24: its first messages counted as chats asked for ~900 extra English "ignore it" chats, and could not
+    # be given history, so Arabizi stayed at 26% with history against English 53-68%).
+    return Turn(index, parts.question, reply, template, kind,
                 "english" if labels["language"] == "english" else "arabizi", spec,
-                labels["language"] == "english" or spec.startswith(("b3-", "b4-")), period, what)  # fmt: skip
+                labels["language"] == "english" or spec.startswith(("b3-", "b4-", "b5-")), period, what,
+                spec.startswith(WRITTEN_CHATS) and bool(parts.history))  # fmt: skip
 
 
 WRITTEN_CHATS = "b5-"  # batch 5's chats: they come with their own earlier turns (research/dataset/batch5.py)
 
 
 def is_written_chat(turn: Turn) -> bool:
-    return turn.spec.startswith(WRITTEN_CHATS)
+    return turn.chat
 
 
 def can_be_earlier(turn: Turn) -> bool:
@@ -149,6 +156,11 @@ def follows_well(question: Turn, earlier: list[Turn]) -> bool:
     if source.what and not question.what:
         return False
     return True
+
+
+def _lendable(spec: str) -> bool:
+    """A stable two thirds of batch 5's first messages: these may be given history they do not need."""
+    return int(hashlib.sha256(f"b5-history/{spec}".encode("utf-8")).hexdigest(), 16) % 3 != 0
 
 
 def _length(rng: random.Random, least: int = 1) -> int:
@@ -243,8 +255,18 @@ def add_history(rows: list[dict], split: str) -> tuple[list[dict], dict]:
     versions = defaultdict(list)
     for turn, row in zip(turns, rows):
         versions[turn.spec].append(turn)
-    allowed = {spec: len(v) // (2 if any(t.group == "arabizi" for t in v) else 3) for spec, v in versions.items()}
+    # A question with Arabizi versions may lend all but one of them to "ignore it" chats (was half; her "A",
+    # 2026-11-24: Arabizi ran short of them). Each still keeps a version with no history, and one in Arabizi.
+    allowed = {spec: len(v) - 1 if any(t.group == "arabizi" for t in v) else len(v) // 3
+               for spec, v in versions.items()}  # fmt: skip
     arabizi_left = {spec: sum(t.group == "arabizi" for t in v) for spec, v in versions.items()}
+    # Batch 5's first messages have one version each, so the rules above never gave them history: with history,
+    # English ignored it 80% of the time and Arabizi 54%, a cue "Arabizi uses the history" (pre-flight, 2026-11-24).
+    # About two thirds of them (a stable pick) may be given history; the rest stay first messages (a half left
+    # Arabizi 20.1 points behind English once the follow-ups came in).
+    for spec, v in versions.items():
+        if spec.startswith(WRITTEN_CHATS) and not any(t.chat for t in v) and _lendable(spec):
+            allowed[spec], arabizi_left[spec] = max(allowed[spec], 1), max(arabizi_left[spec], 2)
     candidates = sorted((t for t in turns if can_be_given(t, rows[t.index])), key=lambda t: (t.spec, t.index))
     rng.shuffle(candidates)
     candidates.sort(key=lambda t: t.group != "arabizi")  # Arabizi first (stable: still shuffled within)

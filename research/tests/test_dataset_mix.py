@@ -78,7 +78,10 @@ def empty_batch5(data):
                      f"pharmacies_{split}.jsonl", f"chat_turns_{split}.jsonl",
                      f"lira_{split}.jsonl", f"reask_{split}.jsonl", f"how_often_{split}.jsonl", f"texting_{split}.jsonl", f"new_kinds_{split}.jsonl", f"new_kinds_unknown_{split}.jsonl",
                      f"chat_gaps_{split}.jsonl", f"named_years_{split}.jsonl", f"new_kinds_answers_{split}.jsonl",
-                     f"chat_answers_{split}.jsonl"):
+                     f"chat_answers_{split}.jsonl", f"talk_{split}.jsonl", f"acks_{split}.jsonl",
+                     f"no_period_{split}.jsonl", f"short_lists_{split}.jsonl",
+                     f"rare_{split}.jsonl", f"chat_answers2_{split}.jsonl",
+                     f"followups_{split}.jsonl", f"app_questions_{split}.jsonl"):
             (data / "batch5" / name).write_text("", encoding="utf-8")
 
 
@@ -369,3 +372,47 @@ def test_part2_small_talk_replaces_the_stored_small_talk(tmp_path):  # approved 
     assert counts["train"] == len(rows) + 1
     built = (data / "mix" / "train.jsonl").read_text(encoding="utf-8")
     assert "Mnih, merci! bi shu se3dak?" in built and "hahaha" not in built
+
+
+def _row(prompt: str) -> dict:
+    return {"messages": [{"role": "user", "content": prompt}, {"role": "assistant", "content": "SELECT 1"}]}
+
+
+def test_a_line_copying_a_test_question_but_for_spelling_is_dropped_even_in_an_earlier_turn():
+    tests = ["ma fhemet, azdi el masrouf mesh el fwatir", "w el tene?"]
+    kept = _row("Earlier in this chat:\nQuestion: aday sarafet hal shaher?\nReply: SELECT 1\nQuestion: w el tene?")
+    first = _row("Question: Ma fhemet, azdi el masrouf msh el fwatir")
+    earlier = _row("Earlier in this chat:\nQuestion: ma fhemet azdi el masrouf msh el fwatir\nReply: SELECT 1\n"
+                   "Question: w hal shaher?")
+    worded = _row("Question: Aya nhar sarafet fi aktar shi heda el shaher?")  # in PARAPHRASED_TEST_COPIES
+    assert mix.without_test_copies([kept, first, earlier, worded], tests) == [kept]  # short follow-ups are kept
+
+
+def _asked(question: str) -> dict:
+    names = UserNames(["croissant"], ["Supermarché Rahme", "Spinneys"], ["Groceries"])
+    prompt = build_prompt(question, names, date(2026, 11, 24), (), gender=Gender.NOT_GIVEN)
+    return {"messages": [{"role": "user", "content": prompt}, {"role": "assistant", "content": "SELECT 1"}],
+            "labels": {"kind": "sql", "user": 1}}
+
+
+def test_most_accented_questions_lose_their_accents_and_the_lists_keep_the_printed_names():
+    questions = [f"aday sarafet bi Supermarché Rahme {n}?" for n in range(200)]
+    rows = [mix.without_accents(_asked(q)) for q in questions]
+    dropped = [r for r in rows if r["labels"].get("unaccented")]
+    assert 120 <= len(dropped) <= 160  # about 7 in 10
+    for row in dropped:
+        prompt = row["messages"][0]["content"]
+        assert "Question: aday sarafet bi Supermarche Rahme" in prompt and '"Supermarché Rahme"' in prompt
+    assert [mix.without_accents(_asked(q)) for q in questions] == rows  # the same pick every time
+    plain = _asked("aday sarafet bi Spinneys?")
+    assert mix.without_accents(plain) == plain
+
+
+def test_a_t19_comparison_with_no_so_far_cue_is_dropped_and_a_cued_one_kept():
+    uncued = mix.uncued_t19()
+    assert len(uncued) == 20 and "how much did i spend this month compared to last month?" in uncued  # 21 lines, one asked twice
+    row = _asked("How much did I spend this month compared to last month?")
+    assert mix.is_uncued_t19({**row, "labels": {**row["labels"], "template": "T19"}}, uncued)
+    assert not mix.is_uncued_t19({**row, "labels": {**row["labels"], "template": "T17"}}, uncued)
+    cued = _asked("adde sarafet hal shaher la halla2 w nafs el ayyem mn el shaher li mara2?")
+    assert not mix.is_uncued_t19({**cued, "labels": {**cued["labels"], "template": "T19"}}, uncued)

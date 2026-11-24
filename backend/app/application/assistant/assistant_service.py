@@ -61,6 +61,9 @@ VENDOR_NAMES_LIMIT = 100
 ATTEMPTS_PER_STEP = 2  # the first try and one repair
 DEFAULT_HISTORY_EXCHANGES = 6
 DEFAULT_HISTORY_CHARACTERS = 6000
+# A question back may name a small count the user did not type ("azdak awal 3 oshhor mn el sene?", "ekher 10
+# iyem?"): months, weeks or days, never an amount. Her call, 2026-11-24: 27 approved questions back were refused.
+CLARIFY_COUNTS = tuple(Decimal(n) for n in range(1, 32))
 
 
 class AssistantService:
@@ -196,7 +199,10 @@ class AssistantService:
                     if hint is not None:
                         raise QueryRejected(hint)
                 else:
-                    answers.check_numbers(reply.text, answers.numbers_in(question), "the question")
+                    allowed = answers.numbers_in(question)
+                    if reply.form is ReplyForm.CLARIFY:
+                        allowed = [*allowed, *CLARIFY_COUNTS]
+                    answers.check_numbers(reply.text, allowed, "the question")
                     outcome = reply
             except ModelUnavailable:
                 raise

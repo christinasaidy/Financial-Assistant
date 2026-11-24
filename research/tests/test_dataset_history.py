@@ -352,8 +352,9 @@ def test_written_chats_are_never_taken_as_questions_to_give_history_to():
         add_history(rows, "train")
 
 
-def test_arabizi_questions_get_history_on_up_to_half_their_versions_and_keep_one_without():
-    """Her OK of 2026-11-23: Arabizi had history on 21% of its questions against English 56%."""
+def test_arabizi_questions_get_history_on_all_but_one_version_and_keep_one_without():
+    """Her OK of 2026-11-23 (half the versions), then her "A" of 2026-11-24 (all but one): Arabizi ran short of
+    "ignore it" chats. Batch 5's single-version first messages may lend their one version (two thirds of them)."""
     import json
 
     from research.dataset import mix
@@ -370,7 +371,7 @@ def test_arabizi_questions_get_history_on_up_to_half_their_versions_and_keep_one
             added[labels["spec"]] += 1
         elif labels["language"] != "english" and not read_prompt(row["messages"][0]["content"]).history:
             arabizi_without[labels["spec"]] += 1
-    assert all(n <= max(1, versions[spec] // 2) for spec, n in added.items())
+    assert all(n <= max(1, versions[spec] - 1) for spec, n in added.items())
     many = [spec for spec, n in versions.items() if n >= 3 and added[spec]]
     assert many and all(arabizi_without[spec] >= 1 or spec not in arabizi_without for spec in many)
 
