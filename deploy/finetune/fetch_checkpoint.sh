@@ -8,8 +8,8 @@
 # Saved in Desktop/fyp_models/checkpoints/RUN_NAME/, outside the repo. Nothing on the pod is changed except a
 # tar file in /root.
 set -euo pipefail
-HOST="${1:?the pod's IP}"
-PORT="${2:?the pod's SSH port}"
+HOST="${1:?the pod IP}"
+PORT="${2:?the pod SSH port}"
 RUN_NAME="${3:-ft5}"
 SSH=(ssh -o ConnectTimeout=20 -i ~/.ssh/id_ed25519 -p "${PORT}" "root@${HOST}")
 DEST="${HOME}/Desktop/fyp_models/checkpoints/${RUN_NAME}"  # outside the repo, with the other bundles

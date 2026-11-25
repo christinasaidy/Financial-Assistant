@@ -120,7 +120,9 @@ def main() -> int:
     if resume:
         print("resuming from", resume, flush=True)
     trainer.train(resume_from_checkpoint=resume)
-    final = trainer.evaluate() if args.max_steps < 0 else {}
+    # The end of the last epoch was just evaluated (eval_strategy="epoch"): read it, rather than a second identical
+    # pass over the validation set (about 8 minutes on the pod; trial of 2026-11-24).
+    final = next((entry for entry in reversed(trainer.state.log_history) if "eval_loss" in entry), {})
     print("validation:", final, flush=True)
 
     args.out.mkdir(parents=True, exist_ok=True)

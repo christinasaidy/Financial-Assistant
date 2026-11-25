@@ -56,3 +56,9 @@ def test_the_trial_trains_on_a_random_15_percent_under_its_own_name_and_is_packe
     assert 'if [ "${1:-}" = "trial" ]; then\n  RUN_NAME="${RUN_NAME}-trial"\n  EPOCHS=(--epochs 0.15)' in FINETUNE
     assert '"${SIZE[@]}" "${EPOCHS[@]}" 2>&1 | tee /root/train.log' in FINETUNE  # packed like the real run
     assert "--max-steps 5" in FINETUNE.split('if [ "${1:-}" = "check" ]')[1].split("else")[0]  # check stays 5 steps
+
+
+def test_training_reads_the_last_epoch_s_validation_instead_of_running_it_again():
+    script = (DEPLOY.parents[1] / "research" / "finetune" / "train.py").read_text(encoding="utf-8")
+    assert "trainer.evaluate()" not in script  # a second identical pass cost 8 minutes in the trial
+    assert 'eval_strategy="epoch"' in script and 'if "eval_loss" in entry' in script
