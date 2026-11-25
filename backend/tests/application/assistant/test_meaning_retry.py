@@ -138,3 +138,21 @@ def test_a_question_back_is_checked_too():
     outcome = service(model, runner).run_question(1, "aday sarafet bel saydaliyet?")
     assert "nothing to ask" in model.sql_prompts[1]
     assert outcome.reply is None
+
+
+def test_a_missing_column_repair_names_the_view_that_has_it():  # C1, 2026-11-25 ("aya mat3am reht eendo ekher mara")
+    wrong = "SELECT receipt_date, vendor FROM receipts WHERE category = 'Dining' ORDER BY receipt_date DESC LIMIT 1"
+    right = ("SELECT receipt_date, vendor FROM category_spending WHERE category = 'Dining' ORDER BY receipt_date DESC "
+             "LIMIT 1")  # fmt: skip
+
+    class Columns(Runner):
+        def run(self, user_id: int, sql: str) -> QueryResult:
+            if "FROM receipts" in sql and "category" in sql:
+                raise QueryFailed('column "category" does not exist')
+            return super().run(user_id, sql)
+
+    model = FakeAssistantModel(sql=[wrong, right])
+    outcome = service(model, Columns()).run_question(1, "aya mat3am reht eendo ekher mara")
+    assert outcome.result is not None
+    assert ("receipts has no category column; category is in category_spending and purchases: query "
+            "category_spending instead, keeping every other condition") in model.sql_prompts[1]  # fmt: skip

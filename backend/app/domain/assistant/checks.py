@@ -35,7 +35,8 @@ from datetime import date
 from enum import StrEnum
 
 from app.domain.assistant.errors import QueryRejected
-from app.domain.assistant.mentions import NAME_WORD, Mentions, Typed, WordTable, fold, same_word, words_of
+from app.domain.assistant.mentions import (NAME_WORD, Mentions, Typed, WordTable, fold, places, same_word, spelling_words,
+                                           words_of, written)
 from app.domain.assistant.prompt import Exchange, UserNames
 
 # --- what a query filters on (read from the SQL by the infrastructure) ---
@@ -89,6 +90,11 @@ class Asked:
                 texts.append(exchange.reply.split(":", 1)[1])
         return Typed.of(texts)
 
+    @property
+    def shown(self) -> Typed:
+        """What the app showed in this chat (its answers), for the names a "w ghayro?" leaves out."""
+        return Typed.of([exchange.shown for exchange in self.history if exchange.shown])
+
 
 class AppAsks(QueryRejected):
     """A reply sent back with the question the app asks the user itself when the repair fails the same way."""
@@ -129,7 +135,9 @@ def check_names(facts: QueryFacts, asked: Asked, names: UserNames, mentions: Men
     typed = asked.typed
     missing: list[NameFilter] = []
     kinds: dict[str, set[str]] = {}
-    for name in (*facts.names, *(name for name in facts.left_out if not _left_out_by_rule(name, mentions.table))):
+    left_out = [name for name in facts.left_out
+                if not _left_out_by_rule(name, mentions.table) and not _was_shown(name, asked, mentions)]  # fmt: skip
+    for name in (*facts.names, *left_out):
         if name.column == "item_name":
             found = mentions.item(name.value, typed)
             if found is None:
@@ -141,12 +149,13 @@ def check_names(facts: QueryFacts, asked: Asked, names: UserNames, mentions: Men
             missing.append(name)
         elif name.column == "vendor" and not mentions.vendor(name.value, typed):
             missing.append(name)
+    chosen = set(facts.values("item_name"))
     if missing:
         first = missing[0]
-        word, way = _the_way(first, asked, names, mentions, bought)
+        word, way = _the_way(first, asked, names, mentions, bought, chosen)
         label = {"item_name": "item", "category": "category", "vendor": "shop"}[first.column]
         raise NotMentioned(f"'{first.value}' ({label}) {_NOT_MENTIONED}; {way}", app_question(asked.question, word))
-    chosen = set(facts.values("item_name"))
+    _check_kind_not_category(facts, asked, names, mentions, bought, chosen)
     for kind in sorted(kinds):
         if kind.startswith(NAME_WORD):  # one word several of the user's names share ("protein") is like a kind
             word = kind[len(NAME_WORD):]
@@ -185,12 +194,41 @@ def _of_kind(table: WordTable, item: str, kind: str) -> bool:
     return entry is not None and entry.of_kind(kind)
 
 
+def _kinds_owned(question: str, names: UserNames, mentions: Mentions,
+                 bought: Mapping[str, str] | None = None) -> list[tuple[str, str, list[str]]]:  # fmt: skip
+    """(the user's word, the kind, the user's items of that kind) for each kind word in the question that the user
+    has items of ("tyeb": their shoes and socks)."""
+    found = []
+    for word, kind, _ in mentions.typed_kinds(Typed.of([question]), bought):
+        own = [item for item in names.items if _of_kind(mentions.table, item, kind)]
+        if own and all(word != w for w, _, _ in found):
+            found.append((word, kind, own))
+    return found
+
+
+def _use_kind(word: str, kind: str, own: Sequence[str]) -> str:
+    listed = ", ".join(f"'{item}'" for item in own)
+    return f"the user's word '{word}' is their {kind}: use item_name IN ({listed})"
+
+
 def _the_way(name: NameFilter, asked: Asked, names: UserNames, mentions: Mentions,
-             bought: Mapping[str, str] | None = None) -> tuple[str | None, str]:  # fmt: skip
+             bought: Mapping[str, str] | None = None, chosen: set[str] | frozenset[str] = frozenset(),
+             ) -> tuple[str | None, str]:  # fmt: skip
     """The user's word the query should have used (for the app's question back) and what to do instead, from the
-    new question's own words only (an earlier turn's word may be about something else)."""
+    new question's own words only (an earlier turn's word may be about something else).
+
+    A kind word the user has items of comes first, and is never "not found": "tyeb" is their shoes and socks, not the
+    Shopping category (which also holds their perfume) and not "no clothes" (C1, 2026-11-25). The app's own question
+    then names no word, since it has found something."""
     words = Typed.of([asked.question])
+    owned = _kinds_owned(asked.question, names, mentions, bought)
+    for word, kind, own in owned:
+        if not set(own) <= set(chosen):
+            return None, _use_kind(word, kind, own)
+    owned_words = {word for word, _, _ in owned}
     for word, category in mentions.typed_category_words(words, names.categories):
+        if word in owned_words:
+            continue
         if name.column != "category" or name.value != category:
             return word, f"the user's words '{word}' are the category {category}: use category = '{category}'"
     for word, item in mentions.typed_items(words):
@@ -203,8 +241,51 @@ def _the_way(name: NameFilter, asked: Asked, names: UserNames, mentions: Mention
         if not has_one:
             return word, _fallback(word, kind, category, names, mentions.table)
     for word, row in mentions.typed_loose_words(words):
+        if word in owned_words:
+            continue
         return word, _fallback(word, row.means.lower(), row.category, names, mentions.table)
     return None, _DEFAULT_WAY
+
+
+def _check_kind_not_category(facts: QueryFacts, asked: Asked, names: UserNames, mentions: Mentions,
+                             bought: Mapping[str, str] | None, chosen: set[str]) -> None:  # fmt: skip
+    """A category the query keeps only because of a kind word the user has items of ("tyeb" -> Shopping, which also
+    holds their perfume) is sent back: the kind word takes the user's items of that kind (C1, 2026-11-25)."""
+    categories = facts.values("category")
+    if not categories:
+        return
+    for word, kind, own in _kinds_owned(asked.question, names, mentions, bought):
+        if set(own) <= chosen:
+            continue
+        without = _blanked(asked.typed, mentions.table.kinds.get(kind, ()))
+        for category in categories:
+            if not mentions.category(category, without, bought):
+                way = _use_kind(word, kind, own)
+                raise QueryRejected(f"{way[0].upper()}{way[1:]}, not the whole {category} category")
+
+
+def _blanked(typed: Typed, spellings: Sequence[str]) -> Typed:
+    """The typed words with every spelling of a word blanked out."""
+    chunks = []
+    for chunk in typed.chunks:
+        words = list(chunk)
+        for spelling in spellings:
+            size = len(spelling_words(spelling))
+            for start in places(spelling, chunk):
+                words[start:start + size] = [""] * size
+        chunks.append(tuple(words))
+    return Typed(tuple(chunks))
+
+
+def _was_shown(name: NameFilter, asked: Asked, mentions: Mentions) -> bool:
+    """A name the app's earlier answer in this chat showed ("pizza" in "aktar shi kenet pizza ($39.15)")."""
+    shown = asked.shown
+    if not shown.chunks:
+        return False
+    spellings = {name.value}
+    if name.column == "item_name":
+        spellings |= mentions.table.item_spellings(name.value)
+    return written(spellings, shown)
 
 
 def _fallback(word: str, thing: str, category: str | None, names: UserNames, table: WordTable) -> str:

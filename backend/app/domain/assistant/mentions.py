@@ -154,7 +154,7 @@ _ITEM_MARKERS = _plain_words(_ITEM_MARKERS)
 
 
 @lru_cache(maxsize=65536)
-def _spelling_words(spelling: str) -> tuple[str, ...]:
+def spelling_words(spelling: str) -> tuple[str, ...]:
     words = words_of(spelling)
     while len(words) > 1 and words[0] in _ARTICLES:  # 'el moteur' is found in '3al moteur'
         words = words[1:]
@@ -163,7 +163,7 @@ def _spelling_words(spelling: str) -> tuple[str, ...]:
 
 def places(spelling: str, typed: Sequence[str]) -> list[int]:
     """Where a spelling starts in typed plain words (empty when it is not there)."""
-    wanted = _spelling_words(spelling)
+    wanted = spelling_words(spelling)
     if not wanted:
         return []
     size = len(wanted)
@@ -339,7 +339,7 @@ class Mentions:
         self._by_first_word: dict[str, list[tuple[tuple[str, ...], str]]] = {}
         for item, entry in table.items.items():
             for spelling in {item, *entry.words}:
-                wanted = _spelling_words(spelling)
+                wanted = spelling_words(spelling)
                 if wanted:
                     for variant in _spelling_variants(wanted[0]):
                         self._by_first_word.setdefault(variant, []).append((wanted, item))
@@ -370,21 +370,21 @@ class Mentions:
         return [item for item in items if word in self._table.name_words(item)]
 
     def word_names_an_item(self, word: str, items: Sequence[str]) -> bool:
-        named = {_spelling_words(spelling) for item in items for spelling in self._table.full_spellings(item)}
-        return _spelling_words(word) in named
+        named = {spelling_words(spelling) for item in items for spelling in self._table.full_spellings(item)}
+        return spelling_words(word) in named
 
     def kind_word_names_no_item(self, kind: str, typed: Typed, items: Sequence[str]) -> bool:
         """A word for the kind is written that is not also a spelling of one of `items` ("fweke" is no item;
         "ahwe" is the user's coffee): then the kind means all their items of it (her ruling, 2026-11-25)."""
-        named = {_spelling_words(spelling) for item in items for spelling in self._table.item_spellings(item)}
-        return any(_spelling_words(word) not in named for word in self._table.kinds.get(kind, ())
+        named = {spelling_words(spelling) for item in items for spelling in self._table.item_spellings(item)}
+        return any(spelling_words(word) not in named for word in self._table.kinds.get(kind, ())
                    if any(places(word, chunk) for chunk in typed.chunks))  # fmt: skip
 
     def _written_unshadowed(self, name: str, typed: Typed, spellings: Iterable[str]) -> bool:
         exact_spans = None
         for number, chunk in enumerate(typed.chunks):
             for spelling in spellings:
-                wanted = _spelling_words(spelling)
+                wanted = spelling_words(spelling)
                 for start in places(spelling, chunk):
                     end = start + len(wanted)
                     exact = all(_typed_variants(a) & _spelling_variants(b) for a, b in zip(chunk[start:end], wanted))
@@ -429,7 +429,7 @@ class Mentions:
         """A distinctive word of a shop's name, unless it is an item word written as the item ('3al tawouk')."""
         for start in places(word, chunk):
             is_item = any(same_word(chunk[start], spelling) for spelling in self._item_words
-                          if len(_spelling_words(spelling)) == 1)  # fmt: skip
+                          if len(spelling_words(spelling)) == 1)  # fmt: skip
             if not (is_item and start > 0 and chunk[start - 1] in _ITEM_MARKERS):
                 return True
         return False
@@ -440,7 +440,7 @@ class Mentions:
         found: list[tuple[bool, int, str, str]] = []
         for name in self._table.items:
             for spelling in self._table.items[name].words:
-                wanted = _spelling_words(spelling)
+                wanted = spelling_words(spelling)
                 for number, chunk in enumerate(typed.chunks):
                     for start in places(spelling, chunk):
                         words = chunk[start:start + len(wanted)]
@@ -458,16 +458,16 @@ class Mentions:
             for spelling in (category, *self._table.categories.get(category, ())):
                 for number, chunk in enumerate(typed.chunks):
                     for start in places(spelling, chunk):
-                        found.append((typed.quoted(number, start, len(_spelling_words(spelling))), category))
+                        found.append((typed.quoted(number, start, len(spelling_words(spelling))), category))
         return found
 
     def typed_kinds(self, typed: Typed, bought: Mapping[str, str] | None = None) -> list[tuple[str, str, str | None]]:
         """(the user's word, the kind, its category) for each kind word in the typed text."""
-        return [(typed.quoted(number, start, len(_spelling_words(word))), kind, self._table.kind_category(kind, bought))
+        return [(typed.quoted(number, start, len(spelling_words(word))), kind, self._table.kind_category(kind, bought))
                 for kind, words in self._table.kinds.items() for word in words
                 for number, chunk in enumerate(typed.chunks) for start in places(word, chunk)]  # fmt: skip
 
     def typed_loose_words(self, typed: Typed) -> list[tuple[str, LooseWord]]:
-        return [(typed.quoted(number, start, len(_spelling_words(spelling))), row) for row in self._table.words
+        return [(typed.quoted(number, start, len(spelling_words(spelling))), row) for row in self._table.words
                 for spelling in row.words for number, chunk in enumerate(typed.chunks)
                 for start in places(spelling, chunk)]  # fmt: skip

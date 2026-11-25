@@ -1,6 +1,7 @@
 """The answering rules (exact names, the date) and the sources query. Decisions approved by the user on 2026-11-03;
 do not change an expected value to make a test pass. Nothing here runs SQL: the integration tests do."""
 
+import re
 from datetime import date
 
 import pytest
@@ -263,6 +264,47 @@ def test_a_range_of_months_is_left_alone():  # only a single named month is chec
     dates_checked("receipt_date >= '2025-03-01' AND receipt_date < '2025-06-01'", "adde sraft men adar la ayyar")
 
 
+# --- C1 (2026-11-25): "today" made up (B44), and "mn shahrein" (her ruling: that month, two months ago) ---
+
+TODAY_ONLY = "receipt_date = CURRENT_DATE"
+
+
+@pytest.mark.parametrize("asked", ["wayn aam bi tiro mosriyete? nsa7ne shu aaml", "how much did I spend on bread?"])
+def test_today_is_refused_when_the_question_does_not_mention_it(asked):  # B44
+    with pytest.raises(QueryRejected, match="The question does not mention today"):
+        dates_checked(TODAY_ONLY, asked)
+
+
+@pytest.mark.parametrize("asked", ["shu jebet lyom?", "how much did I spend today?", "aday sarafet el yom",
+                                   "adde sraft nhar el taleta"])  # 3 November 2026 is a Tuesday
+def test_today_named_is_allowed(asked):
+    dates_checked(TODAY_ONLY, asked)
+
+
+SEPTEMBER_2026 = "receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'"
+LAST_TWO_MONTHS = "receipt_date >= CURRENT_DATE - INTERVAL '2 months' AND receipt_date <= CURRENT_DATE"
+
+
+def test_mn_shahrein_alone_is_the_month_two_months_ago():  # her chat, item 13
+    with pytest.raises(QueryRejected, match="the month 2 months ago \\(September 2026\\), not the last 2 months: use "
+                                            "receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'"):  # fmt: skip
+        dates_checked(LAST_TWO_MONTHS, "aday sarafet masare mn shahrein")
+    with pytest.raises(QueryRejected, match="the month 2 months ago"):  # no date at all is not it either
+        rules.check_dates(prepared("SELECT SUM(total) FROM receipts"), "aday sarafet masare mn shahrein", TODAY)
+    dates_checked(SEPTEMBER_2026, "aday sarafet masare mn shahrein")
+    dates_checked("receipt_date >= '2026-08-01' AND receipt_date < '2026-09-01'", "shu jebet mn 3 oshhor?")
+
+
+@pytest.mark.parametrize("asked", ["aday sarafet mn shahrein la hala2", "aday sarafet ekher shahrein",
+                                   "aday sarafet bel shahrein el ekhrin", "how much did I spend in the last 2 months"])
+def test_the_last_two_months_are_left_alone(asked):
+    dates_checked(LAST_TWO_MONTHS, asked)
+
+
+def test_only_the_new_question_says_mn_shahrein():  # an earlier question's "mn shahrein" was answered there
+    dates_checked(OCTOBER_2026, "aday sarafet mn shahrein\nw el shaher el madi?")
+
+
 # --- What the query looked at, shown under the answer (approved 2026-11-14). Today is Tuesday 3 November 2026. ---
 
 THIS_MONTH_SQL = ("receipt_date >= date_trunc('month', CURRENT_DATE) "
@@ -312,3 +354,32 @@ def test_this_week_runs_monday_to_sunday():
            "AND receipt_date < date_trunc('week', CURRENT_DATE) + INTERVAL '1 week' GROUP BY currency")  # fmt: skip
     assert rules.describe(rules.prepare(guard.check(sql), NAMES_TOO, TODAY)) == (
         "Looked at: all your spending, 2–8 November 2026")
+
+
+# --- C1 (2026-11-25): a repair after a missing column names the view that has it ("aya mat3am reht eendo ekher mara":
+# the retry dropped the category instead of moving to category_spending) ---
+
+
+def test_a_missing_column_names_the_view_that_has_it():
+    hint = rules.failure_hint("SELECT receipt_date, vendor FROM receipts WHERE category = 'Dining' ORDER BY receipt_date "
+                              "DESC LIMIT 1", 'column "category" does not exist')  # fmt: skip
+    assert hint == ('column "category" does not exist: receipts has no category column; category is in '
+                    "category_spending and purchases: query category_spending instead, keeping every other condition "
+                    "of the question")  # fmt: skip
+    assert "query purchases instead" in rules.failure_hint("SELECT SUM(total) FROM receipts WHERE item_name = 'rice'",
+                                                           "column r.item_name does not exist")  # fmt: skip
+
+
+def test_other_errors_are_passed_on_as_they_are():
+    assert rules.failure_hint("SELECT 1/0 FROM receipts", "division by zero") == "division by zero"
+    assert "no view has a colour column" in rules.failure_hint("SELECT colour FROM purchases",
+                                                               'column "colour" does not exist')  # fmt: skip
+
+
+def test_the_views_columns_are_the_ones_the_prompt_lists():
+    from app.domain.assistant.prompt import INSTRUCTIONS
+    from app.infrastructure.sql.query_rules import _VIEW_COLUMNS
+
+    for view, columns in _VIEW_COLUMNS.items():
+        listed = re.search(rf"^{view}\(([^)]*)\)", INSTRUCTIONS, re.MULTILINE).group(1)
+        assert frozenset(c.strip() for c in listed.split(",")) == columns

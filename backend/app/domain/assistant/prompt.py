@@ -20,7 +20,7 @@ Arabizi answer says "sarafte" to a woman and "sarafet" to a man (decided 2026-11
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
@@ -239,6 +239,9 @@ class Exchange:
 
     question: str
     reply: str
+    # What the app showed for it (the answer sentence or its own question back), for the checks only: the model's
+    # prompt never holds it. "w ghayro?" may leave out the names that answer showed (C1, 2026-11-25).
+    shown: str = field(default="", compare=False)
 
 
 def build_prompt(
@@ -283,7 +286,7 @@ def recent_exchanges(messages: Sequence[Message], max_exchanges: int, max_charac
             continue
         reply = _reply_of(answer)
         if reply is not None:
-            exchanges.append(Exchange(question.content, reply))
+            exchanges.append(Exchange(question.content, reply, answer.content))
 
     kept = exchanges[-max_exchanges:] if max_exchanges > 0 else []
     while kept and sum(len(e.question) + len(e.reply) for e in kept) > max_characters:

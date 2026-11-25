@@ -40,6 +40,9 @@ class QueryRules(Protocol):
         """Raise QueryRejected if a question back (CLARIFY) should have been answered: "el saydaliyet" (all the
         user's pharmacies), "el saydaliye" when the user has only one; or asks which pharmacy without naming them."""
 
+    def failure_hint(self, sql: str, error: str) -> str:
+        """The database's error for the repair, saying which view has a column the query's view lacks."""
+
     def sizes_query(self, sql: str) -> str | None:
         """For a price comparison of one item between named shops: a query of the (vendor, size kind) pairs the
         item has there under the SQL's other conditions. None for any other SQL."""

@@ -128,3 +128,51 @@ def test_kind_and_category_words_of_the_table(question, where):
     names = UserNames([*NAMES.items, "cheese", "milk", "almonds", "walnuts"], NAMES.vendors, NAMES.categories)
     rules.check_meaning(guard.check(MONEY.format(a="amount", view="category_spending", where=where)
                                     if "category" in where else items(where)), question, [], names, TODAY)  # fmt: skip
+
+
+# --- C1 (2026-11-25): the two bugs her fine-tune 5 chat showed ---
+
+LAST_TWO_WEEKS = ("SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases "
+                  "WHERE receipt_date > CURRENT_DATE - 14 AND receipt_date <= CURRENT_DATE{more} ORDER BY receipt_date")
+
+
+def test_what_else_may_leave_out_what_the_answer_showed():  # her chat, items 19-21
+    earlier = Exchange("mn jeme3tein la halae", LAST_TWO_WEEKS.format(more=""),
+                       "Fi 11 fatoura; aktar shi kenet pizza ($39.15) w gym membership ($66.30).")
+    names = UserNames([*NAMES.items, "pizza", "gym membership", "cake"], NAMES.vendors, NAMES.categories)
+    shown_ones = LAST_TWO_WEEKS.format(more=" AND item_name NOT IN ('pizza', 'gym membership')")
+    rules.check_meaning(guard.check(shown_ones), "w ghayro??", [earlier], names, TODAY)
+    with pytest.raises(NotMentioned, match="'cake' \\(item\\) is not something the user mentioned"):
+        rules.check_meaning(guard.check(LAST_TWO_WEEKS.format(more=" AND item_name NOT IN ('pizza', 'cake')")),
+                            "w ghayro??", [earlier], names, TODAY)  # fmt: skip
+    with pytest.raises(NotMentioned):  # an answer it never showed leaves nothing out
+        rules.check_meaning(guard.check(shown_ones), "w ghayro??", [Exchange(earlier.question, earlier.reply)], names,
+                            TODAY)  # fmt: skip
+
+
+CLOTHES = UserNames([*NAMES.items, "shoes", "socks", "perfume"], [*NAMES.vendors, "Sushi Co", "H&M"], NAMES.categories)
+
+
+def test_tyeb_is_her_clothes_not_the_shopping_category():  # her chat, item 57
+    question = "aday dafa3et bi mahalet el tyeb"
+    shopping = MONEY.format(a="amount", view="category_spending", where="category = 'Shopping'")
+    with pytest.raises(QueryRejected, match="'tyeb' is their clothes: use item_name IN \\('shoes', 'socks'\\), not the "
+                                            "whole Shopping category"):  # fmt: skip
+        rules.check_meaning(guard.check(shopping), question, [], CLOTHES, TODAY)
+    rules.check_meaning(guard.check(items("item_name IN ('shoes', 'socks')")), question, [], CLOTHES, TODAY)
+    rules.check_meaning(guard.check(shopping), "aday dafa3et 3al shopping", [], CLOTHES, TODAY)
+
+
+def test_tyeb_sent_back_says_her_clothes_and_the_app_never_says_none_found():  # her chat, item 57
+    sushi = MONEY.format(a="total", view="receipts", where="vendor = 'Sushi Co'")
+    with pytest.raises(NotMentioned, match="the user's word 'tyeb' is their clothes: use item_name IN \\('shoes', "
+                                           "'socks'\\)") as caught:  # fmt: skip
+        rules.check_meaning(guard.check(sushi), "aday dafa3et bi mahalet el tyeb", [], CLOTHES, TODAY)
+    assert "ma la2ayt" not in caught.value.question
+
+
+def test_tyeb_with_her_clothes_chosen_is_never_the_shopping_category():
+    with pytest.raises(NotMentioned) as caught:  # the clothes are right; the shop was never mentioned
+        rules.check_meaning(guard.check(items("item_name IN ('shoes', 'socks') AND vendor = 'Sushi Co'")),
+                            "aday dafa3et 3al tyeb", [], CLOTHES, TODAY)  # fmt: skip
+    assert "Shopping" not in str(caught.value) and "no 'clothes' item" not in str(caught.value)

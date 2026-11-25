@@ -111,6 +111,10 @@ def test_the_sql_is_sent_as_the_model_wrote_it_with_current_date():
 def test_each_exchange_is_the_question_and_the_sql_never_the_numbers_shown():
     messages = [question("groceries this month?"), reply("You spent $8.00.", sql="SELECT 8"), question("and last?")]
     assert recent_exchanges(messages, 6, 6000) == [Exchange("groceries this month?", "SELECT 8")]
+    # what was shown is kept for the app's checks only (C1, 2026-11-25), and never goes into the model's prompt
+    exchanges = recent_exchanges(messages, 6, 6000)
+    assert exchanges[0].shown == "You spent $8.00."
+    assert "$8.00" not in build_prompt("and last?", NAMES, TODAY, exchanges, gender=Gender.NOT_GIVEN)
 
 
 def test_clarify_reply_and_unsupported_are_sent_with_their_prefix_and_failures_are_left_out():

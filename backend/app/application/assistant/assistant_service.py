@@ -217,7 +217,10 @@ class AssistantService:
                     sql = self._rules.prepare(written, names, today)
                     self._rules.check_dates(sql, asked, today)
                     self._rules.check_meaning(written, question, history, names, today, item_categories)
-                    outcome: QueryResult | answers.ModelReply = self.run_query(user_id, sql)
+                    try:
+                        outcome: QueryResult | answers.ModelReply = self.run_query(user_id, sql)
+                    except QueryFailed as exc:  # say which view has a missing column (C1, 2026-11-25)
+                        raise QueryFailed(self._rules.failure_hint(written, str(exc))) from exc
                     hint = self._size_hint(user_id, sql, outcome)
                     if hint is not None:
                         raise QueryRejected(hint)

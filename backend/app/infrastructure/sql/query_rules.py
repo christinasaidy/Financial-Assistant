@@ -74,6 +74,17 @@ _SIZE_HINTS = {
 }  # fmt: skip
 
 
+# The views' columns, as the prompt lists them (prompt.INSTRUCTIONS), in the order a repair suggests them: for a
+# category, category_spending before purchases, as the prompt's rules say.
+_VIEW_COLUMNS = {
+    "receipts": frozenset({"receipt_id", "receipt_date", "vendor", "currency", "total", "total_usd", "total_lbp"}),
+    "category_spending": frozenset({"receipt_id", "receipt_date", "vendor", "category", "currency", "amount",
+                                    "amount_usd", "amount_lbp"}),
+    "purchases": frozenset({"receipt_id", "receipt_date", "vendor", "item", "item_name", "category", "quantity",
+                            "unit_price", "line_total", "size_amount", "size_unit", "currency", "line_total_usd",
+                            "brand", "line_total_lbp"}),
+}  # fmt: skip
+
 # What the line under an answer says (approved 2026-11-14): only what the query filtered, never a guess.
 _VIEWS = frozenset({"receipts", "purchases", "category_spending"})
 _NAMED = ("item_name", "brand", "vendor", "category")
@@ -116,6 +127,12 @@ class SqlGlotQueryRules:
             raise QueryRejected(
                 "The question does not mention yesterday: use the period it names, or no date filter if it names none"
             )
+        if today in days and not _names_today(asked, today):
+            raise QueryRejected(
+                "The question does not mention today: use the period it names, or reply CLARIFY asking which period "
+                "if it needs one"
+            )
+        _check_months_ago(sql, asked.rsplit("\n", 1)[-1], today)
         starts = {_date_of(node.expression, today) for node in tree.find_all(exp.GTE) if _is_receipt_date(node.this)}
         ends = {_date_of(node.expression, today) for node in tree.find_all(exp.LT) if _is_receipt_date(node.this)}
         for start in starts:
@@ -126,6 +143,26 @@ class SqlGlotQueryRules:
                     f"A month named without a year is the most recent one: {_MONTHS[start.month - 1]} is "
                     f"receipt_date >= '{latest}' AND receipt_date < '{_next_month(latest)}'"
                 )
+
+    def failure_hint(self, sql: str, error: str) -> str:
+        """The database's error, with the view that has a missing column (C1, 2026-11-25: after "column category does
+        not exist" on receipts, the retry dropped the category instead of moving to category_spending)."""
+        found = re.search(r'column "?(?:[a-z_]+\.)?([a-z_]+)"? does not exist', error)
+        if found is None:
+            return error
+        column = found.group(1)
+        having = [view for view, columns in _VIEW_COLUMNS.items() if column in columns]
+        try:
+            used = sorted({table.name for table in _parse(sql).find_all(exp.Table) if table.name in _VIEW_COLUMNS})
+        except QueryRejected:
+            used = []
+        if not having:
+            return f"{error}: no view has a {column} column; use only the columns listed above"
+        lacking = [view for view in used if view not in having]
+        if not lacking:
+            return error
+        return (f"{error}: {' and '.join(lacking)} has no {column} column; {column} is in {' and '.join(having)}: "
+                f"query {having[0]} instead, keeping every other condition of the question")  # fmt: skip
 
     def item_categories_query(self) -> str:
         return ("SELECT item_name, category, COUNT(*) AS lines FROM purchases WHERE item_name IS NOT NULL "
@@ -324,6 +361,61 @@ def _mentions(text: str, word: str) -> bool:
 def _names_the_day(asked: str, day: date) -> bool:
     words = _YESTERDAY_WORDS + _WEEKDAY_WORDS[day.weekday()] + (str(day.day), day.isoformat())
     return any(_mentions(asked, word) for word in words)
+
+
+# "today" as the research dataset and her chats spell it (C1, 2026-11-25: B44 made up "today" for advice).
+_TODAY_WORDS = ("today", "tday", "lyom", "elyom", "el yom", "l yom", "hal yom", "alyom", "lyome", "lyoum", "elyoum",
+                "hal nhar", "hayda el nhar", "heda el nhar", "el nhar", "nharda", "tonight", "this morning", "el sob7",
+                "sob7", "3ashiye", "hal 3ashiye", "hal masa")  # fmt: skip
+
+
+def _names_today(asked: str, today: date) -> bool:
+    words = _TODAY_WORDS + _WEEKDAY_WORDS[today.weekday()] + (str(today.day), today.isoformat())
+    return any(_mentions(asked, word) for word in words)
+
+
+# "mn shahrein" alone is the month two months ago, not the last two months (her ruling, 2026-11-25). Months only:
+# weeks and years ("mn jem3ten", "mn sene") wait for her word.
+_TWO_MONTHS = ("shahrein", "shahrain", "shahren", "shahreyn", "shahrayn", "chahrein", "chahrain", "shahrin")
+_MONTH_COUNTS = {"tlet": 3, "tlat": 3, "arba3": 4, "arba3t": 4, "arbaa": 4, "khams": 5, "5ams": 5, "set": 6, "sit": 6,
+                 "sab3": 7, "saba3": 7, "tmen": 8, "tmn": 8, "tes3": 9, "tisa3": 9, "3asher": 10, "3ashr": 10}
+_MONTHS_WORD = r"(?:oshhor|eshhor|ashhor|shhour|shhur|shhor|chhour|eshehr|ushhur)"
+_FROM = r"(?:mn|men|min|mon)"
+_UP_TO_NOW = re.compile(r"(?<![a-z0-9])(la hala2|la halla2|la halae|la hala|la halla|la lyom|la elyom|lal yom|"
+                        r"la hon|until|till|to now|so far|ekher|akher|el ekhrin|li fato|li mar2o|li mara2o|hal)"
+                        r"(?![a-z0-9])")  # fmt: skip
+
+
+def months_ago(question: str) -> int | None:
+    """N for a bare "mn shahrein" / "mn 3 oshhor" (the month N months ago), None for anything else ("mn shahrein la
+    hala2", "ekher shahrein": the last N months)."""
+    text = " ".join(re.findall(r"[a-z0-9']+", question.lower()))
+    if _UP_TO_NOW.search(text):
+        return None
+    if re.search(rf"(?<![a-z0-9]){_FROM} (?:{'|'.join(_TWO_MONTHS)})(?![a-z0-9])", text):
+        return 2
+    found = re.search(rf"(?<![a-z0-9]){_FROM} (\d{{1,2}}|{'|'.join(_MONTH_COUNTS)}) {_MONTHS_WORD}(?![a-z0-9])", text)
+    if found is None:
+        return None
+    count = int(found.group(1)) if found.group(1).isdigit() else _MONTH_COUNTS[found.group(1)]
+    return count if 2 <= count <= 11 else None
+
+
+def _check_months_ago(sql: str, question: str, today: date) -> None:
+    from app.infrastructure.sql.query_facts import read_facts
+
+    count = months_ago(question)
+    if count is None:
+        return
+    months = today.year * 12 + today.month - 1 - count
+    start = date(months // 12, months % 12 + 1, 1)
+    end = _next_month(start)
+    period = read_facts(sql, today).period
+    if period != (start, end - timedelta(days=1)):
+        raise QueryRejected(
+            f"'mn' with {count} months and nothing after it is the month {count} months ago ({_MONTHS[start.month - 1]}"
+            f" {start.year}), not the last {count} months: use receipt_date >= '{start}' AND receipt_date < '{end}'"
+        )
 
 
 def _mentions_a_year(asked: str) -> bool:
