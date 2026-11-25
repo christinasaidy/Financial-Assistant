@@ -18,7 +18,9 @@ on (the one repair), and the reason is written for the model, in English. They r
    query that adds them up, by name or as the Health category, or picks one is sent back), unless the user already
    chose earlier in the chat (then that choice); with one, that one (a question back is sent back).
    "el saydaliyet" / "pharmacies" / "a pharmacy" is all of them: a question back, or a query that leaves one out,
-   is sent back. "saydaliyet Nassar" is that one shop: a query that adds another is sent back.
+   is sent back. "saydaliyet Nassar" is that one shop: a query that adds another is sent back. When the repair
+   still does not ask which pharmacy, the app asks itself, naming them (`PharmacyUnclear.question`); with one
+   pharmacy, a repair that asks again goes through as it is (`OnePharmacy`).
 4. Filters kept in a chat: a short follow-up that names no period or currency of its own keeps the previous turn's
    period and its "only USD / only LBP" choice; a query that drops or changes them is sent back. It does not apply
    when the follow-up names a period, a currency or all time ("kel shi", "men awal ma sajalet"), or sets its own
@@ -88,13 +90,26 @@ class Asked:
         return Typed.of(texts)
 
 
-class NotMentioned(QueryRejected):
-    """A name the user never mentioned (check 1). `question` is what the app asks the user itself when the repair
-    fails too."""
+class AppAsks(QueryRejected):
+    """A reply sent back with the question the app asks the user itself when the repair fails the same way."""
 
     def __init__(self, message: str, question: str) -> None:
         super().__init__(message)
         self.question = question
+
+
+class NotMentioned(AppAsks):
+    """A name the user never mentioned (check 1)."""
+
+
+class OnePharmacy(QueryRejected):
+    """A question back about "el saydaliye" when the user has only one pharmacy (check 3). If the repair asks again,
+    that question goes through as it is: the app never writes the query itself (the lead's decision, 2026-11-25)."""
+
+
+class PharmacyUnclear(AppAsks):
+    """"el saydaliye" with no name when the user has two or more pharmacies (check 3): the app asks which, naming
+    them (the lead's decision for her, 2026-11-25)."""
 
 
 # --- 1 and 2: names the user mentioned, and the category of a word ---
@@ -360,9 +375,23 @@ def check_pharmacies(facts: QueryFacts, asked: Asked, names: UserNames) -> None:
                                 f"({_listed(chosen)})")  # fmt: skip
         return
     if used or "Health" in facts.values("category"):  # adding them up, by name or as the Health category
-        raise QueryRejected(f"'{_said(asked.question)}' with no name is one shop, and the user has "
+        raise PharmacyUnclear(f"'{_said(asked.question)}' with no name is one shop, and the user has "
                             f"{len(pharmacies)} pharmacies: reply CLARIFY asking which, naming them "
-                            f"({_listed(pharmacies)})")  # fmt: skip
+                            f"({_listed(pharmacies)})", which_pharmacy(asked.question, pharmacies))  # fmt: skip
+
+
+# The app's own question after the repair (the lead's decision, 2026-11-25): built from her approved "ayya ma7al bel
+# zabt?" (2026-11-21) with the pharmacy word; no "you". ⚠ for her review.
+ARABIZI_WHICH_PHARMACY = "2ayya saydaliye bel zabt: {names}?"
+ENGLISH_WHICH_PHARMACY = "Which pharmacy do you mean: {names}?"
+
+
+def which_pharmacy(question: str, pharmacies: Sequence[str]) -> str:
+    if is_arabizi(question):
+        names = ", ".join(pharmacies[:-1]) + " aw " + pharmacies[-1]
+        return ARABIZI_WHICH_PHARMACY.format(names=names)
+    names = ", ".join(pharmacies[:-1]) + " or " + pharmacies[-1]
+    return ENGLISH_WHICH_PHARMACY.format(names=names)
 
 
 def check_pharmacy_question(text: str, asked: Asked, names: UserNames) -> None:
@@ -375,14 +404,15 @@ def check_pharmacy_question(text: str, asked: Asked, names: UserNames) -> None:
         raise QueryRejected(f"'{_said(asked.question)}' means all of the user's pharmacies, so there is nothing to "
                             f"ask: add them all up, with vendor IN ({_listed(pharmacies)})")  # fmt: skip
     if len(pharmacies) == 1:
-        raise QueryRejected(f"The user has one pharmacy, {pharmacies[0]}: answer for it, with vendor = "
-                            f"'{pharmacies[0]}'")  # fmt: skip
+        raise OnePharmacy(f"The user has one pharmacy, {pharmacies[0]}: answer for it, with vendor = "
+                          f"'{pharmacies[0]}'")  # fmt: skip
     if _resolved_earlier(asked, pharmacies):
         raise QueryRejected("Earlier in this chat the user already said which pharmacy: use the pharmacies the "
                             "earlier question used")  # fmt: skip
     asked_words = words_of(text)
     if not all(any(w in asked_words for w in _own_word(p)) for p in pharmacies):
-        raise QueryRejected(f"Ask which pharmacy, naming each of them: {' or '.join(pharmacies)}")
+        raise PharmacyUnclear(f"Ask which pharmacy, naming each of them: {' or '.join(pharmacies)}",
+                              which_pharmacy(asked.question, pharmacies))  # fmt: skip
 
 
 def _said(question: str) -> str:

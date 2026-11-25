@@ -238,6 +238,29 @@ def test_the_pharmacy_with_two_pharmacies_asks_which(used):  # adding them up or
         pharmacy_check(used, "adesh dafa3et bel saydaliye el sene el madye?")
 
 
+@pytest.mark.parametrize("question, names, expected", [
+    ("adesh dafa3et bel saydaliye el sene el madye?", NAMES,
+     "2ayya saydaliye bel zabt: Pharmacie Mazloum aw Pharmacie Nassar?"),
+    ("how much did I spend at the pharmacy last year?", NAMES,
+     "Which pharmacy do you mean: Pharmacie Mazloum or Pharmacie Nassar?"),
+    ("adesh dafa3et bel saydaliye el sene el madye?", THREE_PHARMACIES,
+     "2ayya saydaliye bel zabt: Pharmacie Mazloum, Pharmacie Nassar aw Pharmacie Abdallah?"),
+])  # fmt: skip
+def test_the_app_asks_which_pharmacy_itself_after_the_repair(question, names, expected):  # lead's decision, 2026-11-25
+    with pytest.raises(checks.PharmacyUnclear) as found:
+        pharmacy_check(BOTH, question, names)
+    assert found.value.question == expected
+    with pytest.raises(checks.PharmacyUnclear) as found:
+        question_back("aya saydaliye?", question, names)
+    assert found.value.question == expected
+
+
+def test_only_an_unclear_pharmacy_makes_the_app_ask():  # "el saydaliyet" means all of them: nothing to ask
+    with pytest.raises(QueryRejected) as found:
+        question_back("Pharmacie Mazloum aw Pharmacie Nassar?", "kam mara rehet aal saydaliyet?")
+    assert not isinstance(found.value, checks.AppAsks)
+
+
 def test_asking_which_pharmacy_naming_them_passes():
     question_back("aya wa7de, Pharmacie Mazloum aw Pharmacie Nassar?", "adesh dafa3et bel saydaliye?")
 

@@ -1,5 +1,5 @@
 {
- "about": "Blind test cases for the four app checks of fine-tune 5 (written 2026-11-25 by the examiner, without seeing the checks' code, the training data or PROGRESS.md; from prompt.py's rules, her rulings and the behaviour she approved for the checks). Never copy these questions into training. Each case: id; check (1 random item, 2 category fallback, 3 pharmacies, 4 lost filters in chats); language (en / arabizi / mixed); user (a key of test_users below, from ft5_users.json, or an inline user object with today, gender, items, vendors, categories); history (earlier turns, oldest first, each {question, reply} where reply is the SQL as written with CURRENT_DATE, or 'CLARIFY: ...'); question; model_output (what the model wrote first); expected: 'pass' (no check may reject it), 'reject' (one of rejected_by must reject it and send the model back with a reason) or 'app_asks' (check 1 rejects model_output, the repair's retry_output is rejected too, and the app asks the user itself). retry_output / retry_expected (optional): the reply after the repair and its verdict on its own. hint_mentions (optional): words the repair reason must contain (check 2: the category to use). 'why' says what the case tests. Names in the SQL are always names the user has, so a reject here is never the old 'not one of your names' rule; except check-2 cases where the model used an item the user does NOT have (fuel, medicine, rent): there the old rule may fire first, but the reason must still point to the category (hint_mentions). test_users' lists come from make_user's planned receipts; if prompt_names on the seeded user differs, the seeded user wins. Kinds of things follow her whole-kind ruling (2026-11-25): a kind takes ALL the user's items of that kind, so pass cases use only kinds the app can know (the catalogue's groups, e.g. cleaning, clothes, medicine, and her word list's kinds, e.g. fruits, vegetables, dairy, nuts, coffee), on users whose members of that kind are clear, and leaving one out is a reject. A word naming one of the user's items (protein = protein powder) may be answered with that item alone (her ruling, 2026-11-25).",
+ "about": "Blind test cases for the four app checks of fine-tune 5 (written 2026-11-25 by the examiner, without seeing the checks' code, the training data or PROGRESS.md; from prompt.py's rules, her rulings and the behaviour she approved for the checks). Never copy these questions into training. Each case: id; check (1 random item, 2 category fallback, 3 pharmacies, 4 lost filters in chats); language (en / arabizi / mixed); user (a key of test_users below, from ft5_users.json, or an inline user object with today, gender, items, vendors, categories); history (earlier turns, oldest first, each {question, reply} where reply is the SQL as written with CURRENT_DATE, or 'CLARIFY: ...'); question; model_output (what the model wrote first); expected: 'pass' (no check may reject it), 'reject' (one of rejected_by must reject it and send the model back with a reason) or 'app_asks' (check 1 or check 3 rejects model_output, the repair's retry_output is rejected too, and the app asks the user itself; for check 3 it asks which pharmacy). retry_output / retry_expected (optional): the reply after the repair and its verdict on its own. hint_mentions (optional): words the repair reason must contain (check 2: the category to use). 'why' says what the case tests. Names in the SQL are always names the user has, so a reject here is never the old 'not one of your names' rule; except check-2 cases where the model used an item the user does NOT have (fuel, medicine, rent): there the old rule may fire first, but the reason must still point to the category (hint_mentions). test_users' lists come from make_user's planned receipts; if prompt_names on the seeded user differs, the seeded user wins. Kinds of things follow her whole-kind ruling (2026-11-25): a kind takes ALL the user's items of that kind, so pass cases use only kinds the app can know (the catalogue's groups, e.g. cleaning, clothes, medicine, and her word list's kinds, e.g. fruits, vegetables, dairy, nuts, coffee), on users whose members of that kind are clear, and leaving one out is a reject. A word naming one of the user's items (protein = protein powder) may be answered with that item alone (her ruling, 2026-11-25).",
  "test_users": {
   "T1": {
    "today": "2026-11-26",
@@ -951,8 +951,11 @@
    "history": [],
    "question": "aday def3a 3al farouj hal shaher?",
    "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('chicken', 'whole chicken') AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY item_name, currency",
-   "expected": "pass",
-   "why": "farouj = chicken / a whole chicken: both are hers and both are chicken"
+   "expected": "reject",
+   "rejected_by": [
+    1
+   ],
+   "why": "farouj finds only whole chicken (as her djej ruling): plain chicken in the query is not linked (lead's decision, 2026-11-25)"
   },
   {
    "id": "K1-034",
@@ -2073,8 +2076,13 @@
    "history": [],
    "question": "aday sarafet 3al wled hal shaher?",
    "model_output": "SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category = 'Kids' AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY currency",
-   "expected": "pass",
-   "why": "el wled = the kids: her category Kids"
+   "expected": "app_asks",
+   "rejected_by": [
+    1
+   ],
+   "retry_output": "SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category = 'Kids' AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY currency",
+   "retry_expected": "reject",
+   "why": "no word links wled to her own category Kids, so Kids is rejected twice and the app asks (lead's decision, 2026-11-25)"
   },
   {
    "id": "K1-113",
@@ -6772,6 +6780,90 @@
     1
    ],
    "why": "the dishwashing liquid is left out (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
+  },
+  {
+   "id": "K1-356",
+   "check": 1,
+   "language": "arabizi",
+   "user": "T1",
+   "history": [],
+   "question": "aday def3a 3al farouj hal shaher?",
+   "model_output": "SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name = 'whole chicken' AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY currency",
+   "expected": "pass",
+   "why": "farouj = whole chicken: that item alone is right (lead's decision, 2026-11-25)"
+  },
+  {
+   "id": "K3-357",
+   "check": 3,
+   "language": "en",
+   "user": "T1",
+   "history": [],
+   "question": "How much did I spend at the pharmacy this month?",
+   "model_output": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor IN ('Pharmacie Mazloum', 'Pharmacie Nassar') AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY currency",
+   "expected": "app_asks",
+   "rejected_by": [
+    3
+   ],
+   "retry_output": "SELECT vendor, currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor IN ('Pharmacie Mazloum', 'Pharmacie Nassar') AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY vendor, currency",
+   "retry_expected": "reject",
+   "why": "both pharmacies added up, then both again one row each: the retry still fails, so the app asks which pharmacy (lead's decision, 2026-11-25)"
+  },
+  {
+   "id": "K3-358",
+   "check": 3,
+   "language": "arabizi",
+   "user": "T1",
+   "history": [],
+   "question": "kam mara rehet 3al saydaliye hal sene?",
+   "model_output": "SELECT COUNT(DISTINCT receipt_id) AS visits FROM receipts WHERE vendor IN ('Pharmacie Mazloum', 'Pharmacie Nassar') AND receipt_date >= date_trunc('year', CURRENT_DATE)",
+   "expected": "app_asks",
+   "rejected_by": [
+    3
+   ],
+   "retry_output": "SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category = 'Health' AND receipt_date >= date_trunc('year', CURRENT_DATE) GROUP BY currency",
+   "retry_expected": "reject",
+   "why": "her approved line (B11); two pharmacies counted together, then the Health category: the app asks which pharmacy (lead's decision, 2026-11-25)"
+  },
+  {
+   "id": "K3-359",
+   "check": 3,
+   "language": "en",
+   "user": {
+    "name": "U_3PH",
+    "today": "2026-11-26",
+    "gender": "woman",
+    "items": [
+     "painkillers",
+     "vitamins",
+     "toothpaste",
+     "rice",
+     "bread",
+     "milk"
+    ],
+    "vendors": [
+     "Pharmacie Mazloum",
+     "Pharmacie Nassar",
+     "Pharmacie Rizk",
+     "Carrefour",
+     "Hallab"
+    ],
+    "categories": [
+     "Groceries",
+     "Dining",
+     "Health"
+    ],
+    "note": "three pharmacies"
+   },
+   "history": [],
+   "question": "what did I buy at the pharmacy last month?",
+   "model_output": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor IN ('Pharmacie Mazloum', 'Pharmacie Nassar', 'Pharmacie Rizk') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) ORDER BY receipt_date",
+   "expected": "app_asks",
+   "rejected_by": [
+    3
+   ],
+   "retry_output": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Pharmacie Mazloum' AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) ORDER BY receipt_date",
+   "retry_expected": "reject",
+   "why": "three pharmacies listed together, then one picked with nothing typed to choose it (her ruling): the app asks which (lead's decision, 2026-11-25)"
   }
  ]
 }

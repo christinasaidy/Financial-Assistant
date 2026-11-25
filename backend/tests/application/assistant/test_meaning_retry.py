@@ -33,6 +33,20 @@ def unit_of_work(user_id: int):
     return opened()
 
 
+def one_pharmacy(user_id: int):
+    work = SimpleNamespace(
+        receipts=SimpleNamespace(known_item_names=lambda limit, words: ["rice"]),
+        vendors=SimpleNamespace(recent_names=lambda limit: ["Spinneys", "Pharmacie Mazloum"]),
+        categories=SimpleNamespace(list_all=lambda: [SimpleNamespace(name="Health")]),
+    )
+
+    @contextmanager
+    def opened():
+        yield work
+
+    return opened()
+
+
 class Runner:
     def __init__(self) -> None:
         self.ran: list[str] = []
@@ -93,6 +107,24 @@ def test_when_the_repair_fails_check_1_too_the_app_asks():
     outcome = service(model, runner).run_question(1, "aday sarafet 3al zawrate?")
     assert outcome.reply is not None and outcome.reply.text == "7a2 shu bel zabt? fi tafasil aktar?"
     assert outcome.attempts[-1].model == APP_WRITER and runner.ran == []
+
+
+def test_when_the_repair_still_does_not_ask_which_pharmacy_the_app_asks():  # the lead's decision, 2026-11-25
+    both = ("SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor IN ('Pharmacie Mazloum', "
+            "'Pharmacie Nassar') GROUP BY currency")  # fmt: skip
+    model, runner = FakeAssistantModel(sql=[both, "CLARIFY: aya saydaliye?"]), Runner()
+    outcome = service(model, runner).run_question(1, "aday sarafet bel saydaliye?")
+    assert outcome.reply is not None
+    assert outcome.reply.text == "2ayya saydaliye bel zabt: Pharmacie Mazloum aw Pharmacie Nassar?"
+    assert outcome.attempts[-1].model == APP_WRITER and runner.ran == []
+
+
+def test_with_one_pharmacy_a_question_asked_twice_goes_through():  # the lead's decision, 2026-11-25
+    model = FakeAssistantModel(sql=["CLARIFY: aya saydaliye?", "CLARIFY: aya saydaliye bel zabt?"])
+    one = AssistantService(one_pharmacy, SqlGlotGuard(), Runner(), SqlGlotQueryRules(), model, lambda: TODAY)
+    outcome = one.run_question(1, "aday sarafet bel saydaliye?")
+    assert outcome.reply is not None and outcome.reply.text == "aya saydaliye bel zabt?"
+    assert "The user has one pharmacy, Pharmacie Mazloum" in model.sql_prompts[1]
 
 
 def test_when_the_repair_fails_another_check_there_is_no_answer():

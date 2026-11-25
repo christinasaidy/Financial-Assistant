@@ -40,7 +40,7 @@ from app.domain.assistant.errors import (
     UnsafeQuery,
     UnusableReply,
 )
-from app.domain.assistant.checks import NotMentioned
+from app.domain.assistant.checks import AppAsks, OnePharmacy
 from app.domain.assistant.prompt import (
     VIEW_CATEGORIES,
     Exchange,
@@ -203,10 +203,12 @@ class AssistantService:
         prompt = build_prompt(question, names, today, history, gender=Gender.NOT_GIVEN)
         asked = "\n".join([*(exchange.question for exchange in history), question])  # a follow-up keeps its period
         current = prompt
-        not_mentioned: NotMentioned | None = None  # check 1 on the last attempt: then the app asks the user itself
+        app_asks: AppAsks | None = None  # check 1 or 3 on the last attempt: then the app asks the user itself
+        asked_again: answers.ModelReply | None = None  # one pharmacy, asked about twice: that question goes through
         for _ in range(ATTEMPTS_PER_STEP):
             output = None
-            not_mentioned = None
+            reply = None
+            app_asks = asked_again = None
             try:
                 output = self._model.write_sql(current)
                 reply = answers.read_reply(output)
@@ -223,8 +225,9 @@ class AssistantService:
                     allowed = answers.numbers_in(question)
                     if reply.form is ReplyForm.CLARIFY:
                         allowed = [*allowed, *CLARIFY_COUNTS]
-                        self._rules.check_question_back(reply.text, question, history, names)
                     answers.check_numbers(reply.text, allowed, "the question")
+                    if reply.form is ReplyForm.CLARIFY:
+                        self._rules.check_question_back(reply.text, question, history, names)
                     outcome = reply
             except ModelUnavailable:
                 raise
@@ -234,14 +237,17 @@ class AssistantService:
             except (UnusableReply, UnsafeQuery, QueryRejected, QueryFailed) as exc:
                 attempts.append(Attempt(Step.SQL, self._model.sql_model, output, str(exc)))
                 current = repair_prompt(prompt, output, str(exc))
-                not_mentioned = exc if isinstance(exc, NotMentioned) else None
+                app_asks = exc if isinstance(exc, AppAsks) else None
+                asked_again = reply if isinstance(exc, OnePharmacy) else None
                 continue
             attempts.append(Attempt(Step.SQL, self._model.sql_model, output))
             return outcome
-        if not_mentioned is not None:  # the repair also used a name the user never mentioned: ask them
-            text = not_mentioned.question
+        if app_asks is not None:  # the repair failed check 1 (a name never mentioned) or 3 (which pharmacy): ask
+            text = app_asks.question
             attempts.append(Attempt(Step.SQL, APP_WRITER, f"CLARIFY: {text}"))
             return answers.ModelReply(ReplyForm.CLARIFY, text)
+        if asked_again is not None:
+            return asked_again
         return None
 
     def _size_hint(self, user_id: int, sql: str, result: QueryResult) -> str | None:
