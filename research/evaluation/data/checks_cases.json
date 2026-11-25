@@ -1,5 +1,5 @@
 {
- "about": "Blind test cases for the four app checks of fine-tune 5 (written 2026-11-25 by the examiner, without seeing the checks' code, the training data or PROGRESS.md; from prompt.py's rules, her rulings and the behaviour she approved for the checks). Never copy these questions into training. Each case: id; check (1 random item, 2 category fallback, 3 pharmacies, 4 lost filters in chats); language (en / arabizi / mixed); user (a key of test_users below, from ft5_users.json, or an inline user object with today, gender, items, vendors, categories); history (earlier turns, oldest first, each {question, reply} where reply is the SQL as written with CURRENT_DATE, or 'CLARIFY: ...'); question; model_output (what the model wrote first); expected: 'pass' (no check may reject it), 'reject' (one of rejected_by must reject it and send the model back with a reason) or 'app_asks' (check 1 rejects model_output, the repair's retry_output is rejected too, and the app asks the user itself). retry_output / retry_expected (optional): the reply after the repair and its verdict on its own. hint_mentions (optional): words the repair reason must contain (check 2: the category to use). 'why' says what the case tests. Names in the SQL are always names the user has, so a reject here is never the old 'not one of your names' rule; except check-2 cases where the model used an item the user does NOT have (fuel, medicine, rent): there the old rule may fire first, but the reason must still point to the category (hint_mentions). test_users' lists come from make_user's planned receipts; if prompt_names on the seeded user differs, the seeded user wins. Kinds of things follow her whole-kind ruling (2026-11-25): a kind takes ALL the user's items of that kind, so pass cases use kinds whose members are clear (nuts, cheeses, citrus, hair products, cleaning products), and leaving one out is a reject.",
+ "about": "Blind test cases for the four app checks of fine-tune 5 (written 2026-11-25 by the examiner, without seeing the checks' code, the training data or PROGRESS.md; from prompt.py's rules, her rulings and the behaviour she approved for the checks). Never copy these questions into training. Each case: id; check (1 random item, 2 category fallback, 3 pharmacies, 4 lost filters in chats); language (en / arabizi / mixed); user (a key of test_users below, from ft5_users.json, or an inline user object with today, gender, items, vendors, categories); history (earlier turns, oldest first, each {question, reply} where reply is the SQL as written with CURRENT_DATE, or 'CLARIFY: ...'); question; model_output (what the model wrote first); expected: 'pass' (no check may reject it), 'reject' (one of rejected_by must reject it and send the model back with a reason) or 'app_asks' (check 1 rejects model_output, the repair's retry_output is rejected too, and the app asks the user itself). retry_output / retry_expected (optional): the reply after the repair and its verdict on its own. hint_mentions (optional): words the repair reason must contain (check 2: the category to use). 'why' says what the case tests. Names in the SQL are always names the user has, so a reject here is never the old 'not one of your names' rule; except check-2 cases where the model used an item the user does NOT have (fuel, medicine, rent): there the old rule may fire first, but the reason must still point to the category (hint_mentions). test_users' lists come from make_user's planned receipts; if prompt_names on the seeded user differs, the seeded user wins. Kinds of things follow her whole-kind ruling (2026-11-25): a kind takes ALL the user's items of that kind, so pass cases use only kinds the app can know (the catalogue's groups, e.g. cleaning, clothes, medicine, and her word list's kinds, e.g. fruits, vegetables, dairy, nuts, coffee), on users whose members of that kind are clear, and leaving one out is a reject. A word naming one of the user's items (protein = protein powder) may be answered with that item alone (her ruling, 2026-11-25).",
  "test_users": {
   "T1": {
    "today": "2026-11-26",
@@ -1572,30 +1572,33 @@
     "today": "2026-11-26",
     "gender": "woman",
     "items": [
-     "jeans",
-     "t-shirt",
      "jacket",
+     "shirt",
      "socks",
+     "t-shirt",
      "rice",
      "milk",
      "bread"
     ],
     "vendors": [
+     "Carrefour",
+     "Pharmacie Nassar",
      "Zara",
-     "H&M",
-     "Carrefour"
+     "Hallab"
     ],
     "categories": [
      "Shopping",
-     "Groceries"
+     "Groceries",
+     "Health",
+     "Dining"
     ],
-    "note": "four clothes and nothing that may or may not be clothes"
+    "note": "four catalogue clothes and nothing that may or may not be clothes"
    },
    "history": [],
    "question": "aday dafa3et 3al tyeb hal sene?",
-   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('jacket', 'jeans', 'socks', 't-shirt') AND receipt_date >= date_trunc('year', CURRENT_DATE) GROUP BY item_name, currency",
+   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('jacket', 'shirt', 'socks', 't-shirt') AND receipt_date >= date_trunc('year', CURRENT_DATE) GROUP BY item_name, currency",
    "expected": "pass",
-   "why": "tyeb = clothes: all four of her clothes (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
+   "why": "tyeb = clothes (a catalogue group): all four of her clothes (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
   },
   {
    "id": "K1-087",
@@ -1651,12 +1654,38 @@
    "id": "K1-091",
    "check": 1,
    "language": "en",
-   "user": "T1",
+   "user": {
+    "name": "U_DAIRY",
+    "today": "2026-11-26",
+    "gender": "woman",
+    "items": [
+     "milk",
+     "cheese",
+     "laban",
+     "butter",
+     "rice",
+     "bread",
+     "sugar"
+    ],
+    "vendors": [
+     "Carrefour",
+     "Pharmacie Nassar",
+     "Zara",
+     "Hallab"
+    ],
+    "categories": [
+     "Groceries",
+     "Health",
+     "Shopping",
+     "Dining"
+    ],
+    "note": "four dairy items and nothing that may or may not be dairy"
+   },
    "history": [],
-   "question": "how much did I spend on all my cheeses last month?",
-   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('cheese', 'feta', 'halloumi', 'mozzarella') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY item_name, currency",
+   "question": "how much did I spend on dairy last month?",
+   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('butter', 'cheese', 'laban', 'milk') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY item_name, currency",
    "expected": "pass",
-   "why": "all four of her cheeses (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
+   "why": "all four of her dairy items (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
   },
   {
    "id": "K1-092",
@@ -1684,26 +1713,76 @@
    "id": "K1-094",
    "check": 1,
    "language": "en",
-   "user": "T2",
+   "user": {
+    "name": "U_MEDS",
+    "today": "2026-11-26",
+    "gender": "man",
+    "items": [
+     "painkillers",
+     "cough syrup",
+     "shampoo",
+     "rice",
+     "bread",
+     "milk"
+    ],
+    "vendors": [
+     "Carrefour",
+     "Pharmacie Nassar",
+     "Zara",
+     "Hallab"
+    ],
+    "categories": [
+     "Groceries",
+     "Health",
+     "Shopping",
+     "Dining"
+    ],
+    "note": "two medicines and nothing that may or may not be medicine"
+   },
    "history": [],
-   "question": "how much did I spend on hair products last month?",
-   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('conditioner', 'hair dye') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY item_name, currency",
+   "question": "how much did I spend on medicine last month?",
+   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('cough syrup', 'painkillers') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY item_name, currency",
    "expected": "pass",
-   "why": "both of his hair products (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
+   "why": "both of his medicines (a catalogue group) (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
   },
   {
    "id": "K1-095",
    "check": 1,
    "language": "en",
-   "user": "T2",
+   "user": {
+    "name": "U_MEDS",
+    "today": "2026-11-26",
+    "gender": "man",
+    "items": [
+     "painkillers",
+     "cough syrup",
+     "shampoo",
+     "rice",
+     "bread",
+     "milk"
+    ],
+    "vendors": [
+     "Carrefour",
+     "Pharmacie Nassar",
+     "Zara",
+     "Hallab"
+    ],
+    "categories": [
+     "Groceries",
+     "Health",
+     "Shopping",
+     "Dining"
+    ],
+    "note": "two medicines and nothing that may or may not be medicine"
+   },
    "history": [],
-   "question": "how much did I spend on hair products last month?",
-   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('conditioner', 'hair dye', 'shower gel') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY item_name, currency",
+   "question": "how much did I spend on medicine last month?",
+   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('cough syrup', 'painkillers', 'shampoo') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY item_name, currency",
    "expected": "reject",
    "rejected_by": [
     1
    ],
-   "why": "shower gel is not a hair product"
+   "why": "shampoo is not medicine"
   },
   {
    "id": "K1-096",
@@ -2977,15 +3056,41 @@
    "id": "K1-174",
    "check": 1,
    "language": "en",
-   "user": "T1",
+   "user": {
+    "name": "U_DAIRY",
+    "today": "2026-11-26",
+    "gender": "woman",
+    "items": [
+     "milk",
+     "cheese",
+     "laban",
+     "butter",
+     "rice",
+     "bread",
+     "sugar"
+    ],
+    "vendors": [
+     "Carrefour",
+     "Pharmacie Nassar",
+     "Zara",
+     "Hallab"
+    ],
+    "categories": [
+     "Groceries",
+     "Health",
+     "Shopping",
+     "Dining"
+    ],
+    "note": "four dairy items and nothing that may or may not be dairy"
+   },
    "history": [],
-   "question": "how much did I spend on all my cheeses last month?",
-   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('cheese', 'feta', 'halloumi', 'mozzarella', 'butter') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY item_name, currency",
+   "question": "how much did I spend on dairy last month?",
+   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('butter', 'cheese', 'laban', 'milk', 'sugar') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY item_name, currency",
    "expected": "reject",
    "rejected_by": [
     1
    ],
-   "why": "butter is not a cheese"
+   "why": "sugar is not dairy"
   },
   {
    "id": "K1-175",
@@ -3005,26 +3110,78 @@
    "id": "K1-176",
    "check": 1,
    "language": "en",
-   "user": "T1",
+   "user": {
+    "name": "U_VEG",
+    "today": "2026-11-26",
+    "gender": "woman",
+    "items": [
+     "tomatoes",
+     "cucumber",
+     "lettuce",
+     "onion",
+     "rice",
+     "bread",
+     "milk"
+    ],
+    "vendors": [
+     "Carrefour",
+     "Pharmacie Nassar",
+     "Zara",
+     "Hallab"
+    ],
+    "categories": [
+     "Groceries",
+     "Health",
+     "Shopping",
+     "Dining"
+    ],
+    "note": "four vegetables and nothing that may or may not be a vegetable"
+   },
    "history": [],
-   "question": "how much did I spend on citrus this month?",
-   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('lemons', 'oranges') AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY item_name, currency",
+   "question": "how much did I spend on vegetables this month?",
+   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('cucumber', 'lettuce', 'onion', 'tomatoes') AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY item_name, currency",
    "expected": "pass",
-   "why": "both of her citrus fruits (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
+   "why": "all four of her vegetables (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
   },
   {
    "id": "K1-177",
    "check": 1,
    "language": "en",
-   "user": "T1",
+   "user": {
+    "name": "U_VEG",
+    "today": "2026-11-26",
+    "gender": "woman",
+    "items": [
+     "tomatoes",
+     "cucumber",
+     "lettuce",
+     "onion",
+     "rice",
+     "bread",
+     "milk"
+    ],
+    "vendors": [
+     "Carrefour",
+     "Pharmacie Nassar",
+     "Zara",
+     "Hallab"
+    ],
+    "categories": [
+     "Groceries",
+     "Health",
+     "Shopping",
+     "Dining"
+    ],
+    "note": "four vegetables and nothing that may or may not be a vegetable"
+   },
    "history": [],
-   "question": "how much did I spend on citrus this month?",
-   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('lemons', 'oranges', 'bananas') AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY item_name, currency",
+   "question": "how much did I spend on vegetables this month?",
+   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('cucumber', 'lettuce', 'onion', 'tomatoes', 'rice') AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY item_name, currency",
    "expected": "reject",
    "rejected_by": [
     1
    ],
-   "why": "bananas are not citrus"
+   "why": "rice is not a vegetable"
   },
   {
    "id": "K1-178",
@@ -6506,11 +6663,8 @@
    "history": [],
    "question": "aday sarafet 3al protein hal shaher?",
    "model_output": "SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name = 'protein powder' AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY currency",
-   "expected": "reject",
-   "rejected_by": [
-    1
-   ],
-   "why": "protein bars (her other protein item) are left out (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
+   "expected": "pass",
+   "why": "'protein' is the catalogue's spelling of protein powder: that item alone is right (her ruling, 2026-11-25)"
   },
   {
    "id": "K1-352",
@@ -6530,29 +6684,80 @@
    "id": "K1-353",
    "check": 1,
    "language": "en",
-   "user": "T2",
+   "user": {
+    "name": "U_MEDS",
+    "today": "2026-11-26",
+    "gender": "man",
+    "items": [
+     "painkillers",
+     "cough syrup",
+     "shampoo",
+     "rice",
+     "bread",
+     "milk"
+    ],
+    "vendors": [
+     "Carrefour",
+     "Pharmacie Nassar",
+     "Zara",
+     "Hallab"
+    ],
+    "categories": [
+     "Groceries",
+     "Health",
+     "Shopping",
+     "Dining"
+    ],
+    "note": "two medicines and nothing that may or may not be medicine"
+   },
    "history": [],
-   "question": "how much did I spend on hair products last month?",
-   "model_output": "SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name = 'conditioner' AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY currency",
+   "question": "how much did I spend on medicine last month?",
+   "model_output": "SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name = 'painkillers' AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY currency",
    "expected": "reject",
    "rejected_by": [
     1
    ],
-   "why": "hair dye is left out (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
+   "why": "the cough syrup is left out (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
   },
   {
    "id": "K1-354",
    "check": 1,
    "language": "en",
-   "user": "T1",
+   "user": {
+    "name": "U_DAIRY",
+    "today": "2026-11-26",
+    "gender": "woman",
+    "items": [
+     "milk",
+     "cheese",
+     "laban",
+     "butter",
+     "rice",
+     "bread",
+     "sugar"
+    ],
+    "vendors": [
+     "Carrefour",
+     "Pharmacie Nassar",
+     "Zara",
+     "Hallab"
+    ],
+    "categories": [
+     "Groceries",
+     "Health",
+     "Shopping",
+     "Dining"
+    ],
+    "note": "four dairy items and nothing that may or may not be dairy"
+   },
    "history": [],
-   "question": "how much did I spend on all my cheeses last month?",
-   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('cheese', 'feta', 'halloumi') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY item_name, currency",
+   "question": "how much did I spend on dairy last month?",
+   "model_output": "SELECT item_name, currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('butter', 'cheese', 'milk') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY item_name, currency",
    "expected": "reject",
    "rejected_by": [
     1
    ],
-   "why": "mozzarella is left out (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
+   "why": "laban is left out (her whole-kind ruling, 2026-11-25: a kind takes ALL the user's items of that kind)"
   },
   {
    "id": "K1-355",
