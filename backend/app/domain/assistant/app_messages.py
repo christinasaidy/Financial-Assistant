@@ -43,9 +43,9 @@ ARABIZI = Messages(
     no_matches="Ma la2ayt wala fatoura.",
     failure="Sorry, ma 2deret jaweb 3a hal su2al.",
     not_available="El assistant msh shaghal halla2.",
-    table_intro="Hayde el nate2ij:",
+    table_intro="Hayde el natije:",
     one_waiting="Fi fatoura wa7de ba3da nateret el review, w msh m7soube.",
-    many_waiting="Fi {count} fwatir ba3don naterin el review, w msh m7soubin.",
+    many_waiting="Fi {count} fwatir ba3don naterin el review, w msh ma7soubin.",
 )
 
 _BUDGET = re.compile(r"(?<![a-z0-9])(budget|budgets|mizaniye|mizeniye|limit)(?![a-z0-9])")
