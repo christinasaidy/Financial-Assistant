@@ -680,3 +680,86 @@ def test_the_answer_step_runs_alone_with_the_speakers_gender_and_saves_nothing(c
     text, attempts = container.assistant.write_answer("aday sarafet?", result)
     assert text is None and len(attempts) == 2
     assert GENDER_LINES[Gender.NOT_GIVEN] in model.answer_prompts[-1]
+
+
+# --- C1 (2026-11-25): "w ghayro? / what else?" answered from the chat (her chat, items 19-20 and 61-62) ---
+
+CARREFOUR_LIST = ("SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Carrefour' "
+                  "ORDER BY receipt_date")  # fmt: skip
+SPINNEYS_THIS_MONTH = ("SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Spinneys' "
+                       f"AND {THIS_MONTH} ORDER BY receipt_date")  # fmt: skip
+
+
+def test_what_else_after_a_list_shown_in_full_says_that_is_all(client, model, alice):  # her chat, item 62
+    headers, _, _ = alice
+    model.sql_replies = [CARREFOUR_LIST]
+    model.answer_replies = ["Men Carrefour jebet laban ($2.00 w $4.00) w bread ($1.00)."]
+    first = ask(client, headers, "shu jebet mn Carrefour?")
+
+    answer = ask(client, headers, "w ghayro?", first["conversation_id"])
+
+    assert (answer["kind"], answer["content"]) == ("answer", "Hayda bass.")
+    assert len(model.sql_prompts) == 1 and len(model.answer_prompts) == 1  # no model call for it
+
+
+def test_what_else_after_a_list_named_in_part_writes_the_rest(client, model, alice):  # her chat, items 19-20
+    headers, _, _ = alice
+    model.sql_replies = [SPINNEYS_THIS_MONTH]
+    model.answer_replies = ["This month at Spinneys the biggest line was laban ($3.75).",
+                            "You also bought water ($3.00) and bread ($1.25)."]
+    first = ask(client, headers, "what did I buy at Spinneys this month?")
+
+    answer = ask(client, headers, "what else?", first["conversation_id"])
+
+    assert answer["content"] == "You also bought water ($3.00) and bread ($1.25)."
+    rows = [line for line in model.answer_prompts[1].splitlines() if line.startswith("Row: ")]
+    assert sorted(row.split(" | ")[1] for row in rows) == ["bread", "water"]  # not the laban the first answer showed
+    assert len(model.sql_prompts) == 1
+
+
+def test_what_else_after_a_top_one_is_the_rest_of_the_ranking(client, model, alice):
+    headers, _, _ = alice
+    top = ("SELECT vendor, SUM(total_usd) AS total_spent_usd FROM receipts WHERE currency = 'USD' GROUP BY vendor "
+           "ORDER BY total_spent_usd DESC LIMIT 1")  # fmt: skip
+    model.sql_replies = [top]
+    model.answer_replies = ["Your top shop was Bou Khalil ($45.00).",
+                            "Then Spinneys ($14.50), Barbar ($14.00) and Carrefour ($7.00)."]
+    first = ask(client, headers, "which shop did I spend the most at?")
+
+    answer = ask(client, headers, "anything else?", first["conversation_id"])
+
+    rows = [line for line in model.answer_prompts[1].splitlines() if line.startswith("Row: ")]
+    assert [row.split(" | ")[0] for row in rows] == ["Row: Spinneys", "Row: Barbar", "Row: Carrefour"]
+    assert answer["content"] == "Then Spinneys ($14.50), Barbar ($14.00) and Carrefour ($7.00)."
+
+
+def test_what_else_after_a_total_goes_to_the_model_as_before(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = [E13_SQL, "CLARIFY: What else do you mean: other shops or other items?"]
+    model.answer_replies = ["This month you spent $22.00."]
+    first = ask(client, headers, "How much did I spend this month?")
+
+    answer = ask(client, headers, "w ghayro?", first["conversation_id"])
+
+    assert answer["kind"] == "clarify" and len(model.sql_prompts) == 2
+
+
+def test_what_else_is_only_the_bare_question():
+    from app.domain.assistant.follow_ups import is_what_else
+
+    assert all(map(is_what_else, ["w ghayro?", "w ghayro??", "what else?", "anything else", "shu kamen?"]))
+    assert not any(map(is_what_else, ["and what else other than pizza and gym membership", "w ghayro mn Spinneys?",
+                                      "w el shaher el madi?", "ghayro aday?"]))  # fmt: skip
+
+
+def test_a_second_what_else_counts_every_answer_since_the_list(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = [SPINNEYS_THIS_MONTH]
+    model.answer_replies = ["This month at Spinneys the biggest line was laban ($3.75).",
+                            "You also bought water ($3.00) and bread ($1.25)."]
+    first = ask(client, headers, "what did I buy at Spinneys this month?")
+    ask(client, headers, "what else?", first["conversation_id"])
+
+    answer = ask(client, headers, "anything else?", first["conversation_id"])
+
+    assert answer["content"] == "That's everything."

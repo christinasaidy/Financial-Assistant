@@ -176,3 +176,23 @@ def test_tyeb_with_her_clothes_chosen_is_never_the_shopping_category():
         rules.check_meaning(guard.check(items("item_name IN ('shoes', 'socks') AND vendor = 'Sushi Co'")),
                             "aday dafa3et 3al tyeb", [], CLOTHES, TODAY)  # fmt: skip
     assert "Shopping" not in str(caught.value) and "no 'clothes' item" not in str(caught.value)
+
+
+ABC_LIST = "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Happy' ORDER BY receipt_date"
+ABC_HISTORY = [Exchange("aday sarafet 3and Happy?", MONEY.format(a="total", view="receipts", where="vendor = 'Happy'")),
+               Exchange("w shu jebet men honik?", ABC_LIST)]  # fmt: skip
+LAST_MONTH = ("receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' "
+              "AND receipt_date < date_trunc('month', CURRENT_DATE)")  # fmt: skip
+
+
+def test_a_follow_up_after_a_list_keeps_the_list():  # her chat, "w el shaher el madi?" after "w shu jebet men honik?"
+    total = MONEY.format(a="total", view="receipts", where=f"vendor = 'Happy' AND {LAST_MONTH}")
+    with pytest.raises(QueryRejected, match="Keep the list: the previous question listed the purchases"):
+        check(total, "w el shaher el madi?", ABC_HISTORY)
+    check("SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Happy' AND "
+          f"{LAST_MONTH} ORDER BY receipt_date", "w el shaher el madi?", ABC_HISTORY)  # fmt: skip
+
+
+@pytest.mark.parametrize("question", ["w aday kallafne?", "w kam marra?", "and how much was it in total?"])
+def test_a_follow_up_after_a_list_may_ask_for_a_total(question):
+    check(MONEY.format(a="total", view="receipts", where="vendor = 'Happy'"), question, ABC_HISTORY)

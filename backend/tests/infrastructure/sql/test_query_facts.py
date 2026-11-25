@@ -80,3 +80,15 @@ def test_the_latest_purchase():
                       "ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1", TODAY).latest  # fmt: skip
     assert not read_facts("SELECT vendor, COUNT(*) AS n FROM receipts GROUP BY vendor ORDER BY n DESC LIMIT 1",
                           TODAY).latest  # fmt: skip
+
+
+@pytest.mark.parametrize("sql, shape", [
+    ("SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'ABC' ORDER BY receipt_date",
+     "list"),
+    ("SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'ABC' GROUP BY currency", "total"),
+    ("SELECT vendor, COUNT(*) AS visits FROM receipts GROUP BY vendor", "total"),
+    ("SELECT item_name, SUM(line_total) AS spent FROM purchases GROUP BY item_name", "other"),  # per item
+    ("SELECT receipt_date, vendor FROM receipts ORDER BY receipt_date DESC LIMIT 1", "other"),
+])  # fmt: skip
+def test_the_shape_of_a_query(sql, shape):  # C1, 2026-11-25: "keep the list"
+    assert read_facts(sql, TODAY).shape == shape

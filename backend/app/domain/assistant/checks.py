@@ -66,6 +66,7 @@ class QueryFacts:
     money: Money = Money.NONE
     currency: str | None = None  # currency = 'LBP' (the receipts paid in lira)
     latest: bool = False  # the latest rows only (ORDER BY receipt_date DESC with a LIMIT)
+    shape: str = "other"  # "list" (purchase lines, no sums) or "total" (sums or counts with no item column)
 
     def values(self, column: str) -> list[str]:
         return [name.value for name in self.names if name.column == column]
@@ -581,6 +582,20 @@ def names_a_period(question: str, own_time: bool = True) -> bool:
                for w in text.split())  # fmt: skip
 
 
+# Words that ask for an amount, a count or a ranking of their own: after a list, "w aday?" wants a total (C1,
+# 2026-11-25; the "keep the list" test: 0 of 5,021 training follow-ups sent back).
+_MEASURE = re.compile(
+    r"(?<![a-z0-9])(aday|adde|adesh|adeysh|addesh|2adesh|adey|ade|kam|how much|how many|total|majmou3|majmou|"
+    r"sarafet|saraft|sarafte|dafa3et|dafaet|def3a|defe3|spent|spend|paid|count|marra|mara|marrat|times|visits|"
+    r"average|moyenne|3adatan|aadatan|usually|aghla|arkhas|cheapest|priciest|most|aktar|a2al|least|kallaf|kallafne|"
+    r"se3r|se3er|price|cost)(?![a-z0-9])"
+)  # fmt: skip
+
+
+def asks_a_measure(question: str) -> bool:
+    return _MEASURE.search(" ".join(re.findall(r"[a-z0-9']+", fold(question)))) is not None
+
+
 def names_a_currency(question: str) -> bool:
     return "$" in question or any(w in _CURRENCY_WORDS for w in words_of(question))
 
@@ -609,6 +624,10 @@ def check_kept_filters(facts: QueryFacts, previous: QueryFacts | None, asked: As
     earlier = previous_exchange(asked.history)
     if previous is None or earlier is None or previous.latest or not is_short_follow_up(asked.question):
         return  # after "the last time I bought X" (one purchase), "which shop was it from?" is about that purchase
+    if previous.shape == "list" and facts.shape == "total" and not asks_a_measure(asked.question):
+        raise QueryRejected("Keep the list: the previous question listed the purchases, and this follow-up asks for no "
+                            "amount or count of its own, so list the purchases again (the same columns), changing only "
+                            "what the follow-up changes")  # fmt: skip
     which_shop = facts.latest and any(f" {_words(p)} " in f" {_words(asked.question)} " for p in _WHICH_SHOP)
     if not names_a_period(asked.question) and previous.dated and previous.period is not None and not which_shop:
         if not facts.dated:

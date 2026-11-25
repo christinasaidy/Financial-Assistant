@@ -40,7 +40,8 @@ from app.domain.assistant.errors import (
     UnsafeQuery,
     UnusableReply,
 )
-from app.domain.assistant.checks import AppAsks, OnePharmacy
+from app.domain.assistant import follow_ups
+from app.domain.assistant.checks import AppAsks, OnePharmacy, is_arabizi
 from app.domain.assistant.prompt import (
     VIEW_CATEGORIES,
     Exchange,
@@ -167,6 +168,10 @@ class AssistantService:
             duration_ms = round((time.perf_counter() - started) * 1000)
             return content, AnswerDetails(kind, attempts=tuple(attempts), duration_ms=duration_ms, **found)
 
+        if follow_ups.is_what_else(question):
+            handled = self._what_else(user_id, question, history, attempts)
+            if handled is not None:
+                return finished(AnswerKind.ANSWER, handled[0], **handled[1])
         try:
             outcome = self.run_question(user_id, question, history)
         except ModelUnavailable:
@@ -191,6 +196,47 @@ class AssistantService:
             text = answers.TABLE_INTRO
             found |= {"columns": tuple(result.columns), "rows": answers.as_text(result.rows)}
         return finished(AnswerKind.ANSWER, text, **found)
+
+    def _what_else(
+        self, user_id: int, question: str, history: list[Exchange], attempts: list[Attempt]
+    ) -> tuple[str, dict[str, object]] | None:
+        """ "w ghayro? / what else?" straight after a query (C1, 2026-11-25): that query again without its LIMIT, keeping
+        only the rows the answers since it have not shown. None when it does not apply (no query before, a total, or
+        it cannot be run): the question then goes to the model as before."""
+        shown: list[str] = []
+        earlier = None
+        for exchange in reversed(history):  # the query, and any "w ghayro?" answered after it
+            shown.append(exchange.shown)
+            if not follow_ups.is_what_else(exchange.question):
+                earlier = exchange
+                break
+        if earlier is None or earlier.reply.startswith(("CLARIFY:", "REPLY:")) or earlier.reply == "UNSUPPORTED":
+            return None
+        written = self._rules.without_limit(earlier.reply)
+        if written is None:
+            return None
+        try:
+            sql = self._rules.prepare(written, self.prompt_names(user_id), self._today())
+            result = self.run_query(user_id, sql)
+        except (UnsafeQuery, QueryRejected, QueryFailed) as exc:
+            logger.warning("A 'what else' query could not be run again: %s", exc)
+            return None
+        rest = follow_ups.rest_of(result.columns, result.rows, shown)
+        if rest is None:
+            return None
+        attempts.append(Attempt(Step.SQL, APP_WRITER, written))
+        found: dict[str, object] = {"sql": sql, "row_count": len(rest)}
+        if not rest:
+            text = follow_ups.ARABIZI_NOTHING_ELSE if is_arabizi(question) else follow_ups.ENGLISH_NOTHING_ELSE
+            attempts.append(Attempt(Step.ANSWER, APP_WRITER, text))
+            return text, found
+        rest_result = QueryResult(sql, result.columns, rest, result.truncated)
+        text = self._write_answer(question, rest_result, None, attempts,
+                                  earlier_questions=tuple(e.question for e in history))  # fmt: skip
+        if text is None:
+            text = answers.TABLE_INTRO
+            found |= {"columns": tuple(result.columns), "rows": answers.as_text(rest)}
+        return text, found
 
     def _write_sql(
         self, user_id: int, question: str, names: UserNames, history: list[Exchange], attempts: list[Attempt],

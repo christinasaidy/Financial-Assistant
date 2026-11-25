@@ -144,6 +144,18 @@ class SqlGlotQueryRules:
                     f"receipt_date >= '{latest}' AND receipt_date < '{_next_month(latest)}'"
                 )
 
+    def without_limit(self, sql: str) -> str | None:
+        """The same query with no LIMIT or OFFSET (for "w ghayro?"), or None when it is not one plain SELECT."""
+        try:
+            tree = _parse(sql)
+        except QueryRejected:
+            return None
+        if not isinstance(tree, exp.Select):
+            return None
+        tree.set("limit", None)
+        tree.set("offset", None)
+        return tree.sql(dialect="postgres")
+
     def failure_hint(self, sql: str, error: str) -> str:
         """The database's error, with the view that has a missing column (C1, 2026-11-25: after "column category does
         not exist" on receipts, the retry dropped the category instead of moving to category_spending)."""

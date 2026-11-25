@@ -40,6 +40,9 @@ class QueryRules(Protocol):
         """Raise QueryRejected if a question back (CLARIFY) should have been answered: "el saydaliyet" (all the
         user's pharmacies), "el saydaliye" when the user has only one; or asks which pharmacy without naming them."""
 
+    def without_limit(self, sql: str) -> str | None:
+        """The same query with no LIMIT or OFFSET, or None when it is not one plain SELECT."""
+
     def failure_hint(self, sql: str, error: str) -> str:
         """The database's error for the repair, saying which view has a column the query's view lacks."""
 

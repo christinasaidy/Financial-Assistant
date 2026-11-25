@@ -5,7 +5,8 @@
 - its period: the first and last day its receipt_date conditions allow (CURRENT_DATE read as `today`), when every
   one of them is a plain bound joined by AND in the main WHERE; otherwise only that it is dated;
 - its money: only USD values, only LBP values, both, or none, and a currency = '...' filter;
-- whether it shows only the latest rows (ORDER BY receipt_date DESC with a LIMIT: "the last time").
+- whether it shows only the latest rows (ORDER BY receipt_date DESC with a LIMIT: "the last time");
+- its shape: a list of purchase lines, a total, or other ("keep the list", C1 2026-11-25).
 """
 
 from datetime import date
@@ -30,7 +31,19 @@ def read_facts(sql: str, today: date) -> QueryFacts:
     dated, period = _period(tree)
     money, currency = _money(tree)
     return QueryFacts(names=tuple(_names(tree)), left_out=tuple(_names(tree, kept=False)), dated=dated,
-                      period=period, money=money, currency=currency, latest=_latest(tree))
+                      period=period, money=money, currency=currency, latest=_latest(tree), shape=_shape(tree))
+
+
+def _shape(tree: exp.Expression) -> str:
+    """"list": it shows purchase lines (an item column, no sums or counts, no GROUP BY); "total": it adds up or counts
+    with no item column (per currency, per shop, per month); "other" for anything else."""
+    if not isinstance(tree, exp.Select):
+        return "other"
+    columns = {column.name for projection in tree.expressions for column in projection.find_all(exp.Column)}
+    counted = any(projection.find(exp.AggFunc) for projection in tree.expressions)
+    if columns & {"item_name", "item"}:
+        return "list" if not counted and tree.args.get("group") is None else "other"
+    return "total" if counted else "other"
 
 
 def _latest(tree: exp.Expression) -> bool:
