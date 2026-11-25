@@ -306,11 +306,13 @@ def build_answer_prompt(
     gender: Gender,
     earlier_questions: Sequence[str] = (),
     simpler: tuple[str, str] | None = None,
+    nothing_else: bool = False,
 ) -> str:
     """The answer step: the model writes the answer from the query's result, in the question's language. In a chat,
     `earlier_questions` (oldest first) let it name what a short follow-up ("w el shaher el madi?") is about; with
     none, the prompt is exactly as before (her decision, 2026-11-23). `simpler`: the earlier answer and the user's
-    "ma fhemet" after it, to write it again more simply (C1, 2026-11-25); with none, the prompt is as before."""
+    "ma fhemet" after it, to write it again more simply (C1, 2026-11-25); with none, the prompt is as before.
+    `nothing_else`: a "w ghayro?" with nothing left beyond what the earlier answers showed (her decision, 2026-11-25)."""
     lines = [
         "Write the answer to the user's question about their own receipts, using only the query result below.",
         "Rules:",
@@ -326,6 +328,10 @@ def build_answer_prompt(
     ]
     if truncated:
         lines.append(f"- The result was cut off: only the first {len(rows)} rows are shown. Say so.")
+    if nothing_else:
+        lines.append("- The user asked what else there is, and nothing is left beyond what the earlier answers showed. "
+                     "Say so in one short sentence, in the language of the question, for example \"Hayda bas.\", "
+                     "\"Heda howe bas.\" or \"Ma fi ghayro.\"")
     if simpler is not None:
         lines.append("- The user did not understand the earlier answer below. Write it again more simply: one short "
                      "sentence with the main number, in the language of the user's last message.")

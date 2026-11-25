@@ -695,25 +695,43 @@ SPINNEYS_THIS_MONTH = ("SELECT receipt_date, item_name, currency, line_total FRO
 def test_what_else_after_a_list_shown_in_full_says_that_is_all(client, model, alice):  # her chat, item 62
     headers, _, _ = alice
     model.sql_replies = [CARREFOUR_LIST]
-    model.answer_replies = ["Men Carrefour jebet laban ($2.00 w $4.00) w bread ($1.00)."]
+    model.answer_replies = ["Men Carrefour jebet laban ($2.00 w $4.00) w bread ($1.00).", "Ma fi ghayro."]
     first = ask(client, headers, "shu jebet mn Carrefour?")
 
     answer = ask(client, headers, "w ghayro?", first["conversation_id"])
 
-    assert (answer["kind"], answer["content"]) == ("answer", "Hayda bass.")
-    assert len(model.sql_prompts) == 1 and len(model.answer_prompts) == 1  # no model call for it
+    assert (answer["kind"], answer["content"]) == ("answer", "Ma fi ghayro.")  # the model writes it (her decision)
+    prompt = model.answer_prompts[1]
+    assert "nothing is left beyond what the earlier answers showed" in prompt
+    assert not any(line.startswith("Row: ") for line in prompt.splitlines())  # nothing to list
+    assert len(model.sql_prompts) == 1  # no new query
+
+
+def test_nothing_else_falls_back_to_her_forms_when_the_model_fails_twice(client, model, alice):
+    from app.domain.assistant.follow_ups import ARABIZI_NOTHING_ELSE
+
+    headers, _, _ = alice
+    model.sql_replies = [CARREFOUR_LIST]
+    model.answer_replies = ["Men Carrefour jebet laban ($2.00 w $4.00) w bread ($1.00).",
+                            "Fi kamen 47 ghrad.", "Fi kamen 47 ghrad."]  # a made-up number, twice
+    first = ask(client, headers, "shu jebet mn Carrefour?")
+
+    answer = ask(client, headers, "w ghayro?", first["conversation_id"])
+
+    assert answer["content"] in ARABIZI_NOTHING_ELSE
 
 
 def test_what_else_after_a_list_the_app_completed_says_that_is_all(client, model, alice):  # her chat, items 19-20
     headers, _, _ = alice
     model.sql_replies = [SPINNEYS_THIS_MONTH]
-    model.answer_replies = ["At Spinneys the biggest line was laban ($3.75).", "At Spinneys: laban ($3.75) and water ($3.00)."]
+    model.answer_replies = ["At Spinneys the biggest line was laban ($3.75).", "At Spinneys: laban ($3.75) and water ($3.00).",
+                            "That's all you bought there."]
     first = ask(client, headers, "what did I buy at Spinneys this month?")  # the app writes the full list
 
     answer = ask(client, headers, "what else?", first["conversation_id"])
 
-    assert answer["content"] == "That's everything."
-    assert len(model.sql_prompts) == 1 and len(model.answer_prompts) == 2
+    assert answer["content"] == "That's all you bought there."
+    assert len(model.sql_prompts) == 1
 
 
 def test_what_else_after_a_top_one_is_the_rest_of_the_ranking(client, model, alice):

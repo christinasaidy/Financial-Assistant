@@ -22,9 +22,15 @@ _WHAT_ELSE = re.compile(
 # The column whose values an answer names, in the order they are looked for.
 _NAME_COLUMNS = ("item_name", "item", "vendor", "category", "brand")
 
-# ⚠ for her review: "hayda bass" is her word list's "That's all" (word_list.md); no "you", since the gender is not given.
-ARABIZI_NOTHING_ELSE = "Hayda bass."
-ENGLISH_NOTHING_ELSE = "That's everything."
+# "Nothing else is left": the model writes it (her decision, 2026-11-25); these are her forms, shown only when its
+# sentence fails the checks twice, picked by the question so they vary. No "you": the gender is not given.
+ARABIZI_NOTHING_ELSE = ("Hayda bas.", "Heda howe bas.", "Ma fi ghayro.")
+ENGLISH_NOTHING_ELSE = ("That's everything.", "That's all.", "There's nothing else.")
+
+
+def nothing_else(question: str, arabizi: bool) -> str:
+    forms = ARABIZI_NOTHING_ELSE if arabizi else ENGLISH_NOTHING_ELSE
+    return forms[sum(map(ord, question)) % len(forms)]
 
 
 def is_what_else(question: str) -> bool:

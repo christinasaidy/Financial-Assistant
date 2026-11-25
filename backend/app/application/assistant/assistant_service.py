@@ -238,13 +238,14 @@ class AssistantService:
             return None
         attempts.append(Attempt(Step.SQL, APP_WRITER, written))
         found: dict[str, object] = {"sql": sql, "row_count": len(rest)}
-        if not rest:
-            text = follow_ups.ARABIZI_NOTHING_ELSE if is_arabizi(question) else follow_ups.ENGLISH_NOTHING_ELSE
+        rest_result = QueryResult(sql, result.columns, rest, result.truncated and bool(rest))
+        text = self._write_answer(question, rest_result, None, attempts,
+                                  earlier_questions=tuple(e.question for e in history), name_known=True,
+                                  nothing_else=not rest)  # fmt: skip
+        if text is None and not rest:  # her forms, when the model's sentence fails twice
+            text = follow_ups.nothing_else(question, is_arabizi(question))
             attempts.append(Attempt(Step.ANSWER, APP_WRITER, text))
             return text, found
-        rest_result = QueryResult(sql, result.columns, rest, result.truncated)
-        text = self._write_answer(question, rest_result, None, attempts,
-                                  earlier_questions=tuple(e.question for e in history), name_known=True)  # fmt: skip
         if text is None:
             text = for_question(question).table_intro
             found |= {"columns": tuple(result.columns), "rows": answers.as_text(rest)}
@@ -381,7 +382,7 @@ class AssistantService:
     def _write_answer(
         self, question: str, result: QueryResult, receipt_ids: tuple[int, ...] | None, attempts: list[Attempt],
         gender: Gender = Gender.NOT_GIVEN, earlier_questions: Sequence[str] = (), name_known: bool = False,
-        simpler: tuple[str, str] | None = None,
+        simpler: tuple[str, str] | None = None, nothing_else: bool = False,
     ) -> str | None:
         """The model's answer, once every number in it is found in the result and the answer checks pass (C1). None if
         both attempts failed, apart from a list still missing items: the app then writes the list itself."""
@@ -398,6 +399,7 @@ class AssistantService:
             gender=gender,  # NOT_GIVEN from `ask`, as in the SQL step, until sign-up asks
             earlier_questions=earlier_questions,  # the chat's earlier questions (her decision, 2026-11-23)
             simpler=simpler,
+            nothing_else=nothing_else,
         )
         allowed = [
             *answers.result_numbers(result.rows),
