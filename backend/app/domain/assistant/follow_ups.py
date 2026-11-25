@@ -9,6 +9,7 @@ took the next row of a full list.
 import re
 from collections.abc import Sequence
 
+from app.domain.assistant.checks import names_a_period
 from app.domain.assistant.mentions import fold
 
 # Tested before it was built (T2, 2026-11-25): it fires on her two "w ghayro" and Q125, and on 0 of 14,788 training
@@ -39,3 +40,27 @@ def rest_of(columns: Sequence[str], rows: Sequence[Sequence[object]], shown: Seq
     said = " " + " ".join(" ".join(re.findall(r"[a-z0-9]+", fold(text))) for text in shown) + " "
     return [row for row in rows
             if row[index] is None or f" {' '.join(re.findall(r'[a-z0-9]+', fold(str(row[index]))))} " not in said]  # fmt: skip
+
+
+# "Explain again" straight after an answer (her chat, item 78: "shra7le aktar" got "Deal!"; her notes of 2026-11-25:
+# "sorry?" and "shu ya3ne" also say the user did not understand). Training answers these with a question back ("shu
+# el ma2soud bel zabt?"); the app instead runs the answer's query again and asks for the answer more simply (the
+# SIMPLER design, researched 2026-11-24). A correction ("ma fhemtne, azdi aday sarafet") is a new question: it goes
+# to the model as before.
+_EXPLAIN = re.compile(
+    r"(?<![a-z0-9])(ma fhemet|ma fhemt|ma fhamet|ma fhimet|ma fhemt shi|shra7le|shra7li|shar7le|shra7 aktar|"
+    r"tshra7|teshra7|teshrahle|wade7le|wadda7le|fasserle|2ula bi tari2a|shu ya3ne|shu yaane|sho ya3ne|shu ya3ni|"
+    r"ya3ne shu|yaane shu|what do you mean|what does that mean|i don't understand|i dont understand|"
+    r"i didn't get|i didnt get|didn't understand|didnt understand|explain|confusing|huh)(?![a-z0-9])"
+)  # fmt: skip
+_CORRECTION = re.compile(r"(?<![a-z0-9])(azdi|azde|2asde|badi|baddi|bade|msh hek|mish hek|i meant|not what|la2 )")
+_SORRY = re.compile(r"^\s*(sorry|pardon|shu)\s*\?+\s*$")
+
+
+def is_explain_again(question: str) -> bool:
+    text = fold(question)
+    if _SORRY.match(text):
+        return True
+    plain = " ".join(re.findall(r"[a-z0-9']+", text))
+    return (bool(_EXPLAIN.search(plain)) and not _CORRECTION.search(plain + " ") and len(plain.split()) <= 14
+            and not names_a_period(question, own_time=False))  # "explain my spending this month" is a new question

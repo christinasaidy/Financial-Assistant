@@ -35,8 +35,18 @@ from datetime import date
 from enum import StrEnum
 
 from app.domain.assistant.errors import QueryRejected
-from app.domain.assistant.mentions import (NAME_WORD, Mentions, Typed, WordTable, fold, places, same_word, spelling_words,
-                                           words_of, written)
+from app.domain.assistant.mentions import (
+    NAME_WORD,
+    Mentions,
+    Typed,
+    WordTable,
+    fold,
+    places,
+    same_word,
+    spelling_words,
+    words_of,
+    written,
+)
 from app.domain.assistant.prompt import Exchange, UserNames
 
 # --- what a query filters on (read from the SQL by the infrastructure) ---
@@ -103,6 +113,10 @@ class AppAsks(QueryRejected):
     def __init__(self, message: str, question: str) -> None:
         super().__init__(message)
         self.question = question
+
+
+class AppReplies(AppAsks):
+    """A short reply sent back (a masculine form, a repeat): after the repair the app shows `question` as a REPLY."""
 
 
 class NotMentioned(AppAsks):

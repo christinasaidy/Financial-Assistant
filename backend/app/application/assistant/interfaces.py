@@ -3,7 +3,13 @@ from datetime import date
 from typing import Protocol
 
 from app.application.assistant.dtos import QueryResult
-from app.domain.assistant.conversation import AnswerDetails, Conversation, Message, MessageRole, Rating
+from app.domain.assistant.conversation import (
+    AnswerDetails,
+    Conversation,
+    Message,
+    MessageRole,
+    Rating,
+)
 from app.domain.assistant.prompt import Exchange, UserNames
 
 
@@ -39,6 +45,18 @@ class QueryRules(Protocol):
     def check_question_back(self, text: str, question: str, history: Sequence[Exchange], names: UserNames) -> None:
         """Raise QueryRejected if a question back (CLARIFY) should have been answered: "el saydaliyet" (all the
         user's pharmacies), "el saydaliye" when the user has only one; or asks which pharmacy without naming them."""
+
+    def check_reply(self, form: str, text: str, question: str, history: Sequence[Exchange]) -> str:
+        """The question back or reply as it may be shown (her neutral form of a masculine line); raise AppAsks /
+        AppReplies for other masculine text or a repeated reply."""
+
+    def check_answer(self, text: str, question: str, result: QueryResult, today: date, name_known: bool = False
+                     ) -> None:  # fmt: skip
+        """Raise UnusableReply (ListIncomplete for a list) if the answer misses the one name its query filtered on,
+        says yesterday or today about other days, or leaves items of a list out."""
+
+    def fix_answer(self, text: str, result: QueryResult, today: date) -> str:
+        """The answer with "3and" before the shops it names (her ruling), not "3al / la"."""
 
     def without_limit(self, sql: str) -> str | None:
         """The same query with no LIMIT or OFFSET, or None when it is not one plain SELECT."""

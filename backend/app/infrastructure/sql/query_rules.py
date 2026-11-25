@@ -26,21 +26,33 @@ mentioned, the category of a word, pharmacies, and the filters a chat's follow-u
 have also gets the category to use instead when the word table knows one ("fuel" -> Transport).
 """
 
+import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
+from functools import lru_cache
+from pathlib import Path
 
 import sqlglot
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
 from app.application.assistant.dtos import QueryResult
-from app.domain.assistant import checks
-from app.domain.assistant.errors import QueryRejected
+from app.domain.assistant import answer_checks, checks, reply_checks
+from app.domain.assistant.errors import QueryRejected, UnusableReply
 from app.domain.assistant.mentions import Mentions, WordTable
 from app.domain.assistant.prompt import Exchange, UserNames
 from app.infrastructure.sql.word_table import load_word_table
+
+# Her reply forms and masculine words (exported from research/dataset/genders.py), for the reply checks (C1).
+REPLY_FORMS_FILE = Path(__file__).resolve().parents[2] / "assistant_assets" / "arabizi" / "forms.json"
+
+
+@lru_cache(maxsize=2)
+def load_reply_forms(path: Path = REPLY_FORMS_FILE) -> reply_checks.ReplyForms:
+    return reply_checks.ReplyForms.from_dict(json.loads(path.read_text(encoding="utf-8")))
+
 
 _LOOSE_MATCHES = (exp.Like, exp.ILike, exp.SimilarTo, exp.RegexpLike, exp.RegexpILike)
 _CLOCK = (exp.CurrentTimestamp, exp.CurrentTime, exp.CurrentDatetime, exp.Localtime, exp.Localtimestamp)
@@ -143,6 +155,57 @@ class SqlGlotQueryRules:
                     f"A month named without a year is the most recent one: {_MONTHS[start.month - 1]} is "
                     f"receipt_date >= '{latest}' AND receipt_date < '{_next_month(latest)}'"
                 )
+
+    def check_reply(self, form: str, text: str, question: str, history: Sequence[Exchange]) -> str:
+        """The text of a question back or a short reply (domain/assistant/reply_checks.py): a masculine line her
+        forms know becomes her neutral one; any other masculine text, or a reply the same as an earlier one, is sent
+        back (AppReplies / AppAsks: after the repair, the app shows her approved neutral line)."""
+        forms = load_reply_forms()
+        neutral = reply_checks.neutral_form(f"{form.upper()}: {text}", forms)
+        if neutral is not None:
+            text = neutral.split(":", 1)[1].strip()
+        fallback = checks.AppReplies if form == "reply" else checks.AppAsks
+        arabizi = checks.is_arabizi(question) or checks.is_arabizi(text)
+        line = (reply_checks.FALLBACK_REPLY if arabizi else reply_checks.ENGLISH_FALLBACK_REPLY) if form == "reply"             else (reply_checks.FALLBACK_CLARIFY if arabizi else reply_checks.ENGLISH_FALLBACK_CLARIFY)
+        words = reply_checks.masculine_words(text, forms)
+        if words:
+            raise fallback(f"The user's gender is not given: write it with no 'you' forms (not {', '.join(words)}), "
+                           "as the neutral examples do", line)  # fmt: skip
+        if form == "reply" and reply_checks.repeats(text, history):
+            raise fallback("This reply is the same as an earlier one in this chat: answer the new message with a "
+                           "different reply", line)  # fmt: skip
+        return text
+
+    def check_answer(self, text: str, question: str, result: QueryResult, today: date, name_known: bool = False
+                     ) -> None:  # fmt: skip
+        """The answer checks (domain/assistant/answer_checks.py): the name (not for a "w ghayro?" continuing an
+        answer that named it: `name_known`), the day, then a list's items."""
+        from app.infrastructure.sql.query_facts import read_facts
+
+        try:
+            facts = read_facts(result.sql, today)
+        except QueryRejected:
+            return
+        named = None if name_known else answer_checks.name_problem(text, question, result.columns, facts, self._table)
+        problem = (named or answer_checks.day_problem(text, result.columns, result.rows, facts, today))  # fmt: skip
+        if problem:
+            raise UnusableReply(problem)
+        problem = answer_checks.list_problem(text, result.columns, result.rows, facts, self._table)
+        if problem:
+            raise answer_checks.ListIncomplete(problem)
+
+    def fix_answer(self, text: str, result: QueryResult, today: date) -> str:
+        """ "3al / la <shop>" -> "3and <shop>" for the shops of the query and its rows."""
+        from app.infrastructure.sql.query_facts import read_facts
+
+        try:
+            vendors = list(read_facts(result.sql, today).values("vendor"))
+        except QueryRejected:
+            vendors = []
+        if "vendor" in result.columns:
+            index = list(result.columns).index("vendor")
+            vendors += [str(row[index]) for row in result.rows if row[index]]
+        return answer_checks.fix_place_words(text, vendors, self._table)
 
     def without_limit(self, sql: str) -> str | None:
         """The same query with no LIMIT or OFFSET (for "w ghayro?"), or None when it is not one plain SELECT."""
