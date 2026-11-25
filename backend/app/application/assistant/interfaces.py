@@ -1,9 +1,10 @@
+from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Protocol
 
 from app.application.assistant.dtos import QueryResult
 from app.domain.assistant.conversation import AnswerDetails, Conversation, Message, MessageRole, Rating
-from app.domain.assistant.prompt import UserNames
+from app.domain.assistant.prompt import Exchange, UserNames
 
 
 class SqlGuard(Protocol):
@@ -22,6 +23,22 @@ class QueryRules(Protocol):
         """Raise QueryRejected if the SQL's dates were not asked for: only yesterday when `asked` (the earlier
         questions and the question) never names it, or last year's month when this year's has come and no year
         was mentioned."""
+
+    def item_categories_query(self) -> str:
+        """A query of each item the user bought with its category on their receipts and how many lines have it
+        (item_name, category, lines), most lines first: "receipts first" (2026-11-25)."""
+
+    def check_meaning(self, sql: str, question: str, history: Sequence[Exchange], names: UserNames,
+                      today: date, item_categories: Mapping[str, str] | None = None) -> None:  # fmt: skip
+        """`item_categories`: the category the user's receipts give each item they bought (the word table is used
+        only for what they never bought). Raise QueryRejected if the SQL (as written, with CURRENT_DATE read as
+        `today`) filters on a name the user never mentioned (NotMentioned, with the question the app asks after the repair), leaves out some of a kind
+        the user named, reads a pharmacy word the wrong way, or, on a short follow-up, drops the previous turn's
+        period or currency choice (domain/assistant/checks.py, 2026-11-25)."""
+
+    def check_question_back(self, text: str, question: str, history: Sequence[Exchange], names: UserNames) -> None:
+        """Raise QueryRejected if a question back (CLARIFY) should have been answered: "el saydaliyet" (all the
+        user's pharmacies), "el saydaliye" when the user has only one; or asks which pharmacy without naming them."""
 
     def sizes_query(self, sql: str) -> str | None:
         """For a price comparison of one item between named shops: a query of the (vendor, size kind) pairs the

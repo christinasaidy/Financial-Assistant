@@ -20,10 +20,14 @@ And it checks the dates against what was asked (approved 2026-11-14, after the f
 And, for a price comparison between named shops whose result misses one of them, it finds the size kinds the item has
 at every one of those shops, so the comparison can be repaired with one the SQL left out (approved 2026-11-14: the
 fine-tuned model compared "without a size" items that every shop sells by weight, and found nothing).
+
+And it runs the checks on what the SQL step meant (approved 2026-11-25, domain/assistant/checks.py): names the user
+mentioned, the category of a word, pharmacies, and the filters a chat's follow-up keeps. A name the user does not
+have also gets the category to use instead when the word table knows one ("fuel" -> Transport).
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -32,8 +36,11 @@ from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
 from app.application.assistant.dtos import QueryResult
+from app.domain.assistant import checks
 from app.domain.assistant.errors import QueryRejected
-from app.domain.assistant.prompt import UserNames
+from app.domain.assistant.mentions import Mentions, WordTable
+from app.domain.assistant.prompt import Exchange, UserNames
+from app.infrastructure.sql.word_table import load_word_table
 
 _LOOSE_MATCHES = (exp.Like, exp.ILike, exp.SimilarTo, exp.RegexpLike, exp.RegexpILike)
 _CLOCK = (exp.CurrentTimestamp, exp.CurrentTime, exp.CurrentDatetime, exp.Localtime, exp.Localtimestamp)
@@ -86,9 +93,13 @@ class _Comparison:
 
 
 class SqlGlotQueryRules:
+    def __init__(self, table: WordTable | None = None) -> None:
+        self._table = table if table is not None else load_word_table()
+        self._mentions = Mentions(self._table)
+
     def prepare(self, sql: str, names: UserNames, today: date) -> str:
         tree = _parse(sql)
-        _check_exact_names(tree, names)
+        _check_exact_names(tree, names, self._table)
         _check_no_clock(tree)
         dated = tree.transform(
             lambda node: exp.cast(exp.Literal.string(today.isoformat()), exp.DataType.Type.DATE)
@@ -115,6 +126,27 @@ class SqlGlotQueryRules:
                     f"A month named without a year is the most recent one: {_MONTHS[start.month - 1]} is "
                     f"receipt_date >= '{latest}' AND receipt_date < '{_next_month(latest)}'"
                 )
+
+    def item_categories_query(self) -> str:
+        return ("SELECT item_name, category, COUNT(*) AS lines FROM purchases WHERE item_name IS NOT NULL "
+                "AND category IS NOT NULL GROUP BY item_name, category ORDER BY lines DESC")  # fmt: skip
+
+    def check_meaning(self, sql: str, question: str, history: Sequence[Exchange], names: UserNames,
+                      today: date, item_categories: Mapping[str, str] | None = None) -> None:  # fmt: skip
+        from app.infrastructure.sql.query_facts import read_facts  # it reads dates with this module's helpers
+
+        earlier = checks.previous_exchange(history)
+        previous = None
+        if earlier is not None:
+            try:
+                previous = read_facts(earlier.reply, today)
+            except QueryRejected:  # an earlier reply that is not SQL any more: nothing to keep
+                previous = None
+        checks.check_query(read_facts(sql, today), previous, checks.Asked(question, tuple(history)), names,
+                           self._mentions, item_categories)  # fmt: skip
+
+    def check_question_back(self, text: str, question: str, history: Sequence[Exchange], names: UserNames) -> None:
+        checks.check_pharmacy_question(text, checks.Asked(question, tuple(history)), names)
 
     def sizes_query(self, sql: str) -> str | None:
         comparison = _comparison(_parse(sql))
@@ -213,7 +245,7 @@ def _parse(sql: str) -> exp.Expression:
         raise QueryRejected("This is not valid SQL") from exc
 
 
-def _check_exact_names(tree: exp.Expression, names: UserNames) -> None:
+def _check_exact_names(tree: exp.Expression, names: UserNames, table: WordTable) -> None:
     for match in tree.find_all(*_LOOSE_MATCHES):
         for column in match.find_all(exp.Column):
             if column.name in _LABELS:
@@ -237,8 +269,10 @@ def _check_exact_names(tree: exp.Expression, names: UserNames) -> None:
         kind = _NAME_COLUMNS[named[0].name]
         for side in sides:
             if isinstance(side, exp.Literal) and side.is_string and side.this not in allowed[kind]:
+                instead = checks.fallback_for(side.this, names, table) if kind != "vendors" else None
                 raise QueryRejected(
                     f"'{side.this}' is not one of the user's {kind}: use a name from the list, or reply CLARIFY"
+                    + (f"; {instead}" if instead else "")
                 )
 
 

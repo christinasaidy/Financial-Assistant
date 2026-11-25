@@ -40,6 +40,7 @@ from app.domain.assistant.errors import (
     UnsafeQuery,
     UnusableReply,
 )
+from app.domain.assistant.checks import NotMentioned
 from app.domain.assistant.prompt import (
     VIEW_CATEGORIES,
     Exchange,
@@ -59,6 +60,7 @@ logger = logging.getLogger(__name__)
 ITEM_NAMES_LIMIT = 200  # the same list receipt reading offers the vision model
 VENDOR_NAMES_LIMIT = 100
 ATTEMPTS_PER_STEP = 2  # the first try and one repair
+APP_WRITER = "app"  # an attempt written by the app itself (its question back after check 1), not by a model
 DEFAULT_HISTORY_EXCHANGES = 6
 DEFAULT_HISTORY_CHARACTERS = 6000
 # A question back may name a small count the user did not type ("azdak awal 3 oshhor mn el sene?", "ekher 10
@@ -121,7 +123,7 @@ class AssistantService:
         question = clean_question(question)
         names = self.prompt_names(user_id)
         attempts: list[Attempt] = []
-        outcome = self._write_sql(user_id, question, names, list(history), attempts)
+        outcome = self._write_sql(user_id, question, names, list(history), attempts, self.item_categories(user_id))
         return QuestionOutcome(
             result=outcome if isinstance(outcome, QueryResult) else None,
             reply=outcome if isinstance(outcome, answers.ModelReply) else None,
@@ -138,6 +140,20 @@ class AssistantService:
                 vendors=work.vendors.recent_names(VENDOR_NAMES_LIMIT),
                 categories=[category.name for category in work.categories.list_all()] + list(VIEW_CATEGORIES),
             )  # fmt: skip
+
+    def item_categories(self, user_id: int) -> dict[str, str]:
+        """The category the user's own receipts give each item they bought (the one on most of its lines), read
+        with the read-only role. The meaning checks use it before the word table ("receipts first", her decision of
+        2026-11-25). Empty if it cannot be read: the checks then use the word table alone."""
+        try:
+            result = self.run_query(user_id, self._rules.item_categories_query())
+        except (UnsafeQuery, QueryFailed) as exc:
+            logger.warning("The categories of the user's items could not be read: %s", exc)
+            return {}
+        found: dict[str, str] = {}
+        for item, category, _ in result.rows:  # most lines first, so the first category of an item wins
+            found.setdefault(item, category)
+        return found
 
     def _answer(
         self, user_id: int, question: str, history: list[Exchange], waiting: int
@@ -177,7 +193,8 @@ class AssistantService:
         return finished(AnswerKind.ANSWER, text, **found)
 
     def _write_sql(
-        self, user_id: int, question: str, names: UserNames, history: list[Exchange], attempts: list[Attempt]
+        self, user_id: int, question: str, names: UserNames, history: list[Exchange], attempts: list[Attempt],
+        item_categories: dict[str, str] | None = None,
     ) -> QueryResult | answers.ModelReply | None:
         """The query's result, or the model's clarifying question, refusal or reply. None if both attempts failed
         or the model could not be reached (it already waited and retried once by then)."""
@@ -186,14 +203,18 @@ class AssistantService:
         prompt = build_prompt(question, names, today, history, gender=Gender.NOT_GIVEN)
         asked = "\n".join([*(exchange.question for exchange in history), question])  # a follow-up keeps its period
         current = prompt
+        not_mentioned: NotMentioned | None = None  # check 1 on the last attempt: then the app asks the user itself
         for _ in range(ATTEMPTS_PER_STEP):
             output = None
+            not_mentioned = None
             try:
                 output = self._model.write_sql(current)
                 reply = answers.read_reply(output)
                 if reply.form is ReplyForm.SQL:
-                    sql = self._rules.prepare(self._guard.check(reply.text), names, today)
+                    written = self._guard.check(reply.text)
+                    sql = self._rules.prepare(written, names, today)
                     self._rules.check_dates(sql, asked, today)
+                    self._rules.check_meaning(written, question, history, names, today, item_categories)
                     outcome: QueryResult | answers.ModelReply = self.run_query(user_id, sql)
                     hint = self._size_hint(user_id, sql, outcome)
                     if hint is not None:
@@ -202,6 +223,7 @@ class AssistantService:
                     allowed = answers.numbers_in(question)
                     if reply.form is ReplyForm.CLARIFY:
                         allowed = [*allowed, *CLARIFY_COUNTS]
+                        self._rules.check_question_back(reply.text, question, history, names)
                     answers.check_numbers(reply.text, allowed, "the question")
                     outcome = reply
             except ModelUnavailable:
@@ -212,9 +234,14 @@ class AssistantService:
             except (UnusableReply, UnsafeQuery, QueryRejected, QueryFailed) as exc:
                 attempts.append(Attempt(Step.SQL, self._model.sql_model, output, str(exc)))
                 current = repair_prompt(prompt, output, str(exc))
+                not_mentioned = exc if isinstance(exc, NotMentioned) else None
                 continue
             attempts.append(Attempt(Step.SQL, self._model.sql_model, output))
             return outcome
+        if not_mentioned is not None:  # the repair also used a name the user never mentioned: ask them
+            text = not_mentioned.question
+            attempts.append(Attempt(Step.SQL, APP_WRITER, f"CLARIFY: {text}"))
+            return answers.ModelReply(ReplyForm.CLARIFY, text)
         return None
 
     def _size_hint(self, user_id: int, sql: str, result: QueryResult) -> str | None:
