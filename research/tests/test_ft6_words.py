@@ -239,7 +239,7 @@ def test_the_review_file_puts_new_and_changed_lines_first_and_her_approved_ones_
         else:
             assert f"`{draft.id}` {draft.question} ->" in changed and draft.id not in kept, draft.id
     assert "SELECT" not in text
-    for ident in ("o08", "o11", "q12", "q28", "q30b"):  # rewritten and new lines are shown, never filed as approved
+    for ident in ("o11", "o11b"):  # her last edit and its other form are shown, never filed as approved
         assert f"`{ident}`" in flagged + changed, ident
 
 
@@ -547,6 +547,61 @@ def test_replay_takes_only_her_reviewed_lines_and_refuses_a_changed_or_failed_on
         w.examples([{**job, "outcome": {"passed": False, "rows": 0}}], {"x1": "aday sarafet hal shaher?"})
     with pytest.raises(w.DraftError):
         w.examples([job], {"x9": "?"})
+    assert w.examples([job], {"x9": None}) == []  # a dropped id need not be in the jobs
+    labels = found[0]["labels"]
+    assert labels["spec"] == "ft6-x1" and labels["template"] == "W6-benzine" and labels["period"] == "this_month"
+    assert (labels["kind"], labels["language"], labels["user"]) == ("sql", "arabizi", 1)
+
+
+def test_history_reads_the_vague_lines_as_c3_and_c4_and_each_sql_lines_period():
+    def job(gold: str, reply: str, reading: str = "r") -> dict:
+        return {"words": ["zyarate"], "reading": reading, "gold": gold, "gold_reply": reply}
+
+    assert w.history_labels(job("clarify;x", "CLARIFY: 3an aya fatra bel zabt?"), "kam zyara hal fatra?") == (
+        "C4", "hal fatra")  # never given earlier exchanges, never one itself (history.NEVER_GIVEN / NEVER_EARLIER)
+    assert w.history_labels(job("clarify;x", "CLARIFY: aya shaher azdak?", "that month, nothing earlier"),
+                            "aday kamiyet el croissant yali jebta hedek el shaher") == ("C3", "none")  # fmt: skip
+    assert w.history_labels(job("item;sushi", "SELECT 1"), "aday dafa3et 3aley?") == ("W6-zyarate", "none")
+    assert w.history_labels(job("visits;Stories;l2w", "SELECT 1"), "q") == ("W6-zyarate", "last_2_weeks")
+    assert w.history_labels(job("item;fuel;y:2026", "SELECT 1"), "q") == ("W6-zyarate", "y_2026")
+    assert w.history_labels(job("unsupported", "UNSUPPORTED"), "q hal fatra") == ("W6-zyarate", "none")
+    # the other batches' names for the same periods (batch 4 and 5 labels)
+    named = {"tm": "this_month", "lm": "last_month", "tw": "this_week", "lw": "last_week", "ly": "last_year"}
+    assert {key: w.PERIOD_LABELS[key] for key in named} == named
+    assert set(w.PERIOD_LABELS) == set(w.PERIODS) - {"c3m", "trend"}
+    assert len(set(w.PERIOD_LABELS.values())) == len(w.PERIOD_LABELS)
+
+
+@needs_drafts
+def test_reviewed_holds_every_line_as_she_approved_it_and_the_dropped_ones_as_null():
+    if not w.REVIEWED.exists():
+        pytest.skip("no reviewed.json yet")
+    reviewed = json.loads(w.REVIEWED.read_text(encoding="utf-8"))
+    dropped = {d.id for d in w.read_drafts(w.RAW_DIR / "drafts_round1.txt")} - {d.id for d in DRAFTS}
+    assert len(dropped) == 14 and {i for i, q in reviewed.items() if q is None} == dropped
+    assert {i: q for i, q in reviewed.items() if q is not None} == {d.id: d.question for d in DRAFTS}
+    before = w.approved_before(w.RAW_DIR / "review_round3_her_edits.md", w.RAW_DIR / "drafts_round3.txt")
+    her_last = {"o11": "tetloble pizza please, w how much did I spend on it last month?",  # her "totloble/tetloble"
+                "o11b": "totloble pizza please, w how much did I spend on it last month?"}  # fmt: skip
+    for draft in DRAFTS:
+        assert w.unchanged(draft, before) or her_last.get(draft.id) == draft.question, draft.id
+
+
+@needs_drafts
+def test_the_replayed_files_are_only_her_reviewed_lines():
+    files = {split: w.DATA_DIR / f"words_{split}.jsonl" for split in ("train", "validation")}
+    if not w.REVIEWED.exists() or not all(f.exists() for f in files.values()):
+        pytest.skip("run --replay first")
+    reviewed = json.loads(w.REVIEWED.read_text(encoding="utf-8"))
+    rows = {split: [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines()] for split, f in files.items()}
+    seen = []
+    for split, mine in rows.items():
+        for row in mine:
+            ident = row["labels"]["spec"].removeprefix(w.SPEC_PREFIX)
+            assert reviewed[ident] is not None and row["labels"]["split"] == split, ident
+            assert f"Question: {reviewed[ident]}" in row["messages"][0]["content"], ident
+            seen.append(ident)
+    assert sorted(seen) == sorted(i for i, q in reviewed.items() if q is not None)
 
 
 def test_a_draft_line_is_read_with_its_flag_and_bad_lines_are_refused(tmp_path):

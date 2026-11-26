@@ -48,7 +48,7 @@ JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEWED = RAW_DIR / "reviewed.json"
 DATA_DIR = build.DATA_DIR / "ft6"
 REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_batch1_review.md"
-ROUND = 3  # the round this review is for; her edited file of the round before and the drafts she saw are kept
+ROUND = 4  # the round this review is for; her edited file of the round before and the drafts she saw are kept
 LAST_REVIEW = RAW_DIR / f"review_round{ROUND - 1}_her_edits.md"  # as she edited it, kept as it is
 LAST_DRAFTS = RAW_DIR / f"drafts_round{ROUND - 1}.txt"
 MIX_TRAIN = build.DATA_DIR / "mix" / "train.jsonl"
@@ -915,14 +915,34 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dic
 # --- replay: only her reviewed versions ---
 
 
+SPEC_PREFIX = "ft6-"  # every replayed line is one she reviewed (history.py: reviewed specs by prefix)
+PERIOD_LABELS = {"none": "none", "tm": "this_month", "lm": "last_month", "m2": "two_months_ago", "tw": "this_week",
+                 "lw": "last_week", "w2": "two_weeks_ago", "l2w": "last_2_weeks", "l2m": "last_2_months",
+                 "l3m": "last_3_months", "l6m": "last_6_months", "yr": "this_year", "ly": "last_year"}  # fmt: skip
+
+
+def history_labels(job: dict, question: str) -> tuple[str, str]:
+    """The template and period labels history.py reads (mix.build_mix). A question back for "hal fatra" is its C4 (a
+    vague period: never given earlier exchanges, never one itself); "hedek el shaher" with nothing earlier is its C3
+    (refers back to nothing: the same). An SQL line's period is its gold's, "none" when it names none (so it never
+    follows a question with a period); other lines have none."""
+    if job["gold_reply"].startswith("CLARIFY") and _has(question, "hal fatra"):
+        return "C4", "hal fatra"
+    if job["reading"] == "that month, nothing earlier":
+        return "C3", "none"
+    period = gold_parts(job["gold"])[2] if answer_form(job["gold_reply"]) == "SQL" else "none"
+    return f"W6-{job['words'][0]}", PERIOD_LABELS.get(period, period.replace(":", "_"))
+
+
 def examples(jobs: list[dict], reviewed: dict[str, str | None]) -> list[dict]:
     from app.domain.assistant.prompt import UserNames, build_prompt  # noqa: PLC0415
 
     from research.dataset.users import gender_of  # noqa: PLC0415
 
     by_id = {j["id"]: j for j in jobs}
-    if set(reviewed) - set(by_id):
-        raise DraftError(f"reviewed ids not in the jobs: {sorted(set(reviewed) - set(by_id))[:5]}")
+    unknown = {ident for ident, question in reviewed.items() if question is not None} - set(by_id)
+    if unknown:  # a dropped id (null) need not be in the jobs any more
+        raise DraftError(f"reviewed ids not in the jobs: {sorted(unknown)[:5]}")
     out = []
     for ident, question in reviewed.items():
         if question is None:
@@ -936,10 +956,12 @@ def examples(jobs: list[dict], reviewed: dict[str, str | None]) -> list[dict]:
             raise DraftError(f"{ident}: rejected spelling {rejected(question)}")
         prompt = build_prompt(question, UserNames(**job["names"]), date.fromisoformat(job["today"]), (),
                               gender=gender_of(job["user"]))  # fmt: skip
-        labels = {"part": "ft6_words", "template": f"W6-{job['words'][0]}", "kind": job["gold_reply"] and answer_form(
-            job["gold_reply"]).lower(), "word": job["words"][0], "words": job["words"], "reading": job["reading"],
-                  "language": LANGUAGES[job["language"]], "user": job["user"], "split": "validation" if job["user"] in
-                  VALIDATION else "train", "spec": ident, "result_rows": job["outcome"]["rows"]}  # fmt: skip
+        template, period = history_labels(job, question)
+        labels = {"part": "ft6_words", "template": template, "kind": job["gold_reply"] and answer_form(
+            job["gold_reply"]).lower(), "period": period, "word": job["words"][0], "words": job["words"],
+                  "reading": job["reading"], "language": LANGUAGES[job["language"]], "user": job["user"],
+                  "split": "validation" if job["user"] in VALIDATION else "train", "spec": SPEC_PREFIX + ident,
+                  "result_rows": job["outcome"]["rows"]}  # fmt: skip
         out.append({"messages": [{"role": "user", "content": prompt},
                                  {"role": "assistant", "content": job["gold_reply"]}], "labels": labels})
     return out
@@ -947,9 +969,9 @@ def examples(jobs: list[dict], reviewed: dict[str, str | None]) -> list[dict]:
 
 def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir: Path = DATA_DIR) -> dict:
     jobs = read_jobs(jobs_file)
-    found = examples(jobs, json.loads(reviewed_file.read_text(encoding="utf-8")))
-    copied = test_copies([e["labels"] and next(j["question"] for j in jobs if j["id"] == e["labels"]["spec"])
-                          for e in found])
+    reviewed = json.loads(reviewed_file.read_text(encoding="utf-8"))
+    found = examples(jobs, reviewed)
+    copied = test_copies([question for question in reviewed.values() if question is not None])
     if copied:
         raise DraftError(f"test copies: {list(copied)[:3]}")
     out = {"train": [], "validation": []}
