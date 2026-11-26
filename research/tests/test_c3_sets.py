@@ -32,7 +32,7 @@ WORDS = {
     "naw3": (r"naw3", {"kind of spending": "sql", "kind of an item": "sql"}),
     "shahrein": (r"shahr(?:ein|ain|en)", {"mn shahrein alone": "sql", "last two months": "sql"}),
     "jem3ten": (r"jem3ten|jeme3tain|jeme3tein", {"mn jem3ten alone": "sql", "last two weeks": "sql"}),
-    "tyeb": (r"\bt(?:a)?yeb", {"clothes": "sql", "okay (filler)": "sql"}),
+    "tyeb": (r"\bt(?:a)?yeb|\btyb\b", {"clothes": "sql", "okay (filler)": "sql"}),  # okay = tayeb / tyb (26 Nov)
     "eshtri": (r"eshtri|shtrit", {"spending question": "sql", "advice on what to buy": "UNSUPPORTED"}),
     "wa2ef": (r"wa2ef", {"lead-in + spending": "sql", "how to stop": "UNSUPPORTED"}),
 }  # fmt: skip
@@ -243,3 +243,9 @@ def test_row_names_take_the_column_that_tells_rows_apart():
     rows = [(date(2026, 10, 23), "Medco"), (date(2026, 11, 5), "Medco")]
     assert c3_check.row_names(["receipt_date", "vendor"], rows) == ["23 October 2026", "5 November 2026"]
     assert c3_check.row_names(["vendor", "visits"], [("Coral", 3), ("IPT", 2)]) == ["Coral", "IPT"]
+
+
+def test_okay_is_never_spelled_tyeb():  # her ruling, 2026-11-26: tyeb is only clothes; okay is tayeb or tyb
+    for question in READINGS + WORD_TURNS:
+        if entry(question)["word"] == "tyeb" and entry(question)["reading"] == "okay (filler)":
+            assert not re.search(r"\btyeb\b", question.question.lower()), question.id

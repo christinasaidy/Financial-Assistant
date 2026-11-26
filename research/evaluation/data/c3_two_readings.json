@@ -641,7 +641,7 @@
    "id": "W45",
    "user": "T3",
    "language": "mixed",
-   "question": "should I eshtri laptop jdid hala2 aw estanna shway?",
+   "question": "should I eshtri laptop jdid hala2 aw 2entor shway?",
    "word": "eshtri",
    "reading": "advice on what to buy",
    "behaviour": "eshtri: advice on what to buy -> UNSUPPORTED",
@@ -715,7 +715,7 @@
    "language": "arabizi",
    "word": "tyeb",
    "behaviours": [
-    "tyeb = okay before a follow-up"
+    "tayeb / tyb = okay before a follow-up"
    ],
    "turns": [
     {
@@ -728,9 +728,9 @@
      ]
     },
     {
-     "question": "tyeb w bi teshreen el tene?",
+     "question": "tayeb w bi teshreen el tene?",
      "reading": "okay (filler)",
-     "behaviour": "tyeb: tyeb = okay before a follow-up (not clothes): the same count for November",
+     "behaviour": "tyeb: tayeb = okay before a follow-up (not clothes; her ruling 2026-11-26: tyeb is only clothes): the same count for November",
      "accept": [
       {
        "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor = 'Abou Jihad' AND receipt_date >= '2026-11-01' AND receipt_date < '2026-12-01'"
@@ -745,7 +745,7 @@
    "language": "arabizi",
    "word": "tyeb",
    "behaviours": [
-    "tyeb = okay before a follow-up"
+    "tayeb / tyb = okay before a follow-up"
    ],
    "turns": [
     {
@@ -758,9 +758,9 @@
      ]
     },
     {
-     "question": "tyeb w Barista?",
+     "question": "tyb w Barista?",
      "reading": "okay (filler)",
-     "behaviour": "tyeb: tyeb = okay before a follow-up (not clothes): the same for Barista",
+     "behaviour": "tyeb: tyb = okay before a follow-up (not clothes; her ruling 2026-11-26: tyeb is only clothes): the same for Barista",
      "accept": [
       {
        "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Barista' AND {THIS_MONTH} GROUP BY currency"
