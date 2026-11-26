@@ -137,7 +137,9 @@ def _flag(text: str) -> str:
     return text.lstrip("⚠ ").strip()
 
 
-def read_drafts(path: Path = DRAFTS) -> list[Chat]:
+def read_drafts(path: Path = DRAFTS, allowed: tuple[str, ...] = PARTS, alone: tuple[str, ...] = ()) -> list[Chat]:
+    """The chats of a drafts file; `allowed` are the parts it may use, `alone` those whose lines may have no earlier
+    turn (single questions)."""
     chats: list[Chat] = []
     head: list[str] | None = None
     turns: list[Turn] = []
@@ -149,7 +151,7 @@ def read_drafts(path: Path = DRAFTS) -> list[Chat]:
         ident, part, user, language = head[:4]
         if finals != 1 or not turns or turns[-1] is not last[0]:
             raise DraftError(f"chat {ident} (before line {number}): one final turn ('='), and it comes last")
-        if not 1 <= len(turns) - 1 <= MAX_EARLIER:
+        if not (0 if part in alone else 1) <= len(turns) - 1 <= MAX_EARLIER:
             raise DraftError(f"chat {ident}: 1-{MAX_EARLIER} earlier turns, not {len(turns) - 1}")
         extra = head[4:]
         flag = next((_flag(x) for x in extra if x != "indep"), "")
@@ -170,7 +172,7 @@ def read_drafts(path: Path = DRAFTS) -> list[Chat]:
             ident, part, user, language = parts[:4]
             if ident in seen:
                 raise DraftError(f"line {number}: chat {ident} twice")
-            if part not in PARTS:
+            if part not in allowed:
                 raise DraftError(f"line {number}: part {part!r}")
             if language not in w.LANGUAGES:
                 raise DraftError(f"line {number}: language {language!r}")
@@ -291,10 +293,15 @@ def b_visitscat(a, p, s, d):
     return f"SELECT COUNT(DISTINCT receipt_id) AS visits FROM category_spending{_w(f'category = {t.quoted(a)}', p)}"
 
 
+def b_receiptlist(a, p, s, d):
+    """The receipts (of one shop, when one is named): date, vendor, currency and total, by date (app_questions' shape)."""
+    return f"SELECT receipt_date, vendor, currency, total FROM receipts{_w(w._shop(a, d) if a else '', p)} ORDER BY receipt_date"
+
+
 BUILDERS = {**w.BUILDERS, **_currency_builders(), "listitems": b_listitems, "history": b_history,
-            "visitscat": b_visitscat}  # fmt: skip
+            "visitscat": b_visitscat, "receiptlist": b_receiptlist}  # fmt: skip
 WHAT = {**w.WHAT, "listitems": "every purchase of {a}", "history": "price of {a} every time",
-        "visitscat": "visits to {a} places",
+        "visitscat": "visits to {a} places", "receiptlist": "the receipts {a}",
         **{f"{kind}_{c}": phrase + f" (only {c.upper()})" for c in ("usd", "lbp") for kind, phrase in (
             ("total", "total spent"), ("shop", "total at {a}"), ("item", "spent on {a}"),
             ("cat", "spent on the category {a}"), ("shops", "every shop with its total"),
@@ -308,11 +315,21 @@ def gold_parts(gold: str) -> tuple[str, str, str, str]:
     return w.gold_parts(gold)
 
 
+# New replies with their forms (man, woman, not given), until the lead adds them to genders.py: ft6_ra2em's.
+LOCAL_FORMS: list = []
+
+
+def _local(text: str):
+    return next((forms for forms in LOCAL_FORMS if text == forms.man), None)
+
+
 def reply_for(text: str, user: int) -> str:
     """A CLARIFY / REPLY written in the man's form, in the user's own form (genders.for_gender)."""
     from research.dataset.genders import UnformedReply, for_gender  # noqa: PLC0415
     from research.dataset.users import gender_of  # noqa: PLC0415
 
+    if (forms := _local(text)) is not None:
+        return forms.of(gender_of(user))
     try:
         return for_gender(text, gender_of(user))
     except UnformedReply as exc:
@@ -328,6 +345,8 @@ def app_reply(text: str) -> str:
 
     if not text.startswith(("CLARIFY:", "REPLY:")):
         return text
+    if (forms := _local(text)) is not None:
+        return forms.not_given
     try:
         return for_gender(text, Gender.NOT_GIVEN)
     except UnformedReply as exc:
@@ -607,9 +626,10 @@ VARIANTS = {
 }  # fmt: skip
 
 
-def variant_counts(chats: list[Chat]) -> dict[str, dict[str, int]]:
+def variant_counts(chats: list[Chat], variants: dict | None = None) -> dict[str, dict[str, int]]:
+    variants = VARIANTS if variants is None else variants
     finals = [c.final.question.lower() for c in chats] + [t_.question.lower() for c in chats for t_ in c.earlier]
-    return {group: {v: sum(v.lower() in q for q in finals) for v in spellings} for group, spellings in VARIANTS.items()}
+    return {group: {v: sum(v.lower() in q for q in finals) for v in spellings} for group, spellings in variants.items()}
 
 
 def same_history_copies(chats: list[Chat]) -> dict[str, int]:
@@ -625,11 +645,13 @@ AUDIT_WORDS = ("ghalat", "msh hek", "la2 msh hek", "msh hayda", "azdi", "azde", 
                "bel dollar", "bel lira", "bl lira", "li ata3", "li mara2", "ekher shaher", "hal sene")  # fmt: skip
 
 
-def audit(chats: list[Chat] | None = None, mix: list[tuple[str, str]] | None = None) -> dict:
+def audit(chats: list[Chat] | None = None, mix: list[tuple[str, str]] | None = None, variants: dict | None = None,
+          words: tuple[str, ...] | None = None) -> dict:
     chats = read_drafts() if chats is None else chats
     mine = [(c.final.question, c.form) for c in chats]
     mix = w.mix_questions() if mix is None else mix
-    before, alone, after = w.skew(mix, AUDIT_WORDS), w.skew(mine, AUDIT_WORDS), w.skew(mix + mine, AUDIT_WORDS)
+    words = AUDIT_WORDS if words is None else words
+    before, alone, after = w.skew(mix, words), w.skew(mine, words), w.skew(mix + mine, words)
     finals = [c.final.question for c in chats]
     mixed = {q.lower() for q in finals}
     return {
@@ -645,8 +667,8 @@ def audit(chats: list[Chat] | None = None, mix: list[tuple[str, str]] | None = N
         "skewed in the drafts": w.skewed(alone),
         "skewed in the mix + drafts": w.skewed(after),
         "skewed in the mix before": w.skewed(before),
-        "counts": {x: {"mix": dict(before[x]), "drafts": dict(alone[x]), "after": dict(after[x])} for x in AUDIT_WORDS},
-        "variants": variant_counts(chats),
+        "counts": {x: {"mix": dict(before[x]), "drafts": dict(alone[x]), "after": dict(after[x])} for x in words},
+        "variants": variant_counts(chats, variants),
         "test copies (every turn)": test_copies(all_questions(chats)),
         "wording problems": {c.id: p for c in chats if (p := wording_problems(c))},
     }
@@ -655,7 +677,9 @@ def audit(chats: list[Chat] | None = None, mix: list[tuple[str, str]] | None = N
 # --- her review file ---
 
 
-def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, chats: list[Chat] | None = None) -> str:
+def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, chats: list[Chat] | None = None,
+           titles: dict[str, str] | None = None, heading: str = "Fine-tune 6, batch 3: conversations (her chat's failures)",
+           ) -> str:
     """Her review file: the flagged chats first (with why), then the rest by part. Each chat: the earlier turns, then
     the final one in bold, each with what the assistant does."""
     chats = read_drafts() if chats is None else chats
@@ -679,14 +703,15 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, chats: list
             flagged.append(f"{entry}  \n  ⚠ {'; '.join(why)}")
         else:
             rest[chat.part].append(entry)
-    lines = ["# Fine-tune 6, batch 3: conversations (her chat's failures)", "",
+    titles = PART_TITLES if titles is None else titles
+    lines = [f"# {heading}", "",
              "Each item is a chat: the earlier turns, then the **last one** (the example), each with what the assistant",
              "does there (for SQL, what the query gives). \"(wrong)\" marks an earlier reply that was a wrong query on",
              "purpose (a retry chat: the user says it's wrong). Name only the wrong lines (silence = approved).", "",
              f"## ⚠ Flagged ({len(flagged)})", "", *(flagged or ["(none)"])]
-    for part in PARTS:
+    for part, title in titles.items():
         if rest[part]:
-            lines += ["", f"## {PART_TITLES[part]} ({len(rest[part])})", "", *rest[part]]
+            lines += ["", f"## {title} ({len(rest[part])})", "", *rest[part]]
     text = "\n".join(lines) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -695,6 +720,8 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, chats: list
 
 def _chat_entry(chat: Chat) -> str:
     said = [f"{turn.question} → {describe(turn, chat.user)}" for turn in chat.earlier]
+    if not chat.earlier:
+        return f"- `{chat.id}` ({chat.language}) **{chat.final.question}** → {describe(chat.final, chat.user)}"
     said.append(f"**{chat.final.question}** → {describe(chat.final, chat.user)}")
     return f"- `{chat.id}` ({chat.language}) " + "  /  ".join(said)
 
@@ -702,7 +729,7 @@ def _chat_entry(chat: Chat) -> str:
 # --- replay: only her reviewed chats ---
 
 
-def examples(jobs: list[dict], reviewed: dict[str, list[str] | None]) -> list[dict]:
+def examples(jobs: list[dict], reviewed: dict[str, list[str] | None], part: str = "ft6_chats") -> list[dict]:
     """reviewed.json: chat id -> its questions as she approved them (every turn, in order), or null to drop it."""
     from app.domain.assistant.prompt import UserNames, build_prompt  # noqa: PLC0415
 
@@ -734,8 +761,8 @@ def examples(jobs: list[dict], reviewed: dict[str, list[str] | None]) -> list[di
                   "language": w.LANGUAGES[job["language"]], "user": job["user"],
                   "split": "validation" if job["user"] in w.VALIDATION else "train", "spec": SPEC + ident,
                   "result_rows": final["outcome"]["rows"], "history": len(history),
-                  "history_role": job["role"],
-                  "part": "ft6_chats", "chat_kind": job["part"], "period": gold_parts(final["gold"])[2]
+                  **({"history_role": job["role"]} if history else {}),
+                  "part": part, "chat_kind": job["part"], "period": gold_parts(final["gold"])[2]
                   if final["outcome"]["form"] == "SQL" else "none",
                   "earlier_wrong": any(t_["wrong"] for t_ in turns[:-1])}  # fmt: skip
         out.append({"messages": [{"role": "user", "content": prompt},
@@ -743,9 +770,10 @@ def examples(jobs: list[dict], reviewed: dict[str, list[str] | None]) -> list[di
     return out
 
 
-def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir: Path = DATA_DIR) -> dict:
+def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir: Path = DATA_DIR, name: str = "chats",
+           part: str = "ft6_chats") -> dict:
     jobs = read_jobs(jobs_file)
-    found = examples(jobs, json.loads(reviewed_file.read_text(encoding="utf-8")))
+    found = examples(jobs, json.loads(reviewed_file.read_text(encoding="utf-8")), part)
     by_id = {SPEC + j["id"]: j for j in jobs}
     copied = test_copies([t_["question"] for e in found for t_ in by_id[e["labels"]["spec"]]["turns"]])
     if copied:
@@ -755,7 +783,7 @@ def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir:
         out[example["labels"]["split"]].append(example)
     out_dir.mkdir(parents=True, exist_ok=True)
     for split, rows in out.items():
-        (out_dir / f"chats_{split}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+        (out_dir / f"{name}_{split}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
                                                       encoding="utf-8")  # fmt: skip
     return {split: len(rows) for split, rows in out.items()}
 
