@@ -779,7 +779,7 @@ AUDIT_WORDS = (
     "7awele", "de2 la", "tetesel", "totosil", "tosil", "ettesel", "tettesel", "book", "pay", "transfer", "remind", "send",
     "call",
 )  # fmt: skip
-NEVER = ("zawrate", "zawra", "categoryen")  # her rulings of 2026-11-26: no one says them
+NEVER = ("zawrate", "zawra", "categoryen")  # her rulings of 2026-11-26 (farouj and farrouj are both right)
 # Her round-2 rulings (2026-11-26): book = 7jezle / hjezle, pay = dfa3le, call = de2 la / tetesel / totosil / tosil bi,
 # rent = ajar. "can you e7jezle" (q05) she left as it is, so e7jezle is wrong only without it.
 WRONG_REQUEST_FORMS = ("edfa3le", "ehjezle", "ettesel", "tettesel", "ijar")
@@ -939,7 +939,7 @@ def history_labels(job: dict, question: str) -> tuple[str, str]:
     return f"W6-{job['words'][0]}", PERIOD_LABELS.get(period, period.replace(":", "_"))
 
 
-def examples(jobs: list[dict], reviewed: dict[str, str | None]) -> list[dict]:
+def examples(jobs: list[dict], reviewed: dict[str, str | None], spec_prefix: str = SPEC_PREFIX) -> list[dict]:
     from app.domain.assistant.prompt import UserNames, build_prompt  # noqa: PLC0415
 
     from research.dataset.users import gender_of  # noqa: PLC0415
@@ -965,17 +965,20 @@ def examples(jobs: list[dict], reviewed: dict[str, str | None]) -> list[dict]:
         labels = {"part": "ft6_words", "template": template, "kind": job["gold_reply"] and answer_form(
             job["gold_reply"]).lower(), "period": period, "word": job["words"][0], "words": job["words"],
                   "reading": job["reading"], "language": LANGUAGES[job["language"]], "user": job["user"],
-                  "split": "validation" if job["user"] in VALIDATION else "train", "spec": SPEC_PREFIX + ident,
+                  "split": "validation" if job["user"] in VALIDATION else "train", "spec": spec_prefix + ident,
                   "result_rows": job["outcome"]["rows"]}  # fmt: skip
         out.append({"messages": [{"role": "user", "content": prompt},
                                  {"role": "assistant", "content": job["gold_reply"]}], "labels": labels})
     return out
 
 
-def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir: Path = DATA_DIR) -> dict:
+def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir: Path = DATA_DIR, name: str = "words",
+           spec_prefix: str = SPEC_PREFIX) -> dict:
+    """Her reviewed lines -> data/ft6/<name>_{train,validation}.jsonl. Another ft6 part passes its own files, name and
+    spec prefix (each part's ids are its own, so its specs must not meet batch 1's)."""
     jobs = read_jobs(jobs_file)
     reviewed = json.loads(reviewed_file.read_text(encoding="utf-8"))
-    found = examples(jobs, reviewed)
+    found = examples(jobs, reviewed, spec_prefix)
     copied = test_copies([question for question in reviewed.values() if question is not None])
     if copied:
         raise DraftError(f"test copies: {list(copied)[:3]}")
@@ -984,7 +987,7 @@ def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir:
         out[example["labels"]["split"]].append(example)
     out_dir.mkdir(parents=True, exist_ok=True)
     for split, rows in out.items():
-        (out_dir / f"words_{split}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+        (out_dir / f"{name}_{split}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
                                                       encoding="utf-8")  # fmt: skip
     return {split: len(rows) for split, rows in out.items()}
 

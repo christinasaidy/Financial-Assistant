@@ -56,19 +56,24 @@ DATA_DIR = build.DATA_DIR / "ft6"
 REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_answers_review.md"
 EVALUATION_DATA = w.EVALUATION_DATA
 LOCKED = ("words", "chats", "requests")  # data/ft6/<name>_{train,validation}.jsonl
-KINDS = ("list", "long", "two", "followup", "thin", "empty")
+KINDS = ("list", "long", "two", "followup", "thin", "empty", "price")
 LIST_ROWS = (6, 29)  # every row named; 30+ keep her summary forms
 SHORT, LONG_LIMIT = 400, 1200  # characters: one line always; a list of many rows may be longer
 MOST_FORMS = 2  # no sentence form in more than 2 answers
 COPY_RATIO = 0.85  # an answer this close to a test-set reference answer is a copy
 NEVER = (*w.NEVER, "em7e", "tfe7", "7otle", "ghili", "sraft", "sarfet", "li fet", "li fetou", "shaher shaher",
          "jem3at", "ba2it el jem3a", "estanna", "bel fwatirak", "bel fwatirik", "tyeb", "djeje", "el3ab", "ekhe",
-         "kallefetne", "kallefoune", "ya allah shu ktir",
-         "farrouj")  # fmt: skip  farrouj: she replaced it in the question and the answer (round 1): farouj, plural frarij
+         "kallefetne", "kallefoune", "ya allah shu ktir")  # fmt: skip
+# Not ruled out: farrouj (her correction, 2026-11-26: farouj and farrouj are both right, frarij the plural; she objects
+# to double letters by default). Single letters at least as often as doubled ones: double_letter_problems.
 
 
 class AnswersError(ValueError):
     """A pick, a job or a reviewed answer that breaks the set's rules."""
+
+
+class SourceGone(AnswersError):
+    """A pick whose source line is no longer in the locked data (its batch dropped it): the pick is left out."""
 
 
 # --- the picks: (kind, source); source = a locked spec, "<spec>@<user>" (same gender and split), or
@@ -88,8 +93,8 @@ _EMPTY = ("stored:2:kam marra jebt ton el shaher li mara2?", "stored:7:How many 
 PICKS: tuple[tuple[str, str], ...] = tuple(
     # lists: 6-10 rows, 11-20, 21-29 (three on another user of the same gender and split)
     _picks("list", "j13 f15 ks10 f02 f03 f07 m10c t11 x06 m24 t05 t06 b03 t10 f05 ks04")
-    + _picks("list", "m09 m23 m10b m01 m02 m12 m11 m10 t02 ks09 z04 j14 m07 b14 y20")
-    + _picks("list", "t04 t03 t03b j14@10 t03@27 t02@35")
+    + _picks("list", "m09 m23 m10b m01 m02 m12 m11 m10 t02f ks09 z04 j14 m07 b14 y20")
+    + _picks("list", "t04 t03 t03b j14@10 t03d t02c")
     + _picks("long", "s10 b2-y05 s02 ch-t16")
     + _picks("two", "b2-t01 b2-t05 b2-t09 b2-t12 b2-t04 b2-t15 b2-t16 b2-t14 b2-v01 b2-v04 b2-v06 b2-s02 b2-s07 b2-s04 "
                     "b2-s10 b2-s08 b2-i02 b2-i04 b2-l01 b2-l03 b2-l04 b2-b03 b2-b04 b2-a01 b2-a03 b2-a02 b2-a04")
@@ -101,34 +106,15 @@ PICKS: tuple[tuple[str, str], ...] = tuple(
     + [("empty", source) for source in _EMPTY]
     # her round 1 (2026-11-26): the forms she gave with slashes and her "another variation", spread over 4 more
     # lists, each on a user of the gold's gender and split
-    + _picks("list", "t11@9 t06@7 t06@36 x06@24"))  # fmt: skip
+    + _picks("list", "t11b t06c t06b x06b")
+    # batch 2 part B (locked 2026-11-26): the first price against the latest, at one shop and anywhere; the cinema
+    # line as printed (the latest ticket, every ticket)
+    + _picks("price", "b2-f01 b2-f02 b2-f06 b2-f07 b2-f13 b2-f15 b2-pc03 b2-pc06 b2-pc08 b2-pc14 b2-pc11 b2-wk03 "
+                      "b2-m01 b2-m03 b2-m06 b2-m02 b2-m24 b2-m28 b2-m29"))  # fmt: skip
 
-# Her round-1 review (raw/ft6/answers/review_round1_her_edits.md): the questions as she rewrote them, with their
-# language. A slashed form is one per question here, the others in the 4 extra lists (job ids 146-149). The SQL step's
-# own lines in data/ft6 keep their questions: that is batch 1's (ft6_words) to apply.
-ROUND1_QUESTIONS = {
-    "fa-list-008": ("3tine my shops 7asab aday def3a bi kel wahad last month", "mixed"),
-    "fa-list-009": ("kif tghayar masroufe 3al akel barra bayn shaher w shaher?", "arabizi"),
-    "fa-list-010": ("kam marra rehet 3a kel ma7al el shaher li mara2?", "arabizi"),
-    "fa-list-011": ("farjine my supermarkets from most to least spent this year", "mixed"),
-    "fa-list-012": ("3tine el eshhor 7asab adesh sarafet mn awal el sene", "arabizi"),
-    "fa-list-014": ("farjine fwatir taba3 hal shaher mn l aghla", "arabizi"),
-    "fa-list-015": ("shu ken se3r akel el kaleb kel marra shtrito?", "arabizi"),
-    "fa-list-017": ("Which ma7alet did I spend money at this month?", "english"),
-    "fa-list-021": ("bi aya mahalet sarafet the past month?", "mixed"),
-    "fa-list-023": ("3edele kel el mahalet li dafa3et fiyon ekher shaher", "arabizi"),
-    "fa-list-025": ("3edele fwatire taba3 ekher shaher mn el aghla la el arkhas", "arabizi"),
-    "fa-list-032": ("el mata3em li akalet fiyon 7asab kam marra rehet hal sene", "arabizi"),
-    "fa-list-033": ("shu el ghrad li jebta hal shaher 7asab adesh dafa3et 3alayon", "arabizi"),
-    "fa-list-034": ("sho hene el ghrad li jebta hal shaher 7asab adesh dafa3et aalayon", "arabizi"),
-    "fa-list-037": ("ratible el fwatir taba3 ekher shaher mn el aghla la el arkhas", "arabizi"),
-    "fa-thin-107": ("badde tafasil masroufe el shaher li mara2, kel naw3 la7alo ma3 el majmou3 taba3o", "arabizi"),
-    "fa-thin-127": ("kam farouj jebet el shaher li ata3?", "arabizi"),
-    "fa-list-146": ("show me my shops 7asab aday def3a bi kel wahad last month", "mixed"),
-    "fa-list-147": ("3tine the months hasab kif sarafet bi kel wahad menon mn awal el sene la halae", "mixed"),
-    "fa-list-148": ("3tine el eshhor 7asab adesh sert sarfe mn awal el sene", "arabizi"),
-    "fa-list-149": ("kif tghayar masroufe 3al akel barra bain shaher w shaher?", "arabizi"),
-}  # fmt: skip
+# Her round-1 review (raw/ft6/answers/review_round1_her_edits.md, 2026-11-26) rewrote 17 questions and gave slashed
+# forms and one more variation: batch 1 (ft6_words) took them into its own lines (t02f, t02c, t03d, t11b, t06b, t06c,
+# x06b and the edited ones), so every job's question is its batch-1 line's, word for word.
 
 
 # --- sources ---
@@ -176,7 +162,7 @@ def source_job(kind: str, source: str, index: int) -> dict:
     spec, _, borrowed = source.partition("@")
     line = locked_lines().get(spec)
     if line is None:
-        raise AnswersError(f"{job_id}: {spec} is not in the locked ft6 data")
+        raise SourceGone(f"{job_id}: {spec} is not in the locked ft6 data")
     labels = line["labels"]
     if labels["kind"] != "sql":
         raise AnswersError(f"{job_id}: {spec} is not an SQL line")
@@ -197,14 +183,27 @@ def source_job(kind: str, source: str, index: int) -> dict:
 
 def plan(picks=None) -> list[dict]:
     picks = PICKS if picks is None else picks
-    jobs = [source_job(kind, source, index) for index, (kind, source) in enumerate(picks, 1)]
-    for job in jobs:
-        if job["job_id"] in ROUND1_QUESTIONS:
-            job["question"], job["language"] = ROUND1_QUESTIONS[job["job_id"]]
+    jobs = []
+    for index, (kind, source) in enumerate(picks, 1):
+        try:
+            jobs.append(source_job(kind, source, index))
+        except SourceGone:
+            continue  # its batch dropped the line (left_out() names it); the other job ids stay as they were
     seen = Counter((j["user"], j["question"]) for j in jobs)
     if twice := [key for key, n in seen.items() if n > 1]:
         raise AnswersError(f"a question asked twice of one user: {twice[:3]}")
     return jobs
+
+
+def left_out(picks=None) -> list[str]:
+    """The picks whose source line is no longer locked."""
+    gone = []
+    for index, (kind, source) in enumerate(PICKS if picks is None else picks, 1):
+        try:
+            source_job(kind, source, index)
+        except SourceGone as error:
+            gone.append(str(error))
+    return gone
 
 
 # --- prepare: every gold through the app, on its seeded user ---
@@ -550,9 +549,46 @@ def kind_problems(job: dict, text: str) -> list[str]:
     if kind == "empty" and not re.search(r"(?<![a-z])(ma|wala|la2|no|none|didn't|haven't|never|0)(?![a-z])", text, re.IGNORECASE):
         found.append("a count of 0 says so (her forms: ma jebte X, ma fi wala fatoura ..., wala marra)")
     if kind != "list" and kind != "followup" and kind != "thin" and kind != "two" and LIST_ROWS[0] <= n <= LIST_ROWS[1] \
-            and kind != "long":  # fmt: skip
+            and kind not in ("long", "price"):  # fmt: skip
         found += row_problems(job, text)
+    if kind == "price":
+        found += price_problems(job, text)
     return found
+
+
+_FIRST = re.compile(r"(?i)awal (?:marra|mara)|first")
+_LATEST = re.compile(r"(?i)ekher (?:marra|mara)|latest|last")
+_QUOTES = re.compile("[\"«»“”]")
+
+
+def price_problems(job: dict, text: str) -> list[str]:
+    """Batch 2 part B. The first price against the latest (her ruling, 2026-11-26: "awal marra (date) ..., ekher marra
+    (date) ..."): both dates and both prices, said as the first and the last time; a single purchase is said as one.
+    The cinema line exactly as printed, with its cinema and date, never a film title (her decision, 2026-11-26)."""
+    columns, found = job["columns"], []
+    if "first_date" in columns:
+        row = dict(zip(columns, job["rows"][0]))
+        currency = row["currency"] or "USD"
+        for column in ("first_date", "latest_date"):
+            if not _said_name("receipt_date", row[column], text):
+                found.append(f"the {column.split('_')[0]} purchase's date is given")
+        for column in (c for c in columns if c.startswith(("first_price", "latest_price"))):
+            if answers.money(currency, row[column]) not in text:
+                found.append(f"the {column.split('_')[0]} price {answers.money(currency, row[column])} is given")
+        if not (_FIRST.search(text) and _LATEST.search(text)):
+            found.append('it says it is the first time against the last time ("awal marra ... ekher marra ...")')
+        if str(row["first_date"])[:10] == str(row["latest_date"])[:10] and not re.search(
+                r"(?i)marra wa7de|mara wa7de|once|nafs el|same", text):  # fmt: skip
+            found.append("one purchase in the period: say it is the same one")
+    elif columns == ["receipt_date", "vendor", "item"]:
+        for row in job["rows"]:
+            if str(row[2]) not in text:
+                found.append(f"the line as printed ({row[2]!r}) is given")
+            if not _said_name("vendor", str(row[1]), text) or not _said_name("receipt_date", row[0], text):
+                found.append(f"the cinema and the date of {row[0]} are given")
+        if _QUOTES.search(text):
+            found.append("no film title: show the line as printed")
+    return sorted(set(found))
 
 
 # --- older approved answers that contradict "every row named up to 29 rows" (her decision, 2026-11-26) ---
@@ -735,7 +771,44 @@ def check_all(jobs: list[dict], written: dict[str, dict]) -> dict[str, list[str]
         form = sentence_form(by_id[job_id], text)
         if forms[form] > MOST_FORMS:
             bad.setdefault(job_id, []).append(f"its sentence form is in {forms[form]} answers (at most {MOST_FORMS}): {form!r}")
+    doubled = doubled_by_default(jobs, written)
+    for job_id, text in texts.items():
+        if by_id[job_id]["language"] != "english" and (words := [w_ for w_ in doubled if _token(w_, text)]):
+            bad.setdefault(job_id, []).append(f"doubled more often than single across the answers: {words}")
     return bad
+
+
+_DOUBLE = re.compile(r"([b-df-hj-np-tv-z])\1")  # consonants: "aa", "ee", "oo" are how vowels and 3 are typed
+LOANWORDS = ("dollar", "dollars", "week")  # said as in English
+
+
+def _token(word: str, text: str) -> bool:
+    return re.search(rf"(?<![a-z0-9]){re.escape(word)}(?![a-z0-9])", text.lower()) is not None
+
+
+def _tokens(job: dict, text: str) -> list[str]:
+    """The Arabizi words of an answer: not money, not a name or item from its rows."""
+    data = " ".join([job["question"], job["ran_sql"], *(str(v) for r in job["rows"] for v in r if isinstance(v, str))])
+    named = set(re.findall(r"[a-z0-9]+", data.lower())) | set(LOANWORDS)
+    return [t for t in re.findall(r"[a-z0-9]+", text.lower()) if t not in named and not t.isdigit()]
+
+
+def doubled_by_default(jobs: list[dict], written: dict[str, dict]) -> list[str]:
+    """Her rule (2026-11-26, after "farrouj"): single letters at least as often as doubled ones, never doubled by
+    default. A doubled word (marra, tammouz) used more often in the Arabizi answers than its single-letter form
+    (mara, tamouz) is returned."""
+    by_id = {j["job_id"]: j for j in jobs}
+    counts = Counter()
+    for job_id, value in written.items():
+        if job_id in by_id and by_id[job_id]["language"] != "english":
+            counts.update(_tokens(by_id[job_id], value["answer"]))
+    found = []
+    for word, n in counts.items():
+        if _DOUBLE.search(word):
+            single = _DOUBLE.sub(r"\1", word)
+            if single != word and n > counts[single] and n >= 2:
+                found.append(word)
+    return sorted(found)
 
 
 def _rows_shown(job: dict, most: int = 6) -> str:
@@ -796,10 +869,14 @@ def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir:
         if job["job_id"] not in planned or any(job[k] != planned[job["job_id"]][k] for k in planned[job["job_id"]]):
             raise AnswersError(f"{job['job_id']}: the saved jobs are not the plan: prepare again")
     reviewed = json.loads(reviewed_file.read_text(encoding="utf-8"))
+    gone = left_out()
     out, left = {"train": [], "validation": []}, Counter()
     for job_id, text in reviewed.items():
         if text is None:
             left["dropped"] += 1
+            continue
+        if job_id not in by_id and any(e.startswith(f"{job_id}:") for e in gone):
+            left["source no longer locked"] += 1
             continue
         if job_id not in by_id:
             raise AnswersError(f"{job_id}: reviewed but not prepared")
@@ -830,8 +907,11 @@ def main(argv=None) -> int:
         print(json.dumps(prepare(), indent=1, ensure_ascii=False))
     elif args.check:
         jobs, written = read_jobs(), read_written()
+        gone = left_out()
+        written = {k: v for k, v in written.items() if not any(e.startswith(f"{k}:") for e in gone)}
         bad = check_all(jobs, written)
-        print(json.dumps({"jobs": len(jobs), "written": len(written), "failing": bad}, indent=1, ensure_ascii=False))
+        print(json.dumps({"jobs": len(jobs), "written": len(written), "left out": gone, "failing": bad}, indent=1,
+                         ensure_ascii=False))  # fmt: skip
     elif args.review:
         REVIEW_FILE.parent.mkdir(parents=True, exist_ok=True)
         REVIEW_FILE.write_text(review(read_jobs(), read_written()), encoding="utf-8")

@@ -38,7 +38,7 @@ def test_the_plan_takes_every_kind_from_approved_lines_of_batch_1_4_users():
     jobs = fa.plan()
     counts = {kind: sum(1 for j in jobs if j["kind"] == kind) for kind in fa.KINDS}
     assert counts["list"] >= 35 and counts["two"] >= 25 and counts["followup"] >= 30 and counts["thin"] >= 30
-    assert counts["empty"] >= 10 and 140 <= len(jobs) <= 160
+    assert counts["empty"] >= 10 and counts["price"] >= 15 and 150 <= len(jobs) <= 180
     for job in jobs:
         assert 1 <= job["user"] <= 51 and job["user"] != 31
         assert job["split"] == fa.split_of(job["user"])  # train and validation users never mix
@@ -99,19 +99,27 @@ def test_list_jobs_have_6_to_29_rows_spread_and_long_ones_30_or_more():
 
 @needs_jobs
 def test_every_written_answer_passes_the_checks():
-    assert set(WRITTEN) == set(JOBS)
-    assert fa.check_all(list(JOBS.values()), WRITTEN) == {}  # her "frarij" too, now in the app's word table
+    assert set(JOBS) <= set(WRITTEN)
+    written = {k: v for k, v in WRITTEN.items() if k in JOBS}  # a pick whose line its batch dropped has no job
+    assert fa.check_all(list(JOBS.values()), written) == {}  # her "frarij" too, now in the app's word table
 
 
 @needs_jobs
-def test_her_round_1_is_applied():
-    for job_id, (question, language) in fa.ROUND1_QUESTIONS.items():
-        assert JOBS[job_id]["question"] == question and JOBS[job_id]["language"] == language
-        assert f"Question: {question}\n" in JOBS[job_id]["prompt"]
+def test_her_round_1_is_applied_and_each_question_is_its_source_line():
+    from research.dataset.rerender import read_prompt
+
+    for job in JOBS.values():  # batch 1 took her round-1 wording: the answer prompt asks its line's question
+        if job["file"] != "stored":
+            line = fa.locked_lines()[job["spec"]]
+            assert job["question"] == read_prompt(line["messages"][0]["content"]).question
+            assert job["language"] == line["labels"]["language"]
+    for job_id, spec in (("fa-list-025", "ft6-t02f"), ("fa-list-037", "ft6-t02c"), ("fa-list-036", "ft6-t03d"),
+                         ("fa-list-146", "ft6-t11b"), ("fa-list-147", "ft6-t06c"), ("fa-list-148", "ft6-t06b"),
+                         ("fa-list-149", "ft6-x06b")):  # fmt: skip
+        assert JOBS[job_id]["spec"] == spec
+    assert JOBS["fa-thin-127"]["question"] == "kam farouj jebet el shaher li ata3?"
     assert _answer("fa-thin-127") == "El shaher li ata3 jebte 3 frarij."  # her answer
-    assert "akel el kaleb" in _answer("fa-list-015")  # her words in the question, repeated
-    assert fa.answer_problems(_job("fa-thin-127"), "El shaher li ata3 jebte 3 farrouj.") == [
-        "a form she ruled out: ['farrouj']"]  # she wrote farouj / frarij (the app knows farrouj)
+    assert not fa.answer_problems(_job("fa-thin-127"), "El shaher li ata3 jebte 3 farrouj.")  # both right (her)
     reviewed = json.loads(fa.REVIEWED.read_text(encoding="utf-8")) if fa.REVIEWED.exists() else {}
     assert reviewed["fa-thin-127"] == "El shaher li ata3 jebte 3 frarij."
     assert all(reviewed[k] == v["answer"] for k, v in WRITTEN.items() if k in reviewed)
@@ -188,7 +196,7 @@ def test_two_parts_are_both_answered_in_order_with_their_own_totals():
     assert not fa.answer_problems(one, _answer("fa-two-042"))
     assert fa.answer_problems(one, _answer("fa-two-042").replace("$41.10 ", ""))
     count = _job("fa-two-057")
-    assert fa.answer_problems(count, _answer("fa-two-057").replace("3 marrat ", ""))  # the visits part
+    assert fa.answer_problems(count, _answer("fa-two-057").replace("3 marat ", ""))  # the visits part
 
 
 @needs_jobs
@@ -280,3 +288,43 @@ def test_replay_keeps_only_her_reviewed_answers(tmp_path):
     reviewed.write_text(json.dumps({"fa-none-999": "x"}), encoding="utf-8")
     with pytest.raises(fa.AnswersError):
         fa.replay(reviewed, fa.JOBS_FILE, tmp_path)
+
+
+# --- batch 2 part B: the first price against the latest, the cinema line as printed (locked 2026-11-26) ---
+
+
+@needs_jobs
+def test_the_first_price_against_the_latest_gives_both_dates_and_prices():
+    job, good = _job("fa-price-153"), _answer("fa-price-153")
+    assert not fa.answer_problems(job, good)
+    assert fa.answer_problems(job, good.replace("Awal mara", "Mara").replace("ekher mara", "mara tenye"))
+    assert fa.answer_problems(job, good.replace(" (21 September 2025)", ""))  # the first date
+    assert fa.answer_problems(job, good.replace("$2.95", "ghele"))  # the latest price
+    one = _job("fa-price-161")  # one purchase in the two weeks: said as one
+    assert not fa.answer_problems(one, _answer("fa-price-161"))
+    assert fa.answer_problems(one, "Awal marra (16 March 2025) $7.90 w ekher marra (16 March 2025) $7.90.")
+
+
+@needs_jobs
+def test_the_cinema_line_is_shown_as_printed_never_a_film_title():
+    job, good = _job("fa-price-162"), _answer("fa-price-162")
+    assert not fa.answer_problems(job, good)
+    assert fa.answer_problems(job, 'Ekher mara rehte 3al cinema: 13 May 2025, Vox Cinemas, w hderte "Dune".')
+    assert fa.answer_problems(job, good.replace("CINEMA TICKET", "cinema ticket"))  # as printed
+    assert fa.answer_problems(job, good.replace("ma fi esm el film", 'el film "Dune"'))  # every row, but a title
+    assert fa.answer_problems(job, good.replace("13 May 2025, ", ""))
+    every = _job("fa-price-168")
+    assert fa.answer_problems(every, _answer("fa-price-168").replace(", 1 June 2025", ""))  # every ticket
+
+
+@needs_jobs
+def test_single_letters_at_least_as_often_as_doubled_ones():
+    jobs = [_job("fa-thin-117"), _job("fa-thin-130")]
+    doubled = {"fa-thin-117": {"answer": "Bi January jebet cake 4 marrat."},
+               "fa-thin-130": {"answer": "Jebte Persil, 4 marrat."}}
+    assert fa.doubled_by_default(jobs, doubled) == ["marrat"]
+    mixed = {"fa-thin-117": {"answer": "Bi January jebet cake 4 marrat."},
+             "fa-thin-130": {"answer": "Jebte Persil, 4 marat."}}
+    assert fa.doubled_by_default(jobs, mixed) == []
+    assert fa.doubled_by_default(list(JOBS.values()), WRITTEN) == []
+    assert not fa.answer_problems(_job("fa-thin-127"), "El shaher li ata3 jebte 3 frarij.")

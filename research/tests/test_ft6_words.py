@@ -100,7 +100,7 @@ def test_mn_shahrein_and_mn_jem3ten_in_both_readings(word, alone, last_two):
 # The words that name each period (the app checks only some periods, so the drafts' periods are checked here).
 PERIOD_CUES = {
     "tm": r"hal shaher|he el shaher|hayda el shaher|heda el shaher|this month",
-    "lm": r"el shaher el madi|el shaher li mara2|el shaher li ata3|ekher shaher|last month",
+    "lm": r"el shaher el madi|el shaher li mara2|el shaher li ata3|ekher shaher|last month|the past month",
     "tw": r"hal jem3a|hal jemaa|hay el jem3a|this week",
     "lw": r"el jem3a li mar2it|el jemaa li mar2it|el jemaa el madye|el jem3a el madye|last week",
     "yr": r"hal sene|me?n awal el sene|this year",
@@ -212,6 +212,9 @@ def test_every_gold_went_through_the_app_and_was_taken_as_it_is():
     for draft in DRAFTS:
         job = jobs[draft.id]
         assert (job["question"], job["gold"], job["user"]) == (draft.question, draft.gold, draft.user), draft.id
+        if draft.id in WAITING:  # sent back by the app for a known reason: held out of reviewed.json until fixed
+            assert not job["outcome"]["passed"], f"{draft.id} passes now: put it back in reviewed.json"
+            continue
         assert job["outcome"]["passed"], (draft.id, job["outcome"])
         assert job["outcome"]["attempts"] == 1 and not job["outcome"]["problems"], draft.id
         assert w.answer_form(job["gold_reply"]) == draft.form, draft.id
@@ -572,17 +575,59 @@ def test_history_reads_the_vague_lines_as_c3_and_c4_and_each_sql_lines_period():
     assert len(set(w.PERIOD_LABELS.values())) == len(w.PERIOD_LABELS)
 
 
+# Her approved lines the app still sends back, held out of reviewed.json (null) until the app is fixed.
+WAITING: dict[str, str] = {}  # f05 ("akel el kaleb") came back once the word table had it (2026-11-26)
+
+
+# Her edits of batch-1 questions inside the answers review (raw/ft6/answers/review_round1_her_edits.md), her slashes
+# on their own lines and her extra "3tine the months ..." line.
+ANSWERS_REVIEW_EDITS = {
+    "t11": "3tine my shops 7asab aday def3a bi kel wahad last month",
+    "t11b": "show me my shops 7asab aday def3a bi kel wahad last month",
+    "x06": "kif tghayar masroufe 3al akel barra bayn shaher w shaher?",
+    "x06b": "kif tghayar masroufe 3al akel barra bain shaher w shaher?",
+    "m24": "kam marra rehet 3a kel ma7al el shaher li mara2?",
+    "m24b": "kam marra rehet 3a kel wa7ad mn el ma7allet el shaher li mara2?",
+    "t05": "farjine my supermarkets from most to least spent this year",
+    "t06": "3tine el eshhor 7asab adesh sarafet mn awal el sene",
+    "t06b": "3tine el eshhor 7asab adesh sert sarfe mn awal el sene",
+    "t06c": "3tine the months hasab kif sarafet bi kel wahad menon mn awal el sene la halae",
+    "t10": "farjine fwatir taba3 hal shaher mn l aghla",
+    "f05": "shu ken se3r akel el kaleb kel marra shtrito?",
+    "m09": "Which ma7alet did I spend money at this month?",
+    "m02": "bi aya mahalet sarafet the past month?",
+    "m11": "3edele kel el mahalet li dafa3et fiyon ekher shaher",
+    "t02b": "3tine fwatire taba3 ekher shaher mn el aghla la el arkhas",
+    "t02c": "ratible el fwatir taba3 ekher shaher mn el aghla la el arkhas",
+    "t02d": "rattib fwatire taba3 ekher shaher mn el aghla la el arkhas",
+    "t02e": "farjine el fwatir taba3 ekher shaher mn el aghla la el arkhas",
+    "t02f": "3edele fwatire taba3 ekher shaher mn el aghla la el arkhas",
+    "t02g": "3ed el fwatir taba3 ekher shaher mn el aghla la el arkhas",
+    "t04": "el mata3em li akalet fiyon 7asab kam marra rehet hal sene",  # "doesn't have to include rattib"
+    "t04b": "rattib el mata3em li akalet fiyon 7asab kam marra rehet hal sene",
+    "t03": "shu el ghrad li jebta hal shaher 7asab adesh dafa3et 3alayon",
+    "t03b": "sho hene el ghrad li jebta hal shaher 7asab adesh dafa3et aalayon",
+    "t03c": "rateble el ghrad li jebta hal shaher 7asab adesh dafa3et 3layon",  # t03b's approved form, kept
+    "t03d": "ratib el ghrad li jebta hal shaher 7asab adesh dafa3et 3layon",  # she kept it in another answer (list-036)
+    "ks17": "badde tafasil masroufe el shaher li mara2, kel naw3 la7alo ma3 el majmou3 taba3o",
+    "a18": "kam farouj jebet el shaher li ata3?",  # her single-letter form (farrouj is right too; plural frarij)
+    "k15b": "aya naw3 akel el kleb jebet ekher marra?",  # k15 with her "akel el kleb" (2026-11-26)
+}
+
+
 @needs_drafts
 def test_reviewed_holds_every_line_as_she_approved_it_and_the_dropped_ones_as_null():
     if not w.REVIEWED.exists():
         pytest.skip("no reviewed.json yet")
     reviewed = json.loads(w.REVIEWED.read_text(encoding="utf-8"))
     dropped = {d.id for d in w.read_drafts(w.RAW_DIR / "drafts_round1.txt")} - {d.id for d in DRAFTS}
-    assert len(dropped) == 14 and {i for i, q in reviewed.items() if q is None} == dropped
-    assert {i: q for i, q in reviewed.items() if q is not None} == {d.id: d.question for d in DRAFTS}
+    assert len(dropped) == 14 and {i for i, q in reviewed.items() if q is None} == dropped | set(WAITING)
+    assert {i: q for i, q in reviewed.items() if q is not None} == {d.id: d.question for d in DRAFTS
+                                                                    if d.id not in WAITING}
     before = w.approved_before(w.RAW_DIR / "review_round3_her_edits.md", w.RAW_DIR / "drafts_round3.txt")
     her_last = {"o11": "tetloble pizza please, w how much did I spend on it last month?",  # her "totloble/tetloble"
-                "o11b": "totloble pizza please, w how much did I spend on it last month?"}  # fmt: skip
+                "o11b": "totloble pizza please, w how much did I spend on it last month?",
+                **ANSWERS_REVIEW_EDITS}  # fmt: skip
     for draft in DRAFTS:
         assert w.unchanged(draft, before) or her_last.get(draft.id) == draft.question, draft.id
 
