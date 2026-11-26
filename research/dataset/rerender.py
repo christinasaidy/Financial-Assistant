@@ -172,7 +172,8 @@ def rerender(example: dict) -> dict:
     gender = gender_of(labels["user"])
     old_prompt, old_reply = example["messages"][0]["content"], example["messages"][1]["content"]
     parts = read_prompt(old_prompt)
-    history = tuple(Exchange(question_for_gender(fixed_question(e.question), gender), reply_spellings(for_gender(advice_reply(fixed_reply(e.reply, parts.names.vendors), e.question), gender, e.question), e.question))
+    own = labels.get("spec", "").startswith("ft6-")  # her reviewed chats keep her words in every turn (2026-11-26)
+    history = tuple(Exchange(question_for_gender(e.question if own else fixed_question(e.question), gender), reply_spellings(for_gender(advice_reply(fixed_reply(e.reply, parts.names.vendors), e.question), gender, e.question), e.question))
                     for e in parts.history)  # fmt: skip
     # Fine-tune 6's lines are her reviewed wording, spellings spread on purpose ("ma7allet" in both readings): the
     # older spelling spread would undo that (7 of batch 1's ma7allet -> ma7alet), so they keep their words (2026-11-26).

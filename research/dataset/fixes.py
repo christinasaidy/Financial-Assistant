@@ -400,3 +400,147 @@ def history_problem(question_turns, names) -> str | None:
         if pharmacy_reply(turn.reply, turn.question, names.vendors) != turn.reply:
             return "an earlier pharmacy turn adding two up"
     return None
+
+
+# - Double letters, round 2 (her rulings of 2026-11-26: "don't default to double letters, both are right", single at
+#   least as common as double; and no spelling of one word mostly in one answer type, the ma7allet lesson). Applied to
+#   every finished row of the mix (spelled, called by mix.py after history and the shop swap, so no other pick moves),
+#   never to her fine-tune 6 lines (spec "ft6-", her exact reviewed wording), never inside a query, never inside a
+#   listed shop, item or category name.
+#   - marra / marrat, barra, baddik / baddak, badde: single in a share of the texts that write them doubled (a hash
+#     of the text with every listed word written doubled picks, each word on its own, so the same text always gets
+#     the same form and running it again changes nothing). Questions are picked by their own text; replies and
+#     answer sentences by their text and the question (one reply form is used by many questions). The shares (in 10)
+#     leave single at least as common as double with the fine-tune 6 lines as they are; barra in questions needs all
+#     of them (17 of the 36 uses are not ft6); marrat in questions was already even (34 / 36) and stays.
+#   - ma7allet / ma7alet in a question: a hash of the question (either spelling read as ma7allet) picks one of the
+#     two, half each, whatever the answer type, so neither spelling goes with one type.
+LETTER_SPREAD = (  # (doubled, single, share in questions, share in replies and answers)
+    ("marraat", "marat", 0, 6), ("marrat", "marat", 0, 6), ("marra", "mara", 5, 6), ("barra", "bara", 10, 6),
+    ("baddik", "badik", 5, 5), ("baddak", "badak", 5, 5), ("badde", "bade", 7, 5))  # fmt: skip
+_LETTER_WORDS = {double: re.compile(rf"(?<![\w-]){double}(?![\w-])", re.IGNORECASE) for double, *_ in LETTER_SPREAD}
+_AS_DOUBLED = re.compile(r"(?<![\w-])(" + "|".join(sorted({single for _, single, *_ in LETTER_SPREAD} | {"ma7alet"},
+                                                          key=len, reverse=True)) + r")(?![\w-])")  # fmt: skip
+_TO_DOUBLED = {"marat": "marrat", "mara": "marra", "bara": "barra", "badik": "baddik", "badak": "baddak",
+               "bade": "badde", "ma7alet": "ma7allet"}
+_SHOPS_WORD = re.compile(r"(?<![\w-])ma7all?et(?![\w-])", re.IGNORECASE)
+
+
+def _spelling_key(text: str) -> str:
+    """The text in lower case with every listed word written doubled: what the picks read."""
+    import unicodedata
+
+    text = "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
+    return _AS_DOUBLED.sub(lambda m: _TO_DOUBLED[m.group(1)], text)
+
+
+def _picked(salt: str, key: str, share: int, out_of: int = 10) -> bool:
+    return int(hashlib.sha256(f"{salt}/{key}".encode("utf-8")).hexdigest(), 16) % out_of < share
+
+
+def _in_names(text: str, names) -> list[tuple[int, int]]:
+    return [(m.start(), m.end()) for name in names if name
+            for m in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE)]  # fmt: skip
+
+
+def _respelled(text: str, word: re.Pattern, spelling: str, names) -> str:
+    kept = _in_names(text, names)
+
+    def one(m: re.Match) -> str:
+        if any(start <= m.start() < end for start, end in kept):
+            return m.group(0)
+        return spelling.capitalize() if m.group(0)[0].isupper() else spelling
+
+    return word.sub(one, text)
+
+
+def spread_letters(text: str, context: str = "", names=(), reply: bool = False) -> str:
+    """`text` (a question, or with reply=True a reply or answer sentence; `context` is its question) with the listed
+    doubled words single in their share of the texts."""
+    if text.startswith(("SELECT", "WITH")):
+        return text
+    key = _spelling_key(context + "\n" + text if reply else text)
+    for double, single, in_questions, in_replies in LETTER_SPREAD:
+        if _LETTER_WORDS[double].search(text) and _picked(f"letters/{double}", key, in_replies if reply else in_questions):
+            text = _respelled(text, _LETTER_WORDS[double], single, names)
+    return text
+
+
+def spread_shops_word(question: str, names=()) -> str:
+    """ma7allet or ma7alet, half each by a hash of the question, so neither goes with one answer type."""
+    if not _SHOPS_WORD.search(question):
+        return question
+    spelling = "ma7allet" if _picked("ma7allet", _spelling_key(question), 1, 2) else "ma7alet"
+    return _respelled(question, _SHOPS_WORD, spelling, names)
+
+
+# - "7asab no3 el masrouf" (by kind of spending) is not the most natural and repeats a lot (her, 2026-11-26): 17 older
+#   questions said it. A hash of the question picks one of her ways to say "by category", and about 1 in 6 keep it.
+#   After "m2assam" (divided) only the forms that follow it; "3a aya categories ra7o" (which categories they went on)
+#   only when the money is plural (masari, mosriyete). The gold is the same (spending by category).
+_NO3_EL_MASROUF = re.compile(r"(?<![\w-])(m2assam )?7asab no3 el masrouf(?![\w-])", re.IGNORECASE)
+BY_CATEGORY = ("7asab el categories", "category category", "kel category la7ala", "m2assam 7asab el category",
+               "3a aya categories ra7o")  # fmt: skip
+AFTER_M2ASSAM = ("7asab el categories", "category category", "7asab el category")
+_PLURAL_MONEY = re.compile(r"(?<![\w-])(masari|masare|mosriyete|masriyete|mosriyeti)(?![\w-])", re.IGNORECASE)
+KEEP_NO3 = 6  # 1 in 6 keep "no3 el masrouf"
+
+
+def by_category_words(question: str) -> str:
+    found = _NO3_EL_MASROUF.search(question)
+    if not found:
+        return question
+    pick = int(hashlib.sha256(f"no3/{_spelling_key(question)}".encode("utf-8")).hexdigest(), 16)
+    if pick % KEEP_NO3 == 0:
+        return question
+    if found.group(1):
+        return question[:found.start()] + "m2assam " + AFTER_M2ASSAM[pick // KEEP_NO3 % len(AFTER_M2ASSAM)] + question[found.end():]
+    forms = BY_CATEGORY if _PLURAL_MONEY.search(question) else BY_CATEGORY[:-1]
+    return question[:found.start()] + forms[pick // KEEP_NO3 % len(forms)] + question[found.end():]
+
+
+def spelled_question(question: str, names=()) -> str:
+    return spread_shops_word(spread_letters(by_category_words(question), names=names), names)
+
+
+def spelled(row: dict) -> dict:
+    """The finished row (a question with its earlier turns, or an answer example) with the spelling spread; her
+    fine-tune 6 lines (spec "ft6-") and earlier turns taken from them (labels history_specs) are left as they are."""
+    from app.domain.assistant.prompt import Exchange, build_prompt
+
+    from research.dataset.rerender import UnreadablePrompt, read_prompt
+    from research.dataset.users import gender_of
+
+    labels = row["labels"]
+    if str(labels.get("spec", "")).startswith("ft6-"):
+        return row
+    prompt, reply = row["messages"][0]["content"], row["messages"][1]["content"]
+    if labels["kind"] == "answer":
+        question = _ANSWER_QUESTION.search(prompt)
+        asked = question.group(1) if question else ""
+        new_prompt = _ANSWER_QUESTION.sub(lambda m: "Question: " + spread_letters(by_category_words(m.group(1))), prompt,
+                                          count=1)  # fmt: skip
+        new_reply = spread_letters(reply, asked, reply=True)
+    else:
+        try:
+            parts = read_prompt(prompt)
+        except UnreadablePrompt:
+            return row
+        names = (*parts.names.vendors, *parts.names.items, *parts.names.categories)
+        specs = labels.get("history_specs") or []
+        history = tuple(e if index < len(specs) and str(specs[index]).startswith("ft6-") else
+                        Exchange(spelled_question(e.question, names), spread_letters(e.reply, e.question, names, True))
+                        for index, e in enumerate(parts.history))  # fmt: skip
+        question = spelled_question(parts.question, names)
+        new_reply = spread_letters(reply, parts.question, names, reply=True)
+        if question == parts.question and history == parts.history:
+            new_prompt = prompt
+        else:
+            new_prompt = build_prompt(question, parts.names, parts.today, history, gender=gender_of(labels["user"]))
+    if new_prompt == prompt and new_reply == reply:
+        return row
+    return {**row, "messages": [{**row["messages"][0], "content": new_prompt},
+                                {**row["messages"][1], "content": new_reply}, *row["messages"][2:]]}
+
+
+_ANSWER_QUESTION = re.compile(r"^Question: (.*)$", re.MULTILINE)

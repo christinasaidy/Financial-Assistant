@@ -36,7 +36,7 @@ from app.domain.assistant.prompt import build_prompt
 
 from research.dataset.copies import capped
 from research.dataset.ft6_answers import contradicts_every_row
-from research.dataset.fixes import answer_place_words, capitalised, fixed_question, history_problem, wrong_gold
+from research.dataset.fixes import answer_place_words, capitalised, fixed_question, history_problem, spelled, wrong_gold
 from research.dataset.shop_names import Swapper
 from research.dataset.genders import UnformedReply
 from research.dataset.history import HistoryError, add_history, history_report
@@ -375,6 +375,7 @@ def build_mix(data_dir: Path = DATA_DIR, out_dir: Path | None = None, swap_shops
                    for line in (data_dir / source.format(split=split)).read_text(encoding="utf-8").splitlines()
                    if line.strip() and not contradicts_every_row(row := json.loads(line))]  # fmt: skip
         rows = without_test_copies(rebuilt + answers, test_questions)
+        rows = [spelled(row) for row in rows]  # single letters as often as double, ma7allet in both answer types, her by-category words (2026-11-26)
         random.Random(f"{SEED}/{split}/answers").shuffle(rows)
         splits[split] = [json.dumps(row, ensure_ascii=False) for row in rows]
     report = coverage([json.loads(line) for line in splits["train"]])

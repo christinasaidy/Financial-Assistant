@@ -180,3 +180,133 @@ def test_the_pick_does_not_depend_on_the_order_and_answers_are_left_alone():
     random.Random(3).shuffle(shuffled)
     assert sorted(r["labels"]["spec"] for r in capped(rows)) == sorted(r["labels"]["spec"] for r in capped(shuffled))
     assert capped([answer, answer, answer]) == [answer, answer, answer]
+
+
+# --- Double letters, round 2, and ma7allet in both answer types (her rulings of 2026-11-26) ---
+
+from research.dataset.fixes import spelled, spread_letters, spread_shops_word  # noqa: E402
+
+QUESTIONS = [f"kam marra rehet aa Spinneys {n} hal shaher?" for n in range(400)]
+
+
+def test_marra_is_single_in_about_half_the_questions_and_the_same_text_keeps_its_form():
+    fixed = [spread_letters(q) for q in QUESTIONS]
+    share = sum("kam mara " in f for f in fixed) / len(fixed)
+    assert 0.4 <= share <= 0.6
+    assert all(f in (q, q.replace("marra", "mara")) for f, q in zip(fixed, QUESTIONS))
+    assert fixed == [spread_letters(q) for q in QUESTIONS] == [spread_letters(f) for f in fixed]  # stable
+
+
+def test_in_replies_and_answers_single_is_at_least_as_common():
+    for double, single in (("marra", "mara"), ("baddak", "badak"), ("baddik", "badik"), ("barra", "bara")):
+        replies = [spread_letters(f"REPLY: Eza {double} shi, ana hon", f"q {n}", reply=True) for n in range(400)]
+        share = sum(f" {single} " in r or f" {single}," in r for r in replies) / len(replies)
+        assert 0.45 <= share <= 0.7, (double, share)
+
+
+def test_barra_in_a_question_is_always_bara_and_a_capital_stays():
+    assert spread_letters("aday sarafet 3al akel barra hal shaher?") == "aday sarafet 3al akel bara hal shaher?"
+    capitals = [spread_letters(f"Marra {n}, aday sarafet?") for n in range(60)]
+    assert {c.split()[0] for c in capitals} == {"Marra", "Mara"}
+
+
+def test_a_query_a_listed_name_and_other_words_are_never_respelled():
+    assert spread_letters("SELECT 'marra', 'barra' FROM purchases", reply=True) == "SELECT 'marra', 'barra' FROM purchases"
+    assert spread_letters("aday sarafet 3and Barra Cafe?", names=("Barra Cafe",)) == "aday sarafet 3and Barra Cafe?"
+    assert spread_letters("aday sarafet marti w ekhte, w kam mara?") == "aday sarafet marti w ekhte, w kam mara?"
+    assert spread_letters("baddi a3ref kam marrakech") == "baddi a3ref kam marrakech"
+
+
+def test_ma7allet_and_ma7alet_take_half_each_whatever_was_written():
+    questions = [f"adde el laptop {n} halla2 bi kel el ma7allet?" for n in range(400)]
+    fixed = [spread_shops_word(q) for q in questions]
+    share = sum("ma7allet" in f for f in fixed) / len(fixed)
+    assert 0.4 <= share <= 0.6
+    assert fixed == [spread_shops_word(q.replace("ma7allet", "ma7alet")) for q in questions]  # not by the old spelling
+
+
+def decision_row(question, reply, history=(), spec="b4-1-1", specs=None):
+    prompt = build_prompt(question, NAMES, TODAY, history, gender=Gender.MAN)
+    labels = {"user": MAN, "spec": spec, "kind": "sql", "language": "arabizi"}
+    if specs is not None:
+        labels["history_specs"] = specs
+    return {"messages": [{"role": "user", "content": prompt}, {"role": "assistant", "content": reply}], "labels": labels}
+
+
+def _barra_row(**kwargs):
+    history = (Exchange("aday sarafet 3al akel barra?", "SELECT 1"), Exchange("w akel barra hal jem3a?", "SELECT 2"))
+    return decision_row("w kam marra akalt barra?", "SELECT 'barra'", history, **kwargs)
+
+
+def test_a_row_gets_the_spread_in_its_question_and_earlier_turns_but_never_in_sql():
+    new = spelled(_barra_row())
+    prompt = new["messages"][0]["content"]
+    assert "Question: aday sarafet 3al akel bara?" in prompt and "Question: w akel bara hal jem3a?" in prompt
+    assert new["messages"][1]["content"] == "SELECT 'barra'" and new["labels"] == _barra_row()["labels"]
+
+
+def test_her_ft6_lines_and_earlier_turns_taken_from_them_keep_their_words():
+    row = _barra_row(spec="ft6-w01")
+    assert spelled(row) is row
+    prompt = spelled(_barra_row(specs=["ft6-w02"]))["messages"][0]["content"]
+    assert "Question: aday sarafet 3al akel barra?" in prompt  # from an ft6 line: kept
+    assert "Question: w akel bara hal jem3a?" in prompt  # the row's own turn: respelled
+
+
+def test_an_answer_example_gets_the_spread_in_its_question_and_sentence_only():
+    prompt = "Write the answer.\nQuestion: w akel barra?\nResult columns: vendor\nRow: Barra Cafe\n\nAnswer:"
+    row = {"messages": [{"role": "user", "content": prompt}, {"role": "assistant", "content": "Akalte barra 3 marrat."}],
+           "labels": {"kind": "answer", "spec": "b5-a-1", "user": 1}}
+    new = spelled(row)
+    assert "Question: w akel bara?" in new["messages"][0]["content"] and "Row: Barra Cafe" in new["messages"][0]["content"]
+    assert new["messages"][1]["content"] in ("Akalte barra 3 marrat.", "Akalte bara 3 marrat.", "Akalte barra 3 marat.",
+                                             "Akalte bara 3 marat.")
+    ft6 = {**row, "labels": {**row["labels"], "spec": "ft6-answer-1"}}
+    assert spelled(ft6) is ft6
+
+
+# --- "7asab no3 el masrouf" in her other words (her, 2026-11-26: not the most natural, repeats a lot) ---
+
+from research.dataset.fixes import AFTER_M2ASSAM, BY_CATEGORY, by_category_words  # noqa: E402
+
+
+def test_no3_el_masrouf_takes_her_forms_and_about_one_in_six_keep_it():
+    questions = [f"wen ra7o mosriyete {n}? farjine 7asab no3 el masrouf" for n in range(600)]
+    fixed = [by_category_words(q) for q in questions]
+    kept = sum(f == q for f, q in zip(fixed, questions)) / len(questions)
+    assert 0.1 <= kept <= 0.25
+    endings = {f.split("? farjine ", 1)[1] for f in fixed}
+    assert endings == {"7asab no3 el masrouf", *BY_CATEGORY}
+    assert [by_category_words(f) for f in fixed] == fixed  # stable
+
+
+def test_after_m2assam_only_the_forms_that_follow_it_and_ra7o_only_with_plural_money():
+    fixed = {by_category_words(f"farjine masroufe {n} m2assam 7asab no3 el masrouf") for n in range(300)}
+    assert {f.split(" m2assam ", 1)[1] for f in fixed} == {"7asab no3 el masrouf", *AFTER_M2ASSAM}
+    fixed = {by_category_words(f"3tine breakdown la masroufe {n} 7asab no3 el masrouf") for n in range(300)}
+    assert not any("ra7o" in f or "m2assam m2assam" in f for f in fixed)
+
+
+def test_the_rewording_reaches_a_row_but_not_its_query_nor_her_ft6_lines():
+    question = "wen ra7o mosriyete hal sene? farjine 7asab no3 el masrouf"
+    expected = by_category_words(question)
+    assert expected != question  # this one is reworded
+    new = spelled(decision_row(question, "SELECT category FROM category_spending"))
+    assert f"Question: {expected}\n" in new["messages"][0]["content"]
+    assert new["messages"][1]["content"] == "SELECT category FROM category_spending"
+    ft6 = decision_row(question, "SELECT 1", spec="ft6-k01")
+    assert spelled(ft6) is ft6
+
+
+def test_running_the_spread_again_changes_nothing_when_a_text_has_two_listed_words():
+    replies = [spread_letters(f"REPLY: Eza baddak marra {n} shi, ana hon", f"q {n}", reply=True) for n in range(300)]
+    assert [spread_letters(r, f"q {n}", reply=True) for n, r in enumerate(replies)] == replies
+
+
+def test_answer_sentences_get_the_spread_too():
+    prompt = "Write the answer.\nQuestion: kam marra jebet {n}?\nResult columns: times\nRow: 3\n\nAnswer:"
+    rows = [{"messages": [{"role": "user", "content": prompt.format(n=n)},
+                          {"role": "assistant", "content": f"Jebte {n} marra wa7de."}],
+             "labels": {"kind": "answer", "spec": f"b5-a-{n}", "user": 1}} for n in range(100)]
+    sentences = [spelled(r)["messages"][1]["content"] for r in rows]
+    assert 0.45 <= sum(" mara " in s for s in sentences) / len(sentences) <= 0.75
