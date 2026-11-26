@@ -21,7 +21,7 @@ TEST_USERS = range(900, 1000)
 
 COMPETING = ("ma7allet", "lezem", "benzine", "dekhan", "3adad", "naw3", "shahrein", "jem3ten", "tyeb", "eshtri", "wa2ef",
              "kif")  # fmt: skip
-THIN = ("roz", "zyarate", "rattib", "categoryen", "tetloble", "akel barra", "tandif")
+THIN = ("roz", "zyarate", "rattib", "categories", "akel barra", "tandif")  # categoryen: no one says it (her, 2026-11-26)
 # Each reading of a competing word, with the fewest lines it must have (plan A2: both readings written, balanced).
 READINGS = {
     "ma7allet": {"own shops": 10, "shops in general": 10},
@@ -38,9 +38,9 @@ READINGS = {
 UNSUPPORTED_READINGS = ("shops in general", "pure advice", "prediction", "prices in general", "someone else's",
                         "advice on what to buy", "how to stop", "how-to", "request alone", "other people",
                         "price in shops now", "okay, then a prediction", "okay, then advice")  # fmt: skip
-CLARIFY_READINGS = ("advice + spending, no period", "user has none", "user has no clothes", "user has no rice",
-                    "shop the user never went to", "no period", "kind of an item, which is better",
-                    "which brand is better", "okay, then no period")  # fmt: skip
+CLARIFY_READINGS = ("user has none", "user has no clothes", "user has no rice", "shop the user never went to",
+                    "no period", "kind of an item, which is better", "which brand is better", "okay, then no period",
+                    "that month, nothing earlier")  # fmt: skip
 
 
 def mentions(draft, word: str) -> bool:
@@ -100,10 +100,10 @@ def test_mn_shahrein_and_mn_jem3ten_in_both_readings(word, alone, last_two):
 # The words that name each period (the app checks only some periods, so the drafts' periods are checked here).
 PERIOD_CUES = {
     "tm": r"hal shaher|he el shaher|hayda el shaher|heda el shaher|this month",
-    "lm": r"el shaher el madi|el shaher li mara2|el shaher li ata3|last month",
+    "lm": r"el shaher el madi|el shaher li mara2|el shaher li ata3|ekher shaher|last month",
     "tw": r"hal jem3a|hal jemaa|hay el jem3a|this week",
     "lw": r"el jem3a li mar2it|el jemaa li mar2it|el jemaa el madye|el jem3a el madye|last week",
-    "yr": r"hal sene|mn awal el sene|this year",
+    "yr": r"hal sene|me?n awal el sene|this year",
     "ly": r"el sene el madye|el sene li mar2it|last year",
     "y:2026": r"2026",
     "l3m": r"ekher tlet shhour|ekher 3 shhour",
@@ -124,8 +124,8 @@ def test_every_query_has_the_period_its_question_names():
     for draft in (d for d in DRAFTS if d.form == "SQL"):
         kind, _, period, _ = w.gold_parts(draft.gold)
         text = draft.question.lower()
-        if period == "m2":
-            assert months_ago(text) == 2, draft.id
+        if period == "m2":  # "el shaher li abel el madi" (the month before last): her k section's words for it
+            assert months_ago(text) == 2 or "el shaher li abel el madi" in text, draft.id
         elif period == "w2":
             assert weeks_ago(text) == 2, draft.id
         elif period == "none":
@@ -156,7 +156,9 @@ def test_each_reading_builds_the_query_its_meaning_needs():
         if draft.words[0] == "naw3" and draft.reading == "kind of spending":
             assert kind in ("bycat", "topcats"), draft.id
         if draft.words[0] == "naw3" and draft.reading == "kind of an item":
-            assert kind in ("brands", "lastbrand", "cheapbrand"), draft.id
+            assert kind in ("brands", "topbrand", "lastbrand", "cheapbrand"), draft.id
+        if draft.words[0] == "kamiye":  # quantity (her base word, 2026-11-26)
+            assert kind == "pieces", draft.id
         if draft.words[0] == "dekhan":
             assert arg == "cigarettes", draft.id
         if draft.words[0] == "tyeb":
@@ -213,19 +215,130 @@ def test_every_gold_went_through_the_app_and_was_taken_as_it_is():
         assert job["outcome"]["passed"], (draft.id, job["outcome"])
         assert job["outcome"]["attempts"] == 1 and not job["outcome"]["problems"], draft.id
         assert w.answer_form(job["gold_reply"]) == draft.form, draft.id
+        assert job.get("checked_reply", job["gold_reply"]) == w.app_reply(job["gold_reply"]), draft.id
         if draft.form == "SQL":
             assert job["outcome"]["rows"] > 0, draft.id
 
 
 @needs_drafts
-def test_the_review_file_lists_the_flagged_lines_first_and_every_line(tmp_path):
+def test_the_review_file_puts_new_and_changed_lines_first_and_her_approved_ones_last(tmp_path):
     if not w.JOBS_FILE.exists():
         pytest.skip("run --prepare first")
     text = w.review(path=tmp_path / "review.md")
-    flagged, rest = text.split("## ⚠ Flagged", 1)[1].split("\n## ", 1)
+    flagged, rest = text.split("## ⚠ Flagged", 1)[1].split("\n## New or changed", 1)
+    changed, closing = rest.split("\n## Approved in round 1, unchanged", 1)
+    kept = set(closing.split("\n\n", 2)[1].split(", "))
+    before = w.her_round()
+    assert before, "her round-1 review file is missing"
     assert all(f"`{d.id}`" in flagged for d in DRAFTS if d.flag)
-    assert all(f"`{d.id}` {d.question} ->" in rest for d in DRAFTS)
+    for draft in DRAFTS:
+        if f"`{draft.id}`" in flagged:
+            continue
+        if w.unchanged(draft, before):
+            assert draft.id in kept and f"`{draft.id}`" not in changed, draft.id
+        else:
+            assert f"`{draft.id}` {draft.question} ->" in changed and draft.id not in kept, draft.id
     assert "SELECT" not in text
+    for ident in ("ks01", "c01", "q03", "l22", "w19"):  # her new lines and today's are shown, never filed as approved
+        assert f"`{ident}`" in flagged + changed, ident
+
+
+def test_a_line_is_unchanged_only_with_her_wording_and_the_answer_she_saw(tmp_path):
+    path = tmp_path / "round1.md"
+    path.write_text("- ⚠ `x1` aday sarafet? -> SQL: total spent, this month  her note here\n  why: x\n"
+                    "- `x1` aday sarafet/dafa3et? -> SQL: total spent, this month\n- `109` lezem et2akad\n",
+                    encoding="utf-8")  # fmt: skip
+    before = w.her_round(path)
+    assert before["x1"]["questions"] == ["aday sarafet?", "aday sarafet/dafa3et?"] and before["109"]["does"] == []
+    same = w.Draft("x1", ("benzine",), "paid", 1, "ar", "total;;tm", "aday sarafet?")
+    assert w.unchanged(same, before)
+    assert not w.unchanged(w.Draft("x1", ("benzine",), "paid", 1, "ar", "total;;tm", "aday dafa3et?"), before)
+    assert not w.unchanged(w.Draft("x1", ("benzine",), "paid", 1, "ar", "total;;lm", "aday sarafet?"), before)
+    assert not w.unchanged(w.Draft("x2", ("benzine",), "paid", 1, "ar", "total;;tm", "aday sarafet?"), before)
+    assert w.her_round(tmp_path / "none.md") == {}
+
+
+# --- her round-1 review and today's decisions (2026-11-26) ---
+
+
+@needs_drafts
+def test_her_words_never_come_back_and_no_question_has_a_slash():
+    for draft in DRAFTS:
+        assert not [word for word in w.NEVER if w._has(draft.question, word)], draft.id  # zawrate, zawra, categoryen
+        assert "categoryen" not in draft.words, draft.id
+        assert "/" not in draft.question, draft.id  # her slashes are alternatives: each on its own line
+    assert w.NEVER == ("zawrate", "zawra", "categoryen")
+
+
+# Her seven forms for the top category (under k05); "rah/ra7" and "jeze2/7essa" each on their own line.
+HER_K05 = ("Aya category saraft 3alaya aktar shi hal sene?", "Hal sene aktar masroufe ra7 3a aya category?",
+           "aa shu rah akbar part mn masroufe", "aa shu ra7 akbar part mn masroufe",
+           "Farjine aktar category saraft 3laya hal sene.", "3a aya category saraft aktar masari hal sene?",
+           "B aya category saraft aktar masari hal sene?", "Aya category akhadet akbar jeze2 men masroufe hal sene?")  # fmt: skip
+
+
+@needs_drafts
+def test_her_k05_forms_are_lines_that_answer_the_top_category():
+    by_question = {d.question: d for d in DRAFTS}
+    for question in HER_K05:
+        kind, arg, period, _ = w.gold_parts(by_question[question].gold)
+        assert (kind, arg) == ("topcats", "1"), question
+        assert (period == "none") == ("hal sene" not in question.lower()), question  # "aa shu ra7 akbar part": none
+    assert [d for d in DRAFTS if "akbar 7essa men masroufe" in d.question]
+
+
+# Decision 1: a spending question with "lezem" (advice) and no period is answered as if the advice were not there.
+NO_PERIOD_LEZEM = {"l10": "item;sushi", "l11": "item;energy drink", "l12": "item;kaak", "l15": "shop;Bou Khalil",
+                   "l13": "shop;Uber",  # "adesh sert def3a" = so far: all receipts, at Uber
+                   "l14": "usual;cigarettes"}  # "aday 3am esrof 3a eelab el dekhan" is habitual: per month, as b08
+
+
+@needs_drafts
+def test_a_lezem_question_with_no_period_is_answered_as_without_the_advice():
+    by_id = {d.id: d for d in DRAFTS}
+    for ident, gold in NO_PERIOD_LEZEM.items():
+        assert by_id[ident].gold == gold, ident
+    assert "adesh sert def3a" in by_id["l13"].question and "aday 3am esrof" in by_id["l14"].question
+    for draft in (d for d in DRAFTS if d.reading == "advice + spending, no period"):
+        assert draft.form == "SQL" and period_of(draft) == "none", draft.id
+    for draft in (d for d in DRAFTS if "hal fatra" in d.question.lower()):
+        assert draft.form == "CLARIFY", draft.id  # "lately" with no period is still asked back (its own rule)
+
+
+REQUEST_KINDS = ("e7jezle", "edfa3le", "7awelle", "zakerne", "eb3atle", "ettesel")  # book, pay, transfer, remind, send, call
+
+
+@needs_drafts
+def test_requests_the_app_cannot_carry_out():
+    from app.domain.assistant.app_messages import receipt_screen
+
+    ordering = [d for d in DRAFTS if d.words[0] == "tetloble"]
+    assert 2 <= sum(d.reading == "request alone" for d in ordering) <= 3
+    assert sum(d.reading == "request + question" for d in ordering) >= 4
+    others = [d for d in DRAFTS if d.words[0] == "request"]
+    assert len(others) >= 30 and set(REQUEST_KINDS) <= {d.words[1] for d in others}
+    for draft in ordering + others:
+        assert draft.reading in ("request alone", "request + question"), draft.id
+        assert draft.form == ("UNSUPPORTED" if draft.reading == "request alone" else "SQL"), draft.id
+        assert receipt_screen(draft.question) is None, draft.id  # add / scan / change / delete a receipt: a later part
+    asked = sum(d.reading == "request + question" for d in others) / len(others)
+    assert 0.25 <= asked <= 0.45, asked  # about a third carry a spending question
+    languages = Counter(d.language for d in others)
+    assert languages["ar"] > len(others) / 2 and languages["mix"] >= 3 and languages["en"] >= 3, languages
+    assert all(d.flag for d in others if d.language == "ar")  # every Arabizi request verb waits for her
+
+
+@needs_drafts
+def test_her_hedek_el_shaher_follow_up_asks_which_month_in_the_users_form():
+    from research.dataset.users import gender_of
+
+    mine = [d for d in DRAFTS if d.reading == "that month, nothing earlier"]
+    assert "aday kamiyet el croissant yali jebta hedek el shaher" in {d.question for d in mine}
+    assert {gender_of(d.user).value for d in mine} == {"man", "woman", "not given"}
+    expected = {"man": "CLARIFY: aya shaher azdak?", "woman": "CLARIFY: aya shaher azdik?",
+                "not given": "CLARIFY: aya shaher bel zabt?"}  # fmt: skip
+    for draft in mine:
+        assert w.build_gold(draft) == expected[gender_of(draft.user).value], draft.id
 
 
 # --- the code ---
@@ -306,6 +419,27 @@ def test_builders_write_the_shapes_the_prompt_teaches():
         w.build_gold(_draft("shop;Nowhere Shop;tm"))
     with pytest.raises(w.DraftError):
         w.build_gold(_draft("item;@clothes;tm"))  # user 1 has no clothes
+    top = w.build_gold(_draft("topbrand;fuel"))  # "aya naw3 dekhan beshtere aktar shi": the top one only
+    assert top == w.build_gold(_draft("brands;fuel")) + " LIMIT 1" and top.endswith("ORDER BY times DESC, brand LIMIT 1")
+    assert w.describe(_draft("topbrand;cigarettes")) == "SQL: the brand of cigarettes bought most"
+
+
+def test_a_question_back_is_written_in_the_users_form_and_checked_by_the_app_in_the_neutral_one():
+    man, woman, neither = 1, 3, 5  # gender_of: man, woman, not given
+
+    def gold(user: int, text: str = "aya shaher azdak?") -> str:
+        return w.build_gold(w.Draft("a", ("kamiye",), "r", user, "ar", f"clarify;{text}", "q"))
+
+    assert [gold(man), gold(woman), gold(neither)] == ["CLARIFY: aya shaher azdak?", "CLARIFY: aya shaher azdik?",
+                                                       "CLARIFY: aya shaher bel zabt?"]  # fmt: skip
+    assert w.app_reply("CLARIFY: aya shaher azdak?") == "CLARIFY: aya shaher bel zabt?"  # the app knows no gender
+    assert w.app_reply("CLARIFY: aya shaher azdik?") == "CLARIFY: aya shaher azdik?"
+    assert w.app_reply("SELECT 1") == "SELECT 1"
+    assert gold(man, "shu baddak ta3ref?") == "CLARIFY: shu baddak ta3ref?"
+    for user in (woman, neither):
+        with pytest.raises(w.DraftError):
+            gold(user, "shu baddak ta3ref?")  # a masculine reply with no forms is never given to her or a neutral user
+    assert gold(woman, "3an aya fatra bel zabt?") == "CLARIFY: 3an aya fatra bel zabt?"
 
 
 def test_the_review_line_describes_a_query_in_words():

@@ -19,6 +19,10 @@ Prepare seeds each user, asks every draft through the app's own SQL step (Assist
 model that answers with the draft's gold, and always removes the user: so the guard, rules.prepare, check_dates,
 check_meaning and the question-back and reply checks all see every gold. A gold passes when the first attempt is
 taken as it is (no repair) and, for SQL, it returns rows; anything else is recorded and listed by --review.
+A CLARIFY / REPLY gold is written in the man's form and given to each user in their own form (for_user); the app never
+knows the user's gender, so a man's form is checked through the app in its neutral form (app_reply).
+Review lists first the lines that are new or changed since her last review (her edited round-1 file,
+review_round1_her_edits.md, and the drafts she saw, drafts_round1.txt); the ones she approved as they are go last, by id.
 Replay reads only the versions she reviewed (reviewed.json: id -> the question as approved, or null to drop it).
 """
 
@@ -43,6 +47,10 @@ JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEWED = RAW_DIR / "reviewed.json"
 DATA_DIR = build.DATA_DIR / "ft6"
 REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_batch1_review.md"
+ROUND1 = RAW_DIR / "review_round1_her_edits.md"  # her round-1 review file as she edited it (2026-11-26), kept as it is
+DRAFTS_ROUND1 = RAW_DIR / "drafts_round1.txt"  # the drafts she reviewed in round 1
+RENUMBERED = ("Your new lines were renumbered: your k01-k23 (kind of spending) are ks01-ks23 (k11-k19 are the kind-of-an-"
+              "item lines), your 109 is l22, your macdo w10 is w19; your seven k05 forms are c01-c09.")
 MIX_TRAIN = build.DATA_DIR / "mix" / "train.jsonl"
 EVALUATION_DATA = Path(__file__).resolve().parents[1] / "evaluation" / "data"
 VALIDATION = frozenset({28, 29, 30, 40, 41, 50, 51})  # build.VALIDATION_USERS and batches 3-4's VALIDATION
@@ -270,6 +278,10 @@ def b_brands(a, p, s, d):
             "GROUP BY brand ORDER BY times DESC, brand")
 
 
+def b_topbrand(a, p, s, d):  # "aya naw3 X beshtere aktar shi": the top one only, as the prompt's "aktar shi"
+    return b_brands(a, p, s, d) + " LIMIT 1"
+
+
 def b_lastbrand(a, p, s, d):
     return (f"SELECT receipt_date, vendor, brand FROM purchases{_w(_item_filter(a, d))} "
             "ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")
@@ -465,7 +477,8 @@ WHAT = {  # one phrase per builder for her review file (no SQL)
     "bycat": "spending by category", "topcats": "top {a} categories", "cats2": "each of {a}",
     "share": "share of {a} in all spending", "receipts": "number of receipts", "catreceipts": "number of {a} receipts",
     "visits": "visits to {a}", "times": "times {a} was bought", "pieces": "how many {a} (the quantity)",
-    "litres": "litres of {a}", "brands": "the brands of {a} bought", "lastbrand": "brand of the latest {a}",
+    "litres": "litres of {a}", "brands": "the brands of {a} bought", "topbrand": "the brand of {a} bought most",
+    "lastbrand": "brand of the latest {a}",
     "cheapbrand": "cheapest brand of {a}", "cheapshop": "every shop {a} was bought at, cheapest first",
     "history": "price of {a} every time", "latest": "latest price of {a}", "latestkilo": "latest price per kilo of {a}",
     "last": "when {a} was last bought", "sincewhen": "first time {a} was bought, and times since",
@@ -492,16 +505,47 @@ def gold_parts(gold: str) -> tuple[str, str, str, str]:
     return parts[0], parts[1], parts[2] or "none", parts[3]
 
 
+def _gendered_forms():
+    from research.dataset.genders import Forms  # noqa: PLC0415
+
+    # Her a10 follow-up (2026-11-26): "hedek el shaher" with no month named earlier -> "aya shaher azdak / azdik".
+    return (Forms("CLARIFY: aya shaher azdak?", "CLARIFY: aya shaher azdik?", "CLARIFY: aya shaher bel zabt?"),)
+
+
+def for_user(reply: str, user: int) -> str:
+    """A CLARIFY / REPLY written in the man's form (the drafts' convention, as genders.py) in the user's own form: the
+    woman's, or the neutral one when the gender is not given. A masculine reply with no forms is refused."""
+    from research.dataset.genders import _MASCULINE  # noqa: PLC0415
+    from research.dataset.users import gender_of  # noqa: PLC0415
+
+    gender = gender_of(user)
+    for forms in _gendered_forms():
+        if reply == forms.man:
+            return forms.of(gender)
+    if gender.value != "man" and _MASCULINE.search(reply):
+        raise DraftError(f"no {gender.value} form for: {reply}")
+    return reply
+
+
+def app_reply(gold: str) -> str:
+    """The reply the app itself is asked to take. The app never knows the user's gender (reply_checks sends a man's
+    form back), so a man's form is checked through the app in its neutral form; the training row keeps the man's."""
+    for forms in _gendered_forms():
+        if gold == forms.man:
+            return forms.not_given
+    return gold
+
+
 def build_gold(draft: Draft) -> str:
-    """The assistant's reply for the draft: its SQL (built from the user's own data), CLARIFY / REPLY text, or
-    UNSUPPORTED."""
+    """The assistant's reply for the draft: its SQL (built from the user's own data), CLARIFY / REPLY text (in the
+    user's gender form), or UNSUPPORTED."""
     if draft.form == "UNSUPPORTED":
         return "UNSUPPORTED"
     if draft.form in ("CLARIFY", "REPLY"):
         text = draft.gold.split(";", 1)[1].strip()
         if not text:
             raise DraftError(f"{draft.id}: empty {draft.form} text")
-        return f"{draft.form}: {text}"
+        return for_user(f"{draft.form}: {text}", draft.user)
     kind, arg, period, shop = gold_parts(draft.gold)
     if kind not in BUILDERS:
         raise DraftError(f"{draft.id}: unknown builder {kind!r}")
@@ -580,7 +624,7 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE) -> l
                 golds[draft.id] = None
                 jobs.append({**asdict(draft), "gold_reply": None, "names": None, "today": data.today.isoformat(),
                              "outcome": {"passed": False, "problems": [str(exc)]}})  # fmt: skip
-        answers = {d.question: golds[d.id] for d in mine if golds[d.id] is not None}
+        answers = {d.question: app_reply(golds[d.id]) for d in mine if golds[d.id] is not None}
         with tempfile.TemporaryDirectory() as storage:
             services = build.build_evaluation(settings, StandIn(answers), data.today, Path(storage))
             user_id = seed_user(services, data.user)
@@ -588,8 +632,10 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE) -> l
                 names = services.assistant.prompt_names(user_id)
                 for draft in (d for d in mine if golds[d.id] is not None):
                     outcome = services.assistant.run_question(user_id, draft.question, ())
+                    checked = app_reply(golds[draft.id])
                     jobs.append({**asdict(draft), "gold_reply": golds[draft.id], "names": asdict(names),
-                                 "today": data.today.isoformat(), "outcome": _outcome(outcome, draft, golds[draft.id])})
+                                 "today": data.today.isoformat(), "outcome": _outcome(outcome, draft, checked),
+                                 **({"checked_reply": checked} if checked != golds[draft.id] else {})})
             finally:
                 remove_user(services, user_id)
     order = {d.id: i for i, d in enumerate(drafts)}
@@ -726,9 +772,13 @@ AUDIT_WORDS = (
     "ma7allet", "ma7alet", "mahallet", "mahalet", "lezem", "benzine", "dekhan", "3adad", "naw3", "anwa3", "shahrein",
     "shahrain", "shahren", "shahreyn", "jem3ten", "jem3tein", "jeme3tain", "jeme3ten", "jeme3tein", "jem3tain", "tyeb",
     "tayeb", "tyb", "eshtri", "eshtere", "eshteri", "2eshtere", "beshtre", "shtrit", "shtarayt", "wa2ef", "wa2if", "kif",
-    "roz", "ruz", "rez", "zyarate", "zyarat", "zyara", "zawrate", "zawra", "rattib", "categoryen", "tetloble",
-    "akel barra", "akel bara", "tandif", "mawed el tandif",
+    "roz", "ruz", "rez", "zyarate", "zyarat", "zyara", "ziara", "zawrate", "zawra", "rattib", "ratib", "rateble",
+    "rattible", "categoryen", "2 categories", "tnain categories", "tnayn categories", "tetloble", "akel barra",
+    "akel bara", "tandif", "tondif", "mawed el tandif", "kamiye", "kamiyet", "et2akad", "category", "e7jezle",
+    "ehjezle", "te7jezle", "edfa3le", "tedfa3le", "7awelle", "t7awel", "zakerne", "tzakerne", "eb3atle", "b3atle",
+    "ettesel", "tettesel", "book", "pay", "transfer", "remind", "send", "call",
 )  # fmt: skip
+NEVER = ("zawrate", "zawra", "categoryen")  # her rulings of 2026-11-26: no one says them
 
 
 def audit(drafts: list[Draft] | None = None, mix: list[tuple[str, str]] | None = None) -> dict:
@@ -754,11 +804,42 @@ def audit(drafts: list[Draft] | None = None, mix: list[tuple[str, str]] | None =
 # --- her review file ---
 
 
-def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE) -> str:
+_REVIEW_LINE = re.compile(r"- (?:⚠ )?`([^`]+)` (.*?)(?: -> (.*))?$")
+
+
+def her_round(path: Path = ROUND1) -> dict[str, dict[str, list[str]]]:
+    """Her edited review file: id -> the questions as she left them (a line can be there twice, flagged and under its
+    word, edited differently) and what the assistant did there ("does", with any note she added after it)."""
+    found: dict[str, dict[str, list[str]]] = {}
+    if not path.exists():
+        return found
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if (hit := _REVIEW_LINE.match(line.rstrip())) is not None:
+            ident, question, does = hit.groups()
+            seen = found.setdefault(ident, {"questions": [], "does": []})
+            seen["questions"].append(question.strip())
+            if does:
+                seen["does"].append(does.strip())
+    return found
+
+
+def unchanged(draft: Draft, before: dict[str, dict[str, list[str]]]) -> bool:
+    """She approved this line as it is now: its wording is one she left, and its answer is the one she saw."""
+    seen = before.get(draft.id)
+    if seen is None or draft.question not in seen["questions"]:
+        return False
+    what = describe(draft)
+    return any(does == what or does.startswith(what + " ") for does in seen["does"])
+
+
+def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dict | None = None) -> str:
+    """Her review file: first the lines that are new or changed since her last review (⚠ ones first, with why), then
+    the ids she already approved as they are, and the ids dropped since."""
     drafts = read_drafts()
+    before = her_round() if before is None else before
     jobs = {j["id"]: j for j in (read_jobs() if jobs is None else jobs)}
     copied = test_copies([d.question for d in drafts])
-    flagged = []
+    flagged, changed, kept = [], [], []
     for draft in drafts:
         why = [draft.flag] if draft.flag else []
         job = jobs.get(draft.id)
@@ -769,19 +850,40 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE) -> str:
         why += copied.get(draft.question, [])
         if why:
             flagged.append((draft, why))
-    lines = ["# Fine-tune 6, batch 1: words with two meanings, and thin words", "",
-             "Each line: the question -> what the assistant does (for SQL, what the query gives).",
-             "Name only the wrong lines (silence = approved). ⚠ lines first, with why.", ""]
+        elif unchanged(draft, before):
+            kept.append(draft)
+        else:
+            changed.append(draft)
+
+    def was(draft: Draft) -> str:
+        seen = before.get(draft.id)
+        if seen is None:
+            return "  (new)"
+        if seen["does"] and not any(d.startswith(describe(draft)) for d in seen["does"]):
+            return f"  (round 1: {seen['does'][0]})"
+        return ""
+
+    lines = ["# Fine-tune 6, batch 1, round 2: words with two meanings, and thin words", "",
+             "Only the lines that are new or changed since your review (your edits, the other forms of your slashes on",
+             "their own lines, your new lines with their answers, today's decisions). Each line: the question -> what",
+             "the assistant does (for SQL, what the query gives). Name only the wrong lines (silence = approved).", "",
+             RENUMBERED, ""]
     lines += ["## ⚠ Flagged", ""]
-    lines += [f"- ⚠ `{d.id}` {d.question} -> {describe(d)}  \n  why: {'; '.join(w)}" for d, w in flagged] or ["(none)"]
+    lines += [f"- ⚠ `{d.id}` {d.question} -> {describe(d)}{was(d)}  \n  why: {'; '.join(w)}" for d, w in flagged] or [
+        "(none)"]
     groups: dict[str, dict[str, list[Draft]]] = defaultdict(lambda: defaultdict(list))
-    for draft in drafts:  # each word once, its readings in the order they first come
+    for draft in changed:  # each word once, its readings in the order they first come
         groups[draft.words[0]][draft.reading].append(draft)
+    lines += ["", "## New or changed"]
     for word, readings in groups.items():
-        lines += ["", f"## {word}"]
+        lines += ["", f"### {word}"]
         for reading, mine in readings.items():
             lines += ["", f"**{reading}**", ""]
-            lines += [f"- `{d.id}` {d.question} -> {describe(d)}" for d in mine]
+            lines += [f"- `{d.id}` {d.question} -> {describe(d)}{was(d)}" for d in mine]
+    earlier = read_drafts(DRAFTS_ROUND1) if DRAFTS_ROUND1.exists() else []
+    dropped = [d.id for d in earlier if d.id not in {d.id for d in drafts}]
+    lines += ["", f"## Approved in round 1, unchanged ({len(kept)} lines)", "", ", ".join(d.id for d in kept) or "(none)"]
+    lines += ["", f"## Dropped since round 1 ({len(dropped)})", "", ", ".join(dropped) or "(none)"]
     text = "\n".join(lines) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
