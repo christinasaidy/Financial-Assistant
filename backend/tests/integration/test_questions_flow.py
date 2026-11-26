@@ -943,3 +943,19 @@ def test_after_two_claims_the_app_refuses_itself(client, model, alice):
     answer = ask(client, headers, "i wanna scan a receipt")
     assert (answer["kind"], answer["content"]) == ("unsupported", f"{app_messages.ENGLISH.unsupported} "
                                                                   f"{app_messages.ENGLISH.scan}")  # fmt: skip
+
+
+def test_a_request_plus_a_question_answers_it_and_names_the_scan_screen(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = [MONEY.format(amount="total", view="receipts",
+                                      where="vendor = 'Barbar' AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'")]
+    answer = ask(client, headers, "zedle hal fatoura w aday sarafet 3and Barbar bi aylul?")
+    assert answer["content"] == "Ma la2ayt wala fatoura. Lal fwatir el jdide, fi safhet el Scan."
+
+
+def test_a_plain_answer_names_no_screen(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = [MONEY.format(amount="total", view="receipts",
+                                      where="vendor = 'Barbar' AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'")]
+    answer = ask(client, headers, "aday sarafet 3and Barbar bi aylul?")
+    assert answer["content"] == "Ma la2ayt wala fatoura."

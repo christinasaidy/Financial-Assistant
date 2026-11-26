@@ -172,6 +172,8 @@ class AssistantService:
         def finished(kind: AnswerKind, content: str, **found: object) -> tuple[str, AnswerDetails]:
             if kind is AnswerKind.ANSWER and waiting:  # receipts not confirmed yet are not counted: say so
                 content = f"{content} {app_messages.review_note(question, waiting)}"
+            if kind is AnswerKind.ANSWER and (screen := app_messages.receipt_screen(question)) is not None:
+                content = f"{content} {screen}"  # the question also asked to add or delete a receipt (2026-11-26)
             duration_ms = round((time.perf_counter() - started) * 1000)
             return content, AnswerDetails(kind, attempts=tuple(attempts), duration_ms=duration_ms, **found)
 

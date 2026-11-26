@@ -65,12 +65,19 @@ _BUDGET = _words("budget", "budgets", "mizaniye", "mizeniye", "limit")
 _RECEIPT = _words("fatoura", "fatoure", "fatura", "fatourti", "fatourte", "fwatir", "fwetir", "fwatire", "fawatir",
                   "fawetir", "fawatire", "receipt", "receipts", "facture", "factures")  # fmt: skip
 _ADD = _words("zid", "zeed", "zidle", "zedle", "zidli", "zedli", "zidla", "7ot", "7et", "7ote", "7otle", "7otele",
-              "7otli", "7otta", "7ota", "fawit", "fawet", "fawwit", "fawwet", "fawitle", "fawetle", "dakhel", "dakhil",
-              "add", "put", "enter", "record", "insert", "upload", "scan")  # fmt: skip  # not "save": save money
+              "7otli", "7otta", "7ota", "fawit", "fawet", "fawwit", "fawwet", "fawitle", "fawetle", "dakhel",
+              "dakhil")  # fmt: skip
 _ADD_ALONE = _words("scan", "scanne", "scanner", "upload", "sajelle", "sajjelle", "sajelli", "sajjelli")
-_CHANGE = _words("delete", "remove", "edit", "change", "fix", "correct", "ghayer", "ghayyer", "ghayir", "ghayyir",
-                 "ghayera", "ghayyera", "shil", "sheel", "shile", "shille", "shele", "shila", "ma7e", "ma7i", "em7e",
-                 "im7e", "3adel", "3addel", "sa7e7", "sa77e7")  # fmt: skip
+_CHANGE = _words("ghayer", "ghayyer", "ghayir", "ghayyir", "ghayera", "ghayyera", "shil", "sheel", "shile", "shille",
+                 "shele", "shila", "ma7e", "ma7i", "em7e", "im7e", "3adel", "3addel", "sa7e7", "sa77e7")  # fmt: skip
+# English verbs count only with the receipt as their object: "add a receipt", "delete my receipt" (not "add up the
+# quantities on my receipts" or "did my shop receipts change", 26 training questions; not "save": save money).
+_OBJECT = r"(?: (?:a|an|my|this|that|the|new|another|one|la|el|l))? (?:receipt|receipts|fatoura|fwatir|facture)"
+_ADD_ENGLISH = re.compile(rf"(?<![a-z0-9])(?:add|put|enter|record|insert){_OBJECT}(?![a-z0-9])")
+_CHANGE_ENGLISH = re.compile(rf"(?<![a-z0-9])(?:delete|remove|edit|change|fix|correct){_OBJECT}(?![a-z0-9])")
+# Asking about the past is a question, not a request: "how many receipts did I add / scan this month?".
+_PAST = re.compile(r"(?<![a-z0-9])(did|have|has|had) (i|you|we) (ever )?(add|scan|upload|enter|record|put|delete|remove|"
+                   r"edit|change)(?![a-z0-9])")
 
 
 def for_question(question: str) -> Messages:
@@ -79,15 +86,26 @@ def for_question(question: str) -> Messages:
 
 def unsupported(question: str) -> str:
     """The refusal, with a pointer to the screen that does what was asked (budgets, adding, changing a receipt)."""
-    messages, text = for_question(question), fold(question)
+    messages = for_question(question)
     lines = [messages.unsupported]
-    if _BUDGET.search(text):
+    if _BUDGET.search(fold(question)):
         lines.append(messages.budgets)
-    if _RECEIPT.search(text) and _CHANGE.search(text):
-        lines.append(messages.receipts)
-    elif (_RECEIPT.search(text) and _ADD.search(text)) or _ADD_ALONE.search(text):
-        lines.append(messages.scan)
+    if (screen := receipt_screen(question)) is not None:
+        lines.append(screen)
     return " ".join(lines)
+
+
+def receipt_screen(question: str) -> str | None:
+    """The Receipts line for changing or deleting a receipt, the Scan line for adding one, or None. Also shown under
+    an answer when the question asks for both ("zedle hal fatoura w shu jebet mn Spinneys?", 2026-11-26)."""
+    messages, text = for_question(question), fold(question)
+    if _PAST.search(text):
+        return None
+    if (_RECEIPT.search(text) and _CHANGE.search(text)) or _CHANGE_ENGLISH.search(text):
+        return messages.receipts
+    if (_RECEIPT.search(text) and _ADD.search(text)) or _ADD_ENGLISH.search(text) or _ADD_ALONE.search(text):
+        return messages.scan
+    return None
 
 
 def review_note(question: str, waiting: int) -> str:

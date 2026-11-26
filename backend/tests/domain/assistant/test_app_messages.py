@@ -49,3 +49,37 @@ def test_the_lines_are_hers():
     assert ARABIZI.scan == "Lal fwatir el jdide, fi safhet el Scan."  # approved 2026-11-26
     assert ENGLISH.scan == "To add a receipt, see the Scan screen."
     assert ENGLISH.receipts == "To change or delete a receipt, see the Receipts screen."
+
+
+# --- a request plus a question (2026-11-26): the answer, then the screen's line ---
+
+
+@pytest.mark.parametrize("asked, line", [
+    ("zedle hal fatoura w shu jebet mn Spinneys hal shaher?", ARABIZI.scan),
+    ("7otele hay el fatoura, w shu shtarayt mn honik?", ARABIZI.scan),
+    ("badi zid fatoura, shu shtrit hal jem3a?", ARABIZI.scan),
+    ("shil hal fatoura w shu jebet mn honik?", ARABIZI.receipts),
+    ("add this receipt and how much did I spend at Spinneys?", ENGLISH.scan),
+])  # fmt: skip
+def test_a_request_plus_a_question_names_the_screen(asked, line):
+    assert app_messages.receipt_screen(asked) == line
+
+
+@pytest.mark.parametrize("asked", ["aday sarafet 3and Spinneys w shu jebet?", "tab zid kanoun el awal kamen",
+                                   "w shu jebet mn honik?", "shil el Netflix mn el total",
+                                   "how many receipts did I add this month?"])  # fmt: skip
+def test_a_plain_question_names_no_screen(asked):
+    assert app_messages.receipt_screen(asked) is None
+
+
+@pytest.mark.parametrize("asked", ["how many receipts did I scan last week?", "when did I add my last receipt?",
+                                   "have I ever deleted a receipt?"])  # fmt: skip
+def test_asking_about_the_past_names_no_screen(asked):
+    assert app_messages.receipt_screen(asked) is None
+
+
+@pytest.mark.parametrize("asked", ["Add up the charger units I purchased today, rather than counting receipts.",
+                                   "Add up all my petzone receipts from yesterday.",
+                                   "By what percent did my shop receipts change this month from last month?"])
+def test_add_up_and_a_change_in_spending_name_no_screen(asked):  # 26 training questions matched before the fix
+    assert app_messages.receipt_screen(asked) is None
