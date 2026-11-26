@@ -21,8 +21,9 @@ check_meaning and the question-back and reply checks all see every gold. A gold 
 taken as it is (no repair) and, for SQL, it returns rows; anything else is recorded and listed by --review.
 A CLARIFY / REPLY gold is written in the man's form and given to each user in their own form (for_user); the app never
 knows the user's gender, so a man's form is checked through the app in its neutral form (app_reply).
-Review lists first the lines that are new or changed since her last review (her edited round-1 file,
-review_round1_her_edits.md, and the drafts she saw, drafts_round1.txt); the ones she approved as they are go last, by id.
+Review lists first the lines that are new or changed since her last review (her edited review file of that round,
+review_round<N>_her_edits.md, and the drafts she saw, drafts_round<N>.txt); the ones she approved as they are go last,
+by id.
 Replay reads only the versions she reviewed (reviewed.json: id -> the question as approved, or null to drop it).
 """
 
@@ -47,10 +48,9 @@ JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEWED = RAW_DIR / "reviewed.json"
 DATA_DIR = build.DATA_DIR / "ft6"
 REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_batch1_review.md"
-ROUND1 = RAW_DIR / "review_round1_her_edits.md"  # her round-1 review file as she edited it (2026-11-26), kept as it is
-DRAFTS_ROUND1 = RAW_DIR / "drafts_round1.txt"  # the drafts she reviewed in round 1
-RENUMBERED = ("Your new lines were renumbered: your k01-k23 (kind of spending) are ks01-ks23 (k11-k19 are the kind-of-an-"
-              "item lines), your 109 is l22, your macdo w10 is w19; your seven k05 forms are c01-c09.")
+ROUND = 3  # the round this review is for; her edited file of the round before and the drafts she saw are kept
+LAST_REVIEW = RAW_DIR / f"review_round{ROUND - 1}_her_edits.md"  # as she edited it, kept as it is
+LAST_DRAFTS = RAW_DIR / f"drafts_round{ROUND - 1}.txt"
 MIX_TRAIN = build.DATA_DIR / "mix" / "train.jsonl"
 EVALUATION_DATA = Path(__file__).resolve().parents[1] / "evaluation" / "data"
 VALIDATION = frozenset({28, 29, 30, 40, 41, 50, 51})  # build.VALIDATION_USERS and batches 3-4's VALIDATION
@@ -775,10 +775,21 @@ AUDIT_WORDS = (
     "roz", "ruz", "rez", "zyarate", "zyarat", "zyara", "ziara", "zawrate", "zawra", "rattib", "ratib", "rateble",
     "rattible", "categoryen", "2 categories", "tnain categories", "tnayn categories", "tetloble", "akel barra",
     "akel bara", "tandif", "tondif", "mawed el tandif", "kamiye", "kamiyet", "et2akad", "category", "e7jezle",
-    "ehjezle", "te7jezle", "edfa3le", "tedfa3le", "7awelle", "t7awel", "zakerne", "tzakerne", "eb3atle", "b3atle",
-    "ettesel", "tettesel", "book", "pay", "transfer", "remind", "send", "call",
+    "7jezle", "hjezle", "te7jezle", "dfa3le", "tedfa3le", "7awelle", "t7awel", "zakerne", "tzakerne", "eb3atle", "b3atle",
+    "7awele", "de2 la", "tetesel", "totosil", "tosil", "ettesel", "tettesel", "book", "pay", "transfer", "remind", "send",
+    "call",
 )  # fmt: skip
 NEVER = ("zawrate", "zawra", "categoryen")  # her rulings of 2026-11-26: no one says them
+# Her round-2 rulings (2026-11-26): book = 7jezle / hjezle, pay = dfa3le, call = de2 la / tetesel / totosil / tosil bi,
+# rent = ajar. "can you e7jezle" (q05) she left as it is, so e7jezle is wrong only without it.
+WRONG_REQUEST_FORMS = ("edfa3le", "ehjezle", "ettesel", "tettesel", "ijar")
+
+
+def wrong_request_forms(question: str) -> list[str]:
+    found = [word for word in WRONG_REQUEST_FORMS if _has(question, word)]
+    if _has(re.sub(r"can you e7jezle", "", question.lower()), "e7jezle"):
+        found.append("e7jezle")
+    return found
 
 
 def audit(drafts: list[Draft] | None = None, mix: list[tuple[str, str]] | None = None) -> dict:
@@ -807,7 +818,7 @@ def audit(drafts: list[Draft] | None = None, mix: list[tuple[str, str]] | None =
 _REVIEW_LINE = re.compile(r"- (?:⚠ )?`([^`]+)` (.*?)(?: -> (.*))?$")
 
 
-def her_round(path: Path = ROUND1) -> dict[str, dict[str, list[str]]]:
+def her_round(path: Path = LAST_REVIEW) -> dict[str, dict[str, list[str]]]:
     """Her edited review file: id -> the questions as she left them (a line can be there twice, flagged and under its
     word, edited differently) and what the assistant did there ("does", with any note she added after it)."""
     found: dict[str, dict[str, list[str]]] = {}
@@ -820,6 +831,17 @@ def her_round(path: Path = ROUND1) -> dict[str, dict[str, list[str]]]:
             seen["questions"].append(question.strip())
             if does:
                 seen["does"].append(does.strip())
+    return found
+
+
+def approved_before(review_path: Path = LAST_REVIEW, drafts_path: Path = LAST_DRAFTS) -> dict[str, dict]:
+    """What she approved last round: each line her review file showed, as she left it (her_round), and each line it
+    listed by id only (approved earlier and unchanged then), as the drafts she saw had it."""
+    found = her_round(review_path)
+    earlier = read_drafts(drafts_path) if drafts_path.exists() else []
+    for draft in earlier:
+        if draft.id not in found:
+            found[draft.id] = {"questions": [draft.question], "does": [describe(draft)]}
     return found
 
 
@@ -836,7 +858,7 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dic
     """Her review file: first the lines that are new or changed since her last review (⚠ ones first, with why), then
     the ids she already approved as they are, and the ids dropped since."""
     drafts = read_drafts()
-    before = her_round() if before is None else before
+    before = approved_before() if before is None else before
     jobs = {j["id"]: j for j in (read_jobs() if jobs is None else jobs)}
     copied = test_copies([d.question for d in drafts])
     flagged, changed, kept = [], [], []
@@ -847,6 +869,7 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dic
             why.append("the app sent the gold back: " + "; ".join(job["outcome"]["problems"] if job else ["not run"]))
         why += [f"rejected spelling {w}" for w in rejected(draft.question)]
         why += [f"speaker form {w}" for w in speaker_problems(draft)]
+        why += [f"a form she ruled wrong: {w}" for w in wrong_request_forms(draft.question)]
         why += copied.get(draft.question, [])
         if why:
             flagged.append((draft, why))
@@ -860,14 +883,13 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dic
         if seen is None:
             return "  (new)"
         if seen["does"] and not any(d.startswith(describe(draft)) for d in seen["does"]):
-            return f"  (round 1: {seen['does'][0]})"
+            return f"  (round {ROUND - 1}: {seen['does'][0]})"
         return ""
 
-    lines = ["# Fine-tune 6, batch 1, round 2: words with two meanings, and thin words", "",
-             "Only the lines that are new or changed since your review (your edits, the other forms of your slashes on",
-             "their own lines, your new lines with their answers, today's decisions). Each line: the question -> what",
-             "the assistant does (for SQL, what the query gives). Name only the wrong lines (silence = approved).", "",
-             RENUMBERED, ""]
+    lines = [f"# Fine-tune 6, batch 1, round {ROUND}: words with two meanings, and thin words", "",
+             "Only the lines that are new or changed since your last review (your edits, the other forms of your slashes",
+             "on their own lines, rewritten lines). Each line: the question -> what the assistant does (for SQL, what",
+             "the query gives). Name only the wrong lines (silence = approved).", ""]
     lines += ["## ⚠ Flagged", ""]
     lines += [f"- ⚠ `{d.id}` {d.question} -> {describe(d)}{was(d)}  \n  why: {'; '.join(w)}" for d, w in flagged] or [
         "(none)"]
@@ -880,10 +902,10 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dic
         for reading, mine in readings.items():
             lines += ["", f"**{reading}**", ""]
             lines += [f"- `{d.id}` {d.question} -> {describe(d)}{was(d)}" for d in mine]
-    earlier = read_drafts(DRAFTS_ROUND1) if DRAFTS_ROUND1.exists() else []
+    earlier = read_drafts(LAST_DRAFTS) if LAST_DRAFTS.exists() else []
     dropped = [d.id for d in earlier if d.id not in {d.id for d in drafts}]
-    lines += ["", f"## Approved in round 1, unchanged ({len(kept)} lines)", "", ", ".join(d.id for d in kept) or "(none)"]
-    lines += ["", f"## Dropped since round 1 ({len(dropped)})", "", ", ".join(dropped) or "(none)"]
+    lines += ["", f"## Approved before, unchanged ({len(kept)} lines)", "", ", ".join(d.id for d in kept) or "(none)"]
+    lines += ["", f"## Dropped since round {ROUND - 1} ({len(dropped)})", "", ", ".join(dropped) or "(none)"]
     text = "\n".join(lines) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")

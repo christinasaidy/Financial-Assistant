@@ -226,10 +226,10 @@ def test_the_review_file_puts_new_and_changed_lines_first_and_her_approved_ones_
         pytest.skip("run --prepare first")
     text = w.review(path=tmp_path / "review.md")
     flagged, rest = text.split("## ⚠ Flagged", 1)[1].split("\n## New or changed", 1)
-    changed, closing = rest.split("\n## Approved in round 1, unchanged", 1)
+    changed, closing = rest.split("\n## Approved before, unchanged", 1)
     kept = set(closing.split("\n\n", 2)[1].split(", "))
-    before = w.her_round()
-    assert before, "her round-1 review file is missing"
+    before = w.approved_before()
+    assert before, "her last review file is missing"
     assert all(f"`{d.id}`" in flagged for d in DRAFTS if d.flag)
     for draft in DRAFTS:
         if f"`{draft.id}`" in flagged:
@@ -239,7 +239,7 @@ def test_the_review_file_puts_new_and_changed_lines_first_and_her_approved_ones_
         else:
             assert f"`{draft.id}` {draft.question} ->" in changed and draft.id not in kept, draft.id
     assert "SELECT" not in text
-    for ident in ("ks01", "c01", "q03", "l22", "w19"):  # her new lines and today's are shown, never filed as approved
+    for ident in ("o08", "o11", "q12", "q28", "q30b"):  # rewritten and new lines are shown, never filed as approved
         assert f"`{ident}`" in flagged + changed, ident
 
 
@@ -305,7 +305,7 @@ def test_a_lezem_question_with_no_period_is_answered_as_without_the_advice():
         assert draft.form == "CLARIFY", draft.id  # "lately" with no period is still asked back (its own rule)
 
 
-REQUEST_KINDS = ("e7jezle", "edfa3le", "7awelle", "zakerne", "eb3atle", "ettesel")  # book, pay, transfer, remind, send, call
+REQUEST_KINDS = ("book", "pay", "transfer", "remind", "send", "call")  # words: request + kind + verb
 
 
 @needs_drafts
@@ -325,7 +325,55 @@ def test_requests_the_app_cannot_carry_out():
     assert 0.25 <= asked <= 0.45, asked  # about a third carry a spending question
     languages = Counter(d.language for d in others)
     assert languages["ar"] > len(others) / 2 and languages["mix"] >= 3 and languages["en"] >= 3, languages
-    assert all(d.flag for d in others if d.language == "ar")  # every Arabizi request verb waits for her
+    assert not [d.id for d in ordering + others if w.wrong_request_forms(d.question)]  # her round-2 rulings
+    assert not [d.id for d in others if d.language == "ar" and w._has(d.question, "call")]  # call = de2 la / tosil
+
+
+# Her round-2 complaint: no one says "you can't X, but ..." before asking; and no lead-in used more than twice.
+REFUSAL = ("ma fik", "ma fike", "iza ma fik", "eza ma fik", "at least", "if you can't", "you can't")
+JOINS = {  # each natural join of a request and a question, at most twice
+    "the question first": r"\?\s*(w )?(badi|bade) tetloble|\? w dfa3le",
+    "X? w <question>": r"\? w (adesh|aday|shu|kam) ",
+    "badi X, bas awal shi": r"^bad[ie] .*, bas awal shi",
+    "X, w <question>": r", w (adesh|aday|kam|aymta|shu) ",
+    "X? w kamen 2ele": r"\? w kamen 2ele",
+    "X, w 2ele": r", w 2ele",
+    "two messages": r"\. (adesh|aday|shu|kam) ",
+    "awal shi 2ele ..., w ba3den X": r"^awal shi 2ele .*, w ba3den",
+}
+
+
+@needs_drafts
+def test_a_request_with_a_question_never_assumes_the_refusal_and_its_joins_vary():
+    import re
+
+    asked = [d for d in DRAFTS if d.reading == "request + question"]
+    assert len(asked) >= 14
+    for draft in asked:
+        assert not [p for p in REFUSAL if p in draft.question.lower()], draft.id
+    for name, pattern in JOINS.items():
+        found = [d.id for d in asked if re.search(pattern, d.question.lower())]
+        assert len(found) <= 2, (name, found)
+
+
+def test_the_request_forms_she_ruled_wrong_are_found():
+    assert w.wrong_request_forms("edfa3le fatourit el kahraba") == ["edfa3le"]
+    assert w.wrong_request_forms("e7jezle tawle bi Lakkis") == ["e7jezle"]
+    assert w.wrong_request_forms("can you e7jezle a flight la Paris?") == []  # she left q05 as it is
+    assert w.wrong_request_forms("ettesel bi Toters") == ["ettesel"] and w.wrong_request_forms("zakerne el ijar") == ["ijar"]
+    assert w.wrong_request_forms("dfa3le fatourit el kahraba, 7jezle tawle, de2 la Toters, el ajar") == []
+
+
+def test_her_last_review_counts_the_lines_she_saw_and_the_ones_listed_by_id(tmp_path):
+    review, drafts = tmp_path / "review.md", tmp_path / "drafts.txt"
+    review.write_text("- ⚠ `q1` 7jezle tawle -> UNSUPPORTED  (new)\n", encoding="utf-8")
+    drafts.write_text("q1 | request | request alone | 1 | ar | unsupported | e7jezle tawle\n"
+                      "m1 | ma7allet | own shops | 1 | ar | total;;tm | aday sarafet?\n", encoding="utf-8")  # fmt: skip
+    before = w.approved_before(review, drafts)
+    assert before["q1"]["questions"] == ["7jezle tawle"]  # her edit, not the draft she saw
+    assert before["m1"] == {"questions": ["aday sarafet?"], "does": ["SQL: total spent, this month"]}
+    assert w.unchanged(w.Draft("q1", ("request",), "request alone", 1, "ar", "unsupported", "7jezle tawle"), before)
+    assert not w.unchanged(w.Draft("q1", ("request",), "request alone", 1, "ar", "unsupported", "e7jezle tawle"), before)
 
 
 @needs_drafts
