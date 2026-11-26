@@ -29,7 +29,7 @@ READINGS = {
     "benzine": {"paid": 10, "prediction": 5},
     "dekhan": {"user has them": 8, "user has none": 5, "someone else's": 5},
     "3adad": {"receipts or visits": 8, "pieces of an item": 8},
-    "naw3": {"kind of spending": 8, "kind of an item": 8},
+    "naw3": {"kind of spending": 5, "kind of an item": 8},  # 5: half went to her category forms (2026-11-26)
     "eshtri": {"spending question": 8, "advice on what to buy": 6},
     "wa2ef": {"lead-in + spending": 8, "how to stop": 8},
     "kif": {"a query": 8, "how-to": 6},
@@ -611,7 +611,12 @@ ANSWERS_REVIEW_EDITS = {
     "t03d": "ratib el ghrad li jebta hal shaher 7asab adesh dafa3et 3layon",  # she kept it in another answer (list-036)
     "ks17": "badde tafasil masroufe el shaher li mara2, kel naw3 la7alo ma3 el majmou3 taba3o",
     "a18": "kam farouj jebet el shaher li ata3?",  # her single-letter form (farrouj is right too; plural frarij)
-    "k15b": "aya naw3 akel el kleb jebet ekher marra?",  # k15 with her "akel el kleb" (2026-11-26)
+    "k15b": "aya naw3 akel el kleb jebet ekher marra?",
+    # "kel naw3 la7alo" is not the most natural (her, 2026-11-26): half of the train ones in her category forms
+    "ks11": "farjine masarife hal shaher m2asame 7asab el categories",
+    "ks12": "el shaher el madi, adde saraft 3al akel barra, el benzin, w ghayron? badde kel category la7ala",
+    "ks13": "break down my spending for last week, category category",
+    "ks14": "el shaher li abel el madi, farjine masroufe 7asab el categories w adde majmou3 kel category",  # k15 with her "akel el kleb" (2026-11-26)
 }
 
 
