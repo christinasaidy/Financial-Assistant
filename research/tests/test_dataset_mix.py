@@ -85,6 +85,7 @@ def empty_batch5(data):
             (data / "batch5" / name).write_text("", encoding="utf-8")
         (data / "ft6").mkdir(parents=True, exist_ok=True)  # fine-tune 6's batches (2026-11-26)
         (data / "ft6" / f"words_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"chats_{split}.jsonl").write_text("", encoding="utf-8")
 
 
 _specs = iter(range(10**6))
