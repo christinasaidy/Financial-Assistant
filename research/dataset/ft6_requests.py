@@ -1,0 +1,549 @@
+"""Fine-tune 6, review batch 2: what went wrong in her own chat (plan documentation/research_critique/PLAN_2026-11-25.md,
+sections A1, A3 and C4; the three parts approved by her on 2026-11-26).
+
+    python -m research.dataset.ft6_requests --prepare   # build every gold, run every draft through the app -> jobs.jsonl
+    python -m research.dataset.ft6_requests --review    # -> reports/ft6_batch2_review.md (flagged lines first)
+    python -m research.dataset.ft6_requests --audit     # copies, skew, the Scan / Receipts line on the drafts and the mix
+    python -m research.dataset.ft6_requests --replay    # her reviewed lines -> data/ft6/requests_{train,validation}.jsonl
+
+The three parts:
+1. receipts: "add / scan / edit / delete a receipt for me" -> UNSUPPORTED (the app adds the Scan or Receipts line,
+   app_messages.receipt_screen); with a spending question too, the question is answered and the app adds the line
+   under the answer; "mn honik" with no shop named = the new receipt -> UNSUPPORTED. Contrast lines use the same
+   verbs as questions ("kam fatoura sajalet") and get no line.
+2. two: two questions in one message, answered by ONE query:
+   - the same rows answer both (a total and the items of one shop, her H1 turn 9 key; a count and a total of one
+     shop): one SELECT, the total being the items' USD column total;
+   - otherwise a UNION ALL with a `part` column first (answer.PART_COLUMN): which question each row answers, so the
+     app totals each part on its own. Every branch has the same columns (receipt_date, item_name, currency, times,
+     amount, amount_usd: the ones either part needs, NULL where a part has none); a part listing purchases adds
+     ORDER BY part, receipt_date. A period named once is both parts' period ("carried over", plan C4).
+3. price: the priciest or cheapest item at one shop (prompt.py's per-unit rule with a vendor filter) and what was paid
+   for one item at one shop (the latest price; "usually" = the average and range; "kilo" = per kilo), with the
+   never-went-there and never-bought-it question backs.
+
+The drafts (raw/ft6/batch2/drafts.txt) are hand-written, one per line:
+    id | part | shape | screen | user | language | gold | question [| ⚠ why]
+- screen: the line the app must add under the reply: scan, receipts or - (none);
+- gold: as ft6_words ("unsupported", "clarify;<text>", "<builder>;<arg>;<period>;<shop>"), with this module's builders
+  too; a two-part UNION is "two;<kind>:<name>/<kind>:<name>;<period>" (a part may add its own "@<period>").
+Prepare, review and replay work as ft6_words (its helpers are imported, not copied): every gold goes through the app's
+own SQL step with a stand-in model, the user is always removed, and replay reads only her reviewed versions.
+"""
+
+import argparse
+import json
+import re
+import tempfile
+from collections import Counter, defaultdict
+from dataclasses import asdict, dataclass
+from datetime import date
+from pathlib import Path
+
+from app.domain.assistant.answer import PART_COLUMN
+
+from research.dataset import build
+from research.dataset import ft6_words as w
+from research.dataset import templates as t
+
+RAW_DIR = build.RAW_DIR / "ft6" / "batch2"
+DRAFTS = RAW_DIR / "drafts.txt"
+JOBS_FILE = RAW_DIR / "jobs.jsonl"
+REVIEWED = RAW_DIR / "reviewed.json"
+DATA_DIR = build.DATA_DIR / "ft6"
+REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_batch2_review.md"
+PARTS = ("receipts", "two", "price")
+SCREENS = ("scan", "receipts", "-")
+PART_TITLES = {"receipts": "Receipt requests (add, scan, edit, delete)", "two": "Two questions in one message",
+               "price": "The priciest or cheapest item at one shop, and one item's price at one shop"}  # fmt: skip
+PRICE = t.UNIT_PRICE
+
+
+class DraftError(w.DraftError):
+    """A draft line that cannot be read or built."""
+
+
+@dataclass(frozen=True)
+class Draft:
+    id: str
+    part: str
+    shape: str
+    screen: str
+    user: int
+    language: str
+    gold: str
+    question: str
+    flag: str = ""
+
+    @property
+    def split(self) -> str:
+        return "validation" if self.user in w.VALIDATION else "train"
+
+    @property
+    def form(self) -> str:
+        head = self.gold.split(";", 1)[0]
+        return {"unsupported": "UNSUPPORTED", "clarify": "CLARIFY", "reply": "REPLY"}.get(head, "SQL")
+
+
+def read_drafts(path: Path = DRAFTS) -> list[Draft]:
+    found, seen = [], set()
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        fields = [p.strip() for p in line.split(" | ")]
+        if len(fields) not in (8, 9):
+            raise DraftError(f"line {number}: {len(fields)} fields: {line}")
+        ident, part, shape, screen, user, language, gold, question = fields[:8]
+        if ident in seen:
+            raise DraftError(f"line {number}: id {ident} twice")
+        if part not in PARTS or screen not in SCREENS or language not in w.LANGUAGES:
+            raise DraftError(f"line {number}: part {part!r}, screen {screen!r} or language {language!r}")
+        if not 1 <= int(user) <= 99:
+            raise DraftError(f"line {number}: user {user} is not a training or validation user")
+        seen.add(ident)
+        flag = fields[8].lstrip("⚠ ").strip() if len(fields) == 9 else ""
+        found.append(Draft(ident, part, shape, screen, int(user), language, gold, question, flag))
+    return found
+
+
+# --- the builders this batch adds (ft6_words.BUILDERS are used too) ---
+
+
+def _w(*conditions: str) -> str:
+    return t._where(*conditions)
+
+
+def _shop(shop: str, data) -> str:
+    return w._shop(shop, data)
+
+
+def b_boughtspent(a, p, s, d):
+    """A total and the items of one shop: the items with their USD values (the total is their column total)."""
+    return (f"SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases{_w(_shop(a, d), p)} "
+            "ORDER BY receipt_date")
+
+
+def b_visitsspent(a, p, s, d):
+    """How many times and how much at one shop: one SELECT per currency (as "kam fatoura w aday el m3adal")."""
+    return (f"SELECT currency, COUNT(DISTINCT receipt_id) AS visits, SUM(total) AS total_spent, SUM(total_usd) AS "
+            f"total_spent_usd FROM receipts{_w(_shop(a, d), p)} GROUP BY currency")
+
+
+def b_timesspent(a, p, s, d):
+    return (f"SELECT currency, COUNT(DISTINCT receipt_id) AS times, SUM(line_total) AS total_spent, SUM(line_total_usd) "
+            f"AS total_spent_usd FROM purchases{_w(w._item_filter(a, d), _shop(s, d) if s else '', p)} GROUP BY currency")
+
+
+def b_lastreceipt(a, p, s, d):
+    """ "My last receipt from <shop>" (ekher fatoura): the latest one, with its date, vendor and total."""
+    return (f"SELECT receipt_date, vendor, currency, total, total_usd FROM receipts{_w(_shop(a, d), p)} ORDER BY "
+            "receipt_date DESC, receipt_id DESC LIMIT 1")
+
+
+def _ranked(a, p, s, d, most: bool) -> str:
+    how = "MAX" if most else "MIN"
+    return (f"SELECT item_name, {how}(line_total_usd / quantity) AS price_usd FROM purchases{_w(_shop(s, d), p)} "
+            f"GROUP BY item_name ORDER BY price_usd {'DESC' if most else 'ASC'} LIMIT {int(a or 1)}")
+
+
+def b_priciestat(a, p, s, d):
+    """The priciest item(s) bought at one shop, per unit in USD; 1 when one is asked (a = how many)."""
+    return _ranked(a, p, s, d, True)
+
+
+def b_cheapestat(a, p, s, d):
+    return _ranked(a, p, s, d, False)
+
+
+def b_latestat(a, p, s, d):
+    """What was paid for an item at one shop: the latest price, with its date."""
+    return (f"SELECT receipt_date, vendor, currency, {PRICE} AS price, size_amount, size_unit FROM purchases"
+            f"{_w(w._item_filter(a, d), _shop(s, d))} ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")
+
+
+def b_kiloat(a, p, s, d):
+    unit = w._unit(a, d)
+    if unit not in ("g", "ml"):
+        raise DraftError(f"{a} has no size in g or ml")
+    per = "kilo" if unit == "g" else "litre"
+    return (f"SELECT receipt_date, vendor, currency, ROUND({PRICE} / size_amount * 1000, 2) AS price_per_{per} FROM "
+            f"purchases{_w(w._item_filter(a, d), _shop(s, d), f'size_unit = {t.quoted(unit)}')} ORDER BY receipt_date "
+            "DESC, receipt_id DESC LIMIT 1")
+
+
+def b_usualat(a, p, s, d):
+    """What is usually paid for an item at one shop: the average and the range, per currency and size."""
+    return (f"SELECT currency, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG({PRICE}), 2) AS "
+            f"average_price, ROUND(MIN({PRICE}), 2) AS lowest_price, ROUND(MAX({PRICE}), 2) AS highest_price FROM "
+            f"purchases{_w(w._item_filter(a, d), _shop(s, d) if s else '', p)} GROUP BY currency, size_amount, size_unit")
+
+
+# --- two questions in one query: a UNION ALL with a `part` column (answer.PART_COLUMN) ---
+
+COLUMNS = ("receipt_date", "item_name", "currency", "times", "amount", "amount_usd")  # every branch, in this order
+_SAME_NAME = {"total": "spent", "item": "spent", "cat": "spent", "visits": "visits", "times": "times",
+              "bought": "items", "count": "receipts"}  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Part:
+    kind: str  # total, item, cat, visits, times, bought, count
+    name: str  # the shop, item or category ("" for all spending or all receipts)
+    period: str  # a key of ft6_words.PERIODS
+
+    def view_and_filter(self, data) -> tuple[str, str]:
+        if self.kind in ("total", "visits", "count"):
+            return "receipts", _shop(self.name, data) if self.name else ""
+        if self.kind == "cat":
+            return "category_spending", f"category = {t.quoted(self.name)}"
+        if self.kind in ("item", "times"):
+            return "purchases", w._item_filter(self.name, data)
+        if self.kind == "bought":
+            return "purchases", _shop(self.name, data)
+        raise DraftError(f"unknown part kind {self.kind!r}")
+
+    def values(self) -> dict[str, str]:
+        if self.kind in ("total", "item", "cat"):
+            plain = {"total": "total", "item": "line_total", "cat": "amount"}[self.kind]
+            return {"currency": "currency", "amount": f"SUM({plain})", "amount_usd": f"SUM({plain}_usd)"}
+        if self.kind in ("visits", "times"):
+            return {"times": "COUNT(DISTINCT receipt_id)"}
+        if self.kind == "count":
+            return {"times": "COUNT(*)"}
+        return {"receipt_date": "receipt_date", "item_name": "item_name", "currency": "currency",
+                "amount": "line_total", "amount_usd": "line_total_usd"}  # fmt: skip
+
+
+def read_parts(arg: str, period: str) -> list[Part]:
+    found = []
+    for spec in arg.split("/"):
+        kind, _, rest = spec.partition(":")
+        name, _, own = rest.partition("@")
+        found.append(Part(kind.strip(), name.strip(), own.strip() or period))
+    if len(found) != 2:
+        raise DraftError(f"a two-part gold needs two parts: {arg!r}")
+    return found
+
+
+def labels(parts: list[Part]) -> list[str]:
+    """Each part's label: the name it is about ('all spending' / 'receipts' when it names none); two parts about the
+    same name are told apart by what they give (spent, visits, items)."""
+    names = [p.name or ("receipts" if p.kind == "count" else "all spending") for p in parts]
+    if names[0].lower() == names[1].lower():
+        names = [_SAME_NAME[p.kind] for p in parts]
+    if names[0] == names[1]:
+        raise DraftError(f"two parts with the same label {names[0]!r}")
+    return names
+
+
+def two_part_sql(parts: list[Part], data) -> str:
+    used = [c for c in COLUMNS if any(c in p.values() for p in parts)]
+    branches = []
+    for part, label in zip(parts, labels(parts)):
+        view, condition = part.view_and_filter(data)
+        values = part.values()
+        selected = ", ".join([f"{t.quoted(label)} AS part"] + [f"{values.get(c, 'NULL')} AS {c}" for c in used])
+        grouped = " GROUP BY currency" if "currency" in values and part.kind != "bought" else ""
+        branches.append(f"SELECT {selected} FROM {view}{_w(condition, w.period_sql(part.period))}{grouped}")
+    order = " ORDER BY part, receipt_date" if any(p.kind == "bought" for p in parts) else ""
+    return " UNION ALL ".join(branches) + order
+
+
+BUILDERS = {**w.BUILDERS, **{name[2:]: value for name, value in globals().items()
+                             if name.startswith("b_") and callable(value)}}  # fmt: skip
+WHAT = {**w.WHAT, "boughtspent": "the items bought at {a} with their prices (the total is their sum)",
+        "visitsspent": "visits to {a} and the total there", "timesspent": "times {a} was bought and the total on it",
+        "priciestat": "the {n} priciest item{s} (per unit)", "cheapestat": "the {n} cheapest item{s} (per unit)",
+        "latestat": "the latest price of {a}", "kiloat": "the latest price per kilo or litre of {a}",
+        "usualat": "the usual price and range of {a}", "lastreceipt": "the latest receipt from {a}"}  # fmt: skip
+PART_WHAT = {"total": "total spent{at}", "item": "spent on {name}", "cat": "spent on the category {name}",
+             "visits": "visits to {name}", "times": "times {name} was bought", "bought": "what was bought at {name}",
+             "count": "number of receipts"}  # fmt: skip
+
+
+def build_gold(draft: Draft) -> str:
+    if draft.form == "UNSUPPORTED":
+        return "UNSUPPORTED"
+    if draft.form in ("CLARIFY", "REPLY"):
+        text = draft.gold.split(";", 1)[1].strip()
+        if not text:
+            raise DraftError(f"{draft.id}: empty {draft.form} text")
+        return w.for_user(f"{draft.form}: {text}", draft.user)
+    kind, arg, period, shop = w.gold_parts(draft.gold)
+    data = w.user_data(draft.user)
+    if kind == "two":
+        return two_part_sql(read_parts(arg, period), data)
+    if kind not in BUILDERS:
+        raise DraftError(f"{draft.id}: unknown builder {kind!r}")
+    return BUILDERS[kind](arg, w.period_sql(period), shop, data)
+
+
+def _when(period: str) -> str:
+    return w.PERIOD_WORDS.get(period, period.replace("y:", ""))
+
+
+def describe(draft: Draft) -> str:
+    """What the assistant does, in words, for her review file (no SQL)."""
+    if draft.form != "SQL":
+        return draft.form if draft.form == "UNSUPPORTED" else build_gold(draft)
+    kind, arg, period, shop = w.gold_parts(draft.gold)
+    if kind == "two":
+        shown = []
+        for part in read_parts(arg, period):
+            what = PART_WHAT[part.kind].format(name=part.name, at=f" at {part.name}" if part.name else "")
+            when = _when(part.period)
+            shown.append(what + (f", {when}" if when else ""))
+        return "SQL, two parts: " + " + ".join(shown)
+    number = int(arg or 1) if kind in ("priciestat", "cheapestat") else 1
+    what = WHAT[kind].format(a=arg.replace(",", ", "), n="" if number == 1 else number, s="s" if number > 1 else "")
+    what = re.sub(r" {2,}", " ", what)
+    when = _when(period)
+    return "SQL: " + what + (f" at {shop}" if shop else "") + (f", {when}" if when else "")
+
+
+# --- prepare: every draft through the app's SQL step ---
+
+
+def screen_of(question: str) -> str:
+    """The line the app adds under the reply ("scan", "receipts" or "-"), from app_messages.receipt_screen."""
+    from app.domain.assistant import app_messages  # noqa: PLC0415
+
+    line = app_messages.receipt_screen(question)
+    if line is None:
+        return "-"
+    return "receipts" if line == app_messages.for_question(question).receipts else "scan"
+
+
+def expected_labels(draft: Draft) -> list[str]:
+    kind, arg, period, _ = w.gold_parts(draft.gold)
+    return labels(read_parts(arg, period)) if kind == "two" else []
+
+
+def part_rows(columns, rows) -> dict[str, int]:
+    """Rows with a value per part label (a SUM over nothing gives a row of NULLs: it counts as none)."""
+    index = list(columns).index(PART_COLUMN)
+    found: dict[str, int] = {}
+    for row in rows:
+        label = row[index]
+        found.setdefault(label, 0)
+        if any(value not in (None, 0) for i, value in enumerate(row) if i != index):
+            found[label] += 1
+    return found
+
+
+def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE) -> list[dict]:
+    from app.domain.assistant import app_messages  # noqa: PLC0415
+
+    from research.dataset.users import remove_user, seed_user  # noqa: PLC0415
+
+    drafts = read_drafts() if drafts is None else drafts
+    settings = build.load_settings()
+    if not settings.readonly_database_url:
+        raise ValueError("Prepare requires the configured read-only database role")
+    jobs = []
+    by_user = defaultdict(list)
+    for draft in drafts:
+        by_user[draft.user].append(draft)
+    for number, mine in sorted(by_user.items()):
+        data = w.user_data(number)
+        golds = {}
+        for draft in mine:
+            try:
+                golds[draft.id] = build_gold(draft)
+            except w.DraftError as exc:
+                golds[draft.id] = None
+                jobs.append({**asdict(draft), "gold_reply": None, "names": None, "today": data.today.isoformat(),
+                             "screen_found": screen_of(draft.question),
+                             "outcome": {"passed": False, "problems": [str(exc)]}})  # fmt: skip
+        answers = {d.question: w.app_reply(golds[d.id]) for d in mine if golds[d.id] is not None}
+        with tempfile.TemporaryDirectory() as storage:
+            services = build.build_evaluation(settings, w.StandIn(answers), data.today, Path(storage))
+            user_id = seed_user(services, data.user)
+            try:
+                names = services.assistant.prompt_names(user_id)
+                for draft in (d for d in mine if golds[d.id] is not None):
+                    outcome = services.assistant.run_question(user_id, draft.question, ())
+                    checked = w.app_reply(golds[draft.id])
+                    found = w._outcome(outcome, draft, checked)
+                    if outcome.result is not None and PART_COLUMN in outcome.result.columns:
+                        found["part_rows"] = part_rows(outcome.result.columns, outcome.result.rows)
+                        empty = [label for label in expected_labels(draft) if not found["part_rows"].get(label)]
+                        if empty:  # each question must have an answer: a part with no rows is no example of it
+                            found["passed"] = False
+                            found["problems"] = found["problems"] + [f"part {', '.join(empty)} returned nothing"]
+                    shown = app_messages.unsupported(draft.question) if found["form"] == "UNSUPPORTED" else None
+                    jobs.append({**asdict(draft), "gold_reply": golds[draft.id], "names": asdict(names),
+                                 "today": data.today.isoformat(), "outcome": found,
+                                 "screen_found": screen_of(draft.question), "shown": shown,
+                                 **({"checked_reply": checked} if checked != golds[draft.id] else {})})  # fmt: skip
+            finally:
+                remove_user(services, user_id)
+    order = {d.id: i for i, d in enumerate(drafts)}
+    jobs.sort(key=lambda j: order[j["id"]])
+    jobs_file.parent.mkdir(parents=True, exist_ok=True)
+    jobs_file.write_text("".join(json.dumps(j, ensure_ascii=False, default=str) + "\n" for j in jobs), encoding="utf-8")
+    return jobs
+
+
+def read_jobs(path: Path = JOBS_FILE) -> list[dict]:
+    return w.read_jobs(path)
+
+
+# --- audits (plan section B) ---
+
+# The spellings this batch teaches or leans on: the request verbs, the two-part joins, the price words.
+AUDIT_WORDS = (
+    "zid", "zidle", "zedle", "zidli", "7ot", "7otele", "7otle", "hotele", "fawit", "fawet", "fawetle", "fawitle",
+    "sajel", "sajjel", "sajelle", "sajalet", "sajalt", "scan", "upload", "add", "delete", "remove", "edit", "shil",
+    "shile", "em7e", "ma7e", "ghayer", "ghayyer", "3adel", "sa7e7", "fatoura", "fwatir", "fwetir", "fatourit",
+    "receipt", "honik", "w shu", "w adesh", "w aday", "w kam", "aghla", "arkhas", "ha2o", "ha2", "7a2", "se3r",
+    "se3ro", "bi aday", "kilo", "3adatan", "aadatan", "ekher marra", "ekher mara",
+)  # fmt: skip
+
+
+def audit(drafts: list[Draft] | None = None, mix: list[tuple[str, str]] | None = None) -> dict:
+    from app.domain.assistant.app_messages import receipt_screen  # noqa: PLC0415
+
+    drafts = read_drafts() if drafts is None else drafts
+    mine = [(d.question, d.form) for d in drafts]
+    mix = w.mix_questions() if mix is None else mix
+    before, alone, after = (w.skew(mix, AUDIT_WORDS), w.skew(mine, AUDIT_WORDS), w.skew(mix + mine, AUDIT_WORDS))
+    own = {d.question.lower() for d in drafts}
+    return {
+        "copies in the drafts": w.copies([d.question for d in drafts]),
+        "copies in drafts + mix (drafts' sentences)": {q: n for q, n in w.copies([q for q, _ in mix + mine]).items()
+                                                       if q in own},
+        "test copies": w.test_copies([d.question for d in drafts]),
+        "skewed in the drafts": w.skewed(alone),
+        "skewed in the mix before": w.skewed(before),
+        "skewed in the mix + drafts": w.skewed(after),
+        "screen line wrong on a draft": {d.id: screen_of(d.question) for d in drafts if screen_of(d.question) != d.screen},
+        "screen line on the mix": Counter(form for question, form in mix if receipt_screen(question) is not None),
+        "screen line on a mix question that is not refused": [q for q, form in mix
+                                                              if form != "UNSUPPORTED" and receipt_screen(q)],
+        "counts": {word: {"mix": dict(before[word]), "drafts": dict(alone[word]), "after": dict(after[word])}
+                   for word in AUDIT_WORDS},
+    }  # fmt: skip
+
+
+# --- her review file ---
+
+
+def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE) -> str:
+    """Her review file: the flagged lines first (⚠ Arabizi, the app sent the gold back, the wrong screen line, a
+    rejected or wrong-gender word, a test copy), then every other line by part and shape."""
+    drafts = read_drafts()
+    jobs = {j["id"]: j for j in (read_jobs() if jobs is None else jobs)}
+    copied = w.test_copies([d.question for d in drafts])
+    flagged, rest = [], []
+    for draft in drafts:
+        why = [draft.flag] if draft.flag else []
+        job = jobs.get(draft.id)
+        if job is None or not job["outcome"]["passed"]:
+            why.append("the app sent the gold back: " + "; ".join(job["outcome"]["problems"] if job else ["not run"]))
+        if screen_of(draft.question) != draft.screen:
+            why.append(f"the app's line under it is {screen_of(draft.question)!r}, not {draft.screen!r}")
+        why += [f"rejected spelling {word}" for word in w.rejected(draft.question)]
+        why += [f"speaker form {word}" for word in w.speaker_problems(draft)]
+        why += copied.get(draft.question, [])
+        (flagged if why else rest).append((draft, why))
+
+    def line(draft: Draft) -> str:
+        screen = {"scan": " + the Scan line", "receipts": " + the Receipts line", "-": ""}[draft.screen]
+        return f"`{draft.id}` {draft.question} -> {describe(draft)}{screen}"
+
+    text = ["# Fine-tune 6, batch 2: what went wrong in your chat", "",
+            "Each line: the question -> what the assistant does (for SQL, what the query gives), and the line the app",
+            "adds under it. Name only the wrong lines (silence = approved). ⚠ = Arabizi I am not sure of.", "",
+            "## ⚠ Flagged", ""]  # fmt: skip
+    text += [f"- ⚠ {line(d)}  \n  why: {'; '.join(why)}" for d, why in flagged] or ["(none)"]
+    for part in PARTS:
+        shapes: dict[str, list[Draft]] = defaultdict(list)
+        for draft, _ in rest:
+            if draft.part == part:
+                shapes[draft.shape].append(draft)
+        text += ["", f"## {PART_TITLES[part]}"]
+        for shape, mine in shapes.items():
+            text += ["", f"**{shape}**", ""] + [f"- {line(d)}" for d in mine]
+    out = "\n".join(text) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(out, encoding="utf-8")
+    return out
+
+
+# --- replay: only her reviewed versions ---
+
+
+def examples(jobs: list[dict], reviewed: dict[str, str | None]) -> list[dict]:
+    from app.domain.assistant.prompt import UserNames, build_prompt  # noqa: PLC0415
+
+    from research.dataset.users import gender_of  # noqa: PLC0415
+
+    by_id = {j["id"]: j for j in jobs}
+    if set(reviewed) - set(by_id):
+        raise DraftError(f"reviewed ids not in the jobs: {sorted(set(reviewed) - set(by_id))[:5]}")
+    out = []
+    for ident, question in reviewed.items():
+        if question is None:
+            continue
+        job = by_id[ident]
+        if not job["outcome"]["passed"]:
+            raise DraftError(f"{ident}: its gold did not pass the app")
+        if question != job["question"]:
+            raise DraftError(f"{ident}: the question changed after the app check: prepare again")
+        if w.rejected(question):
+            raise DraftError(f"{ident}: rejected spelling {w.rejected(question)}")
+        prompt = build_prompt(question, UserNames(**job["names"]), date.fromisoformat(job["today"]), (),
+                              gender=gender_of(job["user"]))  # fmt: skip
+        labels_ = {"part": "ft6_requests", "template": f"R6-{job['part']}", "kind": w.answer_form(
+            job["gold_reply"]).lower(), "batch_part": job["part"], "shape": job["shape"], "screen": job["screen"],
+                   "screen_found": job["screen_found"],  # the line is the app's, not the model's: a natural form the
+                   # app misses still trains the right reply (listed for the lead, never dropped here)
+                   "language": w.LANGUAGES[job["language"]], "user": job["user"], "split": "validation" if job["user"]
+                   in w.VALIDATION else "train", "spec": ident, "result_rows": job["outcome"].get("rows")}  # fmt: skip
+        out.append({"messages": [{"role": "user", "content": prompt},
+                                 {"role": "assistant", "content": job["gold_reply"]}], "labels": labels_})
+    return out
+
+
+def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir: Path = DATA_DIR) -> dict:
+    jobs = read_jobs(jobs_file)
+    found = examples(jobs, json.loads(reviewed_file.read_text(encoding="utf-8")))
+    questions = {j["id"]: j["question"] for j in jobs}
+    copied = w.test_copies([questions[e["labels"]["spec"]] for e in found])
+    if copied:
+        raise DraftError(f"test copies: {list(copied)[:3]}")
+    out = {"train": [], "validation": []}
+    for example in found:
+        out[example["labels"]["split"]].append(example)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for split, rows in out.items():
+        (out_dir / f"requests_{split}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+                                                         encoding="utf-8")  # fmt: skip
+    return {split: len(rows) for split, rows in out.items()}
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    for flag in ("--prepare", "--review", "--audit", "--replay"):
+        mode.add_argument(flag, action="store_true")
+    args = parser.parse_args(argv)
+    if args.prepare:
+        jobs = prepare()
+        failed = [j for j in jobs if not j["outcome"]["passed"] or j["screen_found"] != j["screen"]]
+        print(len(jobs), "drafts;", len(failed), "not passed")
+        for job in failed:
+            print(" ", job["id"], job["question"], "->", job["outcome"], "screen", job["screen_found"])
+    elif args.review:
+        review()
+        print("written", REVIEW_FILE)
+    elif args.audit:
+        print(json.dumps(audit(), ensure_ascii=False, indent=1, default=str))
+    else:
+        print(replay())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
