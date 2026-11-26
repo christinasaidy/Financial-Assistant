@@ -174,7 +174,10 @@ def rerender(example: dict) -> dict:
     parts = read_prompt(old_prompt)
     history = tuple(Exchange(question_for_gender(fixed_question(e.question), gender), reply_spellings(for_gender(advice_reply(fixed_reply(e.reply, parts.names.vendors), e.question), gender, e.question), e.question))
                     for e in parts.history)  # fmt: skip
-    prompt = build_prompt(question_for_gender(fixed_question(parts.question), gender), parts.names, parts.today, history,
+    # Fine-tune 6's lines are her reviewed wording, spellings spread on purpose ("ma7allet" in both readings): the
+    # older spelling spread would undo that (7 of batch 1's ma7allet -> ma7alet), so they keep their words (2026-11-26).
+    asked = parts.question if labels.get("spec", "").startswith("ft6-") else fixed_question(parts.question)
+    prompt = build_prompt(question_for_gender(asked, gender), parts.names, parts.today, history,
                           gender=gender)  # fmt: skip
 
     unchanged = build_prompt(parts.question, parts.names, parts.today, parts.history, gender=gender)

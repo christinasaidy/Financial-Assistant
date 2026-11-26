@@ -70,6 +70,8 @@ FORMS = (
     # Part 4 (2026-11-22): "bi ekher el shaher" alone, checking it means the last 10 days of this month (her ruling).
     Forms("CLARIFY: azdak ekher 10 iyem mn hal shaher?", "CLARIFY: azdik ekher 10 iyem mn hal shaher?",
           "CLARIFY: ekher 10 iyem mn hal shaher?"),
+    # "hedek el shaher" with no month earlier in the chat (her a10 note, ft6 batch 1, 2026-11-26).
+    Forms("CLARIFY: aya shaher azdak?", "CLARIFY: aya shaher azdik?", "CLARIFY: aya shaher bel zabt?"),
 )
 
 # Table F: the small-talk replies of batch 5 part 2, by their number in raw/batch5/smalltalk_replies_review.md

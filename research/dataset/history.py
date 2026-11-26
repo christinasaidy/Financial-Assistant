@@ -106,7 +106,7 @@ def _turn(index: int, row: dict) -> Turn:
     # be given history, so Arabizi stayed at 26% with history against English 53-68%).
     return Turn(index, parts.question, reply, template, kind,
                 "english" if labels["language"] == "english" else "arabizi", spec,
-                labels["language"] == "english" or spec.startswith(("b3-", "b4-", "b5-")), period, what,
+                labels["language"] == "english" or spec.startswith(("b3-", "b4-", "b5-", "ft6-")), period, what,
                 spec.startswith(WRITTEN_CHATS) and bool(parts.history))  # fmt: skip
 
 
@@ -264,8 +264,9 @@ def add_history(rows: list[dict], split: str) -> tuple[list[dict], dict]:
     # English ignored it 80% of the time and Arabizi 54%, a cue "Arabizi uses the history" (pre-flight, 2026-11-24).
     # About two thirds of them (a stable pick) may be given history; the rest stay first messages (a half left
     # Arabizi 20.1 points behind English once the follow-ups came in).
+    # Fine-tune 6's lines have one version each too (2026-11-26: none of batch 1's 386 got history): the same rule.
     for spec, v in versions.items():
-        if spec.startswith(WRITTEN_CHATS) and not any(t.chat for t in v) and _lendable(spec):
+        if (spec.startswith("ft6-") or (spec.startswith(WRITTEN_CHATS) and not any(t.chat for t in v))) and _lendable(spec):
             allowed[spec], arabizi_left[spec] = max(allowed[spec], 1), max(arabizi_left[spec], 2)
     candidates = sorted((t for t in turns if can_be_given(t, rows[t.index])), key=lambda t: (t.spec, t.index))
     rng.shuffle(candidates)

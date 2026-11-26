@@ -34,6 +34,7 @@ from pathlib import Path
 
 from app.domain.assistant.prompt import build_prompt
 
+from research.dataset.copies import capped
 from research.dataset.fixes import answer_place_words, capitalised, fixed_question, history_problem, wrong_gold
 from research.dataset.shop_names import Swapper
 from research.dataset.genders import UnformedReply
@@ -58,6 +59,7 @@ SOURCES = ("{split}.jsonl", "batch2/{split}.jsonl", "batch2/extras_{split}.jsonl
            "batch5/chat_turns_{split}.jsonl",  # all spending after a filter, after a correction, refused (2026-11-23)
            "batch5/lira_{split}.jsonl",  # amounts in lira, and the receipts paid in lira (2026-11-23)
            "batch5/reask_{split}.jsonl",  # the thin new kinds asked again by other users (2026-11-23)
+           "ft6/words_{split}.jsonl",  # fine-tune 6 batch 1: words with two meanings, thin words, requests (2026-11-26)
            "batch5/how_often_{split}.jsonl",  # "how often do I buy X": per month, the last 3 complete months (2026-11-23)
            "batch5/texting_{split}.jsonl",  # approved questions typed as people text: lower case, u / pls / 2day, typos (2026-11-23)
            "batch5/new_kinds_{split}.jsonl",  # the 15 missing question kinds, her review (2026-11-23)
@@ -355,6 +357,8 @@ def build_mix(data_dir: Path = DATA_DIR, out_dir: Path | None = None, swap_shops
         random.Random(f"{SEED}/{split}").shuffle(lines)
         before = [row for row in (rerender(json.loads(line)) for line in lines)
                   if not _wrong_gold(row) and not is_uncued_t19(row, uncued)]
+        if split == "train":  # no question more than twice (plan B2, 2026-11-26), before history is given, so that
+            before = capped(before)  # each question keeps the versions with no history that history.py counts on
         rebuilt, _ = add_history(before, split)
         rebuilt = [row for row in (_without_bad_history(new, old) for new, old in zip(rebuilt, before)) if row]
         swapper = Swapper(split)  # made-up shop names and padded lists (2026-11-22)
