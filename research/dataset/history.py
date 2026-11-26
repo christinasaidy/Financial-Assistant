@@ -110,7 +110,7 @@ def _turn(index: int, row: dict) -> Turn:
                 spec.startswith(WRITTEN_CHATS) and bool(parts.history))  # fmt: skip
 
 
-WRITTEN_CHATS = ("b5-", "ft6-ch-")  # chats that come with their own earlier turns (batch5.py, ft6_chats.py)
+WRITTEN_CHATS = ("b5-", "ft6-ch-", "ft6-st-")  # chats that come with their own earlier turns (batch5.py, ft6_chats.py)
 
 
 def is_written_chat(turn: Turn) -> bool:

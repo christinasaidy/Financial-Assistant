@@ -56,7 +56,8 @@ def test_the_checks_catch_a_gendered_form_in_the_wrong_place():
 
 def test_her_rulings_on_small_talk_are_never_in_a_reply():
     texts = [reply.of(g).lower() for reply in t.REPLIES.values() for g in Gender]
-    for words in ("shi ghaleb", "3an shu tene", "bel fwatirak", "bel fawatirik", "estanna", "tyeb", "el 3afu"):
+    for words in ("shi ghaleb", "3an shu tene", "bel fwatirak", "bel fawatirik", "estanna", "tyeb", "el 3afu",
+                  "insan", "3amalouni", "ghlet ", "is2alne"):  # her round-1 review; "s2alne", never "is2alne"
         assert not [text for text in texts if words in text], words
     tired = [t.REPLIES[k].of(g).lower() for k in ("I:life-tired", "tired-b", "tired-c") for g in Gender]
     assert not [text for text in tired if "ma3le" in text]  # tired: never "Ma3ley" (2026-11-25)
@@ -79,6 +80,7 @@ def test_the_apps_own_swap_counts_as_a_problem():
 
 def test_a_reply_with_a_ruled_out_phrase_or_a_number_is_refused():
     for text, why in (("Ma3lesh, shi ghaleb bas", "her rulings"), ("Eh walla, 3an shu tene?", "her rulings"),
+                      ("Sorry! Ma3lesh is2alne marra tenye", "her rulings"),  # "s2alne", never "is2alne"
                       ("Hahaha, 25 marra!", "a number"), ("Hayda $", "money")):  # each trips only its own check
         found = " ".join(t.reply_problems("x", t.Reply(genders.Forms(*[f"REPLY: {text}"] * 3), "ar", "new")))
         assert why in found, text
@@ -115,7 +117,7 @@ def test_genders_lines_hold_every_gendered_new_reply():
 def test_each_part_has_about_what_the_plan_asks_for():
     counted = Counter(chat.part for chat in CHATS)
     for part, wanted in t.WANTED.items():
-        assert wanted <= counted[part] <= wanted + 5, part
+        assert wanted <= counted[part] <= wanted + 12, part  # + her round-1 slash forms spread over new chats
 
 
 @needs_drafts
@@ -135,7 +137,7 @@ def test_the_neutral_part_is_the_users_with_no_gender_and_holds_no_you_form():
     from research.dataset.users import gender_of
 
     assert {gender_of(chat.user) for chat in in_part("neutral")} == {Gender.NOT_GIVEN}
-    assert not [chat.id for chat in CHATS if chat.part != "neutral" and chat.gender is Gender.NOT_GIVEN]
+    assert not [chat.id for chat in CHATS if chat.part in ("chain", "react") and chat.gender is Gender.NOT_GIVEN]
     for chat in in_part("neutral"):
         for turn in chat.turns:
             if turn.form == "REPLY":
@@ -267,7 +269,8 @@ def test_the_examples_are_what_the_mix_keeps(monkeypatch):
     """With these forms in genders.py (the lead's step), the mix's rerender changes nothing in any example."""
     from research.dataset.rerender import read_prompt, rerender
 
-    extra = tuple((genders._pattern(forms.man), forms) for forms in t.gendered_forms().values())
+    round2 = {k: t.REPLIES[k].forms for k in t.ROUND2_REPLIES if t.REPLIES[k].language == "ar"}  # after her review
+    extra = tuple((genders._pattern(forms.man), forms) for forms in {**t.gendered_forms(), **round2}.values())
     monkeypatch.setattr(genders, "_PATTERNS", (*genders._PATTERNS, *extra))
     rows = t.examples(JOBS, {j["id"]: [x["question"] for x in j["turns"]] for j in JOBS})
     assert len(rows) == len(JOBS)
@@ -336,3 +339,66 @@ def test_sql_golds_come_from_ft6_chats_builders():
     gold = t.build_gold(t.Turn("aday sarafet hal shaher", "total;;tm"), 1)
     assert gold.startswith("SELECT") and "CURRENT_DATE" in gold
     assert json.dumps(gold)
+
+
+# --- her round-1 review (raw/ft6/talk/review_round1_her_edits.md) and the round-2 set ---
+
+REVIEWED_FILE = t.REVIEWED
+
+
+@needs_drafts
+def test_forms_she_replaced_everywhere_are_in_no_question():
+    for chat in CHATS:
+        for turn in chat.turns:
+            assert not t.words_in(turn.question, t.WRONG_IN_QUESTION), (chat.id, turn.question)
+            assert not t.WRONG_IN_QUESTION_RE.search(turn.question.lower()), (chat.id, turn.question)
+    assert t.WRONG_IN_QUESTION_RE.search("jad, or2os shwe") and not t.WRONG_IN_QUESTION_RE.search("enta 3an jad robot?")
+
+
+@needs_drafts
+def test_her_rewrites_are_in_the_examples():
+    by_id = {chat.id: chat for chat in CHATS}
+    assert by_id["c04"].final.question == "yalla r2os ma3e!" and by_id["c37"].final.question == "w min 3emlak?"
+    assert t.reply_text(by_id["c17"].final, Gender.MAN) == "REPLY: Hahaha! w eza badak shi tene, ana hon"
+    assert t.REPLIES["robot-1"].of(Gender.MAN) == "REPLY: Eh, ana msh 2ensen, ana app! Bas bel fwatir ana shater."
+    assert t.REPLIES["dumb-2"].of(Gender.WOMAN).startswith("REPLY: Sorry iza ghletet!")
+    questions = set(t.all_questions(CHATS))
+    for spread in ("la2 bs 7abet 2ul Hi", "la2 bs 7abet 2elak marhaba", "l2it sheghel jdid!!", "la2ayt sheghel jdid!!",
+                   "enta robot aw bshare?", "shu shagheltak enta?", "fhusati are stressing me out"):  # her slashes
+        assert spread in questions, spread
+
+
+@needs_drafts
+def test_the_useless_set_says_sorry_and_offers_to_try_again():
+    chats = [chat for chat in CHATS if chat.part == "useless"]
+    assert len(chats) >= 6
+    keys = [chat.final.key for chat in chats]
+    first = [chat.final.key for chat in chats if chat.id in ("u01", "u02", "u03", "u04", "u05", "u06")]
+    assert len(set(first)) == len(first) == 6  # her ask: no two the same (the swear-word chats reuse them)
+    for key in keys:
+        for gender in Gender:
+            text = t.REPLIES[key].of(gender).lower()
+            assert "sorry" in text and "haha" not in text and "msh sa7" not in text, (key, gender)
+            assert t.REPLIES[key].offer
+        assert not t.words_in(t.REPLIES[key].of(Gender.NOT_GIVEN), ("jareb", "jarbi", "jarreb", "mnjareb"))
+    assert "Jareb s2alne" in t.REPLIES["useless-1"].of(Gender.MAN)  # her forms
+    assert "Jarbi s2alini" in t.REPLIES["useless-1"].of(Gender.WOMAN)
+    assert any(chat.earlier and chat.earlier[-1].form == "SQL" for chat in chats)  # right after an answer
+    assert {chat.gender for chat in chats} == set(Gender)
+
+
+@needs_jobs
+def test_reviewed_json_holds_her_reviewed_chats_only():
+    reviewed = json.loads(REVIEWED_FILE.read_text(encoding="utf-8"))
+    assert set(reviewed) == {chat.id for chat in CHATS if chat.part not in t.NEW_PARTS}
+    by_id = {chat.id: chat for chat in CHATS}
+    for ident, questions in reviewed.items():
+        assert questions == [turn.question for turn in by_id[ident].turns], ident
+
+
+def test_the_chat_check_refuses_a_form_she_replaced_everywhere():
+    assert any("replaced everywhere" in p for p in t.chat_problems(_chat("react", 1, ("enta robot aw insan?",
+                                                                                     "reply:robot-1"))))  # fmt: skip
+    assert any("replaced everywhere" in p for p in t.chat_problems(_chat("react", 1, ("jad, ghannile", "reply:sing-1"))))
+    assert not set(t.ROUND2_REPLIES) & set(t.gendered_forms())  # unreviewed: not in table J yet
+    assert {"useless-1", "useless-5"} <= set(t.gendered_forms())  # her round 2: approved, in table J

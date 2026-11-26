@@ -38,7 +38,8 @@ WORD_LIST_FILE = build.RAW_DIR / "batch5" / "words" / "lebanese_arabizi_english_
 ADDED_WORDS = {"beer": ("beera",), "chewing gum": ("3elak",), "cereal": ("cornflakes",),
                # her film questions (ft6 batch 2, 2026-11-26): "aya movie hderet bl cine", "shu hdoret", aflem
                "cinema ticket": ("cine", "movie", "film", "films", "filem", "aflem"),
-               "whole chicken": ("frarij",)}  # her plural of farouj (ft6 answers review, 2026-11-26)
+               "whole chicken": ("frarij",),  # her plural of farouj (ft6 answers review, 2026-11-26)
+               "dog food": ("akel el kaleb", "akel el kleb")}  # her wording (ft6 answers review, 2026-11-26)
 ADDED_CATEGORY_WORDS = {"Rent": ("ijar",)}
 # Her fixes of 2026-11-25 to rows of her list (word_table_review.md, edited in place): the row's spellings as her list
 # has them -> as she corrected them; () = the row is taken out. Every one of these rows names no item and its

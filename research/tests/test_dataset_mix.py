@@ -89,6 +89,7 @@ def empty_batch5(data):
         (data / "ft6" / f"requests_{split}.jsonl").write_text("", encoding="utf-8")
         (data / "ft6" / f"visits_{split}.jsonl").write_text("", encoding="utf-8")
         (data / "ft6" / f"answers_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"talk_{split}.jsonl").write_text("", encoding="utf-8")
 
 
 _specs = iter(range(10**6))

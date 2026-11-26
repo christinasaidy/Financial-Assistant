@@ -73,8 +73,10 @@ REVIEWED = RAW_DIR / "reviewed.json"
 DATA_DIR = build.DATA_DIR / "ft6"
 REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_talk_review.md"
 SPEC = "ft6-st-"
-PARTS = ("chain", "react", "neutral")
-WANTED = {"chain": 40, "react": 40, "neutral": 20}  # the plan's "about"
+PARTS = ("chain", "react", "neutral", "useless")
+WANTED = {"chain": 40, "react": 40, "neutral": 20, "useless": 6}  # the plan's "about"; "useless": her ask, 2026-11-26
+NEW_PARTS: tuple[str, ...] = ()  # "useless" reviewed in round 2 (2026-11-26): every part is in reviewed.json
+ROUND2_REPLIES: tuple[str, ...] = ()  # her round-2 review (raw/ft6/talk/review2_her_edits.md): all approved, in table J
 MAX_EARLIER = 4
 MOST_COPIES = 2  # one reply text, or one question, at most twice in the batch
 MOST_SENTENCE = 3  # one sentence of a reply ("W eza fi shi, ana hon.") at most three times
@@ -157,11 +159,21 @@ def _replies() -> dict[str, Reply]:
         "F7": _f(7, True), "F10": _f(10, True), "F11": _f(11, True), "F12": _f(12), "F13": _f(13), "F14": _f(14),
         "F15": _f(15, True), "F16": _f(16), "F17": _f(17, True), "F18": _f(18), "F20": _f(20), "F21": _f(21),
         "F22": _f(22), "F24": _f(24, True), "F30": _f(30, True), "F33": _f(33, True), "F34": _f(34), "F35": _f(35),
-        "F37": _f(37),
+        "F37": _f(37), "F19": _f(19), "F31": _f(31, True), "I:life-wish": _i("life-wish", True),
         "F9-all": _neutral_for_all(SMALLTALK[9], "F9", True),
         "I:vow": _i("vow"), "I:vow-2": _i("vow-2", True), "I:react-annoyed": _talk_same("react-annoyed"),
         "I:casual-2": _i("casual-2", True), "I:life-tired": _i("life-tired"), "I:life-idle": _i("life-idle", True),
         "I:salary-offer": _i("salary-offer", True), "I:vent": _i("vent"), "I:mind-1": _i("mind-1", True),
+        "F24-her": Reply(Forms("REPLY: Hahaha! w eza badak shi tene, ana hon", "REPLY: Hahaha! w eza badik shi tene, ana hon",
+                               "REPLY: Hahaha! w eza fi shi tene, ana hon"), "ar", "her edit of F24", True),
+        "F15-her": Reply(Forms(SMALLTALK[15].man, "REPLY: Ahla w Sahla, w eza badik shi ba3den ana hon",
+                               SMALLTALK[15].not_given), "ar", "her edit of F15", True),
+        "F2-her": Reply(Forms(SMALLTALK[2].man, "REPLY: Ahla! shu badik ta3rfe 3an fawatirik?", SMALLTALK[2].not_given),
+                        "ar", "her edit of F2", True),
+        "vow-2-her": Reply(Forms(TALK["vow-2"].man, "REPLY: Bravo! Eza badik, bshuflik adey sarafte.",
+                                 TALK["vow-2"].not_given), "ar", "her edit of I:vow-2", True),
+        "vent-her": Reply(Forms("REPLY: Yi, shu ze3jak?", "REPLY: Yi, shu ze3jik?", "REPLY: Yi, shu sayer?"), "ar",
+                          "her edit of I:vent"),
         "casual-3-all": _neutral_for_all(TALK["casual-3"], "I:casual-3"),
         "news-all": _neutral_for_all(Forms("", "", "REPLY: Oufff, msh mnih hek."), "T:news"),
         "T:salary": _talk_same("salary"), "T:proud": _talk_same("proud"), "T:joking": _talk_same("joking"),
@@ -180,8 +192,11 @@ def _replies() -> dict[str, Reply]:
         "sing-2": _new("Hahaha, ba3d ma t3alamet ghanne, wallah!"),
         "sing-3": _new("Hahaha, sawte msh 7elo abadan, sadde2ne!", "Hahaha, sawte msh 7elo abadan, sad2ine!",
                        "Hahaha, sawte msh 7elo abadan!"),
-        "sing-4": _new("Hahaha, a7san ma ghanne! Fi shi bel fwatir?", offer=True),
-        "sing-5": _new("Hahaha la2, wallah ma fiye! Ana bas bel fwatir."),
+        # her round-1 edits (raw/ft6/talk/review_round1_her_edits.md); sing-4's f / no-gender forms derived from her m
+        "sing-4": _new("Hahaha, a7san ma ghanne! Fi shi fie se3dak fi khaso bel fwatir?",
+                       "Hahaha, a7san ma ghanne! Fi shi fie se3dik fi khaso bel fwatir?",
+                       "Hahaha, a7san ma ghanne! Fi shi fie se3ed fi khaso bel fwatir?", offer=True),
+        "sing-5": _new("Hahaha la2, wallah ma fiye! Ana bas bel fwatir be2dar se3ed."),
         # asked to dance
         "dance-1": _new("Hahaha, ma fiye or2os, ma 3ende ejren!"),
         "dance-2": _new("Hahaha la2, ba3d ma t3alamet or2os! Bas bel fwatir ana shater."),
@@ -209,7 +224,7 @@ def _replies() -> dict[str, Reply]:
         "laugh-2": _new("Hahaha, 7elwe hayde!"),
         "laugh-3": _new("Hahaha, mabsut enno da7aktak! Fi shi tene?", "Hahaha, mabsut enno da7aktik! Fi shi tene?",
                         "Hahaha! Fi shi tene fiye se3ed fi?", offer=True),
-        "tayeb-1": _new("Meshe! W eza baddak shi, ana hon.", "Meshe! W eza baddik shi, ana hon.",
+        "tayeb-1": _new("Meshe! W eza baddak shi, ana hon.", "Meshe! W eza badik shi, ana hon.",
                         "Meshe! W eza fi shi, ana hon.", offer=True),
         "funny": _new("Hahaha merci, 3am jareb!"),
         "coffee": _new("Hahaha ya rayt! Bas ana bas bel fwatir."),
@@ -217,10 +232,10 @@ def _replies() -> dict[str, Reply]:
         # greetings, how are you
         "hello-back": _new("Ya hala! W ana hon iza baddak shi.", "Ya hala! W ana hon iza baddik shi.",
                            "Ya hala! W ana hon iza fi shi.", offer=True),
-        "news-good": _new("Kel shi tamam! W enta?", "Kel shi tamam! W ente?", "Kel shi tamam, merci!"),
+        "news-good": _new("Kel shi tamem! W enta?", "Kel shi tamam! W ente?", "Kel shi tamam, merci!"),  # her tamem/tamam
         "seven": _new("7elo! Shu fiye a3melak lyom?", "7elo! Shu fiye a3melik lyom?", "7elo! Shu fiye a3mel lyom?",
                       offer=True),
-        "doing": _new("Ana hon! Fi shi bado yetshaf bel fwatir?", offer=True),
+        "doing": _new("Ana hon! Fi shi bado te7lil bel fwatir?", offer=True),
         # tired, stressed ("yaatik / yaatike el aafye", "rte7 / rte7e shwe", never "Ma3ley": her 2026-11-25 ruling)
         "tired-b": _new("Yaatik el aafye! Khod break zghir w rte7.", "Yaatike el aafye! Khede break zghir w rte7e.",
                         "Allah ya3te el 3afye! Break zghir bi sa3ed."),
@@ -234,8 +249,9 @@ def _replies() -> dict[str, Reply]:
         # paid, a new job ("Mabruk", never "Walaw" after it)
         "job-1": _new("Alf mabruk el sheghel el jdid!"),
         "job-2": _new("Mabruk w bel tawfi2 bel sheghel el jdid!"),
-        "job-3": _new("Wow, mabruk! 7a2ak.", "Wow, mabruk! 7a2ik.", "Wow, mabruk! Bel tawfi2."),
+        "job-3": _new("Wow, mabruk!"),  # her edit dropped "7a2ak": the same for everyone
         "deserve": _new("7a2ak! Nshalla dayman.", "7a2ik! Nshalla dayman.", "Nshalla dayman!"),
+        "deserve-2": _new("Ha2ak! Nshalla dayman.", "Ha2ik! Nshalla dayman.", "Nshalla dayman!"),  # her 7a2ak/ha2ak
         # sad, angry ("Ouf say2a", "msh mnih hek")
         "sad-1": _new("Ouf, ma tez3al! Inshalla kel shi bi sir a7san.", "Ouf, ma tez3ale! Inshalla kel shi bi sir a7san.",
                       "Ouf! Inshalla kel shi bi sir a7san."),
@@ -249,16 +265,17 @@ def _replies() -> dict[str, Reply]:
         # its name, a robot, who made it
         "name-1": _new("Esme Fatourati! Shu fiye a3melak?", "Esme Fatourati! Shu fiye a3melik?",
                        "Esme Fatourati! Shu fiye a3mel?", offer=True),
-        "robot-1": _new("Eh, ana msh insan, ana app! Bas bel fwatir ana shater."),
+        "robot-1": _new("Eh, ana msh 2ensen, ana app! Bas bel fwatir ana shater."),
         "robot-2": _new("Hahaha eh, robot zghir w bse3dak bel fwatir!", "Hahaha eh, robot zghir w bse3dik bel fwatir!",
                         "Hahaha eh, robot zghir w bse3ed bel fwatir!"),
-        "maker-1": _new("3amalouni la se3dak bel fwatir!", "3amalouni la se3dik bel fwatir!",
-                        "3amalouni la se3ed bel fwatir!"),
+        "maker-1": _new("3emlouni la se3dak bel fwatir!", "3emlouni la se3dik bel fwatir!",
+                        "3emlouni la se3ed bel fwatir!"),
         # "inta ghabe": stay friendly
         "dumb-1": _new("Hahaha, yimken! Bas bel fwatir ana mnih."),
-        "dumb-2": _new("Sorry iza ghlet! 2elle shu baddak w bjareb marra tenye.",
-                       "Sorry iza ghlet! 2elile shu baddik w bjareb marra tenye.",
-                       "Sorry iza ghlet! Bjareb marra tenye, shu el su2al?", offer=True),
+        "dumb-1b": _new("Hahaha, ymkn! Bas bel fwatir ana mnih."),  # her yimken/ymkn
+        "dumb-2": _new("Sorry iza ghletet! 2elle shu baddak w bjareb marra tenye.",
+                       "Sorry iza ghletet! 2elile shu baddik w bjareb marra tenye.",
+                       "Sorry iza ghletet! Bjareb marra tenye, shu el su2al?", offer=True),
         "dumb-3": _new("Hahaha ma3lesh, ana ba3dne 3am et3alam!"),
         # good night ("tisba7 3ala kheir" -> "w enta / ente men ahlo / ahla")
         "night-1": _new("W enta men ahlo!", "W ente men ahla!", "Bonne nuit!"),
@@ -271,6 +288,25 @@ def _replies() -> dict[str, Reply]:
         "explain-4": _new("Ya3ne ma ba3ref ghanne! Bas bel fwatir fiye se3dak.",
                           "Ya3ne ma ba3ref ghanne! Bas bel fwatir fiye se3dik.",
                           "Ya3ne ma ba3ref ghanne! Bas bel fwatir fiye se3ed.", offer=True),
+        # "ma elak aaze / ma bta3ref shi / inta ma btefham / you're useless" (her ask, 2026-11-26): an apology and an
+        # offer to try again or ask another way; short, not defensive, never a joke back. Her forms: "jareb s2alne"
+        # (m), "jarbi s2alini" (f), never "is2alne"; with no gender no jareb / jarbi at all, her neutral offers.
+        "useless-1": _new("Sorry eza ma 2deret se3dak! Jareb s2alne aan masroufak bi tari2a tenye?",
+                          "Sorry eza ma 2deret se3dik! Jarbi s2alini aan masroufik bi tari2a tenye?",
+                          "Sorry eza ma 2deret se3ed! Fi shi tene fiye se3ed fi?", offer=True),
+        "useless-2": _new("Sorry iza ma ken el jaweb mnih! Fik t3id el su2al bi tari2a tenye?",
+                          "Sorry iza ma ken el jaweb mnih! Fiki t3ide el su2al bi tari2a tenye?",
+                          "Sorry iza ma ken el jaweb mnih! Shu el su2al bel zabt?", offer=True),
+        "useless-3": _new("Sorry, ma 2deret se3dak hal marra! Shu ken su2alak?",
+                          "Sorry, ma 2deret se3dik hal marra! Shu ken su2alik?",
+                          "Sorry, ma 2deret se3ed hal marra! Shu ken el su2al?", offer=True),
+        "useless-4": _new("Sorry, yimken ma fhemtak mnih! Fik t2elle yeha bi tari2a tenye?",
+                          "Sorry, yimken ma fhemtik mnih! Fiki t2elile yeha bi tari2a tenye?",
+                          "Sorry, yimken ma fhemet mnih! Shu el ma2soud bel zabt?", offer=True),
+        "useless-5": _new("Sorry iza el jaweb ma se3dak! Shu kent 3am tes2al bel zabt?",
+                          "Sorry iza el jaweb ma se3dik! Shu kente 3am tes2ale bel zabt?",
+                          "Sorry iza el jaweb ma se3ad! Fi shi tene fiye shoufo bel fwatir?", offer=True),
+        "en-useless-1": _en("Sorry I wasn't more help! Could you try asking another way?", True),
         # --- new English replies ---
         "en-sing-1": _en("Haha, I'd love to, but I can't sing! I'm only good with receipts."),
         "en-sing-2": _en("Haha, still can't sing, I promise! Want me to check something in your receipts instead?",
@@ -306,20 +342,29 @@ REPLIES = _replies()
 MASCULINE = (*MASCULINE_WORDS, "badak", "inta", "kifak", "3endak", "aandak", "fwatirak", "a3melak", "sadde2ne",
              "da7aktak", "3aynak", "hboub", "khod", "tez3al", "yaatik", "2eltellak", "nharak", "y3inak", "yhemmak",
              "nshoufak", "salamtak", "y2awik", "zhe2t", "masroufak", "sarafet", "dafa3et", "jebet", "aayiz",
-             "tshuf", "ta3ref", "fawatirak", "2elak", "b2ellak", "es2alne", "kifak")  # fmt: skip
+             "tshuf", "ta3ref", "fawatirak", "2elak", "b2ellak", "es2alne", "kifak", "fhemtak", "t2elle", "su2alak",
+             "kent", "tes2al", "jarreb", "s2alne", "t3id")  # "jareb" alone is also I try  # fmt: skip
 FEMININE = ("ente", "enti", "kifik", "badik", "baddik", "se3dik", "bse3dik", "a3melik", "3aynik", "ma3ik", "fiki",
             "2elile", "sad2ine", "bfarjik", "bfarjike", "farjike", "khede", "tez3ale", "yaatike", "ya3tike", "rte7e",
             "hboube", "fawatirik", "fwatirik", "masroufik", "masrufik", "masarifik", "azdik", "2asdik", "elik",
             "sarafte", "sarafti", "dafa3te", "jebte", "rehte", "nharik", "y3inik", "yhemmik", "salemtik", "salamtik",
             "sheflik", "shuflik", "ajedik", "ze3jik", "wa7dik", "7a2ik", "7alik", "3a2belik", "tenbesete", "tru7e",
             "terja3e", "nshoufik", "y2awike", "tshoufe", "ta3rfe", "ghanke", "dal3e", "2eltile", "btetzakkari",
-            "3ayze", "aayze", "da7aktik", "2eltellik", "zhe2te", "ta3e", "2ellik", "b2ellik", "es2aline")  # fmt: skip
+            "3ayze", "aayze", "da7aktik", "2eltellik", "zhe2te", "ta3e", "2ellik", "b2ellik", "es2aline", "fhemtik",
+            "t2elile", "su2alik", "kente", "tes2ale", "jarbi", "jarrbe", "s2alini", "s2aline", "t3ide")  # fmt: skip
 # Her rulings on small talk (grammar notes, 2026-11-25 / 26): never in a reply.
 NEVER_IN_REPLY = ("shi ghaleb", "3an shu tene", "bel fwatirak", "bel fwatirik", "bel fawatirak", "bel fawatirik",
+                  # her round-1 review (2026-11-26): forms she replaced everywhere; "is2alne": her, s2alne only
+                  "insan", "3amalouni", "3amalak", "ghlet", "aba2an", "is2alne",
                   "el 3afu", "estanna", "bfarjak", "tyeb", "sarfet", "sraft", "7kitle", "shu ghele")  # fmt: skip
 # The user's own "I" words by gender (her table D and the usual adjectives): a man never says the woman's, a woman
 # never the man's, a user with no gender neither.
 WOMAN_SPEAKER = ("te3bene", "ze3lane", "zhe2ane", "7azine", "metdaye2a", "mabsuta", "def3a", "defaa", "hase", "7esa")
+# Forms she replaced in every user line she saw (round 1): never in a question. "or2os" alone (the imperative) is
+# "r2os"; "jad" alone (seriously) is "3anjad / aanjd" ("3an jad" stays).
+# (her single-letter rewrites, 7abet / bhebak / badik / yala, were variety: both spellings are right, 2026-11-26)
+WRONG_IN_QUESTION = ("insan", "3amalak", "3amalouni", "aba2an", "ghaba2", "2ebelouni", "is2alne")
+WRONG_IN_QUESTION_RE = re.compile(r"(?<![a-z0-9])or2os(?![a-z0-9])|(?<!3an )(?<!aan )(?<![a-z0-9])jad(?![a-z0-9])")
 MAN_SPEAKER = ("te3ben", "ze3lan", "zhe2an", "7azin", "metdaye2", "mabsut", "defe3", "hases", "7eses")
 # Turn words that would make a reply wrong for a reason she named: tired -> no "Ma3ley"; "Mabruk" -> no "Walaw".
 TIRED = re.compile(r"(?<![a-z0-9])(te3ben|te3bene|te3bet|ta3ban|tired|exhausted|mhalak|mhalke)(?![a-z0-9])")
@@ -532,7 +577,8 @@ def chat_problems(chat: Chat) -> list[str]:
 
     found = []
     gender = chat.gender
-    if (chat.part == "neutral") != (gender is Gender.NOT_GIVEN):
+    if (chat.part == "neutral" and gender is not Gender.NOT_GIVEN) or (
+            chat.part in ("chain", "react") and gender is Gender.NOT_GIVEN):  # fmt: skip
         found.append(f"{chat.id}: the neutral part has exactly the users whose gender is not given")
     if chat.part == "chain" and (len(chat.turns) < 2 or sum(t.form == "REPLY" for t in chat.turns) < 2):
         found.append(f"{chat.id}: a chain has two or more small-talk turns")
@@ -571,6 +617,8 @@ def chat_problems(chat: Chat) -> list[str]:
                        else WOMAN_SPEAKER + MAN_SPEAKER)  # fmt: skip
         if own:
             found.append(f"{chat.id}: the user's own word {own} is not in their gender's form")
+        if words_in(turn.question, WRONG_IN_QUESTION) or WRONG_IN_QUESTION_RE.search(q):
+            found.append(f"{chat.id}: a form she replaced everywhere: {turn.question!r}")
         if w.rejected(turn.question):
             found.append(f"{chat.id}: rejected spelling {w.rejected(turn.question)}")
         if re.search(r"(?<![a-z])tyeb(?![a-z])", q):
@@ -821,14 +869,50 @@ def review(chats: list[Chat] | None = None, path: Path = REVIEW_FILE) -> str:
     return text
 
 
+REVIEW2_FILE = REVIEW_FILE.with_name("ft6_talk_review2.md")
+
+
+def review2(chats: list[Chat] | None = None, path: Path = REVIEW2_FILE) -> str:
+    """Only the lines drafted after her round-1 review (NEW_PARTS): their new replies, then the chats."""
+    chats = [ch for ch in (read_drafts() if chats is None else chats) if ch.part in NEW_PARTS]
+    keys = list(dict.fromkeys(x.key for ch in chats for x in ch.turns if x.form == "REPLY"))
+    out = ["# Fine-tune 6 small talk, round 2: \"ma elak aaze\" and the like", "",
+           "Only the new lines. Mark a line ❌ (or rewrite it) when it is wrong; silence means approved. Each reply is",
+           "an apology and an offer to try again or ask another way (never a joke back, never \"msh sa7\").",
+           "", "## New replies ⚠ (man / woman / no gender given)", ""]  # fmt: skip
+    for k in keys:
+        if REPLIES[k].new:
+            cell = _forms_cell(REPLIES[k]) if REPLIES[k].language == "ar" else REPLIES[k].forms.man.removeprefix("REPLY: ")
+            out.append(f"- `{k}` ⚠ {cell}")
+    out += ["", "## The chats", ""]
+    for chat in chats:
+        said = [f"{x.question} → {describe(x, chat)}" for x in chat.earlier]
+        said.append(f"**{chat.final.question}** → {describe(chat.final, chat)}")
+        out.append(f"- `{chat.id}` ({chat.gender.value}, {chat.language}) " + "  /  ".join(said))
+    text = "\n".join(out) + "\n"
+    path.write_text(text, encoding="utf-8")
+    return text
+
+
 # --- what genders.py needs for the mix (the lead adds it) ---
 
 
 def gendered_forms() -> dict[str, Forms]:
     """The new replies whose man's form differs from another form: the mix's for_gender must know them (the examples
     hold them as written; rerender finds the forms, then spells fwatirak / fawatirak)."""
-    return {key: reply.forms for key, reply in REPLIES.items() if reply.new and reply.language == "ar"
-            and len({reply.forms.man, reply.forms.woman, reply.forms.not_given}) > 1}  # fmt: skip
+    return {key: reply.forms for key, reply in REPLIES.items()
+            if (reply.new or reply.source.startswith("her edit")) and reply.language == "ar" and key not in ROUND2_REPLIES
+            and len({reply.forms.man, reply.forms.woman, reply.forms.not_given}) > 1
+            and not _known(reply.forms.man)}  # fmt: skip
+
+
+def _known(man: str) -> bool:
+    """A man's form her older tables already map (her approved replies keep their own forms); table J itself, once
+    the lead has added it, does not count, so --genders still prints the whole table."""
+    from research.dataset import genders  # noqa: PLC0415
+
+    table_j = set(getattr(genders, "SMALLTALK6", {}).values())
+    return any(pattern.match(man) for pattern, forms in genders._PATTERNS if forms not in table_j)
 
 
 def genders_lines() -> str:
@@ -902,7 +986,7 @@ def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    for flag in ("--prepare", "--review", "--audit", "--replay", "--genders"):
+    for flag in ("--prepare", "--review", "--review2", "--audit", "--replay", "--genders"):
         mode.add_argument(flag, action="store_true")
     args = parser.parse_args(argv)
     if args.prepare:
@@ -916,6 +1000,9 @@ def main(argv=None) -> int:
     elif args.review:
         review()
         print("written", REVIEW_FILE)
+    elif args.review2:
+        review2()
+        print("written", REVIEW2_FILE)
     elif args.audit:
         print(json.dumps(audit(), ensure_ascii=False, indent=1, default=str))
     elif args.genders:
