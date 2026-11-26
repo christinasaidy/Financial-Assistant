@@ -649,19 +649,19 @@ def test_the_question_fix_itself_never_adds_a_capital():
     assert all(fixed_question(q)[0].islower() for q in questions)
 
 
-from research.dataset.fixes import ANSWERABLE_ADVICE, ASK_THE_PERIOD, advice_reply  # noqa: E402
-from research.dataset.genders import PERIOD_QUESTIONS, Gender, for_gender  # noqa: E402
+from research.dataset.fixes import ALL_SPENDING_BY_CATEGORY, ANSWERABLE_ADVICE, advice_reply  # noqa: E402
 
 
-def test_answerable_plus_advice_with_no_period_asks_the_period_in_her_approved_forms():
-    """Her ruling (2026-11-23): answer the answerable part; "wayn 3am yekhtefe ma3ashe? w kif bwafir?" names no period,
-    so it asks which, with her approved period question (any of PERIOD_QUESTIONS, in the user's form)."""
-    assert ASK_THE_PERIOD == PERIOD_QUESTIONS[0].man
+def test_answerable_plus_advice_with_no_period_is_answered_as_if_asked_alone():
+    """Her rulings: answer the answerable part (2026-11-23); with no period, as the same question without the advice,
+    never "ask the period" (2026-11-26): "wayn 3am yekhtefe ma3ashe? w kif bwafir?" is spending by category over all
+    receipts, a safe query with no date."""
+    from app.infrastructure.sql.sql_guard import SqlGlotGuard
+
+    SqlGlotGuard().check(ALL_SPENDING_BY_CATEGORY)
+    assert "receipt_date" not in ALL_SPENDING_BY_CATEGORY and "GROUP BY category" in ALL_SPENDING_BY_CATEGORY
     for question in ANSWERABLE_ADVICE:
-        reply = advice_reply("UNSUPPORTED", question)
-        assert reply == ASK_THE_PERIOD
-        for gender in Gender:
-            assert for_gender(reply, gender, question) in {f.of(gender) for f in PERIOD_QUESTIONS}
+        assert advice_reply("UNSUPPORTED", question) == ALL_SPENDING_BY_CATEGORY
 
 
 def test_advice_alone_stays_unsupported_and_other_replies_are_untouched():
@@ -671,7 +671,7 @@ def test_advice_alone_stays_unsupported_and_other_replies_are_untouched():
     assert advice_reply("SELECT 1 FROM receipts", question) == "SELECT 1 FROM receipts"
 
 
-def test_in_the_mix_the_two_lines_ask_the_period_and_no_refused_line_asks_where_the_money_goes():
+def test_in_the_mix_the_two_lines_are_answered_and_no_refused_line_asks_where_the_money_goes():
     import json as _json
 
     from research.dataset.build import DATA_DIR
@@ -686,10 +686,10 @@ def test_in_the_mix_the_two_lines_ask_the_period_and_no_refused_line_asks_where_
             question = parts.question[0].lower() + parts.question[1:]  # the capital stage
             if question in ANSWERABLE_ADVICE:
                 found += 1
-                assert row["messages"][1]["content"].startswith("CLARIFY:")
+                assert row["messages"][1]["content"] == ALL_SPENDING_BY_CATEGORY
             for earlier in parts.history:
                 if earlier.question[0].lower() + earlier.question[1:] in ANSWERABLE_ADVICE:
-                    assert earlier.reply.startswith("CLARIFY:")
+                    assert earlier.reply == ALL_SPENDING_BY_CATEGORY
     assert found >= 2
 
 

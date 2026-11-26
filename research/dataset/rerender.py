@@ -66,7 +66,11 @@ CHANGED_RULES = ((
     '  (b ekher shaher teshreen) or the one just asked about',
     '  (b ekher teshreen el awal) or the one just asked about'), (  # the trend is one USD total a month (her answer, 2026-11-23)
     '\n  Weeks the same way: date_trunc(\'week\', receipt_date) AS week. Spending month by month (a trend) is per month;\n  with no period, the last 6 complete months and this one: receipt_date >= date_trunc(\'month\', CURRENT_DATE) -\n  INTERVAL \'6 months\'. "The month / day I spent the most" ranks by the USD total (SUM(total_usd)), top one.',
-    '\n  Weeks the same way: date_trunc(\'week\', receipt_date) AS week. Spending month by month (a trend) is one USD\n  total a month, SUM(total_usd) per month; with no period, the last 6 complete months and this one:\n  receipt_date >= date_trunc(\'month\', CURRENT_DATE) - INTERVAL \'6 months\'. "The month / day I spent the most"\n  ranks by the USD total (SUM(total_usd)), top one.')
+    '\n  Weeks the same way: date_trunc(\'week\', receipt_date) AS week. Spending month by month (a trend) is one USD\n  total a month, SUM(total_usd) per month; with no period, the last 6 complete months and this one:\n  receipt_date >= date_trunc(\'month\', CURRENT_DATE) - INTERVAL \'6 months\'. "The month / day I spent the most"\n  ranks by the USD total (SUM(total_usd)), top one.'), (  # advice with no period: as if asked alone (her decision, 2026-11-26)
+    '  when the question also asks for advice ("w kif bwafir?"), answer the part the receipts can answer; if that\n'
+    '  part names no period, CLARIFY the period.\n',
+    '  when the question also asks for advice ("w kif bwafir?", "lezem khafef?"), answer the part the receipts can\n'
+    '  answer as if it were asked alone (with no period, the same as without the advice).\n')
 )  # fmt: skip
 
 
@@ -185,5 +189,7 @@ def rerender(example: dict) -> dict:
                            english=labels.get("language") == "english")  # "the pharmacy" with two: ask which (2026-11-22)
     reply = advice_reply(reply, parts.question)  # answerable + advice with no period: ask the period (2026-11-23)
     rebuilt["messages"][1]["content"] = reply_spellings(for_gender(reply, gender, parts.question), parts.question)
+    if rebuilt["messages"][1]["content"] == "UNSUPPORTED" and labels["kind"] == "reply":
+        rebuilt["labels"]["kind"] = "unsupported"  # how to stop smoking is advice (fixes.advice_reply, 2026-11-26)
     rebuilt["labels"]["gender"] = gender.value
     return rebuilt

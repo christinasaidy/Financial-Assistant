@@ -253,10 +253,30 @@ _FAWATIR = re.compile(r"(?<!\w)fawatir(ak|ik)(?!\w)")
 _EITHER_FAWATIR = re.compile(r"(?<!\w)f(?:a)?watir(ak|ik)(?!\w)")  # fawatirak or fwatirak
 
 
+# - "shuflak fwatirak" / "men fwatirak", never "bel fwatirak" after shuf / shuflak (her marking of the Haiku small-talk
+#   test, 2026-11-26). The woman's form of the approved memory reply said "Bas fiye shuflik bel fawatirik" (6 replies
+#   in the mix, more in chats' earlier turns); it becomes her "shuflik fawatirik". The same after shouf / tshuf with
+#   no object pronoun: "shouf bel fwatir" -> "shouf men el fwatir", "tshuf shi bi fwatirak" -> "tshuf shi men
+#   fwatirak" (her "men fwatirak"). "fettesh bel fawatir" (search in) and "ana bas bel fawatir" are not after shuf
+#   and stay. Run after the gender form is chosen (for_gender writes the woman's form), so in reply_spellings.
+_SHUFLAK_BEL = re.compile(r"(?<!\w)(b?shufl(?:ak|ik)|b?shefl(?:ak|ik)) (?:bel|bl|bil|bi|b) (f(?:a)?watir(?:ak|ik))(?!\w)",
+                          re.IGNORECASE)  # fmt: skip
+_SHUF_BEL = re.compile(r"(?<!\w)((?:t)?sh(?:o|ou|u)f(?:e)?) ((?:shi )?)(?:bel|bl|bil|bi|b) (f(?:a)?watir)(ak|ik)?(?!\w)",
+                       re.IGNORECASE)  # fmt: skip
+
+
+def shuf_fwatir(reply: str) -> str:
+    reply = _SHUFLAK_BEL.sub(r"\1 \2", reply)
+    return _SHUF_BEL.sub(lambda m: f"{m.group(1)} {m.group(2)}men "
+                                   + (f"{m.group(3)}{m.group(4)}" if m.group(4) else "el fwatir"), reply)  # fmt: skip
+
+
 def reply_spellings(reply: str, question: str) -> str:
     """About 60% of the replies saying fawatirak / fwatirak say fwatirak, the rest fawatirak, whatever the stored reply
     said (the check table, 2026-11-23: 37 stored replies already said fwatirak, so changing only the fawatirak ones
-    gave 76%)."""
+    gave 76%). Never "bel fwatirak" after shuf (shuf_fwatir, 2026-11-26)."""
+    if not reply.startswith("SELECT"):
+        reply = shuf_fwatir(reply)
     if reply.startswith("SELECT") or not _EITHER_FAWATIR.search(reply):
         return reply
     short = int(hashlib.sha256(f"fwatir/{_usual(question)}".encode("utf-8")).hexdigest(), 16) % 10 < 6
@@ -320,13 +340,43 @@ _BILLS = ("Netflix", "Spotify", "Shahid", "Anghami", "Ishtirak el Hay", "Ogero",
 #   UNSUPPORTED; with a period ("wayn 3am yekhtefe ma3ashe hal shaher?") the stored query already answers.
 ANSWERABLE_ADVICE = frozenset({"wayn 3am yekhtefe ma3ashe? w kif bwafir?",
                                "badi a3ref wayn aam bi tiro mosriyete, w shu baamel la wafir"})
-ASK_THE_PERIOD = "CLARIFY: azdak mn emta la emta?"
+# Her decision (2026-11-26, ft6 batch 1 review): with no period, the answerable part is answered as if asked alone,
+# never "ask the period": where the money goes is spending by category over all receipts.
+ALL_SPENDING_BY_CATEGORY = ("SELECT category, currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd "
+                            "FROM category_spending GROUP BY category, currency ORDER BY total_spent_usd DESC")  # fmt: skip
+
+
+# - How to stop (smoking, ...) is advice, so UNSUPPORTED like the ft6 lines ("kif bwa2ef?", "any tips la wa2ef el
+#   dekhan?"; plan A5, approved 2026-11-26): the talk job's "kif fie wa2if dekhan" was a small-talk REPLY. Only a
+#   question asking HOW ("kif" + can I / do I + stop or quit); her statements ("lezem wa2if eshtere osas ...", "wa2afet
+#   ruh aa gym") stay small talk.
+_HOW_TO_STOP = re.compile(r"^\W*kif (?:fie|fiye|fiyi|fine|fini|bi|b)? ?(?:wa2(?:e|i)f|bwa2(?:e|i)f|2e2ta3|e2ta3|o2taa|"
+                          r"bo2ta3|b2e2ta3)\b", re.IGNORECASE)  # fmt: skip
 
 
 def advice_reply(reply: str, question: str) -> str:
     if reply.strip() == "UNSUPPORTED" and question.strip() in ANSWERABLE_ADVICE:
-        return ASK_THE_PERIOD
+        return ALL_SPENDING_BY_CATEGORY
+    if reply.startswith("REPLY:") and _HOW_TO_STOP.search(question):
+        return "UNSUPPORTED"
     return reply
+
+
+# - Answer sentences (plan A5; her ruling of 2026-11-25): "3and / aand" before a place, never "3al / aal / la" ("Sarafet
+#   3and Sushi Co"); "la" stays for a company the user pays (bills, subscriptions, taxis, delivery: "dafa3et la EDL",
+#   "la Allo Taxi"). The app's own fix (answer_checks.fix_place_words, with the word table's kinds of shop), applied to
+#   every stored answer naming a shop. A shop name followed by an item word is a brand of item ("3al Wooden Bakery
+#   bread") and stays.
+def answer_place_words(answer: str) -> str:
+    from app.domain.assistant.answer_checks import fix_place_words
+    from app.infrastructure.sql.word_table import load_word_table
+
+    table = load_word_table()
+    items = table.item_words()
+    shops = [name for name in table.shops if re.search(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", answer)]
+    places = [name for name in shops if not any(
+        word.lower() in items for word in re.findall(rf"(?i)(?<!\w){re.escape(name)} (\w+)", answer))]
+    return fix_place_words(answer, places, table) if places else answer
 
 
 def wrong_gold(question: str, reply: str) -> str | None:

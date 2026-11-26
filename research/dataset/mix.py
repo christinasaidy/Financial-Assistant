@@ -34,7 +34,7 @@ from pathlib import Path
 
 from app.domain.assistant.prompt import build_prompt
 
-from research.dataset.fixes import capitalised, fixed_question, history_problem, wrong_gold
+from research.dataset.fixes import answer_place_words, capitalised, fixed_question, history_problem, wrong_gold
 from research.dataset.shop_names import Swapper
 from research.dataset.genders import UnformedReply
 from research.dataset.history import HistoryError, add_history, history_report
@@ -86,12 +86,14 @@ _QUESTION_LINE = re.compile(r"^Question: (.*)$", re.MULTILINE)
 
 def with_fixed_question(answer: dict) -> dict:
     """An answer example as written, but its question with the approved question fixes (fixes.fixed_question), as
-    every rebuilt question has them (2026-11-22)."""
+    every rebuilt question has them (2026-11-22), and "3and <shop>" in its sentence, never "3al / la" (2026-11-25)."""
     prompt = answer["messages"][0]["content"]
     fixed = _QUESTION_LINE.sub(lambda m: "Question: " + fixed_question(m.group(1)), prompt)
-    if fixed == prompt:
+    sentence = answer_place_words(answer["messages"][1]["content"])
+    if fixed == prompt and sentence == answer["messages"][1]["content"]:
         return answer
-    return {**answer, "messages": [{**answer["messages"][0], "content": fixed}, *answer["messages"][1:]]}
+    return {**answer, "messages": [{**answer["messages"][0], "content": fixed},
+                                   {**answer["messages"][1], "content": sentence}, *answer["messages"][2:]]}
 SEED = "fyp-dataset/mix-batch4"
 
 BOUNDARY_SHARE = 0.15
@@ -338,9 +340,10 @@ def build_mix(data_dir: Path = DATA_DIR, out_dir: Path | None = None, swap_shops
     training split misses a threshold. `swap_shops` (on in the real mix): made-up shop names and padded lists
     (shop_names.py, 2026-11-22) and capitals (with_capital, 2026-11-23); tests of the batches themselves turn it off."""
     out_dir = out_dir or data_dir / "mix"
-    from research.evaluation.ft5_sets import question_texts
+    from research.dataset.ft6_words import test_questions as held_out_questions
 
-    test_questions = question_texts()
+    # Every test set, not only fine-tune 5's: ft5_extra, checks_cases, her chat and the C3 sets too (2026-11-26).
+    test_questions = list(held_out_questions())
     uncued = uncued_t19()
     splits = {}
     for split in SPLITS:

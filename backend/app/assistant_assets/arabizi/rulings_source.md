@@ -145,3 +145,33 @@ Corrections Christina gave on drafted Arabizi questions (2026-11-14):
   **"djej / farouj"** ("aday dafa3et 3al djej/farouj hal shaher?"), never "djeje". Top shop: "aktar ma7al bedfa3
   3endo?" / "aktar mahal def3a/defe3 eendo?", not "aktar ma7al bel majmou3?"; top category: "aktar category def3a
   aalaya?", not "aktar category kel?". "top shop {period}?" deleted. "...msh bas adey sarafet?" (not "msh bas adde").
+- (2026-11-25, her ft5 chat review, reports/ft5_chat_review.md) An **Arabizi answer to an English question is
+  fine** (don't treat it as a fault). Places take **3and / aand**, never 3al / la ("Sarafet 3and Sushi Co", not
+  "3al spinneys" / "la Sushi Co"). **"mn shahrein"** alone = that month two months ago, NOT "until now" (only
+  with "la hala2" etc. is it a range). Tired ("ana ktir te3ben", "te3bene mn el sheghel"): **"yaatik / yaatike el
+  aafye"** or **"rte7 / rte7e shwe"**, not "Ma3ley" (can sound insensitive). "Yala maaley, ntebhe tene mara" is
+  fine after "shit ktir def3a"; "Ouf" there is awkward.
+- (2026-11-25) **"sorry?"** is also used to show confusion (= "ma fhemet" / "what?"), not only an apology: after an
+  answer it asks for the answer to be explained again, like "ma fhemet" and "shra7le aktar".
+- (2026-11-25) **"shu ya3ne / shu yaane"** = "what does that mean?": after an answer, another ask-to-explain signal
+  (with "ma fhemet", "shra7le aktar", "sorry?").
+- (2026-11-25) **"la" is right for companies you pay** (bills, subscriptions: "dafa3et la EDL", "la Ogero", "la
+  Touch"): EDL is a company, not a place. **3and / aand is for places** (shops, restaurants, supermarkets). So the
+  "la / 3al -> 3and" fix applies only to shops, never to bill payees.
+- (2026-11-26, her C3 test-set review, reports/c3_sets_review.md) **"tyeb" is ONLY clothes, never "okay"**; okay =
+  **tayeb / tyb** ("what the hell", so a hard rule). Wait = **ontor / 2ontor / 2entor**, never "estanna". **2et3a / et3a / ot3a**
+  = one piece (singular of ota3 / eta3). Top two restaurants, all fine: "aya 2 mata3em", "aya mat3amein", "aya tnen
+  mata3em", "aktar mat3amein ekli eendon", "aktar tneyn mata3em ekli eenda". "kaak" is common too ("aday jebet kaak"),
+  as is "ka3k ... jebto". "2aamel" is fine next to "aamel".
+- (2026-11-26, her marking of the Haiku small-talk test, reports/haiku_smalltalk_test2.md) "fiye shuflak **fwatirak**"
+  / "**men / mn** fwatirak", NOT "bel fwatirak" after shuf / shuflak. "3an **shi** tene", not "3an shu tene". After
+  "Mabruk" (congrats) the reply is never "Walaw" (that answers thanks). Show you: **bfarjik / bfarjike** (f), not
+  bfarjak for her. Verb gender must match: **sarafte** (f) / **sarafet** (m), jebte / jebet. "shi ghaleb" is not a
+  phrase. Haiku failed her test twice (awkward, gendered); small talk stays with the fine-tune.
+- (2026-11-26, her review of ft6 batch 1, reports/ft6_batch1_review.md) **zawrate / zawra is wrong** ("so wrong");
+  visits are **zyara / ziara / zyarate**, or "kam marra rehet". (The test question with her old typo "zawrate" stays
+  as it is; never add it to training.) No one says **categoryen**: "2 categories", "tnayn / tnain categories".
+  "Quantity" is **kamiye** (3adad / kamiyet el X). **et2akad** = make sure. Cleaning: **tandif / tondif** alone works.
+  She approved (decision, 2026-11-26): a spending question with "lezem" (advice) and no period is answered over all
+  receipts, like the same question without "lezem"; "**adesh sert def3a**" = so far (all receipts); "**aday 3am esrof
+  3a X**" (habitual) = per month on average, as b08 "3adatan aday bedfa3".

@@ -95,9 +95,10 @@ def test_answer_items_are_consistent():
         assert ft5_scoring.language_of(item.reference) in (item.language, "unclear"), item.id
 
 
-# Her chat questions already in the ft5 mix (counted 2026-11-26): her own everyday words. New training data must
-# not add more (fine-tune 6's mix must leave out copies of every C3 question).
-KNOWN_OVERLAPS = {"aday sarafet Bi Cafe Younes", "w shu jebet men honik?"}
+# Her chat questions in the ft5 mix were "aday sarafet Bi Cafe Younes" and "w shu jebet men honik?" (counted
+# 2026-11-26). Since 2026-11-26 the mix leaves out copies of every test set's questions (mix.py: held_out_questions),
+# so none is left, as planned for fine-tune 6.
+KNOWN_OVERLAPS: set[str] = set()
 
 
 def test_no_new_overlap_with_the_training_mix():

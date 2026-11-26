@@ -386,10 +386,12 @@ def test_the_prompt_lists_the_lbp_columns_and_answers_in_lira_like_in_dollars():
 
 
 def test_a_question_that_also_asks_for_advice_answers_the_answerable_part():
-    """Her ruling (2026-11-23): answerable + advice -> answer the answerable part; with no period, ask the period."""
+    """Her rulings: answerable + advice -> answer the answerable part (2026-11-23); with no period, as the same question
+    without the advice, never "ask the period" (2026-11-26, ft6 batch 1 review)."""
     prompt = build_prompt("wayn 3am yekhtefe ma3ashe? w kif bwafir?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
-    assert ('  when the question also asks for advice ("w kif bwafir?"), answer the part the receipts can answer; if that\n'
-            "  part names no period, CLARIFY the period.\n") in prompt  # fmt: skip
+    assert ('  when the question also asks for advice ("w kif bwafir?", "lezem khafef?"), answer the part the receipts can\n'
+            "  answer as if it were asked alone (with no period, the same as without the advice).\n") in prompt  # fmt: skip
+    assert "CLARIFY the period" not in prompt
 
 
 def test_the_new_kinds_rules_follow_the_last_receipt_rule():
