@@ -82,6 +82,11 @@
     "man": "CLARIFY: azdak ekher 10 iyem mn hal shaher?",
     "woman": "CLARIFY: azdik ekher 10 iyem mn hal shaher?",
     "neutral": "CLARIFY: ekher 10 iyem mn hal shaher?"
+   },
+   {
+    "man": "CLARIFY: aya shaher azdak?",
+    "woman": "CLARIFY: aya shaher azdik?",
+    "neutral": "CLARIFY: aya shaher bel zabt?"
    }
   ],
   "SMALLTALK": {

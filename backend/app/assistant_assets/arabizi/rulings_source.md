@@ -175,3 +175,8 @@ Corrections Christina gave on drafted Arabizi questions (2026-11-14):
   She approved (decision, 2026-11-26): a spending question with "lezem" (advice) and no period is answered over all
   receipts, like the same question without "lezem"; "**adesh sert def3a**" = so far (all receipts); "**aday 3am esrof
   3a X**" (habitual) = per month on average, as b08 "3adatan aday bedfa3".
+- (2026-11-26, her round-2 review of ft6 batch 1) Request verbs: book = **7jezle / hjezle** (not e7jezle / ehjezle;
+  "fik te7jezle" fine); pay = **dfa3le** (not edfa3le; "tedfa3le", "edfa3 ... 3anne" fine); send = b3atle / eb3atle;
+  transfer = 7awelle / 7awele (whish); call = **de2 la X / tetesel / totosil / tosil bi** (never ettesel); rent =
+  **ajar**; tonight = **aashie**. **Never write a request that pre-assumes the refusal** ("ma fik tedfa3le el EDL, bas
+  how much…", "iza ma fik …, at least …"): "who speaks like that". People just ask the request and add the question.
