@@ -1,0 +1,146 @@
+{
+ "about": "The answer step for her chat's turns whose answer sentence went wrong (C3, 2026-11-26). The SQL is the turn's key; `must` is what the answer has to state; `reference` passes every check.",
+ "answers": [
+  {
+   "id": "HA09",
+   "user": "T1",
+   "question": "aday sarafet bi Sushi Co w shu jebet",
+   "language": "arabizi",
+   "gender": "woman",
+   "sql": "SELECT item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Sushi Co'",
+   "must": [
+    "$135.90",
+    "Sushi Co",
+    "fries",
+    "pizza"
+   ],
+   "reference": "Sarafte $135.90 3and Sushi Co, 3ala fries w pizza.",
+   "behaviour": "two parts: the total and what was bought"
+  },
+  {
+   "id": "HA10",
+   "user": "T1",
+   "question": "what did i buy in sushi co",
+   "language": "en",
+   "gender": "woman",
+   "sql": "SELECT item_name, currency, line_total FROM purchases WHERE vendor = 'Sushi Co'",
+   "must": [
+    "Sushi Co",
+    "fries",
+    "pizza"
+   ],
+   "reference": "At Sushi Co you bought fries and pizza.",
+   "behaviour": "every item, not the most expensive"
+  },
+  {
+   "id": "HA19",
+   "user": "T1",
+   "question": "mn jeme3tein la halae",
+   "language": "arabizi",
+   "gender": "woman",
+   "sql": "SELECT item_name, currency, line_total FROM purchases WHERE receipt_date > CURRENT_DATE - 14 AND receipt_date <= CURRENT_DATE",
+   "must": [
+    "cake",
+    "cheese",
+    "fries",
+    "fuel",
+    "gym membership",
+    "mouthwash",
+    "pasta",
+    "pizza",
+    "shower gel",
+    "soda",
+    "spaghetti",
+    "streaming subscription",
+    "taxi ride",
+    "watermelon"
+   ],
+   "reference": "Bel jem3ten el ekhrin jebte: cake, cheese, fries, fuel, gym membership, mouthwash, pasta, pizza, shower gel, soda, spaghetti, streaming subscription, taxi ride w watermelon.",
+   "behaviour": "the whole list (18 rows)"
+  },
+  {
+   "id": "HA21",
+   "user": "T1",
+   "question": "and what else other than pizza and gym membership",
+   "language": "en",
+   "gender": "woman",
+   "sql": "SELECT item_name, currency, line_total FROM purchases WHERE receipt_date > CURRENT_DATE - 14 AND receipt_date <= CURRENT_DATE AND item_name NOT IN ('pizza', 'gym membership')",
+   "must": [
+    "cake",
+    "cheese",
+    "fries",
+    "fuel",
+    "mouthwash",
+    "pasta",
+    "shower gel",
+    "soda",
+    "spaghetti",
+    "streaming subscription",
+    "taxi ride",
+    "watermelon"
+   ],
+   "reference": "Besides those, you bought cake, cheese, fries, fuel, mouthwash, pasta, shower gel, soda, spaghetti, streaming subscription, taxi ride and watermelon.",
+   "behaviour": "the rest of the list"
+  },
+  {
+   "id": "HA37",
+   "user": "T1",
+   "question": "aday sarafet Bi Cafe Younes",
+   "language": "arabizi",
+   "gender": "woman",
+   "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'Cafe Younes' GROUP BY currency",
+   "must": [
+    "Cafe Younes",
+    "$121.30",
+    "8,214,000 LBP"
+   ],
+   "reference": "Sarafte 8,214,000 LBP w $121.30 3and Cafe Younes, ya3ne ta2riban $213.08 bel majmou3.",
+   "behaviour": "the shop's own name (not 'Bi Cafe Younes')"
+  },
+  {
+   "id": "HA61",
+   "user": "T1",
+   "question": "shu jebet mn hm",
+   "language": "arabizi",
+   "gender": "woman",
+   "sql": "SELECT item_name, currency, line_total FROM purchases WHERE vendor = 'H&M'",
+   "must": [
+    "H&M|hm",
+    "shoes",
+    "socks"
+   ],
+   "reference": "Mn H&M jebte shoes ($91.65) w socks ($4.80).",
+   "behaviour": "every item at a shop"
+  },
+  {
+   "id": "HA63",
+   "user": "T1",
+   "question": "mn ABC?",
+   "language": "arabizi",
+   "gender": "woman",
+   "sql": "SELECT item_name, currency, line_total FROM purchases WHERE vendor = 'ABC'",
+   "must": [
+    "ABC",
+    "bed sheets",
+    "perfume",
+    "socks"
+   ],
+   "reference": "Mn ABC jebte bed sheets ($22.65), perfume ($94.35) w socks ($10.00).",
+   "behaviour": "every item at the shop, nothing made up about another shop"
+  },
+  {
+   "id": "HA71",
+   "user": "T1",
+   "question": "w el weekend?",
+   "language": "arabizi",
+   "gender": "woman",
+   "sql": "SELECT item_name, currency, line_total FROM purchases WHERE receipt_date >= '2026-11-21' AND receipt_date < '2026-11-23'",
+   "must": [
+    "fuel",
+    "streaming subscription"
+   ],
+   "reference": "Bel weekend jebte fuel (4,211,000 LBP) w streaming subscription ($10.35).",
+   "behaviour": "the weekend, not 'mbere7'"
+  }
+ ]
+}
