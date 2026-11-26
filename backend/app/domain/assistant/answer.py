@@ -95,8 +95,28 @@ def result_numbers(rows: Sequence[Sequence[object]]) -> list[Decimal]:
     return found
 
 
+PART_COLUMN = "part"  # two questions in one query: which question a row answers (2026-11-26)
+
+
 def column_totals(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> dict[str, Decimal]:
-    """The total of each numeric column over two or more rows, exactly (rounded only when shown)."""
+    """The total of each numeric column over two or more rows, exactly (rounded only when shown). With a `part`
+    column, each part is totalled on its own ("amount_usd (Carrefour)"), never two questions' numbers together."""
+    if PART_COLUMN not in columns:
+        return _totals(columns, rows)
+    index = list(columns).index(PART_COLUMN)
+    totals: dict[str, Decimal] = {}
+    for part in dict.fromkeys(row[index] for row in rows):
+        for name, total in _totals(columns, [row for row in rows if row[index] == part]).items():
+            totals[f"{name} ({part})"] = total
+    return totals
+
+
+def is_usd_total(name: str) -> bool:
+    """Is this column total in USD (the combined total the answer step is given)?"""
+    return name.split(" (", 1)[0].endswith("_usd")
+
+
+def _totals(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> dict[str, Decimal]:
     totals: dict[str, Decimal] = {}
     if len(rows) < 2:
         return totals

@@ -395,7 +395,7 @@ class AssistantService:
             question,
             result.columns,
             result.rows,
-            {name: total for name, total in totals.items() if name.endswith("_usd")},  # the combined USD total
+            {name: total for name, total in totals.items() if answers.is_usd_total(name)},  # the combined USD total
             None if receipt_ids is None else len(receipt_ids),
             result.truncated,
             today,
