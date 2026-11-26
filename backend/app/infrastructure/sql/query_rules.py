@@ -449,8 +449,10 @@ def _names_today(asked: str, today: date) -> bool:
     return any(_mentions(asked, word) for word in words)
 
 
-# "mn shahrein" alone is the month two months ago, not the last two months (her ruling, 2026-11-25). Months only:
-# weeks and years ("mn jem3ten", "mn sene") wait for her word.
+# "mn shahrein" alone is the month two months ago, not the last two months (her ruling, 2026-11-25), and "mn jem3ten"
+# alone the week two weeks ago (her ruling, 2026-11-26). Years ("mn sene") are not decided.
+_TWO_WEEKS = ("jem3ten", "jem3tein", "jem3tain", "jeme3ten", "jeme3tein", "jeme3tain", "jim3ten", "jim3tein")
+_WEEKS_WORD = r"(?:jema3|jma3|jemaa|asabi3|weeks)"
 _TWO_MONTHS = ("shahrein", "shahrain", "shahren", "shahreyn", "shahrayn", "chahrein", "chahrain", "shahrin")
 _MONTH_COUNTS = {"tlet": 3, "tlat": 3, "arba3": 4, "arba3t": 4, "arbaa": 4, "khams": 5, "5ams": 5, "set": 6, "sit": 6,
                  "sab3": 7, "saba3": 7, "tmen": 8, "tmn": 8, "tes3": 9, "tisa3": 9, "3asher": 10, "3ashr": 10}
@@ -476,20 +478,42 @@ def months_ago(question: str) -> int | None:
     return count if 2 <= count <= 11 else None
 
 
+def weeks_ago(question: str) -> int | None:
+    """N for a bare "mn jem3ten" / "mn 3 jema3" (the week N weeks ago), None for anything else ("mn jem3ten la hala2",
+    "ekher jem3ten": the last N weeks)."""
+    text = " ".join(re.findall(r"[a-z0-9']+", question.lower()))
+    if _UP_TO_NOW.search(text):
+        return None
+    if re.search(rf"(?<![a-z0-9]){_FROM} (?:{'|'.join(_TWO_WEEKS)})(?![a-z0-9])", text):
+        return 2
+    found = re.search(rf"(?<![a-z0-9]){_FROM} (\d{{1,2}}|{'|'.join(_MONTH_COUNTS)}) {_WEEKS_WORD}(?![a-z0-9])", text)
+    if found is None:
+        return None
+    count = int(found.group(1)) if found.group(1).isdigit() else _MONTH_COUNTS[found.group(1)]
+    return count if 2 <= count <= 8 else None
+
+
 def _check_months_ago(sql: str, question: str, today: date) -> None:
+    """A bare "mn shahrein" / "mn jem3ten" must be that one month or week (months_ago, weeks_ago)."""
     from app.infrastructure.sql.query_facts import read_facts
 
-    count = months_ago(question)
-    if count is None:
+    if (count := months_ago(question)) is not None:
+        months = today.year * 12 + today.month - 1 - count
+        start = date(months // 12, months % 12 + 1, 1)
+        end = _next_month(start)
+        unit, named = "month", f"{_MONTHS[start.month - 1]} {start.year}"
+    elif (count := weeks_ago(question)) is not None:
+        start = today - timedelta(days=today.weekday() + 7 * count)
+        end = start + timedelta(days=7)
+        last = end - timedelta(days=1)
+        first = f"{start.day} {_MONTHS[start.month - 1]}" if start.month != last.month else str(start.day)
+        unit, named = "week", f"{first} to {last.day} {_MONTHS[last.month - 1]} {last.year}"
+    else:
         return
-    months = today.year * 12 + today.month - 1 - count
-    start = date(months // 12, months % 12 + 1, 1)
-    end = _next_month(start)
-    period = read_facts(sql, today).period
-    if period != (start, end - timedelta(days=1)):
+    if read_facts(sql, today).period != (start, end - timedelta(days=1)):
         raise QueryRejected(
-            f"'mn' with {count} months and nothing after it is the month {count} months ago ({_MONTHS[start.month - 1]}"
-            f" {start.year}), not the last {count} months: use receipt_date >= '{start}' AND receipt_date < '{end}'"
+            f"'mn' with {count} {unit}s and nothing after it is the {unit} {count} {unit}s ago ({named}), not the last "
+            f"{count} {unit}s: use receipt_date >= '{start}' AND receipt_date < '{end}'"
         )
 
 

@@ -305,6 +305,35 @@ def test_only_the_new_question_says_mn_shahrein():  # an earlier question's "mn 
     dates_checked(OCTOBER_2026, "aday sarafet mn shahrein\nw el shaher el madi?")
 
 
+# "mn jem3ten" alone is the week two weeks ago, like "mn shahrein" (her ruling, 2026-11-26). Weeks start on Monday,
+# as date_trunc('week') does: today, Tuesday 3 November 2026, is in the week of 2 November.
+LAST_TWO_WEEKS = "receipt_date >= CURRENT_DATE - INTERVAL '2 weeks' AND receipt_date <= CURRENT_DATE"
+WEEK_OF_19_OCTOBER = "receipt_date >= '2026-10-19' AND receipt_date < '2026-10-26'"
+
+
+@pytest.mark.parametrize("asked", ["aday sarafet mn jem3ten?", "shu jebet men jeme3tein", "adde dafa3et mn jem3ten"])
+def test_mn_jem3ten_alone_is_the_week_two_weeks_ago(asked):
+    with pytest.raises(QueryRejected, match="the week 2 weeks ago \\(19 to 25 October 2026\\), not the last 2 weeks: "
+                                            "use receipt_date >= '2026-10-19' AND receipt_date < '2026-10-26'"):  # fmt: skip
+        dates_checked(LAST_TWO_WEEKS, asked)
+    dates_checked(WEEK_OF_19_OCTOBER, asked)
+    dates_checked("receipt_date >= date_trunc('week', CURRENT_DATE) - INTERVAL '2 weeks' AND receipt_date < "
+                  "date_trunc('week', CURRENT_DATE) - INTERVAL '1 week'", asked)  # fmt: skip
+
+
+def test_mn_three_weeks_alone_is_that_week():
+    with pytest.raises(QueryRejected, match="the week 3 weeks ago \\(12 to 18 October 2026\\)"):
+        dates_checked(LAST_TWO_WEEKS, "shu jebet mn tlet jema3?")
+    dates_checked("receipt_date >= '2026-10-12' AND receipt_date < '2026-10-19'", "shu jebet mn 3 jema3?")
+
+
+@pytest.mark.parametrize("asked", ["aday sarafet mn jem3ten la hala2", "aday sarafet ekher jem3ten",
+                                   "aday sarafet bel jem3ten el ekhrin", "how much did I spend in the last 2 weeks",
+                                   "aday sarafet hal jem3ten"])  # fmt: skip
+def test_the_last_two_weeks_are_left_alone(asked):
+    dates_checked(LAST_TWO_WEEKS, asked)
+
+
 # --- What the query looked at, shown under the answer (approved 2026-11-14). Today is Tuesday 3 November 2026. ---
 
 THIS_MONTH_SQL = ("receipt_date >= date_trunc('month', CURRENT_DATE) "

@@ -309,3 +309,73 @@ def test_leak_check_finds_copies_and_long_shared_runs(tmp_path):
                     'Reply: SELECT 1\\n\\nQuestion: two\\nReply:"}, {"role": "assistant", "content": "SELECT 2"}]}\n',
                     encoding="utf-8")  # fmt: skip
     assert ft5_leak.training_questions(tmp_path) == ["one", "two"]
+
+
+# --- her key fixes (approved 2026-11-26), kept outside the frozen files ---
+
+KEY_FIXES = ft5_sets.load_key_fixes()
+APPROVED_FIXES = {("chats", "C05.1"), ("chats", "C05.2"), ("chats", "C27.1"), ("behaviours", "B26"),
+                  ("behaviours", "B32"), ("behaviours", "K19"), ("behaviours", "K01"), ("behaviours", "B47"),
+                  ("chats", "C26.3"), ("chats", "C31.2"), ("old155", "Q147")}  # fmt: skip
+
+
+def test_key_fixes_are_exactly_the_approved_ones():
+    assert set(KEY_FIXES) == APPROVED_FIXES
+    assert ft5_sets.KEY_FIXES_FILE.name not in {p.name for p in ft5_sets.SET_FILES}  # never part of the freeze
+
+
+def test_key_fixes_point_at_real_questions_and_are_safe():
+    by_id = {("chats", t.id): t for t in TURNS} | {("behaviours", q.id): q for q in BEHAVIOURS}
+    plans = {key: make_test_user(user, CATALOGUE) for key, user in USERS.items()}
+    categories = set(CATALOGUE.default_categories) | set(CATALOGUE.private_categories) | set(VIEW_CATEGORIES)
+    for key, extra in KEY_FIXES.items():
+        if key[0] == "old155":
+            assert all(a.sql is None for a in extra), key  # the old set is rescored from its saved replies
+            continue
+        question = by_id[key]
+        plan = plans[question.user]
+        known = set(plan.shops) | set(plan.items) | categories | {"USD", "LBP", "month"}
+        for accepted in extra:
+            SqlGlotGuard().check(accepted.sql)
+            assert accepted not in question.accept, key
+            for literal in _literals(accepted.sql):
+                assert re.fullmatch(r"\d{4}-\d{2}-\d{2}|\d+( (day|week|month|year)s?)?", literal) or literal in known, (key, literal)
+
+
+def test_with_key_fixes_adds_after_the_frozen_accepts():
+    question = next(q for q in BEHAVIOURS if q.id == "K19")
+    fixed = ft5_sets.with_key_fixes(question, "behaviours", KEY_FIXES)
+    assert fixed.accept[: len(question.accept)] == question.accept  # the expected stand-in still answers the gold
+    assert fixed.accept[len(question.accept):] == KEY_FIXES[("behaviours", "K19")]
+    assert ft5_sets.with_key_fixes(question, "chats", KEY_FIXES) is question  # fixes are per set
+    other = next(q for q in BEHAVIOURS if q.id == "K03")
+    assert ft5_sets.with_key_fixes(other, "behaviours", KEY_FIXES) is other
+
+
+def test_how_often_fixes_only_round_the_frozen_key():
+    by_id = {("chats", t.id): t for t in TURNS} | {("behaviours", q.id): q for q in BEHAVIOURS}
+    for key in [("chats", "C05.1"), ("chats", "C05.2"), ("chats", "C27.1"), ("behaviours", "B26"),
+                ("behaviours", "B32")]:  # fmt: skip
+        (fix,) = KEY_FIXES[key]
+        frozen = by_id[key].accept[0].sql
+        assert fix.sql == frozen.replace("SELECT COUNT(DISTINCT receipt_id) / 3.0",
+                                         "SELECT ROUND(COUNT(DISTINCT receipt_id) / 3.0, 1)"), key  # fmt: skip
+
+
+def test_a_key_fix_needs_its_reason(tmp_path):
+    path = tmp_path / "fixes.json"
+    path.write_text('{"fixes": [{"set": "chats", "id": "C05.1", "also": [{"reply": "REPLY"}]}]}', encoding="utf-8")
+    with pytest.raises(SetError):
+        ft5_sets.load_key_fixes(path)
+    path.write_text('{"fixes": [{"set": "nope", "id": "C05.1", "why": "x", "also": [{"reply": "REPLY"}]}]}',
+                    encoding="utf-8")  # fmt: skip
+    with pytest.raises(SetError):
+        ft5_sets.load_key_fixes(path)
+
+
+def test_a_question_is_fixed_only_once(tmp_path):
+    path = tmp_path / "fixes.json"
+    one = '{"set": "chats", "id": "C05.1", "why": "x", "also": [{"reply": "REPLY"}]}'
+    path.write_text(f'{{"fixes": [{one}, {one}]}}', encoding="utf-8")
+    with pytest.raises(SetError):
+        ft5_sets.load_key_fixes(path)

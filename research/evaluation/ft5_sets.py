@@ -243,6 +243,34 @@ def rejected_in(text: str) -> list[str]:
     return [word for word in REJECTED if re.search(rf"(?<!\w){re.escape(word)}(?!\w)", lowered)]
 
 
+# --- key fixes (never part of the freeze) ---
+
+KEY_FIXES_FILE = DATA_DIR / "ft5_key_fixes.json"
+KEY_FIX_SETS = ("chats", "names", "behaviours", "old155")  # "chats" covers the free-running pass too
+
+
+def load_key_fixes(path: Path = KEY_FIXES_FILE) -> dict[tuple[str, str], tuple[Accepted, ...]]:
+    """(set, question id) -> the extra answers her key fixes accept (approved 2026-11-26)."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    fixes: dict[tuple[str, str], tuple[Accepted, ...]] = {}
+    for entry in data["fixes"]:
+        key = (entry["set"], entry["id"])
+        if entry["set"] not in KEY_FIX_SETS:
+            raise SetError(f"{entry['id']}: unknown set {entry['set']}")
+        if key in fixes:
+            raise SetError(f"{entry['id']}: fixed twice")
+        if not entry.get("why") or not entry.get("also"):
+            raise SetError(f"{entry['id']}: a key fix needs its reason and at least one accepted answer")
+        fixes[key] = tuple(_accepted_ft5(item) for item in entry["also"])
+    return fixes
+
+
+def with_key_fixes(question: PilotQuestion, set_name: str, fixes: dict[tuple[str, str], tuple[Accepted, ...]]):
+    """The question with its fixes accepted too, after its own accepts (so the expected stand-in is unchanged)."""
+    extra = fixes.get((set_name, question.id), ())
+    return replace(question, accept=question.accept + extra) if extra else question
+
+
 # --- freezing ---
 
 
