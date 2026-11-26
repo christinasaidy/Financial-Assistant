@@ -110,6 +110,21 @@ def test_the_forms_batch_2_found_name_their_screen(asked, line):
     assert app_messages.receipt_screen(asked) == line
 
 
+@pytest.mark.parametrize("asked, line", [
+    ("sajele 25$ benzine mbere7", ARABIZI.scan),
+    ("fik tzedle hal fatoura?", ARABIZI.scan),
+    ("7otoli fatourit el sushi li akalto mbere7", ARABIZI.scan),
+    ("hoteli fatourit el sushi li akalto lyom", ARABIZI.scan),
+    ("3adele el fatoura li zedta mbere7", ARABIZI.receipts),
+    ("m7i el fatoura taba3 Dunkin", ARABIZI.receipts),
+    ("sahih el fatoura taba3 O&C, ken fiya 3 kyes msh 2", ARABIZI.receipts),
+    ("lghi ekher fatoura sajalta", ARABIZI.receipts),
+    ("ghayerle el fatoura taba3 Toters, w adesh sarafet 3and Toters hal shaher?", ARABIZI.receipts),
+])  # fmt: skip
+def test_her_own_request_forms_name_their_screen(asked, line):  # her batch 2 review, 2026-11-26
+    assert app_messages.receipt_screen(asked) == line
+
+
 @pytest.mark.parametrize("asked", ["how much did my spending change on my Spinneys receipts?",
                                    "how did prices change across receipts", "add up receipts this month",
                                    "3edele el fwatir li 3ande", "tzid el masrouf 3al akel barra?"])  # fmt: skip

@@ -65,14 +65,15 @@ _BUDGET = _words("budget", "budgets", "mizaniye", "mizeniye", "limit")
 _RECEIPT = _words("fatoura", "fatoure", "fatura", "fatourti", "fatourte", "fwatir", "fwetir", "fwatire", "fawatir",
                   "fawetir", "fawatire", "receipt", "receipts", "facture", "factures", "fetoura", "fatourit",
                   "fetourit")  # fmt: skip
-# ft6 batch 2 (2026-11-26) added the forms the first lists missed: hotele, tzidle, sajel, 3adelle, tshil...
+# ft6 batch 2 (2026-11-26) added the forms the first lists missed: hotele, tzidle, sajel, 3adelle, tshil..., and
+# her own: sajele, tzedle, 7otoli, hoteli, 3adele, m7i, sahih, lghi, ghayerle.
 _ADD = _words("zid", "zeed", "zidle", "zedle", "zidli", "zedli", "zidla", "7ot", "7et", "7ote", "7otle", "7otele",
               "7otli", "7otta", "7ota", "fawit", "fawet", "fawwit", "fawwet", "fawitle", "fawetle", "dakhel",
-              "dakhil", "hotele", "hotle", "tzidle", "tzid", "sajel", "sajjel")  # fmt: skip
-_ADD_ALONE = _words("scan", "scanne", "scanner", "upload", "sajelle", "sajjelle", "sajelli", "sajjelli")
+              "dakhil", "hotele", "hotle", "tzidle", "tzid", "sajel", "sajjel", "sajele", "tzedle", "7otoli", "hoteli")  # fmt: skip
+_ADD_ALONE = _words("scan", "scanne", "scanner", "upload", "sajelle", "sajjelle", "sajelli", "sajjelli", "sajele")
 _CHANGE = _words("ghayer", "ghayyer", "ghayir", "ghayyir", "ghayera", "ghayyera", "shil", "sheel", "shile", "shille",
                  "shele", "shila", "ma7e", "ma7i", "em7e", "im7e", "3adel", "3addel", "sa7e7", "sa77e7", "3adelle",
-                 "tshil", "tshile")  # fmt: skip
+                 "tshil", "tshile", "3adele", "m7i", "sahih", "lghi", "ghayerle")  # fmt: skip
 # English verbs said in Arabizi ("ta3mel add la hal fatoura", "badi edit la fatourit Toters", "delete hal fatoura"):
 # only right before la / hal, and only with a receipt word. "add" and "upload" never join _ADD: "Add up ... receipts".
 _LA_ADD = re.compile(r"(?<![a-z0-9])(?:add|upload|scan) (?:la|hal)(?![a-z0-9])")
