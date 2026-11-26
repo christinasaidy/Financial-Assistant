@@ -83,3 +83,35 @@ def test_asking_about_the_past_names_no_screen(asked):
                                    "By what percent did my shop receipts change this month from last month?"])
 def test_add_up_and_a_change_in_spending_name_no_screen(asked):  # 26 training questions matched before the fix
     assert app_messages.receipt_screen(asked) is None
+
+
+# --- the natural forms ft6 batch 2 found the first lists missed (2026-11-26) ---
+
+
+@pytest.mark.parametrize("asked, line", [
+    ("baddi zid fatourit Spinneys taba3 mbere7", ARABIZI.scan),
+    ("fik tzidle hal fatoura?", ARABIZI.scan),
+    ("hotele hal fatoura please", ARABIZI.scan),
+    ("badi sajel fatoura jdide", ARABIZI.scan),
+    ("fik ta3mel add la hal fatoura?", ARABIZI.scan),
+    ("badi a3mel add la fatourit Spinneys taba3 mbere7", ARABIZI.scan),
+    ("zedle fetourit Dunkin taba3 lyom", ARABIZI.scan),
+    ("add my last receipt from Spinneys", ENGLISH.scan),
+    ("please add a new receipt from Total", ENGLISH.scan),
+    ("ghayer el total taba3 fatourit Uber", ARABIZI.receipts),
+    ("3adelle el fatoura li zedta mbere7", ARABIZI.receipts),
+    ("badi edit la fatourit Toters", ARABIZI.receipts),
+    ("fik tshil fatourit Dunkin li 7atayta ghalat?", ARABIZI.receipts),
+    ("delete hal fatoura pls", ARABIZI.receipts),
+    ("Change the total on my Spinneys receipt to $14", ENGLISH.receipts),
+    ("Delete my last receipt", ENGLISH.receipts),
+])  # fmt: skip
+def test_the_forms_batch_2_found_name_their_screen(asked, line):
+    assert app_messages.receipt_screen(asked) == line
+
+
+@pytest.mark.parametrize("asked", ["how much did my spending change on my Spinneys receipts?",
+                                   "how did prices change across receipts", "add up receipts this month",
+                                   "3edele el fwatir li 3ande", "tzid el masrouf 3al akel barra?"])  # fmt: skip
+def test_the_wider_forms_still_leave_spending_questions_alone(asked):
+    assert app_messages.receipt_screen(asked) is None

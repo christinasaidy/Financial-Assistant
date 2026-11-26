@@ -374,6 +374,11 @@ _ARABIZI = frozenset({
     "badi", "badde", "bade", "baddi", "bede", "fatoura", "fatura", "fwatir", "fwetir", "fawatir", "hayda", "hayde",
     "heda", "hede", "fie", "fiye", "fini", "zid", "zidle", "zedle", "fawit", "fawet", "shil", "ma7e", "ghayyer",
     "ghayer", "eendak",
+    # 2026-11-26, ft6 batch 2's requests ("fik tshil fatourit Dunkin?" read as English): 5 more of 15,657 training
+    # questions right, 0 wrong.
+    "fik", "fike", "tshil", "tshile", "fatourit", "fetoura", "fetourit", "tzidle", "tzid", "hotele", "hotle", "sajel",
+    "sajjel", "3adelle", "dfa3le", "7jezle", "hjezle", "zakerne", "b3atle", "eb3atle", "7awelle", "7awele",
+    "tetloble", "totlobli",
 })  # fmt: skip
 
 

@@ -63,18 +63,31 @@ _BUDGET = _words("budget", "budgets", "mizaniye", "mizeniye", "limit")
 # zedle, 7ot / 7otele, shil, ma7e, ghayyer, "7ot hal fatoura", "shil hal fatoura"). A verb counts only next to a
 # receipt word, so "tab zid kanoun el awal kamen" or "shil el Netflix mn el total" point nowhere.
 _RECEIPT = _words("fatoura", "fatoure", "fatura", "fatourti", "fatourte", "fwatir", "fwetir", "fwatire", "fawatir",
-                  "fawetir", "fawatire", "receipt", "receipts", "facture", "factures")  # fmt: skip
+                  "fawetir", "fawatire", "receipt", "receipts", "facture", "factures", "fetoura", "fatourit",
+                  "fetourit")  # fmt: skip
+# ft6 batch 2 (2026-11-26) added the forms the first lists missed: hotele, tzidle, sajel, 3adelle, tshil...
 _ADD = _words("zid", "zeed", "zidle", "zedle", "zidli", "zedli", "zidla", "7ot", "7et", "7ote", "7otle", "7otele",
               "7otli", "7otta", "7ota", "fawit", "fawet", "fawwit", "fawwet", "fawitle", "fawetle", "dakhel",
-              "dakhil")  # fmt: skip
+              "dakhil", "hotele", "hotle", "tzidle", "tzid", "sajel", "sajjel")  # fmt: skip
 _ADD_ALONE = _words("scan", "scanne", "scanner", "upload", "sajelle", "sajjelle", "sajelli", "sajjelli")
 _CHANGE = _words("ghayer", "ghayyer", "ghayir", "ghayyir", "ghayera", "ghayyera", "shil", "sheel", "shile", "shille",
-                 "shele", "shila", "ma7e", "ma7i", "em7e", "im7e", "3adel", "3addel", "sa7e7", "sa77e7")  # fmt: skip
+                 "shele", "shila", "ma7e", "ma7i", "em7e", "im7e", "3adel", "3addel", "sa7e7", "sa77e7", "3adelle",
+                 "tshil", "tshile")  # fmt: skip
+# English verbs said in Arabizi ("ta3mel add la hal fatoura", "badi edit la fatourit Toters", "delete hal fatoura"):
+# only right before la / hal, and only with a receipt word. "add" and "upload" never join _ADD: "Add up ... receipts".
+_LA_ADD = re.compile(r"(?<![a-z0-9])(?:add|upload|scan) (?:la|hal)(?![a-z0-9])")
+_LA_CHANGE = re.compile(r"(?<![a-z0-9])(?:delete|edit|remove) (?:la|hal)(?![a-z0-9])")
 # English verbs count only with the receipt as their object: "add a receipt", "delete my receipt" (not "add up the
 # quantities on my receipts" or "did my shop receipts change", 26 training questions; not "save": save money).
-_OBJECT = r"(?: (?:a|an|my|this|that|the|new|another|one|la|el|l))? (?:receipt|receipts|fatoura|fwatir|facture)"
-_ADD_ENGLISH = re.compile(rf"(?<![a-z0-9])(?:add|put|enter|record|insert){_OBJECT}(?![a-z0-9])")
-_CHANGE_ENGLISH = re.compile(rf"(?<![a-z0-9])(?:delete|remove|edit|change|fix|correct){_OBJECT}(?![a-z0-9])")
+# Up to two small words between ("add a new receipt", "delete my last receipt"); changing may name what changes and
+# the shop ("change the total on my Spinneys receipt"), never any five words ("did my spending change on my receipts").
+_DETERMINER = r"(?: (?:a|an|my|this|that|the|new|another|one|la|el|l|hal|last|[a-z0-9]+'s))"
+_RECEIPT_WORD = r" (?:receipt|receipts|fatoura|fwatir|facture)"
+_ADD_ENGLISH = re.compile(rf"(?<![a-z0-9])(?:add|put|enter|record|insert){_DETERMINER}{{0,2}}{_RECEIPT_WORD}(?![a-z0-9])")
+_CHANGE_ENGLISH = re.compile(rf"(?<![a-z0-9])(?:delete|remove|edit|change|fix|correct)"
+                             rf"(?: the (?:total|amount|date|price|shop|vendor) (?:on|of|in))?{_DETERMINER}{{0,2}}"
+                             rf"(?: (?!(?:on|in|across|between|from|of|for|at|by|per|over|to)(?![a-z0-9]))[a-z0-9]+)?"
+                             rf"{_RECEIPT_WORD}(?![a-z0-9])")  # fmt: skip
 # Asking about the past is a question, not a request: "how many receipts did I add / scan this month?".
 _PAST = re.compile(r"(?<![a-z0-9])(did|have|has|had) (i|you|we) (ever )?(add|scan|upload|enter|record|put|delete|remove|"
                    r"edit|change)(?![a-z0-9])")
@@ -101,9 +114,10 @@ def receipt_screen(question: str) -> str | None:
     messages, text = for_question(question), fold(question)
     if _PAST.search(text):
         return None
-    if (_RECEIPT.search(text) and _CHANGE.search(text)) or _CHANGE_ENGLISH.search(text):
+    receipt = _RECEIPT.search(text)
+    if (receipt and (_CHANGE.search(text) or _LA_CHANGE.search(text))) or _CHANGE_ENGLISH.search(text):
         return messages.receipts
-    if (_RECEIPT.search(text) and _ADD.search(text)) or _ADD_ENGLISH.search(text) or _ADD_ALONE.search(text):
+    if (receipt and (_ADD.search(text) or _LA_ADD.search(text))) or _ADD_ENGLISH.search(text) or _ADD_ALONE.search(text):
         return messages.scan
     return None
 
