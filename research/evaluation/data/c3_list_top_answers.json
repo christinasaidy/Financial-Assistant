@@ -1,0 +1,481 @@
+{
+ "about": "C3 set 2's answer items, list vs top (written 2026-11-26 by the examiner, blind). The same format as ft5_answers.json (ft5_sets.load_answers reads it). Each list item's gold returns 6 to 29 rows and 'must' holds every row's name (her rule: the answer names every row; a summary or 'the top' is wrong). LA21 / LA22 are the list sides of the priciest / cheapest pairs; LA23 is the price of one item at one shop (one row, so it is not held to 6-29). 'reference' passes every check. NEVER copy these into training.",
+ "answers": [
+  {
+   "id": "LA01",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "aya ma7alet rehet 3alayon bi ab?",
+   "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-08-01' AND receipt_date < '2026-09-01' GROUP BY vendor ORDER BY visits DESC",
+   "behaviour": "a list of shops (visits)",
+   "must": [
+    "Dunkin",
+    "Bou Khalil",
+    "Burger House",
+    "Coop",
+    "Coral",
+    "Fitness Lab",
+    "Furn el Hara",
+    "H&M",
+    "IPT",
+    "Maison M",
+    "Bolt",
+    "Vox Cinemas"
+   ],
+   "reference": "Rehte 3a hal ma7alet bi ab: Dunkin, Bou Khalil, Burger House, Coop, Coral, Fitness Lab, Furn el Hara, H&M, IPT, Maison M, Bolt w Vox Cinemas."
+  },
+  {
+   "id": "LA02",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "3edele el mata3em yali akalet 3endon hal sene",
+   "sql": "SELECT vendor, currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category = 'Dining' AND {THIS_YEAR} GROUP BY vendor, currency ORDER BY SUM(amount_usd) DESC",
+   "behaviour": "a list of restaurants (totals)",
+   "must": [
+    "Sushi Co",
+    "Dunkin",
+    "Barista",
+    "Furn el Hara",
+    "Cafe Younes",
+    "Maison M",
+    "Le Poulet",
+    "Burger House",
+    "Hallab",
+    "Sushi Star",
+    "Crepaway",
+    "Zaatar w Zeit"
+   ],
+   "reference": "Akalte 3and hal mata3em hal sene: Sushi Co, Dunkin, Barista, Furn el Hara, Cafe Younes, Maison M, Le Poulet, Burger House, Hallab, Sushi Star, Crepaway w Zaatar w Zeit."
+  },
+  {
+   "id": "LA03",
+   "user": "T1",
+   "gender": "woman",
+   "language": "en",
+   "question": "Which shops did I go to in October?",
+   "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-10-01' AND receipt_date < '2026-11-01' GROUP BY vendor ORDER BY visits DESC",
+   "behaviour": "a list of shops (visits)",
+   "must": [
+    "Coral",
+    "IPT",
+    "Burger House",
+    "Bolt",
+    "Fitness Lab",
+    "Furn el Hara",
+    "H&M",
+    "Maison M",
+    "Pharmacie Nassar",
+    "Sushi Co",
+    "Bou Khalil",
+    "Boucherie Kassab",
+    "Carrefour"
+   ],
+   "reference": "You went to these shops in October: Coral, IPT, Burger House, Bolt, Fitness Lab, Furn el Hara, H&M, Maison M, Pharmacie Nassar, Sushi Co, Bou Khalil, Boucherie Kassab and Carrefour."
+  },
+  {
+   "id": "LA04",
+   "user": "T1",
+   "gender": "woman",
+   "language": "mixed",
+   "question": "shu jebet mn Maison M this year?",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Maison M' AND {THIS_YEAR} ORDER BY receipt_date",
+   "behaviour": "a list of items at a shop",
+   "must": [
+    "bread",
+    "cake",
+    "kaak"
+   ],
+   "reference": "Jebte mn Maison M this year: bread, cake w kaak."
+  },
+  {
+   "id": "LA05",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "3edele shu jebet mn Khoury Home",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Khoury Home' ORDER BY receipt_date",
+   "behaviour": "a list of items at a shop",
+   "must": [
+    "frying pan",
+    "candles",
+    "towels",
+    "bed sheets"
+   ],
+   "reference": "Jebte mn Khoury Home: frying pan, candles, towels w bed sheets."
+  },
+  {
+   "id": "LA06",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "aya ma7allet rehet 3alayon el sene el madye?",
+   "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY vendor ORDER BY visits DESC",
+   "behaviour": "a list of shops (visits)",
+   "must": [
+    "Abou Jihad",
+    "Medco",
+    "Furn el Hara",
+    "Carrefour",
+    "Charcutier Aoun",
+    "Toters",
+    "Happy",
+    "Roadster Diner",
+    "Kababji",
+    "Zaatar w Zeit",
+    "Al Rifai",
+    "Boucherie Kassab",
+    "McDonald's",
+    "ABC",
+    "Hallab",
+    "Zara",
+    "Pharmacie Mazloum",
+    "Pull and Bear",
+    "Sports Experts",
+    "Malak el Tawouk"
+   ],
+   "reference": "Rehet 3a hal ma7alet el sene el madye: Abou Jihad, Medco, Furn el Hara, Carrefour, Charcutier Aoun, Toters, Happy, Roadster Diner, Kababji, Zaatar w Zeit, Al Rifai, Boucherie Kassab, McDonald's, ABC, Hallab, Zara, Pharmacie Mazloum, Pull and Bear, Sports Experts w Malak el Tawouk."
+  },
+  {
+   "id": "LA07",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "wayn rehet bi ekher tlet shhour?",
+   "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date > CURRENT_DATE - INTERVAL '3 months' AND receipt_date <= CURRENT_DATE GROUP BY vendor ORDER BY visits DESC",
+   "behaviour": "a list of shops (visits)",
+   "must": [
+    "Medco",
+    "Furn el Hara",
+    "Abou Jihad",
+    "Toters",
+    "Kababji",
+    "Zara",
+    "Roadster Diner",
+    "Sports Experts",
+    "Zaatar w Zeit",
+    "Pull and Bear",
+    "Al Rifai",
+    "ABC",
+    "Happy",
+    "Carrefour",
+    "Boucherie Kassab"
+   ],
+   "reference": "Bi ekher tlet shhour rehet 3a: Medco, Furn el Hara, Abou Jihad, Toters, Kababji, Zara, Roadster Diner, Sports Experts, Zaatar w Zeit, Pull and Bear, Al Rifai, ABC, Happy, Carrefour w Boucherie Kassab."
+  },
+  {
+   "id": "LA08",
+   "user": "T3",
+   "gender": "not given",
+   "language": "en",
+   "question": "What did I spend on each category last month?",
+   "sql": "SELECT category, currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE {LAST_MONTH} GROUP BY category, currency ORDER BY SUM(amount_usd) DESC",
+   "behaviour": "a list of categories (totals)",
+   "must": [
+    "Transport",
+    "Utilities",
+    "Groceries",
+    "Shopping",
+    "Dining",
+    "Subscriptions"
+   ],
+   "reference": "The spending by category last month: Transport, Utilities, Groceries, Shopping, Dining and Subscriptions."
+  },
+  {
+   "id": "LA09",
+   "user": "T2",
+   "gender": "man",
+   "language": "mixed",
+   "question": "which categories did I spend on bi ayloul?",
+   "sql": "SELECT category, currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY category, currency ORDER BY SUM(amount_usd) DESC",
+   "behaviour": "a list of categories (totals)",
+   "must": [
+    "Utilities",
+    "Groceries",
+    "Transport",
+    "Household",
+    "Dining",
+    "Entertainment",
+    "Shopping",
+    "Health"
+   ],
+   "reference": "Sarafet bi ayloul 3a: Utilities, Groceries, Transport, Household, Dining, Entertainment, Shopping w Health."
+  },
+  {
+   "id": "LA10",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "aymta rehet 3a Medco bi ekher tlet shhour?",
+   "sql": "SELECT receipt_date, vendor FROM receipts WHERE vendor = 'Medco' AND receipt_date > CURRENT_DATE - INTERVAL '3 months' AND receipt_date <= CURRENT_DATE ORDER BY receipt_date",
+   "behaviour": "a list of dates",
+   "must": [
+    "23 October 2026",
+    "28 October 2026",
+    "30 October 2026",
+    "5 November 2026",
+    "9 November 2026",
+    "22 November 2026",
+    "29 November 2026",
+    "3 December 2026",
+    "23 December 2026"
+   ],
+   "reference": "Rehet 3a Medco bi: 23 October 2026, 28 October 2026, 30 October 2026, 5 November 2026, 9 November 2026, 22 November 2026, 29 November 2026, 3 December 2026 w 23 December 2026."
+  },
+  {
+   "id": "LA11",
+   "user": "T3",
+   "gender": "not given",
+   "language": "arabizi",
+   "question": "shu el ghrad li jebta mn Abou Jihad el sene el madye?",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Abou Jihad' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) ORDER BY receipt_date",
+   "behaviour": "a list of items at a shop",
+   "must": [
+    "soda",
+    "biscuits",
+    "labneh",
+    "laban",
+    "popcorn",
+    "coffee",
+    "cucumber",
+    "onion",
+    "chickpeas",
+    "eggplant",
+    "bulgur",
+    "dishwashing liquid",
+    "foul"
+   ],
+   "reference": "El ghrad mn Abou Jihad el sene el madye: soda, biscuits, labneh, laban, popcorn, coffee, cucumber, onion, chickpeas, eggplant, bulgur, dishwashing liquid w foul."
+  },
+  {
+   "id": "LA12",
+   "user": "T3",
+   "gender": "not given",
+   "language": "mixed",
+   "question": "which places did I go to hal sene?",
+   "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND {THIS_YEAR} GROUP BY vendor ORDER BY visits DESC",
+   "behaviour": "a list of shops (visits)",
+   "must": [
+    "Bolt",
+    "Coral",
+    "Abou Jihad",
+    "Hibou",
+    "Boucherie Kassab",
+    "Wooden Bakery",
+    "Glow Paradise",
+    "JouéClub",
+    "Medco",
+    "Sushi Co",
+    "Car Spa",
+    "Foodies",
+    "Barista",
+    "Bou Khalil"
+   ],
+   "reference": "El matare7 hal sene: Bolt, Coral, Abou Jihad, Hibou, Boucherie Kassab, Wooden Bakery, Glow Paradise, JouéClub, Medco, Sushi Co, Car Spa, Foodies, Barista w Bou Khalil."
+  },
+  {
+   "id": "LA13",
+   "user": "T3",
+   "gender": "not given",
+   "language": "arabizi",
+   "question": "shu el mata3em li akalet 3endon bi 2026?",
+   "sql": "SELECT vendor, currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category = 'Dining' AND receipt_date >= '2026-01-01' AND receipt_date < '2027-01-01' GROUP BY vendor, currency ORDER BY SUM(amount_usd) DESC",
+   "behaviour": "a list of restaurants (totals)",
+   "must": [
+    "Roadster Diner",
+    "Barista",
+    "Lakkis",
+    "Glow Paradise",
+    "Starbucks",
+    "Wooden Bakery"
+   ],
+   "reference": "El mata3em bi 2026: Roadster Diner, Barista, Lakkis, Glow Paradise, Starbucks w Wooden Bakery."
+  },
+  {
+   "id": "LA14",
+   "user": "T3",
+   "gender": "not given",
+   "language": "en",
+   "question": "When did I take Bolt this year?",
+   "sql": "SELECT receipt_date, vendor FROM receipts WHERE vendor = 'Bolt' AND {THIS_YEAR} ORDER BY receipt_date",
+   "behaviour": "a list of dates",
+   "must": [
+    "15 January 2027",
+    "22 January 2027",
+    "26 January 2027",
+    "12 February 2027",
+    "17 February 2027",
+    "18 February 2027",
+    "27 February 2027"
+   ],
+   "reference": "The days with a Bolt ride this year: 15 January 2027, 22 January 2027, 26 January 2027, 12 February 2027, 17 February 2027, 18 February 2027 and 27 February 2027."
+  },
+  {
+   "id": "LA15",
+   "user": "T4",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "aya ma7alet rehet 3alayon hal shaher?",
+   "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Spotify') AND {THIS_MONTH} GROUP BY vendor ORDER BY visits DESC",
+   "behaviour": "a list of shops (visits)",
+   "must": [
+    "Medco",
+    "Furn el Hara",
+    "Abou Jihad",
+    "Stories",
+    "Le Charcutier",
+    "Glow Paradise",
+    "O&C"
+   ],
+   "reference": "Rehet 3a hal ma7alet hal shaher: Medco, Furn el Hara, Abou Jihad, Stories, Le Charcutier, Glow Paradise w O&C."
+  },
+  {
+   "id": "LA16",
+   "user": "T4",
+   "gender": "man",
+   "language": "en",
+   "question": "Which restaurants did I eat at last year?",
+   "sql": "SELECT vendor, currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category = 'Dining' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY vendor, currency ORDER BY SUM(amount_usd) DESC",
+   "behaviour": "a list of restaurants (totals)",
+   "must": [
+    "Stories",
+    "Furn el Hara",
+    "Maison M",
+    "Glow Paradise",
+    "Starbucks",
+    "Barbar",
+    "McDonald's"
+   ],
+   "reference": "You ate at these restaurants last year: Stories, Furn el Hara, Maison M, Glow Paradise, Starbucks, Barbar and McDonald's."
+  },
+  {
+   "id": "LA17",
+   "user": "T4",
+   "gender": "man",
+   "language": "mixed",
+   "question": "shu jebet mn Le Charcutier bi kanoun l awal?",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Le Charcutier' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-01-01' ORDER BY receipt_date",
+   "behaviour": "a list of items at a shop",
+   "must": [
+    "bananas",
+    "honey",
+    "pasta",
+    "tea",
+    "bleach",
+    "cocoa",
+    "shampoo",
+    "tahini",
+    "toothbrush",
+    "chickpeas",
+    "garlic",
+    "avocado",
+    "cigarettes",
+    "cucumber",
+    "lentils",
+    "olive oil",
+    "watermelon",
+    "cereal",
+    "ice cream",
+    "juice",
+    "popcorn",
+    "steak"
+   ],
+   "reference": "Jebet mn Le Charcutier bi kanoun l awal: bananas, honey, pasta, tea, bleach, cocoa, shampoo, tahini, toothbrush, chickpeas, garlic, avocado, cigarettes, cucumber, lentils, olive oil, watermelon, cereal, ice cream, juice, popcorn w steak."
+  },
+  {
+   "id": "LA18",
+   "user": "T4",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "shu akalet 3and Barbar el sene el madye?",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Barbar' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) ORDER BY receipt_date",
+   "behaviour": "a list of items at a shop",
+   "must": [
+    "falafel",
+    "tawouk",
+    "shawarma"
+   ],
+   "reference": "Akalet 3and Barbar el sene el madye: falafel, tawouk w shawarma."
+  },
+  {
+   "id": "LA19",
+   "user": "T1",
+   "gender": "woman",
+   "language": "en",
+   "question": "What did I buy at Boucherie Kassab this year?",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Boucherie Kassab' AND {THIS_YEAR} ORDER BY receipt_date",
+   "behaviour": "a list of items at a shop",
+   "must": [
+    "meat",
+    "chicken",
+    "minced meat",
+    "whole chicken"
+   ],
+   "reference": "You bought these at Boucherie Kassab this year: meat, chicken, minced meat and whole chicken."
+  },
+  {
+   "id": "LA20",
+   "user": "T2",
+   "gender": "man",
+   "language": "en",
+   "question": "What did I buy at Al Rifai?",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Al Rifai' ORDER BY receipt_date",
+   "behaviour": "a list of items at a shop",
+   "must": [
+    "almonds",
+    "mixed nuts",
+    "sesame"
+   ],
+   "reference": "You bought these at Al Rifai: almonds, mixed nuts and sesame."
+  },
+  {
+   "id": "LA21",
+   "user": "T3",
+   "gender": "not given",
+   "language": "arabizi",
+   "question": "3edele shu jebet mn ABC",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'ABC' ORDER BY receipt_date",
+   "behaviour": "a list of items at a shop (priciest pair)",
+   "must": [
+    "jacket",
+    "sneakers",
+    "bag",
+    "eyeglasses",
+    "wallet"
+   ],
+   "reference": "El ghrad mn ABC: jacket, sneakers, bag, eyeglasses w wallet."
+  },
+  {
+   "id": "LA22",
+   "user": "T4",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "shu jebet mn 3and Starbucks?",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Starbucks' ORDER BY receipt_date",
+   "behaviour": "a list of items at a shop (cheapest pair)",
+   "must": [
+    "argile",
+    "fresh juice",
+    "cake",
+    "cappuccino"
+   ],
+   "reference": "Jebet mn Starbucks: argile, fresh juice, cake w cappuccino."
+  },
+  {
+   "id": "LA23",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "bi aday jebet el khebez mn Furn el Hara ekher mara?",
+   "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'bread' AND vendor = 'Furn el Hara' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1",
+   "behaviour": "price of one item at one shop (the latest price; not a list, so not 6-29 rows)",
+   "must": [
+    "100,000 LBP",
+    "Furn el Hara",
+    "28 December 2026"
+   ],
+   "reference": "Jebet el khebez b 100,000 LBP mn Furn el Hara ekher mara, bi 28 December 2026."
+  }
+ ]
+}
