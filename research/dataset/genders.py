@@ -426,6 +426,7 @@ SPEAKER_WORDS = (  # (woman, man)
     ("meshtreye", "meshtere"), ("meshtriye", "meshteri"),
     ("3ayshe", "3ayesh"), ("aayshe", "aayesh"),  # living ("3ayesh bi Total"), 2026-11-19
     ("mwa2a3a", "mwa2a3"), ("metwa23a", "metwa2i3"),  # "ma kent mwa2a3a": expecting, 2026-11-20
+    ("rayha", "rayi7"), ("ray7a", "rayih"),  # "sarle msh rayha / rayi7 aa X", not going (ft6 visits, 2026-11-26)
 )  # fmt: skip
 _TO_MAN = {woman: man for woman, man in SPEAKER_WORDS}
 _TO_WOMAN = {man: woman for woman, man in reversed(SPEAKER_WORDS)}  # defe3 -> def3a, 7eses -> 7esa (the first listed)

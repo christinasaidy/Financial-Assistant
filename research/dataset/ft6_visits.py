@@ -3,6 +3,7 @@
     python -m research.dataset.ft6_visits --prepare   # build every SQL gold, run every draft through the app -> jobs.jsonl
     python -m research.dataset.ft6_visits --review    # -> reports/ft6_batch4_review.md (⚠ lines first)
     python -m research.dataset.ft6_visits --audit     # copies, skew, the test-set leak check
+    python -m research.dataset.ft6_visits --replay    # her reviewed lines -> data/ft6/visits_{train,validation}.jsonl
 
 No prompt rule is added for these kinds (her decision, 2026-11-26: the model learns from examples, and every rule
 lengthens the fixed prompt): each kind has ONE SQL shape, used in every line, and enough lines to learn it from.
@@ -31,27 +32,37 @@ RAW_DIR = build.RAW_DIR / "ft6" / "batch4"
 DRAFTS = RAW_DIR / "drafts.txt"
 JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEW_FILE = w.REVIEW_FILE.parent / "ft6_batch4_review.md"
+REVIEWED = RAW_DIR / "reviewed.json"
+SPEC_PREFIX = "ft6-v"  # batch 1's specs are ft6-<id>, and the ids overlap (a01, s01 ...)
 TITLE = "# Fine-tune 6, batch 4: visits by day"
-KINDS = ("dayof", "daysof", "since", "ndays", "daytotals")
+KINDS = ("dayof", "daysof", "since", "sincekind", "ndays", "daytotals")
 # The user's own "I am (not) going": hers rayha, his rayi7 / rayeh (gender_of decides; a neutral user may say either).
-WOMAN_WORDS, MAN_WORDS = ("rayha",), ("rayi7", "rayeh")
-AUDIT_WORDS = ("aya nhar", "aya yom", "aya iyem", "kam nhar", "kam yom", "kam marra", "kam mara", "kam jem3a",
+WOMAN_WORDS, MAN_WORDS = ("rayha", "ray7a"), ("rayi7", "rayih", "rayeh")  # her forms, 2026-11-26
+AUDIT_WORDS = ("jem3a", "jemaa", "jema3", "jme3", "jem3ten", "jeme3tein", "jeme3ten", "kam sene", "ray7a", "rayih",
+               "aya nhar", "aya yom", "aya iyem", "kam nhar", "kam yom", "kam marra", "kam mara", "kam jem3a",
                "kam shaher", "sarle", "rayha", "rayi7", "rayeh", "3edele", "kel nhar", "iyem", "how long", "which day",
                "how many days", "each day")  # fmt: skip
 
 
-def _since(vendor: str) -> str:
-    """Whole calendar months by EXTRACT (the app's guard refuses age()): the months between the two dates, one less
-    when today's day of the month has not reached the last visit's."""
+def _since(view: str, condition: str) -> str:
+    """The one since-shape: the last visit, and the days, whole weeks, whole calendar months and whole years since it.
+    Months and years by EXTRACT (the app's guard refuses age()): the months between the two dates, one less when
+    today's day of the month has not reached the last visit's; the years, one less when today's month and day have
+    not reached the last visit's. A visit is a receipt (from the shop, or from the user's cinemas for the movies)."""
     last = "MAX(receipt_date)"
 
     def part(unit: str, day: str) -> str:
         return f"EXTRACT({unit} FROM {day})"
 
+    def month_day(day: str) -> str:
+        return f"{part('MONTH', day)} * 100 + {part('DAY', day)}"
+
     months = (f"({part('YEAR', 'CURRENT_DATE')} - {part('YEAR', last)}) * 12 + {part('MONTH', 'CURRENT_DATE')} - "
               f"{part('MONTH', last)} - CASE WHEN {part('DAY', 'CURRENT_DATE')} < {part('DAY', last)} THEN 1 ELSE 0 END")
+    years = (f"{part('YEAR', 'CURRENT_DATE')} - {part('YEAR', last)} - CASE WHEN {month_day('CURRENT_DATE')} < "
+             f"{month_day(last)} THEN 1 ELSE 0 END")
     return (f"SELECT {last} AS last_visit, CURRENT_DATE - {last} AS days_since, (CURRENT_DATE - {last}) / 7 AS "
-            f"weeks_since, {months} AS months_since FROM receipts WHERE {vendor}")
+            f"weeks_since, {months} AS months_since, {years} AS years_since FROM {view} WHERE {condition}")
 
 
 def b_dayof(a, p, s, d):
@@ -69,7 +80,19 @@ def b_daysof(a, p, s, d):
 def b_since(a, p, s, d):
     if p:
         raise w.DraftError("since takes no period: it counts from the latest visit to today")
-    return _since(w._shop(a, d))
+    return _since("receipts", w._shop(a, d))
+
+
+def b_sincekind(a, p, s, d):
+    """ "aday sarle ma aam ruh aal movies": the same shape on the user's shops of a kind (the cinemas). Not the
+    cinema-ticket item: the app's word table reads "movies" / "cinema" as the cinema shops, and its meaning check sends
+    an item filter back for "movies" (prepare, 2026-11-26)."""
+    if p:
+        raise w.DraftError("sincekind takes no period: it counts from the latest visit to today")
+    shops = sorted(name for name in d.shops if d.shop(name).kind == a)
+    if not shops:
+        raise w.DraftError(f"user {d.user.number} has no {a} shop")
+    return _since("receipts", f"vendor IN ({', '.join(w.t.quoted(name) for name in shops)})")
 
 
 def b_ndays(a, p, s, d):
@@ -81,9 +104,11 @@ def b_daytotals(a, p, s, d):
             f"{w._w(w._shop(a, d), p)} GROUP BY receipt_date, currency ORDER BY receipt_date")
 
 
-BUILDERS = {"dayof": b_dayof, "daysof": b_daysof, "since": b_since, "ndays": b_ndays, "daytotals": b_daytotals}
+BUILDERS = {"dayof": b_dayof, "daysof": b_daysof, "since": b_since, "sincekind": b_sincekind, "ndays": b_ndays,
+            "daytotals": b_daytotals}
 WHAT = {"dayof": "the latest visit to {a}: its date and weekday", "daysof": "every visit to {a}: date and weekday",
-        "since": "days, weeks and months since the latest visit to {a}", "ndays": "number of different days at {a}",
+        "since": "days, weeks, months and years since the latest visit to {a}",
+        "sincekind": "days, weeks, months and years since the latest visit to a {a} shop", "ndays": "number of different days at {a}",
         "daytotals": "every day at {a} with that day's total"}  # fmt: skip
 w.BUILDERS.update(BUILDERS)
 w.WHAT.update(WHAT)
@@ -125,7 +150,7 @@ def review(jobs=None, path=REVIEW_FILE) -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    for flag in ("--prepare", "--review", "--audit"):
+    for flag in ("--prepare", "--review", "--audit", "--replay"):
         mode.add_argument(flag, action="store_true")
     args = parser.parse_args(argv)
     if args.prepare:
@@ -137,8 +162,10 @@ def main(argv=None) -> int:
     elif args.review:
         review()
         print("written", REVIEW_FILE)
-    else:
+    elif args.audit:
         print(json.dumps(audit(), ensure_ascii=False, indent=1))
+    else:
+        print(w.replay(REVIEWED, JOBS_FILE, w.DATA_DIR, "visits", SPEC_PREFIX))
     return 0
 
 

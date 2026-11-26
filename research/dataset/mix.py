@@ -61,6 +61,8 @@ SOURCES = ("{split}.jsonl", "batch2/{split}.jsonl", "batch2/extras_{split}.jsonl
            "batch5/reask_{split}.jsonl",  # the thin new kinds asked again by other users (2026-11-23)
            "ft6/words_{split}.jsonl",  # fine-tune 6 batch 1: words with two meanings, thin words, requests (2026-11-26)
            "ft6/chats_{split}.jsonl",  # fine-tune 6 batch 3: conversations from her chat, her review (2026-11-26)
+           "ft6/requests_{split}.jsonl",  # fine-tune 6 batch 2: receipt requests, two questions, prices at one shop
+           "ft6/visits_{split}.jsonl",  # fine-tune 6 batch 4: visits by day (her review, 2026-11-26)
            "batch5/how_often_{split}.jsonl",  # "how often do I buy X": per month, the last 3 complete months (2026-11-23)
            "batch5/texting_{split}.jsonl",  # approved questions typed as people text: lower case, u / pls / 2day, typos (2026-11-23)
            "batch5/new_kinds_{split}.jsonl",  # the 15 missing question kinds, her review (2026-11-23)

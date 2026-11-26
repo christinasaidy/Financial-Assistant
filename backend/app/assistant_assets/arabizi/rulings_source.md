@@ -180,3 +180,11 @@ Corrections Christina gave on drafted Arabizi questions (2026-11-14):
   transfer = 7awelle / 7awele (whish); call = **de2 la X / tetesel / totosil / tosil bi** (never ettesel); rent =
   **ajar**; tonight = **aashie**. **Never write a request that pre-assumes the refusal** ("ma fik tedfa3le el EDL, bas
   how much…", "iza ma fik …, at least …"): "who speaks like that". People just ask the request and add the question.
+- (2026-11-26, batch 2 review) **"7otle" is wrong**; put it for me = 7otele / 7otoli / hoteli. "em7e" and "tfe7" are
+  wrong too (m7i / lghi; tefe7). "aday ha2 X" = the price of X (in training 43 times).
+  Decision: "which movie did I watch" (aya movie hderet bl cine ekher mara) = the last cinema visit's date, cinema and
+  the ticket line exactly as printed; never invent a film name.
+- (2026-11-26) **"aday tghayar se3er el X"** = by how much did the price change: the FIRST purchase against the LATEST
+  (in the period named), and the answer says so ("awal marra … ekher marra …"). "**ghele** el X / did the price go up" (never "ghili", her correction)
+  stays latest vs the one before. Follow-up **"w ghayr marat aday dafa3et ha2a?"** = every purchase with date, shop and
+  price (the price history). "kif tghayar / aam yetghayar masroufe **mn shaher la shaher**" and "se3er" are her forms.

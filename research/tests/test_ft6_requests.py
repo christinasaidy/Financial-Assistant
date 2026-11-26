@@ -518,10 +518,9 @@ KIND_SHAPES = {
 }  # fmt: skip
 LEAST = {"compare": 30, "firstlatest": 15, "firstbought": 15, "firstvisit": 8, "priciestlast": 15, "pricierat": 15,
          "movielast": 15, "movies": 12, "ghele": 3, "history": 8}  # fmt: skip
-# The app's word table has "cinema" for the cinema ticket but not "cine", "movie(s)" or "film(s)": these lines of hers
-# are sent back by the names check (listed for the lead; app files are not changed here).
-APP_WORD_GAPS = {"g01", "g04", "g10", "g14", "g16", "m01", "m04", "m06", "m09", "m12", "m14", "m16", "m17", "m20", "m22",
-                 "m24", "m28"}  # fmt: skip
+# The 17 film lines of hers ("cine", "movie(s)", "film(s)") the names check sent back until the lead added the film
+# words to the word table (2026-11-26): none now.
+APP_WORD_GAPS: set[str] = set()
 HER_PART4 = {  # her own questions, as she wrote them
     "f01": "shu el fare2 bi se3er el tawouk bayn awal w ekher meshwar reht fi 3a Malak el Tawouk",
     "g01": "aymata awal mara reht aal cine",

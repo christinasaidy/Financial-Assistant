@@ -21,10 +21,11 @@ HERS = ("aya nhar rehet 3ala Dunkin el jem3a li mar2it?", "kam jem3a sarle msh r
         "kam nhar rehet fiyon aa Dunkin?", "3edele kel el iyem yali reht aa Dunkin fiyon, w adesh sarafet bi kel nhar")
 # Reading -> the builder every line of it uses (one SQL shape per kind).
 BUILDER_OF = {"latest visit": "dayof", "visits in a period": "daysof", "time since the last visit": "since",
+              "time since the movies": "sincekind",
               "days with a visit": "ndays", "times (receipts)": "visits", "day totals": "daytotals"}  # fmt: skip
 PERIOD_CUES = {"tm": r"hal shaher|this month", "lm": r"el shaher li mara2|el shaher el madi|last month",
-               "tw": r"hal jem3a", "lw": r"el jem3a li mar2it", "yr": r"hal sene|mn awal el sene|this year",
-               "l2w": r"ekher jem3ten"}  # fmt: skip
+               "tw": r"hal jem(3|a)a", "lw": r"el jem(3|a)a li mar2it", "yr": r"hal sene|mn awal el sene|this year",
+               "l2w": r"ekher jem3ten|ekher jeme3tein|ekher jeme3ten"}  # fmt: skip
 ANY_PERIOD = "|".join(PERIOD_CUES.values())
 
 
@@ -82,7 +83,11 @@ def test_no_phrase_of_these_kinds_is_mostly_queries():
     for phrase in NEW_PHRASES:
         forms = {d.form for d in DRAFTS if w._has(d.question, phrase)}
         assert {"SQL", "UNSUPPORTED", "CLARIFY"} <= forms, phrase
-    assert all(d.flag for d in DRAFTS if d.reading in ("someone else's", "prediction", "pure advice"))
+    import json  # flagged until she reviews them; after that, in her reviewed lines
+
+    reviewed = json.loads(v.REVIEWED.read_text(encoding="utf-8")) if v.REVIEWED.exists() else {}
+    assert all(d.flag or reviewed.get(d.id) == d.question for d in DRAFTS
+               if d.reading in ("someone else's", "prediction", "pure advice"))
     for phrase in ("aya nhar", "kam nhar", "kel nhar"):  # "hal fatra" asked back (since-last takes no period)
         assert [d for d in DRAFTS if d.reading == "no period" and "hal fatra" in d.question and w._has(d.question, phrase)
                 and d.form == "CLARIFY"], phrase
@@ -177,7 +182,8 @@ def test_one_sql_shape_per_kind():
     since = _sql(_draft("since;Dunkin"))
     assert since.startswith("SELECT MAX(receipt_date) AS last_visit, CURRENT_DATE - MAX(receipt_date) AS days_since, "
                             "(CURRENT_DATE - MAX(receipt_date)) / 7 AS weeks_since, ")
-    assert since.endswith(" AS months_since FROM receipts WHERE vendor = 'Dunkin'") and "age(" not in since
+    assert since.endswith(" AS years_since FROM receipts WHERE vendor = 'Dunkin'") and "age(" not in since
+    assert " AS months_since, " in since
     assert "CASE WHEN EXTRACT(DAY FROM CURRENT_DATE) < EXTRACT(DAY FROM MAX(receipt_date)) THEN 1 ELSE 0 END" in since
     with pytest.raises(w.DraftError):
         _sql(_draft("daysof;Dunkin"))  # with no period it is the latest visit (dayof)
@@ -204,6 +210,70 @@ def test_the_months_since_counts_whole_calendar_months():
             "CURRENT_DATE) - EXTRACT(MONTH FROM MAX(receipt_date)) - CASE") in since  # the same formula
 
 
+def test_the_movies_take_the_same_since_shape_on_the_users_cinemas():
+    since, movies = _sql(_draft("since;Dunkin")), _sql(_draft("sincekind;cinema", 1))
+    head = since.rsplit(" FROM receipts", 1)[0]
+    assert movies == f"{head} FROM receipts WHERE vendor IN ('Grand Cinemas', 'Vox Cinemas')"  # user 1's two cinemas
+    with pytest.raises(w.DraftError):
+        _sql(_draft("sincekind;cinema;lm", 1))
+    with pytest.raises(w.DraftError):
+        _sql(_draft("sincekind;cinema", 11))  # user 11 has no cinema
+
+
+def test_the_years_since_count_whole_years():
+    from datetime import date
+
+    def years(today, last):  # the SQL's formula, worked by hand
+        return today.year - last.year - (1 if today.month * 100 + today.day < last.month * 100 + last.day else 0)
+
+    assert years(date(2026, 3, 10), date(2025, 3, 15)) == 0  # not yet a year
+    assert years(date(2026, 3, 15), date(2025, 3, 15)) == 1
+    assert years(date(2027, 1, 5), date(2025, 12, 20)) == 1
+    since = _sql(_draft("since;Dunkin"))
+    assert ("EXTRACT(YEAR FROM CURRENT_DATE) - EXTRACT(YEAR FROM MAX(receipt_date)) - CASE WHEN EXTRACT(MONTH FROM "
+            "CURRENT_DATE) * 100 + EXTRACT(DAY FROM CURRENT_DATE) < EXTRACT(MONTH FROM MAX(receipt_date)) * 100 + "
+            "EXTRACT(DAY FROM MAX(receipt_date)) THEN 1 ELSE 0 END AS years_since") in since
+
+
+@needs_drafts
+def test_her_additions_kam_sene_and_the_movies_are_in():
+    mine = {d.id: d for d in DRAFTS}
+    sene = [d for d in DRAFTS if "kam sene sarle" in d.question and d.form == "SQL"]
+    assert 3 <= len(sene) <= 5 and all(w.gold_parts(d.gold)[0] == "since" for d in sene)
+    assert any((w.user_data(d.user).today - max(r.day for r in w.user_data(d.user).user.receipts
+                                               if r.shop == w.gold_parts(d.gold)[1])).days >= 365 for d in sene)
+    assert mine["s25"].question == "aday sarle ma aam ruh aal movies"
+    movies = [d for d in DRAFTS if d.reading == "time since the movies"]
+    assert len(movies) >= 3 and {w.gold_parts(d.gold)[:2] for d in movies} == {("sincekind", "cinema")}
+
+
+@needs_drafts
+def test_jemaa_is_written_as_well_as_jem3a_and_neither_sits_in_one_answer_type():
+    singular = Counter("jemaa" if w._has(d.question, "jemaa") else "jem3a" for d in DRAFTS
+                       if w._has(d.question, "jemaa") or w._has(d.question, "jem3a"))
+    assert 0.35 <= singular["jemaa"] / sum(singular.values()) <= 0.65, singular  # about half
+    assert w.skewed(w.skew([(d.question, d.form) for d in DRAFTS], ("jem3a", "jemaa"))) == {}
+    assert [d for d in DRAFTS if w._has(d.question, "jeme3tein")] and [d for d in DRAFTS if w._has(d.question, "jem3ten")]
+
+
+@needs_drafts
+def test_reviewed_holds_every_line_and_the_replay_only_her_reviewed_lines():
+    import json
+
+    if not v.REVIEWED.exists():
+        pytest.skip("no reviewed.json yet")
+    reviewed = json.loads(v.REVIEWED.read_text(encoding="utf-8"))
+    assert reviewed == {d.id: d.question for d in DRAFTS}  # nothing was dropped
+    files = [w.DATA_DIR / f"visits_{split}.jsonl" for split in ("train", "validation")]
+    if not all(f.exists() for f in files):
+        pytest.skip("run --replay first")
+    rows = [json.loads(line) for f in files for line in f.read_text(encoding="utf-8").splitlines()]
+    assert sorted(r["labels"]["spec"] for r in rows) == sorted(v.SPEC_PREFIX + i for i in reviewed)
+    for row in rows:
+        ident = row["labels"]["spec"].removeprefix(v.SPEC_PREFIX)
+        assert f"Question: {reviewed[ident]}" in row["messages"][0]["content"], ident
+
+
 def test_rayha_and_rayi7_follow_the_speakers_gender():
     man, woman, neither = 1, 3, 5
     line = lambda user, q: w.Draft("x", ("sarle",), "r", user, "ar", "since;Dunkin", q)  # noqa: E731
@@ -211,5 +281,16 @@ def test_rayha_and_rayi7_follow_the_speakers_gender():
     assert v.speaker_problems(line(woman, "kam jem3a sarle msh rayi7 aa Dunkin?")) == ["rayi7"]
     assert v.speaker_problems(line(woman, "kam shaher sarle msh rayeh 3a Dunkin?")) == ["rayeh"]
     assert v.speaker_problems(line(woman, "kam jem3a sarle msh rayha aa Dunkin?")) == []
+    assert v.speaker_problems(line(man, "kam jem3a sarle msh ray7a aa Dunkin?")) == ["ray7a"]  # her forms too
+    assert v.speaker_problems(line(woman, "kam jem3a sarle msh rayih aa Dunkin?")) == ["rayih"]
     assert v.speaker_problems(line(neither, "kam jem3a sarle msh rayha aa Dunkin?")) == []
     assert v.speaker_problems(line(man, "aday def3a?")) == ["def3a"]  # ft6_words' own words still count
+
+
+def test_the_replay_gives_this_parts_own_spec_prefix():
+    job = {"id": "a01", "words": ["aya nhar"], "reading": "latest visit", "user": 4, "language": "ar",
+           "gold": "dayof;Dunkin", "question": "aya nhar rehet 3ala Dunkin?", "gold_reply": "SELECT 1",
+           "today": "2025-07-03", "names": {"items": ["coffee"], "vendors": ["Dunkin"], "categories": ["Dining"]},
+           "outcome": {"passed": True, "rows": 1}}  # fmt: skip
+    (row,) = w.examples([job], {"a01": "aya nhar rehet 3ala Dunkin?"}, v.SPEC_PREFIX)
+    assert row["labels"]["spec"] == "ft6-va01"  # never batch 1's ft6-a01
