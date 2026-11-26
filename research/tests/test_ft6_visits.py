@@ -61,8 +61,31 @@ def test_each_reading_uses_its_one_builder_and_a_never_visited_shop_is_asked_bac
             named = [s.name for s in data.catalogue.shops if s.name in draft.question]
             assert draft.form == "CLARIFY" and len(named) == 1 and named[0] in draft.gold, draft.id
             assert named[0] not in data.shops, draft.id
+        elif draft.reading in NOT_QUERIES:
+            assert draft.form == NOT_QUERIES[draft.reading], draft.id
         else:
             assert w.gold_parts(draft.gold)[0] == BUILDER_OF[draft.reading], draft.id
+
+
+# The contrasts that are not queries (her decision on the skew, 2026-11-26).
+NOT_QUERIES = {"someone else's": "UNSUPPORTED", "prediction": "UNSUPPORTED", "pure advice": "UNSUPPORTED",
+               "price in shops now": "UNSUPPORTED", "no period": "CLARIFY"}  # fmt: skip
+NEW_PHRASES = ("aya nhar", "kam nhar", "sarle", "kel nhar")  # under 80% queries with the mix too
+OWN_PHRASES = ("iyem", "3edele", "rayha", "rayi7")  # the mix's own lines are mostly queries: the drafts alone
+
+
+@needs_drafts
+def test_no_phrase_of_these_kinds_is_mostly_queries():
+    mine = [(d.question, d.form) for d in DRAFTS]
+    assert w.skewed(w.skew(mine, NEW_PHRASES + OWN_PHRASES)) == {}
+    assert w.skewed(w.skew(w.mix_questions() + mine, NEW_PHRASES)) == {}
+    for phrase in NEW_PHRASES:
+        forms = {d.form for d in DRAFTS if w._has(d.question, phrase)}
+        assert {"SQL", "UNSUPPORTED", "CLARIFY"} <= forms, phrase
+    assert all(d.flag for d in DRAFTS if d.reading in ("someone else's", "prediction", "pure advice"))
+    for phrase in ("aya nhar", "kam nhar", "kel nhar"):  # "hal fatra" asked back (since-last takes no period)
+        assert [d for d in DRAFTS if d.reading == "no period" and "hal fatra" in d.question and w._has(d.question, phrase)
+                and d.form == "CLARIFY"], phrase
 
 
 @needs_drafts
