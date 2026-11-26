@@ -188,3 +188,13 @@ Corrections Christina gave on drafted Arabizi questions (2026-11-14):
   (in the period named), and the answer says so ("awal marra … ekher marra …"). "**ghele** el X / did the price go up" (never "ghili", her correction)
   stays latest vs the one before. Follow-up **"w ghayr marat aday dafa3et ha2a?"** = every purchase with date, shop and
   price (the price history). "kif tghayar / aam yetghayar masroufe **mn shaher la shaher**" and "se3er" are her forms.
+- (2026-11-26) Ask me = **s2alne**: man "jareb s2alne", woman **"jarbi s2alini"**; never "is2alne" or "es2alne" (table F #21 fixed to S2alne / S2alini). Whole chicken: **farouj / farrouj** (both right), plural **frarij**
+  ("farrouj" is NOT wrong: she was annoyed at double letters by default). "ma elak aaze" = you're useless (small talk: a short apology + an offer, never defensive).
+- (2026-11-26) **Don't default to double letters.** Her single-letter rewrites (bhebak, badik, yala, 7abet, ma7alet,
+  farouj) were about the drafts always doubling, not about the double form being wrong: both stay, and single
+  letters must be at least as common. Dog food: "akel el kaleb" / "akel el kleb" / "akel kleb" all used.
+
+App copy corrections (2026-11-26, the invoice design's text): "addeh sraft 3al akl?" is WRONG; she wrote **"adey sarafet 3al akel?"**. The Beta field's "Es2al bel arabizi… e.g. addeh dafa3et?" became **"S2al bel arabizi… e.g. adey dafa3et?"**. So in app copy: adey (not addeh), sarafet (not sraft), akel (not akl), s2al (not es2al). Never copy Arabizi from the design handoff without checking it against these.
+- (2026-11-26) **"naw3 / no3 masrouf" (kind of spending) is not the most natural** and was overused: prefer her
+  category forms ("kel category la7ala", "7asab el categories", "category category", "3a aya category", "akbar
+  7essa / jeze2 mn masroufe"); keep naw3 rare. "mara / marat / bara" are fine next to marra / barra.
