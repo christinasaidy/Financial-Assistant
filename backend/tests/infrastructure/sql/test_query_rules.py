@@ -296,6 +296,7 @@ def test_mn_shahrein_alone_is_the_month_two_months_ago():  # her chat, item 13
 
 
 @pytest.mark.parametrize("asked", ["aday sarafet mn shahrein la hala2", "aday sarafet ekher shahrein",
+                                   "aday sarafet mn shahrein la hadit hala2",  # her "la hadit hala2" (2026-11-22)
                                    "aday sarafet bel shahrein el ekhrin", "how much did I spend in the last 2 months"])
 def test_the_last_two_months_are_left_alone(asked):
     dates_checked(LAST_TWO_MONTHS, asked)

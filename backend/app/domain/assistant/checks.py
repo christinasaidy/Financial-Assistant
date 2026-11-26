@@ -542,7 +542,7 @@ def _plain_word(word: str) -> str:
 
 # --- 4: filters kept in a chat ---
 
-_JOINING = frozenset({"w", "wel", "wl", "and", "ok", "okay", "tayeb", "tayb", "tab", "bas", "also", "plus",
+_JOINING = frozenset({"w", "wel", "wl", "and", "ok", "okay", "tayeb", "tayb", "tyb", "tab", "bas", "also", "plus",
                       "kamen", "maa", "aw", "or", "baden"})  # fmt: skip
 _JOINING_PHRASES = ("what about", "how about")
 _BACK = frozenset({"honik", "hunik", "hnik", "there", "heda", "hayda", "hedek", "haydak", "it", "them", "that",
@@ -571,7 +571,7 @@ _ALL_TIME = ("kel shi", "kelshi", "men awal ma", "mn awal ma", "awal ma sajal", 
 _WHICH_SHOP = ("which shop", "which store", "what shop", "where did i buy", "where did i get", "shop name",
                "aya el shop", "aya shop", "aya mahal", "aya ma7al", "men wayn", "mn wayn", "wayn jebto")  # fmt: skip
 _CURRENCY_WORDS = frozenset({"dollar", "dollars", "dolar", "usd", "lira", "lera", "lbp", "leb", "currency",
-                             "currencies", "omle", "fresh"})  # fmt: skip
+                             "currencies", "omle", "fresh", "lebnene", "lebneni", "lebnane"})  # fmt: skip
 
 
 def _plain_set(words) -> frozenset[str]:

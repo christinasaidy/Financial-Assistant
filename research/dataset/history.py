@@ -110,7 +110,7 @@ def _turn(index: int, row: dict) -> Turn:
                 spec.startswith(WRITTEN_CHATS) and bool(parts.history))  # fmt: skip
 
 
-WRITTEN_CHATS = "b5-"  # batch 5's chats: they come with their own earlier turns (research/dataset/batch5.py)
+WRITTEN_CHATS = ("b5-", "ft6-ch-")  # chats that come with their own earlier turns (batch5.py, ft6_chats.py)
 
 
 def is_written_chat(turn: Turn) -> bool:
@@ -266,7 +266,7 @@ def add_history(rows: list[dict], split: str) -> tuple[list[dict], dict]:
     # Arabizi 20.1 points behind English once the follow-ups came in).
     # Fine-tune 6's lines have one version each too (2026-11-26: none of batch 1's 386 got history): the same rule.
     for spec, v in versions.items():
-        if (spec.startswith("ft6-") or (spec.startswith(WRITTEN_CHATS) and not any(t.chat for t in v))) and _lendable(spec):
+        if (spec.startswith(("ft6-", *WRITTEN_CHATS)) and not any(t.chat for t in v)) and _lendable(spec):
             allowed[spec], arabizi_left[spec] = max(allowed[spec], 1), max(arabizi_left[spec], 2)
     candidates = sorted((t for t in turns if can_be_given(t, rows[t.index])), key=lambda t: (t.spec, t.index))
     rng.shuffle(candidates)

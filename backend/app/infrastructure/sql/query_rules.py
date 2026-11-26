@@ -463,7 +463,8 @@ _MONTH_COUNTS = {"tlet": 3, "tlat": 3, "arba3": 4, "arba3t": 4, "arbaa": 4, "kha
 _MONTHS_WORD = r"(?:oshhor|eshhor|ashhor|shhour|shhur|shhor|chhour|eshehr|ushhur)"
 _FROM = r"(?:mn|men|min|mon)"
 _UP_TO_NOW = re.compile(r"(?<![a-z0-9])(la hala2|la halla2|la halae|la hala|la halla|la lyom|la elyom|lal yom|"
-                        r"la hon|until|till|to now|so far|ekher|akher|el ekhrin|li fato|li mar2o|li mara2o|hal)"
+                        r"la hon|until|till|to now|so far|ekher|akher|el ekhrin|li fato|li mar2o|li mara2o|hal|"
+                        r"la hadit hala2|la hadit halla2|la 7adit hala2|hadit hala2)"  # her "la hadit hala2" (2026-11-22)
                         r"(?![a-z0-9])")  # fmt: skip
 
 

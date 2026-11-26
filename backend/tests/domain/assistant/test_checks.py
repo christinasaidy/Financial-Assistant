@@ -483,3 +483,16 @@ def test_more_arabizi_words(asked):
     from app.domain.assistant.checks import is_arabizi
 
     assert is_arabizi(asked)
+
+
+# Batch 3's gaps (2026-11-26): her "tyb" (okay) joins a follow-up, and "bel lebnene" names the lira.
+def test_tyb_starts_a_short_follow_up():
+    from app.domain.assistant.checks import is_short_follow_up
+
+    assert is_short_follow_up("tyb w mn Toters?")
+
+
+def test_bel_lebnene_names_a_currency():
+    from app.domain.assistant.checks import names_a_currency
+
+    assert names_a_currency("w bel lebnene?") and names_a_currency("bel lebneni please")
