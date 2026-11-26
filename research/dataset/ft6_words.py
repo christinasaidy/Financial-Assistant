@@ -854,10 +854,12 @@ def unchanged(draft: Draft, before: dict[str, dict[str, list[str]]]) -> bool:
     return any(does == what or does.startswith(what + " ") for does in seen["does"])
 
 
-def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dict | None = None) -> str:
+def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dict | None = None,
+           drafts: list[Draft] | None = None, title: str | None = None, earlier: list[Draft] | None = None) -> str:
     """Her review file: first the lines that are new or changed since her last review (⚠ ones first, with why), then
-    the ids she already approved as they are, and the ids dropped since."""
-    drafts = read_drafts()
+    the ids she already approved as they are, and the ids dropped since. Another ft6 part passes its own drafts, title,
+    `before` (empty for its first review) and `earlier` (the drafts she saw last time)."""
+    drafts = read_drafts() if drafts is None else drafts
     before = approved_before() if before is None else before
     jobs = {j["id"]: j for j in (read_jobs() if jobs is None else jobs)}
     copied = test_copies([d.question for d in drafts])
@@ -886,10 +888,11 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dic
             return f"  (round {ROUND - 1}: {seen['does'][0]})"
         return ""
 
-    lines = [f"# Fine-tune 6, batch 1, round {ROUND}: words with two meanings, and thin words", "",
-             "Only the lines that are new or changed since your last review (your edits, the other forms of your slashes",
-             "on their own lines, rewritten lines). Each line: the question -> what the assistant does (for SQL, what",
-             "the query gives). Name only the wrong lines (silence = approved).", ""]
+    lines = [title or f"# Fine-tune 6, batch 1, round {ROUND}: words with two meanings, and thin words", "",
+             *(["Only the lines that are new or changed since your last review (your edits, the other forms of your",
+                "slashes on their own lines, rewritten lines)."] if before else ["Every line is new."]),
+             "Each line: the question -> what the assistant does (for SQL, what the query gives). Name only the wrong",
+             "lines (silence = approved).", ""]
     lines += ["## ⚠ Flagged", ""]
     lines += [f"- ⚠ `{d.id}` {d.question} -> {describe(d)}{was(d)}  \n  why: {'; '.join(w)}" for d, w in flagged] or [
         "(none)"]
@@ -902,10 +905,12 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dic
         for reading, mine in readings.items():
             lines += ["", f"**{reading}**", ""]
             lines += [f"- `{d.id}` {d.question} -> {describe(d)}{was(d)}" for d in mine]
-    earlier = read_drafts(LAST_DRAFTS) if LAST_DRAFTS.exists() else []
+    if earlier is None:
+        earlier = read_drafts(LAST_DRAFTS) if LAST_DRAFTS.exists() else []
     dropped = [d.id for d in earlier if d.id not in {d.id for d in drafts}]
-    lines += ["", f"## Approved before, unchanged ({len(kept)} lines)", "", ", ".join(d.id for d in kept) or "(none)"]
-    lines += ["", f"## Dropped since round {ROUND - 1} ({len(dropped)})", "", ", ".join(dropped) or "(none)"]
+    if before or earlier:  # a first review has nothing approved or dropped yet
+        lines += ["", f"## Approved before, unchanged ({len(kept)} lines)", "", ", ".join(d.id for d in kept) or "(none)"]
+        lines += ["", f"## Dropped since round {ROUND - 1} ({len(dropped)})", "", ", ".join(dropped) or "(none)"]
     text = "\n".join(lines) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
