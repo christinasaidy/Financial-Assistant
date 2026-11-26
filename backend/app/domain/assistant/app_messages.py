@@ -18,6 +18,8 @@ from app.domain.assistant.mentions import fold
 class Messages:
     unsupported: str
     budgets: str  # added to the refusal only when the question is about a budget
+    scan: str  # ... about adding or scanning a receipt (2026-11-26)
+    receipts: str  # ... about changing or deleting one (2026-11-26)
     no_matches: str
     failure: str
     not_available: str
@@ -30,6 +32,8 @@ ENGLISH = Messages(
     unsupported=("I can answer questions about your confirmed receipts: what you spent, on what, where and when, and "
                  "what you paid for items."),
     budgets="For budgets, see the Budgets screen.",
+    scan="To add a receipt, see the Scan screen.",
+    receipts="To change or delete a receipt, see the Receipts screen.",
     no_matches=english.NO_MATCHES,
     failure=english.FAILURE,
     not_available=english.NOT_AVAILABLE,
@@ -40,6 +44,8 @@ ENGLISH = Messages(
 ARABIZI = Messages(
     unsupported="Fiye jaweb bas 3an el fwatir el msajale: adesh el masruf, 3a shu, wen w emta, w se3r el ghrad.",
     budgets="Lal budget, fi safhet el Budgets.",
+    scan="Lal fwatir el jdide, fi safhet el Scan.",  # approved 2026-11-26
+    receipts="Lal ta3dil aw el ma7e, fi safhet el Receipts.",  # ⚠ for her review
     no_matches="Ma la2ayt wala fatoura.",
     failure="Sorry, ma 2deret jaweb 3a hal su2al.",
     not_available="El assistant msh shaghal halla2.",
@@ -48,7 +54,23 @@ ARABIZI = Messages(
     many_waiting="Fi {count} fwatir ba3don naterin el review, w msh ma7soubin.",
 )
 
-_BUDGET = re.compile(r"(?<![a-z0-9])(budget|budgets|mizaniye|mizeniye|limit)(?![a-z0-9])")
+def _words(*words: str) -> re.Pattern:
+    return re.compile(rf"(?<![a-z0-9])({'|'.join(words)})(?![a-z0-9])")
+
+
+_BUDGET = _words("budget", "budgets", "mizaniye", "mizeniye", "limit")
+# Adding, changing or deleting a receipt (her call and examples, 2026-11-26; verbs from her word list: zid / zidle /
+# zedle, 7ot / 7otele, shil, ma7e, ghayyer, "7ot hal fatoura", "shil hal fatoura"). A verb counts only next to a
+# receipt word, so "tab zid kanoun el awal kamen" or "shil el Netflix mn el total" point nowhere.
+_RECEIPT = _words("fatoura", "fatoure", "fatura", "fatourti", "fatourte", "fwatir", "fwetir", "fwatire", "fawatir",
+                  "fawetir", "fawatire", "receipt", "receipts", "facture", "factures")  # fmt: skip
+_ADD = _words("zid", "zeed", "zidle", "zedle", "zidli", "zedli", "zidla", "7ot", "7et", "7ote", "7otle", "7otele",
+              "7otli", "7otta", "7ota", "fawit", "fawet", "fawwit", "fawwet", "fawitle", "fawetle", "dakhel", "dakhil",
+              "add", "put", "enter", "record", "insert", "upload", "scan")  # fmt: skip  # not "save": save money
+_ADD_ALONE = _words("scan", "scanne", "scanner", "upload", "sajelle", "sajjelle", "sajelli", "sajjelli")
+_CHANGE = _words("delete", "remove", "edit", "change", "fix", "correct", "ghayer", "ghayyer", "ghayir", "ghayyir",
+                 "ghayera", "ghayyera", "shil", "sheel", "shile", "shille", "shele", "shila", "ma7e", "ma7i", "em7e",
+                 "im7e", "3adel", "3addel", "sa7e7", "sa77e7")  # fmt: skip
 
 
 def for_question(question: str) -> Messages:
@@ -56,10 +78,16 @@ def for_question(question: str) -> Messages:
 
 
 def unsupported(question: str) -> str:
-    messages = for_question(question)
-    if _BUDGET.search(fold(question)):
-        return f"{messages.unsupported} {messages.budgets}"
-    return messages.unsupported
+    """The refusal, with a pointer to the screen that does what was asked (budgets, adding, changing a receipt)."""
+    messages, text = for_question(question), fold(question)
+    lines = [messages.unsupported]
+    if _BUDGET.search(text):
+        lines.append(messages.budgets)
+    if _RECEIPT.search(text) and _CHANGE.search(text):
+        lines.append(messages.receipts)
+    elif (_RECEIPT.search(text) and _ADD.search(text)) or _ADD_ALONE.search(text):
+        lines.append(messages.scan)
+    return " ".join(lines)
 
 
 def review_note(question: str, waiting: int) -> str:

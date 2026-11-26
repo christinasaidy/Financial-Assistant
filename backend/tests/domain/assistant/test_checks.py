@@ -475,3 +475,11 @@ def test_a_new_question_after_a_question_back_is_not_an_answer(question):
 def test_the_last_time_is_not_a_period_to_keep():
     history = (Exchange("emta ekher marra rehet 3al pharmacie?", "CLARIFY: Pharmacie Mazloum aw Pharmacie Nassar?"),)
     checks.check_kept_filters(QueryFacts(dated=False), None, Asked("Nassar", history))
+
+
+@pytest.mark.parametrize("asked", ["badi fawit fatoura", "badi Pantene", "hayda bass, yala bye", "fatoura Spinneys?",
+                                   "baddi Pantene bs"])  # 2026-11-26: read as English before  # fmt: skip
+def test_more_arabizi_words(asked):
+    from app.domain.assistant.checks import is_arabizi
+
+    assert is_arabizi(asked)

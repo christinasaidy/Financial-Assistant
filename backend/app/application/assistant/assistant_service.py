@@ -25,7 +25,7 @@ from app.domain.assistant import answer_checks, app_messages, follow_ups
 from app.domain.assistant.answer import ReplyForm
 from app.domain.assistant.answer_checks import ListIncomplete
 from app.domain.assistant.app_messages import for_question
-from app.domain.assistant.checks import AppAsks, AppReplies, OnePharmacy, is_arabizi
+from app.domain.assistant.checks import AppAsks, AppRefuses, AppReplies, OnePharmacy, is_arabizi
 from app.domain.assistant.conversation import (
     AnswerDetails,
     AnswerKind,
@@ -336,6 +336,9 @@ class AssistantService:
                 continue
             attempts.append(Attempt(Step.SQL, self._model.sql_model, output))
             return outcome
+        if isinstance(app_asks, AppRefuses):  # a reply claiming it did something, twice: the app refuses itself
+            attempts.append(Attempt(Step.SQL, APP_WRITER, "UNSUPPORTED"))
+            return answers.ModelReply(ReplyForm.UNSUPPORTED, "")
         if app_asks is not None:  # the repair failed check 1 or 3, or the reply checks: the app writes it
             text = app_asks.question
             form = ReplyForm.REPLY if isinstance(app_asks, AppReplies) else ReplyForm.CLARIFY

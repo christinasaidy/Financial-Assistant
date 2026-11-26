@@ -167,6 +167,10 @@ class SqlGlotQueryRules:
         fallback = checks.AppReplies if form == "reply" else checks.AppAsks
         arabizi = checks.is_arabizi(question) or checks.is_arabizi(text)
         line = (reply_checks.FALLBACK_REPLY if arabizi else reply_checks.ENGLISH_FALLBACK_REPLY) if form == "reply"             else (reply_checks.FALLBACK_CLARIFY if arabizi else reply_checks.ENGLISH_FALLBACK_CLARIFY)
+        claimed = reply_checks.claimed_actions(text) if form == "reply" else []
+        if claimed:  # 2026-11-26: after the repair, the app refuses (pointing to the Scan or Receipts screen)
+            raise checks.AppRefuses(f"The assistant cannot add, scan, change or delete receipts, so never say it did "
+                                    f"(not {', '.join(claimed)}): reply UNSUPPORTED")  # fmt: skip
         words = reply_checks.masculine_words(text, forms)
         if words:
             raise fallback(f"The user's gender is not given: write it with no 'you' forms (not {', '.join(words)}), "

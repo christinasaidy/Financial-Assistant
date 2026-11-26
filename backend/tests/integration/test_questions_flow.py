@@ -915,3 +915,31 @@ def test_only_a_bare_explain_request_is_one():
     assert not any(map(is_explain_again, ["ma fhemtne, azdi aday sarafet", "ma fhemet, azdi kam marra rehet",
                                           "ma fhemet, badi kam marra jebt msh adde", "sorry", "aday sarafet hal shaher",
                                           "can you explain my spending this month?"]))  # fmt: skip
+
+
+# --- 2026-11-26: adding a receipt is refused, pointing to the Scan screen; a reply never claims it was done ---
+
+
+def test_adding_a_receipt_is_refused_with_the_scan_screen(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["UNSUPPORTED"]
+    answer = ask(client, headers, "zedle eendak hal fatoura")
+    assert answer["content"] == "Fiye jaweb bas 3an el fwatir el msajale: adesh el masruf, 3a shu, wen w emta, w se3r el "\
+                                "ghrad. Lal fwatir el jdide, fi safhet el Scan."  # fmt: skip
+
+
+def test_a_reply_claiming_it_added_the_receipt_is_sent_back(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["REPLY: Tamam, zedta!", "UNSUPPORTED"]
+    answer = ask(client, headers, "7otele hay el fatoura")
+    assert "cannot add, scan, change or delete receipts" in model.sql_prompts[1] and "zedta" in model.sql_prompts[1]
+    assert (answer["kind"], answer["content"]) == ("unsupported", f"{app_messages.ARABIZI.unsupported} "
+                                                                  f"{app_messages.ARABIZI.scan}")  # fmt: skip
+
+
+def test_after_two_claims_the_app_refuses_itself(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["REPLY: Done! I've added your receipt.", "REPLY: Saved it for you."]
+    answer = ask(client, headers, "i wanna scan a receipt")
+    assert (answer["kind"], answer["content"]) == ("unsupported", f"{app_messages.ENGLISH.unsupported} "
+                                                                  f"{app_messages.ENGLISH.scan}")  # fmt: skip

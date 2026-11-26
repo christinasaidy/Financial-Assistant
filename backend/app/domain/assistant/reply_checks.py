@@ -86,5 +86,20 @@ def repeats(text: str, history: Sequence[Exchange]) -> bool:
                               if e.reply.startswith("REPLY:"))  # fmt: skip
 
 
+# A reply saying a receipt was added, saved, changed or deleted (2026-11-26): the assistant only reads receipts, so
+# such a reply is never true. REPLY texts only: a question back may ask "sajalto bi esem tene?" (did you record it
+# under another name?). The test before it was built: 0 of the training replies flagged (4 questions back would be).
+# ⚠ The Arabizi forms are the first person past of her list's verbs (zid, 7ot, sajjel, fawit, ma7e, shil, ghayyer).
+_CLAIMS = re.compile(r"(?<![a-z0-9])(added|saved|scanned|uploaded|deleted|removed|recorded|edited|updated|zedt|zedta|"
+                     r"zedto|zedton|zedtla|zedtela|7atet|7atayt|7atayta|7ateta|7atetha|7attayt|sajjalt|sajalt|"
+                     r"sajjalta|sajalta|sajjalto|sajalto|sajjalton|fawwatt|fawatt|fawatta|fawwatta|ma7ayt|ma7ayta|"
+                     r"ma7ayto|shilt|shilta|shilto|ghayyart|ghayyarta|ghayart|ghayarta)(?![a-z0-9])")  # fmt: skip
+
+
+def claimed_actions(text: str) -> list[str]:
+    """The words of a reply that say it did something to a receipt ("zedta", "I've added"), in order."""
+    return list(dict.fromkeys(found.group(1) for found in _CLAIMS.finditer(fold(text))))
+
+
 def any_masculine(texts: Iterable[str], forms: ReplyForms) -> bool:
     return any(masculine_words(text, forms) for text in texts)

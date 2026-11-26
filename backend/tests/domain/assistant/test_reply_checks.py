@@ -44,3 +44,31 @@ def test_a_reply_the_same_as_an_earlier_one_repeats():  # items 30-35
     assert rc.repeats("sorry, ma betzakkar el chats el adime!", earlier)
     assert not rc.repeats("Hahaha, ma fiye ghanne!", earlier)
     assert not rc.repeats("SELECT 1", earlier)  # only replies count
+
+
+# --- a reply that says it did something the assistant cannot do (2026-11-26) ---
+
+
+@pytest.mark.parametrize("text, words", [
+    ("Tamam, zedta la fwatirak!", ["zedta"]),
+    ("Done! I've added your receipt.", ["added"]),
+    ("Ok, sajalta.", ["sajalta"]),
+    ("7atayta, shu kamen?", ["7atayta"]),
+    ("Your receipt was scanned and saved.", ["scanned", "saved"]),
+    ("ma7ayta.", ["ma7ayta"]),
+])  # fmt: skip
+def test_a_reply_claiming_an_action_is_found(text, words):
+    assert rc.claimed_actions(text) == words
+
+
+@pytest.mark.parametrize("text", ["hahaha, fi shi tene fie se3ed fi?", "Sorry, ma fiye zid fwatir. Bas fiye shuf el fwatir.",
+                                  "Hi! I can look things up in your receipts.", "ahla w sahla!"])  # fmt: skip
+def test_a_reply_claiming_nothing_is_left_alone(text):
+    assert rc.claimed_actions(text) == []
+
+
+def test_a_question_back_may_say_recorded():  # training: "sajalto bi esem tene?" = did you record it under another name
+    from app.infrastructure.sql.query_rules import SqlGlotQueryRules
+
+    text = "Ma la2ayt ajar, sajalto bi esem tene?"
+    assert SqlGlotQueryRules().check_reply("clarify", text, "adesh dafa3et ajar?", ()) == text

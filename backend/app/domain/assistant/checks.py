@@ -119,6 +119,13 @@ class AppReplies(AppAsks):
     """A short reply sent back (a masculine form, a repeat): after the repair the app shows `question` as a REPLY."""
 
 
+class AppRefuses(AppAsks):
+    """A reply sent back for claiming it did something (added a receipt): after the repair the app refuses itself."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, "")
+
+
 class NotMentioned(AppAsks):
     """A name the user never mentioned (check 1)."""
 
@@ -362,6 +369,11 @@ _ARABIZI = frozenset({
     "aday", "ade", "adesh", "adeysh", "shu", "sho", "chou", "kam", "w", "el", "hal", "bel", "bl", "aal", "aand",
     "mn", "men", "ekher", "sarafet", "sarfet", "dafaet", "jebet", "mara", "shaher", "sene", "jema", "lyom", "ken",
     "kenet", "fi", "ma", "la", "aa", "ala", "eza", "baden", "kif", "lesh", "mbereh", "honik", "jebt", "shtaret",
+    # 2026-11-26 ("badi fawit fatoura" read as English): 6 more of 12,143 training questions right, 0 wrong. Not
+    # "hay": it is in the shop name "Ishtirak el Hay".
+    "badi", "badde", "bade", "baddi", "bede", "fatoura", "fatura", "fwatir", "fwetir", "fawatir", "hayda", "hayde",
+    "heda", "hede", "fie", "fiye", "fini", "zid", "zidle", "zedle", "fawit", "fawet", "shil", "ma7e", "ghayyer",
+    "ghayer", "eendak",
 })  # fmt: skip
 
 
