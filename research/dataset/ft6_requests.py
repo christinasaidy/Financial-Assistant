@@ -52,6 +52,10 @@ JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEWED = RAW_DIR / "reviewed.json"
 DATA_DIR = build.DATA_DIR / "ft6"
 REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_batch2_review.md"
+ROUND1 = RAW_DIR / "review_round1_her_edits.md"  # her round-1 review file as she edited it (2026-11-26), kept as it is
+DRAFTS_ROUND1 = RAW_DIR / "drafts_round1.txt"  # the drafts she reviewed in round 1
+# Forms she replaced in every line of round 1 (2026-11-26): em7e -> m7i / lghi (delete), tfe7 -> tefe7 (apples).
+WRONG = ("em7e", "tfe7")
 PARTS = ("receipts", "two", "price")
 SCREENS = ("scan", "receipts", "-")
 PART_TITLES = {"receipts": "Receipt requests (add, scan, edit, delete)", "two": "Two questions in one message",
@@ -429,42 +433,77 @@ def audit(drafts: list[Draft] | None = None, mix: list[tuple[str, str]] | None =
 # --- her review file ---
 
 
-def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE) -> str:
-    """Her review file: the flagged lines first (⚠ Arabizi, the app sent the gold back, the wrong screen line, a
-    rejected or wrong-gender word, a test copy), then every other line by part and shape."""
+def her_round(path: Path = ROUND1) -> dict[str, dict[str, list[str]]]:
+    """Her edited round-1 file: id -> the questions she left and what the assistant did there (ft6_words' reader)."""
+    return w.her_round(path)
+
+
+def unchanged(draft: Draft, before: dict[str, dict[str, list[str]]]) -> bool:
+    """She approved this line as it is now: its wording is one she left, and its answer and line are the ones she saw."""
+    seen = before.get(draft.id)
+    if seen is None or draft.question not in seen["questions"]:
+        return False
+    return any(does == shown(draft) for does in seen["does"])
+
+
+def shown(draft: Draft) -> str:
+    """What the review file shows after the arrow: what the assistant does, and the line the app adds under it."""
+    return describe(draft) + {"scan": " + the Scan line", "receipts": " + the Receipts line", "-": ""}[draft.screen]
+
+
+def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dict | None = None) -> str:
+    """Her review file: only the lines that are new or changed since her last review (flagged ones first, with why:
+    ⚠ Arabizi, the app sent the gold back, a rejected or wrong-gender word, a test copy), then the ids she already
+    approved as they are, the ids dropped since, and for the lead the lines whose Scan / Receipts line the app misses."""
     drafts = read_drafts()
+    before = her_round() if before is None else before
     jobs = {j["id"]: j for j in (read_jobs() if jobs is None else jobs)}
     copied = w.test_copies([d.question for d in drafts])
-    flagged, rest = [], []
+    flagged, changed, kept = [], [], []
     for draft in drafts:
         why = [draft.flag] if draft.flag else []
         job = jobs.get(draft.id)
         if job is None or not job["outcome"]["passed"]:
             why.append("the app sent the gold back: " + "; ".join(job["outcome"]["problems"] if job else ["not run"]))
-        if screen_of(draft.question) != draft.screen:
-            why.append(f"the app's line under it is {screen_of(draft.question)!r}, not {draft.screen!r}")
         why += [f"rejected spelling {word}" for word in w.rejected(draft.question)]
+        why += [f"her round 1: {word} is wrong" for word in WRONG if w._has(draft.question, word)]
         why += [f"speaker form {word}" for word in w.speaker_problems(draft)]
         why += copied.get(draft.question, [])
-        (flagged if why else rest).append((draft, why))
+        if why:
+            flagged.append((draft, why))
+        elif unchanged(draft, before):
+            kept.append(draft)
+        else:
+            changed.append(draft)
 
     def line(draft: Draft) -> str:
-        screen = {"scan": " + the Scan line", "receipts": " + the Receipts line", "-": ""}[draft.screen]
-        return f"`{draft.id}` {draft.question} -> {describe(draft)}{screen}"
+        seen = before.get(draft.id)
+        note = "  (new)" if seen is None else ""
+        return f"`{draft.id}` {draft.question} -> {shown(draft)}{note}"
 
-    text = ["# Fine-tune 6, batch 2: what went wrong in your chat", "",
-            "Each line: the question -> what the assistant does (for SQL, what the query gives), and the line the app",
-            "adds under it. Name only the wrong lines (silence = approved). ⚠ = Arabizi I am not sure of.", "",
+    text = ["# Fine-tune 6, batch 2, round 2: what went wrong in your chat", "",
+            "Only the lines that are new or changed since your review: your edits, and each alternative of your slashes",
+            "on its own line (another user). Each line: the question -> what the assistant does (for SQL, what the query",
+            "gives), and the line the app adds under it. Name only the wrong lines (silence = approved).", "",
             "## ⚠ Flagged", ""]  # fmt: skip
     text += [f"- ⚠ {line(d)}  \n  why: {'; '.join(why)}" for d, why in flagged] or ["(none)"]
+    text += ["", "## New or changed"]
     for part in PARTS:
         shapes: dict[str, list[Draft]] = defaultdict(list)
-        for draft, _ in rest:
+        for draft in changed:
             if draft.part == part:
                 shapes[draft.shape].append(draft)
-        text += ["", f"## {PART_TITLES[part]}"]
+        if shapes:
+            text += ["", f"### {PART_TITLES[part]}"]
         for shape, mine in shapes.items():
             text += ["", f"**{shape}**", ""] + [f"- {line(d)}" for d in mine]
+    earlier = read_drafts(DRAFTS_ROUND1) if DRAFTS_ROUND1.exists() else []
+    dropped = [d.id for d in earlier if d.id not in {d.id for d in drafts}]
+    missed = [d.id for d in drafts if screen_of(d.question) != d.screen]
+    text += ["", f"## Approved in round 1, unchanged ({len(kept)} lines)", "", ", ".join(d.id for d in kept) or "(none)"]
+    text += ["", f"## Dropped since round 1 ({len(dropped)})", "", ", ".join(dropped) or "(none)"]
+    text += ["", f"## For the lead, not for you: the app adds no Scan / Receipts line under these ({len(missed)})", "",
+             ", ".join(missed) or "(none)"]  # fmt: skip
     out = "\n".join(text) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(out, encoding="utf-8")
@@ -493,6 +532,8 @@ def examples(jobs: list[dict], reviewed: dict[str, str | None]) -> list[dict]:
             raise DraftError(f"{ident}: the question changed after the app check: prepare again")
         if w.rejected(question):
             raise DraftError(f"{ident}: rejected spelling {w.rejected(question)}")
+        if [word for word in WRONG if w._has(question, word)]:
+            raise DraftError(f"{ident}: a form she replaced in round 1")
         prompt = build_prompt(question, UserNames(**job["names"]), date.fromisoformat(job["today"]), (),
                               gender=gender_of(job["user"]))  # fmt: skip
         labels_ = {"part": "ft6_requests", "template": f"R6-{job['part']}", "kind": w.answer_form(

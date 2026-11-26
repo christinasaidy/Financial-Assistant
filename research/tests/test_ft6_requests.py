@@ -67,11 +67,52 @@ def test_no_sentence_twice_no_test_copy_no_rejected_or_wrong_gender_word():
 
 HER_FORMS = ("kif fie zid fwetir", "zedle eendak hal fatoura", "7otele hay el fatoura", "badi 7ot fatoura",
              "badi zid fatoura", "bade fawit fatoura", "i wanna scan a receipt", "sajelle", "shil hal fatoura",
-             "em7e", "ghayyer hal fatoura", "ballashet sajel")  # fmt: skip
+             "ghayyer hal fatoura", "ballashet sajel")  # fmt: skip
 # Natural forms the app's line misses (app_messages.receipt_screen, not changed here): listed for the lead.
 # The lead widened its patterns on 2026-11-26 for the 14 forms batch 2 found it missed (r05 r17 r19 r20 r21 r22 r30
-# r32 r34 r37 r39 r43 r44 r45): none is missed now.
+# r32 r34 r37 r39 r43 r44 r45). Her round-1 forms it does not know yet: sajele, tzedle, 3adele, m7i, 7otoli, hoteli,
+# sahih, lghi, ghayerle (r09 r17 r34 r41 q12 r49 r50 r56 r57 q21): the lead added them the same day, none is missed now.
 APP_MISSES: set[str] = set()
+
+# Her round-1 edits of reports/ft6_batch2_review.md (2026-11-26): her wording, as she left it (the first of each
+# slash), and the other alternatives of her slashes, each on its own line.
+HER_ROUND1 = {
+    "r05": "baddi zid fatourit Spinneys taba3 mbere7", "r48": "badi zid fatourit Spinneys taba3 lyom",
+    "r09": "sajele 25$ benzine mbere7",
+    "r11": "7otele fatourit el sushi li akalto mbere7", "r49": "7otoli fatourit el sushi li akalto mbere7",
+    "r50": "hoteli fatourit el sushi li akalto lyom", "r51": "zedle fatourit el sushi li akalto mbere7",
+    "r17": "fik tzedle hal fatoura?", "r52": "fik tzidle hal fatoura?",
+    "r19": "zedle fatourit Uber taba3 lyom", "r53": "zidli fatourit Uber taba3 lyom",
+    "r33": "ghayyer hal fatoura please, el mablagh ghalat", "r54": "ghayyer hal fatoura please, el total ghalat",
+    "r34": "3adele el fatoura li zedta mbere7", "r55": "3adelle el fatoura li zedta mbere7",
+    "r35": "sa7e7 el fatoura taba3 O&C, ken fiya 3 kyes msh 2", "r56": "sahih el fatoura taba3 O&C, ken fiya 3 kyes msh 2",
+    "r41": "m7i ekher fatoura sajalta", "r57": "lghi ekher fatoura sajalta",
+    "q10": "ghayer el fatoura taba3 Toters, w adesh sarafet 3and Toters hal shaher?",
+    "q21": "ghayerle el fatoura taba3 Toters, w adesh sarafet 3and Toters hal shaher?",
+    "q12": "m7i el fatoura li 7atayta mbere7, w aday sarafet 3and Zaatar w Zeit hal sene?",
+    "c02": "men awal ma balashet sajel masroufe, adesh sarafet bel majmou3?",
+    "c11": "men awal ma ballashet sajel masroufe, adesh sert sarfe?",
+    "c04": "kam fatoura zedet hal jem3a?", "c12": "kam fatoura sajalet el jem3a li mar2it?",
+    "c13": "kam fatoura hatayt hal jem3a?", "c14": "kam fatoura dakhalet hal jem3a?", "c15": "kam fatoura fawatet hal jem3a?",
+    "k13": "adeysh kalafne kilo el tefe7 3and Hibou?",
+    "v01": "kam marra rehet 3a Stories hal shaher w adesh sarafet honik?",
+    "v07": "kam marra rehet 3a Cafe Younes hal shaher w adesh sarafet hawnik?",
+}  # fmt: skip
+
+
+@needs_drafts
+def test_her_round_1_wording_is_kept_and_her_replaced_forms_never_come_back():
+    by_id = {d.id: d for d in DRAFTS}
+    for ident, question in HER_ROUND1.items():
+        assert by_id[ident].question == question, ident
+    assert r.WRONG == ("em7e", "tfe7")
+    assert not [d.id for d in DRAFTS if [word for word in r.WRONG if w._has(d.question, word)]]
+    assert not [d.id for d in DRAFTS if d.flag]  # every line she saw is approved; her alternatives are her own forms
+    from research.dataset.users import gender_of
+
+    assert gender_of(by_id["c11"].user).value == "woman"  # "sert sarfe" is the woman's form
+    # never a line that takes the refusal for granted (her batch-1 ruling, 2026-11-26)
+    assert not [d.id for d in DRAFTS if re.search(r"ma fik|at least", d.question.lower())]
 
 
 @needs_drafts
@@ -277,10 +318,38 @@ def test_the_review_file_puts_the_flagged_lines_first_and_shows_no_sql(tmp_path)
     if not r.JOBS_FILE.exists():
         pytest.skip("run --prepare first")
     text = r.review(path=tmp_path / "review.md")
-    flagged, rest = text.split("## ⚠ Flagged", 1)[1].split("\n## Receipt requests", 1)
-    assert all(f"`{d.id}`" in flagged for d in DRAFTS if d.flag or d.id in APP_MISSES)
-    assert all(f"`{d.id}` {d.question} ->" in rest for d in DRAFTS if not d.flag and d.id not in APP_MISSES)
+    flagged, rest = text.split("## ⚠ Flagged", 1)[1].split("\n## New or changed", 1)
+    changed, closing = rest.split("\n## Approved in round 1, unchanged", 1)
+    kept = set(closing.split("\n\n", 2)[1].split(", "))
+    lead = closing.split("## For the lead, not for you", 1)[1]
+    before = r.her_round()
+    assert before, "her round-1 review file is missing"
+    for draft in DRAFTS:
+        if f"`{draft.id}`" in flagged:
+            continue
+        if r.unchanged(draft, before):
+            assert draft.id in kept and f"`{draft.id}`" not in changed, draft.id
+        else:
+            assert f"`{draft.id}` {draft.question} ->" in changed and draft.id not in kept, draft.id
+    for ident, question in HER_ROUND1.items():  # her slash lines and their alternatives are shown again
+        if question not in before.get(ident, {"questions": []})["questions"]:
+            assert ident not in kept, ident
+    assert {"r09", "q12", "k13"} <= kept  # her one-line rewrites, as she wrote them: approved
+    assert all(ident in lead for ident in APP_MISSES)
     assert "SELECT" not in text
+
+
+def test_a_line_is_unchanged_only_with_her_wording_and_the_answer_she_saw(tmp_path):
+    path = tmp_path / "round1.md"
+    path.write_text("- ⚠ `x1` shil hal fatoura -> UNSUPPORTED + the Receipts line  \n  why: x\n"
+                    "- `x2` zedle hal fatoura/w ghayra -> UNSUPPORTED + the Scan line\n", encoding="utf-8")  # fmt: skip
+    before = r.her_round(path)
+    same = r.Draft("x1", "receipts", "request alone", "receipts", 2, "ar", "unsupported", "shil hal fatoura")
+    assert r.unchanged(same, before)
+    assert not r.unchanged(r.Draft("x1", "receipts", "s", "scan", 2, "ar", "unsupported", "shil hal fatoura"), before)
+    assert not r.unchanged(r.Draft("x1", "receipts", "s", "receipts", 2, "ar", "unsupported", "shil el fatoura"), before)
+    assert not r.unchanged(r.Draft("x2", "receipts", "s", "scan", 2, "ar", "unsupported", "zedle hal fatoura"), before)
+    assert not r.unchanged(r.Draft("x3", "receipts", "s", "scan", 2, "ar", "unsupported", "shil hal fatoura"), before)
 
 
 # --- the code ---
@@ -380,6 +449,9 @@ def test_replay_takes_only_her_reviewed_lines_and_refuses_a_changed_or_failed_on
     assert "Question: aday sarafet hal shaher?" in found[0]["messages"][0]["content"]
     assert r.examples([job], {"x1": None}) == []
     assert r.examples([{**job, "user": 28}], {"x1": "aday sarafet hal shaher?"})[0]["labels"]["split"] == "validation"
+    em7e = {**job, "question": "em7e hal fatoura"}  # a form she replaced in round 1 is never replayed
+    with pytest.raises(r.DraftError):
+        r.examples([em7e], {"x1": "em7e hal fatoura"})
     for bad, reviewed in (({}, {"x1": "aday dafa3et hal shaher?"}), ({"outcome": {"passed": False, "rows": 0}},
                                                                     {"x1": "aday sarafet hal shaher?"}),
                           ({}, {"x9": "?"})):  # fmt: skip
@@ -394,3 +466,13 @@ def test_a_part_counts_only_rows_with_a_value_and_every_part_is_expected():
     two = r.Draft("x", "two", "s", "-", 2, "ar", "two;visits:Spinneys/item:fuel;tm", "q")
     assert r.expected_labels(two) == ["Spinneys", "fuel"]
     assert r.expected_labels(r.Draft("x", "two", "s", "-", 2, "ar", "boughtspent;Spinneys;tm", "q")) == []
+
+
+def test_a_form_she_replaced_in_round_1_is_flagged_in_the_review(tmp_path, monkeypatch):
+    draft = r.Draft("x1", "receipts", "request alone", "receipts", 2, "ar", "unsupported", "em7e hal fatoura")
+    job = {"id": "x1", "outcome": {"passed": True, "problems": []}}
+    monkeypatch.setattr(r, "read_drafts", lambda path=r.DRAFTS: [draft])
+    monkeypatch.setattr(r.w, "test_copies", lambda questions: {})
+    text = r.review([job], path=tmp_path / "review.md", before={})
+    flagged = text.split("## ⚠ Flagged", 1)[1].split("\n## New or changed", 1)[0]
+    assert "`x1`" in flagged and "her round 1: em7e is wrong" in flagged
