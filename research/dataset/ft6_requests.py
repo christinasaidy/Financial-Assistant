@@ -61,6 +61,7 @@ WRONG = ("em7e", "tfe7", "7otle", "ghili")
 CHAT_SPEC_PREFIX = "ft6-ch-b2-"  # a follow-up with its own earlier turn: history.py's written chats ("ft6-ch-")
 ROUND2 = RAW_DIR / "review_round2_her_edits.md"  # her round-2 file (2026-11-26): no edits, all 30 lines approved
 DRAFTS_ROUND2 = RAW_DIR / "drafts_round2.txt"  # the drafts she had approved after round 2 (parts 1-3)
+APPROVED_DRAFTS = RAW_DIR / "drafts_approved.txt"  # every line she has approved, as locked in reviewed.json (round 3)
 SPEC_PREFIX = "ft6-b2-"  # history.py reads every "ft6-" spec as reviewed; "b2-" keeps batch 2's ids apart from batch 1's
 PARTS = ("receipts", "two", "price", "price2")
 SCREENS = ("scan", "receipts", "-")
@@ -602,9 +603,9 @@ def shown(draft: Draft) -> str:
     return describe(draft) + {"scan": " + the Scan line", "receipts": " + the Receipts line", "-": ""}[draft.screen]
 
 
-def locked(drafts: list[Draft], reviewed_file: Path = REVIEWED, approved_drafts: Path = DRAFTS_ROUND2) -> set[str]:
+def locked(drafts: list[Draft], reviewed_file: Path = REVIEWED, approved_drafts: Path = APPROVED_DRAFTS) -> set[str]:
     """The lines she approved, as reviewed.json holds them: the same question and the same gold as when she approved
-    them (drafts_round2.txt). A line changed since is shown to her again."""
+    them (drafts_approved.txt). A line changed since is shown to her again."""
     if not reviewed_file.exists():
         return set()
     reviewed = json.loads(reviewed_file.read_text(encoding="utf-8"))

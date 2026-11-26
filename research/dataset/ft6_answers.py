@@ -63,7 +63,8 @@ MOST_FORMS = 2  # no sentence form in more than 2 answers
 COPY_RATIO = 0.85  # an answer this close to a test-set reference answer is a copy
 NEVER = (*w.NEVER, "em7e", "tfe7", "7otle", "ghili", "sraft", "sarfet", "li fet", "li fetou", "shaher shaher",
          "jem3at", "ba2it el jem3a", "estanna", "bel fwatirak", "bel fwatirik", "tyeb", "djeje", "el3ab", "ekhe",
-         "kallefetne", "kallefoune", "ya allah shu ktir")  # fmt: skip
+         "kallefetne", "kallefoune", "ya allah shu ktir",
+         "farrouj")  # fmt: skip  farrouj: she replaced it in the question and the answer (round 1): farouj, plural frarij
 
 
 class AnswersError(ValueError):
@@ -97,7 +98,37 @@ PICKS: tuple[tuple[str, str], ...] = tuple(
                          "ch-r07 ch-r09 ch-r18 ch-r13 ch-t01 ch-t02 ch-t03 ch-t14")
     + _picks("thin", "ks22 ks11 ks13 ks20 ks14 ks12 ks17 ks19 ks21 g01 g02 g06 g07 g08 g12 g11 "
                      "s03 s04 s05 s01 m08 m08b a10 a11b a12b a13b a18 k14 d07b k16 k12 d10")
-    + [("empty", source) for source in _EMPTY])  # fmt: skip
+    + [("empty", source) for source in _EMPTY]
+    # her round 1 (2026-11-26): the forms she gave with slashes and her "another variation", spread over 4 more
+    # lists, each on a user of the gold's gender and split
+    + _picks("list", "t11@9 t06@7 t06@36 x06@24"))  # fmt: skip
+
+# Her round-1 review (raw/ft6/answers/review_round1_her_edits.md): the questions as she rewrote them, with their
+# language. A slashed form is one per question here, the others in the 4 extra lists (job ids 146-149). The SQL step's
+# own lines in data/ft6 keep their questions: that is batch 1's (ft6_words) to apply.
+ROUND1_QUESTIONS = {
+    "fa-list-008": ("3tine my shops 7asab aday def3a bi kel wahad last month", "mixed"),
+    "fa-list-009": ("kif tghayar masroufe 3al akel barra bayn shaher w shaher?", "arabizi"),
+    "fa-list-010": ("kam marra rehet 3a kel ma7al el shaher li mara2?", "arabizi"),
+    "fa-list-011": ("farjine my supermarkets from most to least spent this year", "mixed"),
+    "fa-list-012": ("3tine el eshhor 7asab adesh sarafet mn awal el sene", "arabizi"),
+    "fa-list-014": ("farjine fwatir taba3 hal shaher mn l aghla", "arabizi"),
+    "fa-list-015": ("shu ken se3r akel el kaleb kel marra shtrito?", "arabizi"),
+    "fa-list-017": ("Which ma7alet did I spend money at this month?", "english"),
+    "fa-list-021": ("bi aya mahalet sarafet the past month?", "mixed"),
+    "fa-list-023": ("3edele kel el mahalet li dafa3et fiyon ekher shaher", "arabizi"),
+    "fa-list-025": ("3edele fwatire taba3 ekher shaher mn el aghla la el arkhas", "arabizi"),
+    "fa-list-032": ("el mata3em li akalet fiyon 7asab kam marra rehet hal sene", "arabizi"),
+    "fa-list-033": ("shu el ghrad li jebta hal shaher 7asab adesh dafa3et 3alayon", "arabizi"),
+    "fa-list-034": ("sho hene el ghrad li jebta hal shaher 7asab adesh dafa3et aalayon", "arabizi"),
+    "fa-list-037": ("ratible el fwatir taba3 ekher shaher mn el aghla la el arkhas", "arabizi"),
+    "fa-thin-107": ("badde tafasil masroufe el shaher li mara2, kel naw3 la7alo ma3 el majmou3 taba3o", "arabizi"),
+    "fa-thin-127": ("kam farouj jebet el shaher li ata3?", "arabizi"),
+    "fa-list-146": ("show me my shops 7asab aday def3a bi kel wahad last month", "mixed"),
+    "fa-list-147": ("3tine the months hasab kif sarafet bi kel wahad menon mn awal el sene la halae", "mixed"),
+    "fa-list-148": ("3tine el eshhor 7asab adesh sert sarfe mn awal el sene", "arabizi"),
+    "fa-list-149": ("kif tghayar masroufe 3al akel barra bain shaher w shaher?", "arabizi"),
+}  # fmt: skip
 
 
 # --- sources ---
@@ -167,6 +198,9 @@ def source_job(kind: str, source: str, index: int) -> dict:
 def plan(picks=None) -> list[dict]:
     picks = PICKS if picks is None else picks
     jobs = [source_job(kind, source, index) for index, (kind, source) in enumerate(picks, 1)]
+    for job in jobs:
+        if job["job_id"] in ROUND1_QUESTIONS:
+            job["question"], job["language"] = ROUND1_QUESTIONS[job["job_id"]]
     seen = Counter((j["user"], j["question"]) for j in jobs)
     if twice := [key for key, n in seen.items() if n > 1]:
         raise AnswersError(f"a question asked twice of one user: {twice[:3]}")
@@ -519,6 +553,37 @@ def kind_problems(job: dict, text: str) -> list[str]:
             and kind != "long":  # fmt: skip
         found += row_problems(job, text)
     return found
+
+
+# --- older approved answers that contradict "every row named up to 29 rows" (her decision, 2026-11-26) ---
+
+_AMONG = re.compile(r"(?i)(?<![a-z])(?:men|mn) (?:benon|baynon)(?![a-z])|(?<![a-z])among them(?![a-z])")
+_SHOWN_MONEY = re.compile(r"\$\s?[\d,]+(?:\.\d+)?|[\d,]+\s?LBP")
+
+
+def contradicts_every_row(answer_row: dict) -> bool:
+    """An answer example (as in ANSWER_SOURCES) for a result of 6-29 rows (not cut off) that names only some rows:
+    new_kinds Q8's count with up to 5 names ("men benon", "mn baynon", "among them"), or a category breakdown that
+    names a category without its amount ("el ba2e 3al Household, Health w Shopping", "w ba3don Dining, ...").
+    mix.py leaves these out; the sources stay as she approved them."""
+    prompt, text = answer_row["messages"][0]["content"], answer_row["messages"][-1]["content"]
+    rows = [line[len("Row: "):].split(" | ") for line in prompt.splitlines() if line.startswith("Row: ")]
+    if not LIST_ROWS[0] <= len(rows) <= LIST_ROWS[1] or "- The result was cut off" in prompt:
+        return False
+    if _AMONG.search(text):
+        return True
+    columns = next((line[len("Result columns: "):].split(" | ") for line in prompt.splitlines()
+                    if line.startswith("Result columns: ")), [])  # fmt: skip
+    if columns[:1] != ["category"] or not any(c.startswith("total_spent") for c in columns):
+        return False  # her Q3 for shares (M4: the top 3 percents) stays
+    names = {row[0] for row in rows if row[0] != TAX}
+    spots = sorted((m.start(), m.end()) for name in names
+                   for m in re.finditer(rf"(?<![A-Za-z]){re.escape(name)}(?![A-Za-z])", text))  # fmt: skip
+    for index, (_, end) in enumerate(spots):
+        following = spots[index + 1][0] if index + 1 < len(spots) else len(text)
+        if not _SHOWN_MONEY.search(text[end:following]):
+            return True  # named, with no amount before the next category
+    return False
 
 
 def copied_names(job: dict, text: str) -> list[str]:

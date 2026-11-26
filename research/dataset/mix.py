@@ -35,6 +35,7 @@ from pathlib import Path
 from app.domain.assistant.prompt import build_prompt
 
 from research.dataset.copies import capped
+from research.dataset.ft6_answers import contradicts_every_row
 from research.dataset.fixes import answer_place_words, capitalised, fixed_question, history_problem, wrong_gold
 from research.dataset.shop_names import Swapper
 from research.dataset.genders import UnformedReply
@@ -85,7 +86,8 @@ SMALLTALK_TEMPLATES = frozenset({"R1", "R2", "R3", "R4", "R5"})
 # builds it, so they are not rebuilt, get no earlier exchanges and are not counted among the questions.
 ANSWER_SOURCES = ("batch5/answers_{split}.jsonl", "batch5/new_kinds_answers_{split}.jsonl",  # the new kinds' answers
                   "batch5/chat_answers_{split}.jsonl",  # answers that see the chat's earlier questions (2026-11-23)
-                  "batch5/chat_answers2_{split}.jsonl")  # unrelated earlier questions, long and cut-off lists (2026-11-24)
+                  "batch5/chat_answers2_{split}.jsonl",  # unrelated earlier questions, long and cut-off lists (2026-11-24)
+                  "ft6/answers_{split}.jsonl")  # ft6: every row named for 6-29 rows, two-part, follow-ups (2026-11-26)
 _QUESTION_LINE = re.compile(r"^Question: (.*)$", re.MULTILINE)
 
 
@@ -367,9 +369,10 @@ def build_mix(data_dir: Path = DATA_DIR, out_dir: Path | None = None, swap_shops
         swapper = Swapper(split)  # made-up shop names and padded lists (2026-11-22)
         if swap_shops:
             rebuilt = [without_accents(with_capital(swapper.swapped(row, index))) for index, row in enumerate(rebuilt)]
-        answers = [with_fixed_question(json.loads(line)) for source in ANSWER_SOURCES
+        # Older answers that summarise a 6-29 row list contradict "every row named" (her ft6 rule): left out.
+        answers = [with_fixed_question(row) for source in ANSWER_SOURCES
                    for line in (data_dir / source.format(split=split)).read_text(encoding="utf-8").splitlines()
-                   if line.strip()]  # fmt: skip
+                   if line.strip() and not contradicts_every_row(row := json.loads(line))]  # fmt: skip
         rows = without_test_copies(rebuilt + answers, test_questions)
         random.Random(f"{SEED}/{split}/answers").shuffle(rows)
         splits[split] = [json.dumps(row, ensure_ascii=False) for row in rows]

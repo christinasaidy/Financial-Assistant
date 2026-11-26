@@ -14,7 +14,7 @@ from research.dataset import ft6_requests as r
 from research.dataset import ft6_words as w
 
 HAVE_DRAFTS = r.DRAFTS.exists()
-LOCKED_PARTS = ("receipts", "two", "price")  # approved by her in rounds 1 and 2 (2026-11-26)
+LOCKED_PARTS = ("receipts", "two", "price", "price2")  # approved by her in rounds 1-3 (2026-11-26)
 needs_drafts = pytest.mark.skipif(not HAVE_DRAFTS, reason="no raw/ft6/batch2/drafts.txt here")
 DRAFTS = r.read_drafts() if HAVE_DRAFTS else []
 TEST_USERS = range(900, 1000)
@@ -332,7 +332,7 @@ def test_the_review_file_shows_only_the_lines_she_has_not_approved(tmp_path):
     new, closing = rest.split("\n## Approved and locked in reviewed.json", 1)
     kept = set(closing.split("\n\n", 2)[1].split(", "))
     approved = r.locked(DRAFTS)
-    assert approved == {d.id for d in DRAFTS if d.part in LOCKED_PARTS}  # parts 1-3, both rounds of her review
+    assert approved == {d.id for d in DRAFTS if d.part in LOCKED_PARTS}  # parts 1-4, her three rounds
     for draft in DRAFTS:
         if draft.id in approved:
             assert draft.id in kept and f"`{draft.id}`" not in flagged + new, draft.id
@@ -673,3 +673,37 @@ def test_her_week_spellings_are_in_part_4_and_not_all_one_answer_type():
         assert [d for d in lines if w._has(d.question, spelling)], spelling
     forms = Counter(d.form for d in lines if re.search(r"\bje?m(e?3|ea|aa)", d.question.lower()))
     assert forms["SQL"] >= 3 and forms["CLARIFY"] >= 3, forms
+
+
+# Her round-3 edits of part 4 (2026-11-26): her wording, and each alternative of her slashes on its own line.
+HER_ROUND3 = {
+    "e04": "2arenle se3r el espresso bi Stories ma3 be2i el ma7alet",
+    "e32": "2arenle se3r el espresso bi Stories ma3 ghair ma7alet", "e33": "2arenle se3r el latte bi Stories ma3 ghayr ma7alet",
+    "e12": "2arenle se3er el loz bi Carrefour", "e34": "2arenle se3er el lawz bi Al Rifai",
+    "e35": "shu el difference bi se3er el cappuccino 3and Cafe Younes w starbucks",  # her new line
+    "f03": "shu el fare2 bayn awal w ekher se3er dafa3to 7a2 el crepe 3and Stories?",
+    "f17": "shu fi fare2 bayn awal w ekher se3er dafa3to 7a2 el crepe 3and Cafe Younes?",
+    "f04": "kif ken se3er el croissant 3and Starbucks awal marra w ekher marra rehet?",
+    "f07": "aday zed aw na2as se3er el espresso 3and Stories mn awal marra la ekher marra re7t fiya?",
+    "f18": "aday zed aw no2is se3er el espresso 3and Stories mn awal marra la ekher marra re7t fiya?",
+    "f08": "shu el fare2 bi se3er el croissant 3and Maison M bayn awal w ekher marra?",
+    "f19": "shu el fare2 bayn se3er el croissant 3and Maison M bayn awal w ekher marra?",
+    "j16": "bi ekher meshwar 3a Charcutier Aoun, shu aghla shaghle jebta?",
+    "u05": "aya gharad byetla3 aghla 3and Bou Khalil mn Happy?",
+    "u06": "aya osas aam jiba aghla bi O&C mn Fahed Supermarket?",
+    "u18": "aya ghrad aam jiba aghla bi Carrefour men Al Rifai?", "u19": "aya items aam jiba aghla bi Bou Khalil mn Kadri?",
+    "m18": "aya aflem hderet bl cinema la hadit hala2?", "m29": "aya aflem hderet bel cinema la hadit hala2?",
+    "m15": "aya film shefet ekher marra bel cinema?",  # watched AT the cinema: bel (her m18 fix), not 3al
+    "pc07": "how much tghayar se3er el espresso this year?", "pc19": "aday tghayar se3er el espresso this year?",
+    "pc09": "adaysh tghayar ha2 el sunscreen mn awal mara jebto la hala2?",
+}  # fmt: skip
+
+
+@needs_drafts
+def test_her_round_3_wording_is_kept_and_watching_is_bel_cinema():
+    by_id = {d.id: d for d in DRAFTS}
+    for ident, question in HER_ROUND3.items():
+        assert by_id[ident].question == question, ident
+    assert (by_id["f08"].language, by_id["u06"].language) == ("ar", "ar")  # her Arabizi rewrites of two mixed lines
+    for draft in DRAFTS:  # "hderet / shefet / hdoret ... 3al cinema" (watched at) is bel / bl; "rehet 3al cinema" stays
+        assert not re.search(r"(hderet|hdoret|7doret|shefet|shefto|hderto)( ekher marra)? 3al cinema", draft.question), draft.id

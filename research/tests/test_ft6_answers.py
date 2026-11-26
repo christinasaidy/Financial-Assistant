@@ -38,7 +38,7 @@ def test_the_plan_takes_every_kind_from_approved_lines_of_batch_1_4_users():
     jobs = fa.plan()
     counts = {kind: sum(1 for j in jobs if j["kind"] == kind) for kind in fa.KINDS}
     assert counts["list"] >= 35 and counts["two"] >= 25 and counts["followup"] >= 30 and counts["thin"] >= 30
-    assert counts["empty"] >= 10 and 130 <= len(jobs) <= 160
+    assert counts["empty"] >= 10 and 140 <= len(jobs) <= 160
     for job in jobs:
         assert 1 <= job["user"] <= 51 and job["user"] != 31
         assert job["split"] == fa.split_of(job["user"])  # train and validation users never mix
@@ -100,7 +100,55 @@ def test_list_jobs_have_6_to_29_rows_spread_and_long_ones_30_or_more():
 @needs_jobs
 def test_every_written_answer_passes_the_checks():
     assert set(WRITTEN) == set(JOBS)
-    assert fa.check_all(list(JOBS.values()), WRITTEN) == {}
+    assert fa.check_all(list(JOBS.values()), WRITTEN) == {}  # her "frarij" too, now in the app's word table
+
+
+@needs_jobs
+def test_her_round_1_is_applied():
+    for job_id, (question, language) in fa.ROUND1_QUESTIONS.items():
+        assert JOBS[job_id]["question"] == question and JOBS[job_id]["language"] == language
+        assert f"Question: {question}\n" in JOBS[job_id]["prompt"]
+    assert _answer("fa-thin-127") == "El shaher li ata3 jebte 3 frarij."  # her answer
+    assert "akel el kaleb" in _answer("fa-list-015")  # her words in the question, repeated
+    assert fa.answer_problems(_job("fa-thin-127"), "El shaher li ata3 jebte 3 farrouj.") == [
+        "a form she ruled out: ['farrouj']"]  # she wrote farouj / frarij (the app knows farrouj)
+    reviewed = json.loads(fa.REVIEWED.read_text(encoding="utf-8")) if fa.REVIEWED.exists() else {}
+    assert reviewed["fa-thin-127"] == "El shaher li ata3 jebte 3 frarij."
+    assert all(reviewed[k] == v["answer"] for k, v in WRITTEN.items() if k in reviewed)
+
+
+def _answer_row(columns: str, rows: list[str], text: str, cut: bool = False) -> dict:
+    prompt = "\n".join(["Write the answer ...", *(["- The result was cut off: only the first 6 rows are shown. Say so."]
+                         if cut else []), "Question: x", f"Result columns: {columns}",
+                         *(f"Row: {r}" for r in rows), "", "Answer:"])  # fmt: skip
+    return {"messages": [{"role": "user", "content": prompt}, {"role": "assistant", "content": text}]}
+
+
+def test_older_answers_that_name_only_some_of_6_to_29_rows_are_left_out():
+    items = [f"2026-0{i}-01 | item{i}" for i in range(1, 8)]
+    among = "Jebet marra wa7de bas 7 shaghle, men benon: item1, item2 w item3."
+    assert fa.contradicts_every_row(_answer_row("item_name | first_date", items, among))
+    assert not fa.contradicts_every_row(_answer_row("item_name | first_date", items[:3], among))  # 3 rows: kept
+    assert not fa.contradicts_every_row(_answer_row("item_name | first_date", items, among, cut=True))
+    cats = [f"{c} | USD | {n}.00 | {n}.00" for c, n in (("Utilities", 90), ("Groceries", 50), ("Dining", 40),
+                                                          ("Shopping", 30), ("Household", 20), ("Health", 10))]  # fmt: skip
+    columns = "category | currency | total_spent | total_spent_usd"
+    rest = "Aktar shi ra7o 3al Utilities ($90.00), ba3da Groceries ($50.00); el ba2e 3al Dining, Shopping, Household w Health."
+    assert fa.contradicts_every_row(_answer_row(columns, cats, rest))
+    every = ("Aktar shi ra7o 3al Utilities ($90.00), ba3da Groceries ($50.00), Dining ($40.00), Shopping ($30.00), "
+             "Household ($20.00) w Health ($10.00), ya3ne ta2riban $240.00 bel majmou3.")  # fmt: skip
+    assert not fa.contradicts_every_row(_answer_row(columns, cats, every))
+    shares = [f"{c} | {n}" for c, n in (("Utilities", 40), ("Groceries", 20), ("Dining", 10), ("Shopping", 10),
+                                        ("Household", 10), ("Health", 10))]  # fmt: skip
+    top3 = "The biggest shares: Utilities (40%), then Groceries (20%) and Dining (10%)."  # her Q3 for shares stays
+    assert not fa.contradicts_every_row(_answer_row("category | share_percent", shares, top3))
+
+
+@needs_jobs
+def test_none_of_the_new_answers_is_left_out_by_the_mix_filter():
+    for job in JOBS.values():
+        row = {"messages": [{"content": job["prompt"]}, {"content": _answer(job["job_id"])}]}
+        assert not fa.contradicts_every_row(row)
 
 
 # --- her rules, on the real jobs ---
