@@ -14,6 +14,7 @@ from research.dataset import ft6_requests as r
 from research.dataset import ft6_words as w
 
 HAVE_DRAFTS = r.DRAFTS.exists()
+LOCKED_PARTS = ("receipts", "two", "price")  # approved by her in rounds 1 and 2 (2026-11-26)
 needs_drafts = pytest.mark.skipif(not HAVE_DRAFTS, reason="no raw/ft6/batch2/drafts.txt here")
 DRAFTS = r.read_drafts() if HAVE_DRAFTS else []
 TEST_USERS = range(900, 1000)
@@ -41,7 +42,7 @@ def test_every_draft_is_a_batch_1_to_4_user_and_its_split_follows_the_user():
 
 
 @needs_drafts
-@pytest.mark.parametrize("part, least", [("receipts", 55), ("two", 55), ("price", 35)])
+@pytest.mark.parametrize("part, least", [("receipts", 55), ("two", 55), ("price", 35), ("price2", 100)])
 def test_each_part_has_its_lines_mostly_in_arabizi_with_some_mixed_and_english(part, least):
     lines = mine(part)
     assert len(lines) >= least
@@ -105,14 +106,14 @@ def test_her_round_1_wording_is_kept_and_her_replaced_forms_never_come_back():
     by_id = {d.id: d for d in DRAFTS}
     for ident, question in HER_ROUND1.items():
         assert by_id[ident].question == question, ident
-    assert r.WRONG == ("em7e", "tfe7")
+    assert r.WRONG == ("em7e", "tfe7", "7otle", "ghili")  # 7otle and ghili: her rulings, 2026-11-26
     assert not [d.id for d in DRAFTS if [word for word in r.WRONG if w._has(d.question, word)]]
-    assert not [d.id for d in DRAFTS if d.flag]  # every line she saw is approved; her alternatives are her own forms
+    assert not [d.id for d in DRAFTS if d.flag and d.part in LOCKED_PARTS]  # every line she saw is approved
     from research.dataset.users import gender_of
 
     assert gender_of(by_id["c11"].user).value == "woman"  # "sert sarfe" is the woman's form
     # never a line that takes the refusal for granted (her batch-1 ruling, 2026-11-26)
-    assert not [d.id for d in DRAFTS if re.search(r"ma fik|at least", d.question.lower())]
+    assert not [d.id for d in DRAFTS if re.search(r"\bma fik\b|\bat least\b", d.question.lower())]
 
 
 @needs_drafts
@@ -167,6 +168,7 @@ PERIOD_CUES = {
     "lw": r"el jem3a li mar2it|el jemaa li mar2it|el jemaa el madye|el jem3a el madye|ekher jemaa|last week",
     "yr": r"hal sene|me?n awal el sene|this year",
     "l3m": r"ekher tlet shhour|ekher 3 shhour|last (3|three) months",
+    "l2w": r"(ekher|el) jem?e?3t(ein|ain|en)|jem?e?3t(ein|ain|en) el ekhrin",
     "none": r"",
 }  # fmt: skip
 ANY = "|".join(cue for cue in PERIOD_CUES.values() if cue)
@@ -181,7 +183,7 @@ def periods_of(draft: r.Draft) -> list[str]:
 
 @needs_drafts
 def test_every_query_has_the_periods_its_question_names():
-    for draft in (d for d in DRAFTS if d.form == "SQL"):
+    for draft in (d for d in DRAFTS if d.form == "SQL" and not d.after):  # a follow-up keeps its turn's period
         text = draft.question.lower()
         named = {p for p, cue in PERIOD_CUES.items() if cue and re.search(cue, text)}
         wanted = set(periods_of(draft)) - {"none"}
@@ -283,8 +285,11 @@ def test_a_question_back_only_when_the_user_never_went_there_or_never_bought_it(
             assert shop not in data.shops and shop.lower() in draft.question.lower(), draft.id
         else:
             assert draft.shape == "item the user never bought", draft.id
-            item = re.search(r"(?:3an|la2ayt) (\w+)", reply).group(1)
-            assert item not in data.items and item in draft.question.lower(), draft.id
+            item = re.search(r"(?:3an|la2ayt|find any) (\w+)", reply).group(1)
+            if item == "cinema":  # her films part: a user with no cinema ticket
+                assert "cinema ticket" not in data.items and re.search(r"cine|movie|film", draft.question.lower())
+            else:
+                assert item not in data.items and item in draft.question.lower(), draft.id
 
 
 # --- every gold through the app ---
@@ -296,7 +301,12 @@ def test_every_gold_went_through_the_app_and_was_taken_as_it_is():
         pytest.skip("run --prepare first")
     jobs = {j["id"]: j for j in r.read_jobs()}
     assert set(jobs) == {d.id for d in DRAFTS}, "the jobs are not the drafts: prepare again"
-    for draft in DRAFTS:
+    gaps = {d.id for d in DRAFTS if not jobs[d.id]["outcome"]["passed"]}
+    assert gaps == APP_WORD_GAPS  # the word table's missing film words: for the lead
+    for ident in gaps:
+        assert {"'cinema ticket' (item) is not something the user mentioned" in problem
+                for problem in jobs[ident]["outcome"]["problems"]} == {True}, ident
+    for draft in (d for d in DRAFTS if d.id not in gaps):
         job = jobs[draft.id]
         assert (job["question"], job["gold"], job["user"]) == (draft.question, draft.gold, draft.user), draft.id
         assert job["gold_reply"] == gold_of(draft), draft.id
@@ -314,29 +324,38 @@ def test_every_gold_went_through_the_app_and_was_taken_as_it_is():
 
 
 @needs_drafts
-def test_the_review_file_puts_the_flagged_lines_first_and_shows_no_sql(tmp_path):
-    if not r.JOBS_FILE.exists():
-        pytest.skip("run --prepare first")
+def test_the_review_file_shows_only_the_lines_she_has_not_approved(tmp_path):
+    if not r.JOBS_FILE.exists() or not r.REVIEWED.exists():
+        pytest.skip("run --prepare and lock reviewed.json first")
     text = r.review(path=tmp_path / "review.md")
-    flagged, rest = text.split("## ⚠ Flagged", 1)[1].split("\n## New or changed", 1)
-    changed, closing = rest.split("\n## Approved in round 1, unchanged", 1)
+    flagged, rest = text.split("## ⚠ Flagged", 1)[1].split("\n## New", 1)
+    new, closing = rest.split("\n## Approved and locked in reviewed.json", 1)
     kept = set(closing.split("\n\n", 2)[1].split(", "))
-    lead = closing.split("## For the lead, not for you", 1)[1]
-    before = r.her_round()
-    assert before, "her round-1 review file is missing"
+    approved = r.locked(DRAFTS)
+    assert approved == {d.id for d in DRAFTS if d.part in LOCKED_PARTS}  # parts 1-3, both rounds of her review
     for draft in DRAFTS:
-        if f"`{draft.id}`" in flagged:
-            continue
-        if r.unchanged(draft, before):
-            assert draft.id in kept and f"`{draft.id}`" not in changed, draft.id
+        if draft.id in approved:
+            assert draft.id in kept and f"`{draft.id}`" not in flagged + new, draft.id
         else:
-            assert f"`{draft.id}` {draft.question} ->" in changed and draft.id not in kept, draft.id
-    for ident, question in HER_ROUND1.items():  # her slash lines and their alternatives are shown again
-        if question not in before.get(ident, {"questions": []})["questions"]:
-            assert ident not in kept, ident
-    assert {"r09", "q12", "k13"} <= kept  # her one-line rewrites, as she wrote them: approved
-    assert all(ident in lead for ident in APP_MISSES)
+            assert f"`{draft.id}` {draft.question} ->" in flagged + new and draft.id not in kept, draft.id
+    assert all(f"`{d.id}`" in flagged for d in DRAFTS if d.flag)
     assert "SELECT" not in text
+
+
+def test_a_line_is_locked_only_with_the_question_and_gold_she_approved(tmp_path):
+    drafts = tmp_path / "drafts.txt"
+    drafts.write_text("r1 | receipts | request alone | receipts | 2 | ar | unsupported | shil hal fatoura\n"
+                      "r2 | receipts | contrast | - | 2 | ar | receipts;;tm | kam fatoura sajalet hal shaher?\n",
+                      encoding="utf-8")  # fmt: skip
+    reviewed = tmp_path / "reviewed.json"
+    reviewed.write_text('{"r1": "shil hal fatoura", "r2": "kam fatoura sajalet hal shaher?"}', encoding="utf-8")
+    same = r.read_drafts(drafts)
+    assert r.locked(same, reviewed, drafts) == {"r1", "r2"}
+    reworded = [same[0], r.Draft("r2", "receipts", "contrast", "-", 2, "ar", "receipts;;tm", "kam fatoura hatayt?")]
+    assert r.locked(reworded, reviewed, drafts) == {"r1"}
+    regolded = [same[0], r.Draft("r2", "receipts", "contrast", "-", 2, "ar", "receipts;;lm", same[1].question)]
+    assert r.locked(regolded, reviewed, drafts) == {"r1"}
+    assert r.locked(same, tmp_path / "none.json", drafts) == set()
 
 
 def test_a_line_is_unchanged_only_with_her_wording_and_the_answer_she_saw(tmp_path):
@@ -473,6 +492,185 @@ def test_a_form_she_replaced_in_round_1_is_flagged_in_the_review(tmp_path, monke
     job = {"id": "x1", "outcome": {"passed": True, "problems": []}}
     monkeypatch.setattr(r, "read_drafts", lambda path=r.DRAFTS: [draft])
     monkeypatch.setattr(r.w, "test_copies", lambda questions: {})
-    text = r.review([job], path=tmp_path / "review.md", before={})
+    text = r.review([job], path=tmp_path / "review.md", approved=set())
     flagged = text.split("## ⚠ Flagged", 1)[1].split("\n## New or changed", 1)[0]
     assert "`x1`" in flagged and "her round 1: em7e is wrong" in flagged
+
+
+# --- part 4: prices at shops 2, and films (her new questions, 2026-11-26: taught by examples only) ---
+
+# One SQL shape per kind: what every gold of the kind starts with (and contains).
+KIND_SHAPES = {
+    "compare": ("SELECT vendor, currency, COUNT(*) AS purchase_count, ROUND(AVG(", "GROUP BY vendor, currency ORDER BY"),
+    "firstlatest": ("SELECT first_buy.receipt_date AS first_date, ", "CROSS JOIN (SELECT receipt_date, currency, "),
+    "firstbought": ("SELECT receipt_date, vendor FROM purchases WHERE item_name = ", "ORDER BY receipt_date, receipt_id LIMIT 1"),
+    "firstvisit": ("SELECT MIN(receipt_date) AS first_visit, COUNT(DISTINCT receipt_id) AS visits FROM receipts WHERE vendor = ",
+                   ""),
+    "priciestlast": ("SELECT receipt_date, item_name, line_total_usd / quantity AS price_usd FROM purchases WHERE receipt_id = "
+                     "(SELECT receipt_id FROM receipts WHERE vendor = ", "ORDER BY price_usd DESC LIMIT 1"),
+    "pricierat": ("SELECT item_name, currency, size_unit, ROUND(AVG(CASE WHEN size_unit IN ('g', 'ml') THEN ", " HAVING AVG("),
+    "movielast": ("SELECT receipt_date, vendor, item FROM purchases WHERE item_name = 'cinema ticket'",
+                  "ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1"),
+    "movies": ("SELECT receipt_date, vendor, item FROM purchases WHERE item_name = 'cinema ticket'", "ORDER BY receipt_date"),
+    "ghele": ("SELECT latest.currency, latest.receipt_date AS latest_date, ROUND(latest.price, 2) AS latest_price, "
+              "previous.receipt_date AS previous_date", " OFFSET 1) AS previous"),
+    "history": ("SELECT receipt_date, vendor, currency, ", " ORDER BY receipt_date"),
+}  # fmt: skip
+LEAST = {"compare": 30, "firstlatest": 15, "firstbought": 15, "firstvisit": 8, "priciestlast": 15, "pricierat": 15,
+         "movielast": 15, "movies": 12, "ghele": 3, "history": 8}  # fmt: skip
+# The app's word table has "cinema" for the cinema ticket but not "cine", "movie(s)" or "film(s)": these lines of hers
+# are sent back by the names check (listed for the lead; app files are not changed here).
+APP_WORD_GAPS = {"g01", "g04", "g10", "g14", "g16", "m01", "m04", "m06", "m09", "m12", "m14", "m16", "m17", "m20", "m22",
+                 "m24", "m28"}  # fmt: skip
+HER_PART4 = {  # her own questions, as she wrote them
+    "f01": "shu el fare2 bi se3er el tawouk bayn awal w ekher meshwar reht fi 3a Malak el Tawouk",
+    "g01": "aymata awal mara reht aal cine",
+    "j01": "shu aghla gharad jebta mn Spinneys bi ekher meshwar rehto",
+    "u01": "aya gharad aam jibo aghla aand Spinneys men Coop",
+    "m01": "aya movie hderet bl cine ekher mara?",
+    "m17": "aymata reht 3al movies w shu hdoret?",
+    "pc01": "aday tghayar se3er el chips",
+    "ch07": "w ghayr marat aday dafa3et ha2a?",
+}
+
+
+@needs_drafts
+def test_each_new_kind_has_its_lines_in_one_sql_shape():
+    lines = mine("price2")
+    by_kind = Counter(w.gold_parts(d.gold)[0] for d in lines if d.form == "SQL")
+    for kind, least in LEAST.items():
+        assert by_kind[kind] >= least, (kind, by_kind[kind])
+    for draft in (d for d in lines if d.form == "SQL"):
+        kind = w.gold_parts(draft.gold)[0]
+        start, inside = KIND_SHAPES[kind]
+        sql = gold_of(draft)
+        assert sql.startswith(start) and inside in sql, (draft.id, sql)
+    by_id = {d.id: d for d in DRAFTS}
+    for ident, question in HER_PART4.items():
+        assert by_id[ident].question == question, ident
+    assert sum("aday ha2" in d.question.lower() for d in lines) >= 3  # her "aday ha2 X" for a price
+
+
+@needs_drafts
+def test_a_comparison_names_the_shops_and_keeps_one_size_unit():
+    for draft in (d for d in mine("price2") if w.gold_parts(d.gold)[0] == "compare"):
+        _, item, _, shops = w.gold_parts(draft.gold)
+        sql, names = gold_of(draft), [s for s in shops.split(",") if s]
+        assert names and all(name.lower() in draft.question.lower() for name in names), draft.id
+        assert ("vendor IN (" in sql) == (len(names) == 2), draft.id  # one shop: against every other shop
+        assert re.search(r"size_unit = '(g|ml|pcs)'|size_amount IS NULL", sql), draft.id
+
+
+@needs_drafts
+def test_a_film_is_the_ticket_line_as_printed_never_a_title():
+    for draft in (d for d in mine("price2") if w.gold_parts(d.gold)[0] in ("movielast", "movies")):
+        assert re.search(r"movie|film|filem|aflem|cine|watch|see|shefet|shefto|hderet", draft.question.lower()), draft.id
+        assert ", item FROM purchases WHERE item_name = 'cinema ticket'" in gold_of(draft), draft.id
+    contrast = Counter(d.shape for d in mine("price2") if d.form == "CLARIFY" or "only one" in d.shape)
+    assert contrast["item the user never bought"] >= 3 and contrast["shop the user never went to"] >= 3
+    assert contrast["item at only one of the two shops"] >= 2
+
+
+def test_the_new_kinds_are_built_in_one_shape():
+    data = w.user_data(37)  # Spinneys and Coop
+    first = r.b_firstlatest("fish", "", "Coop", data)
+    assert first.startswith("SELECT first_buy.receipt_date AS first_date, ROUND(first_buy.price, 2) AS first_price_per_kilo")
+    assert "ORDER BY receipt_date, receipt_id LIMIT 1) AS first_buy CROSS JOIN" in first
+    assert "ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) AS latest_buy" in first
+    assert first.count("currency = (SELECT currency FROM purchases WHERE item_name = 'fish' AND vendor = 'Coop'") == 2
+    pricier = r.b_pricierat("Spinneys,Coop", "", "", data)
+    assert "AS price_at_spinneys" in pricier and "AS price_at_coop" in pricier
+    assert "HAVING AVG(" in pricier and pricier.split("HAVING", 1)[1].count(" > ") == 1
+    assert pricier.endswith("ORDER BY currency, AVG(CASE WHEN size_unit IN ('g', 'ml') THEN COALESCE(unit_price, "
+                            "line_total / quantity) / size_amount * 100 WHEN size_unit = 'pcs' THEN COALESCE(unit_price, "
+                            "line_total / quantity) / size_amount ELSE COALESCE(unit_price, line_total / quantity) END) "
+                            "FILTER (WHERE vendor = 'Spinneys') - AVG(CASE WHEN size_unit IN ('g', 'ml') THEN "
+                            "COALESCE(unit_price, line_total / quantity) / size_amount * 100 WHEN size_unit = 'pcs' THEN "
+                            "COALESCE(unit_price, line_total / quantity) / size_amount ELSE COALESCE(unit_price, line_total / "
+                            "quantity) END) FILTER (WHERE vendor = 'Coop') DESC")
+    compared = r.b_compare("fish", "", "Spinneys,Coop", data)
+    assert "WHERE item_name = 'fish' AND size_unit = 'g' AND vendor IN ('Spinneys', 'Coop')" in compared
+    assert "AS average_price_per_100" in compared
+    assert "vendor" not in r.b_compare("fish", "", "Coop", data).split("WHERE", 1)[1].split("GROUP BY")[0]  # every shop
+    with pytest.raises(w.DraftError):
+        r.b_compare("cable", "", "Foodies", data)  # never bought there
+    last = r.b_priciestlast("1", "", "Coop", data)
+    assert "WHERE receipt_id = (SELECT receipt_id FROM receipts WHERE vendor = 'Coop' ORDER BY receipt_date DESC" in last
+    assert r.b_movielast("", "", "", w.user_data(3)).endswith("ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")
+
+
+def test_replayed_lines_carry_the_labels_mix_and_history_read():
+    job = {"id": "c01", "part": "receipts", "shape": "contrast", "screen": "-", "screen_found": "-", "user": 2,
+           "language": "ar", "gold": "receipts;;tm", "question": "kam fetoura sajalet he el shaher?",
+           "gold_reply": "SELECT 1", "today": "2025-04-29", "names": {"items": [], "vendors": [], "categories": []},
+           "outcome": {"passed": True, "rows": 1}}  # fmt: skip
+    (row,) = r.examples([job], {"c01": job["question"]})
+    labels = row["labels"]
+    assert (labels["spec"], labels["template"], labels["kind"], labels["period"]) == ("ft6-b2-c01", "R6-receipts", "sql",
+                                                                                     "this_month")  # fmt: skip
+    asked = {**job, "shape": "shop the user never went to", "gold": "clarify;x", "gold_reply": "CLARIFY: x"}
+    assert r.history_labels(asked) == ("C2", "none")
+    assert r.history_labels({**asked, "shape": "item the user never bought"}) == ("C1", "none")
+    two = {**job, "part": "two", "gold": "two;total:Spinneys@none/bought:Carrefour@lm;tm"}
+    assert r.history_labels(two) == ("R6-two", "last_month")  # the first part with a period
+    assert r.history_labels({**job, "gold": "unsupported", "gold_reply": "UNSUPPORTED"}) == ("R6-receipts", "none")
+
+
+@needs_drafts
+def test_aday_tghayar_is_first_against_latest_and_ghele_is_latest_against_the_one_before():
+    lines = mine("price2")
+    change = [d for d in lines if d.shape == "price change, first against latest"]
+    assert len(change) >= 15
+    for draft in change:
+        assert w.gold_parts(draft.gold)[0] == "firstlatest" and re.search(r"tghayar|ghele|changed?", draft.question.lower())
+    ghele = [d for d in lines if d.shape == "contrast: did it get more expensive"]
+    assert len(ghele) >= 3
+    for draft in ghele:
+        assert w.gold_parts(draft.gold)[0] == "ghele" and "ghele" in draft.question.lower(), draft.id
+        assert "awal" not in draft.question.lower(), draft.id  # "mn awal marra" makes it first against latest
+    assert not [d.id for d in DRAFTS if w._has(d.question, "ghili")]  # her correction: it is "ghele"
+
+
+@needs_drafts
+def test_the_other_times_follow_their_first_against_latest_turn_and_keep_its_item_and_period():
+    by_id = {d.id: d for d in DRAFTS}
+    order = [d.id for d in DRAFTS]
+    chats = [d for d in mine("price2") if d.after]
+    assert len(chats) >= 8
+    assert len({d.question.lower() for d in chats}) >= 7  # varied follow-ups
+    for draft in chats:
+        first = by_id[draft.after]
+        assert first.user == draft.user and order.index(first.id) < order.index(draft.id), draft.id
+        kind, item, period, _ = w.gold_parts(first.gold)
+        assert kind == "firstlatest" and w.gold_parts(draft.gold)[:3] == ("history", item, period), draft.id
+    if r.JOBS_FILE.exists():
+        jobs = {j["id"]: j for j in r.read_jobs()}
+        for draft in chats:
+            history = jobs[draft.id]["history"]
+            assert [turn[0] for turn in history] == [by_id[draft.after].question], draft.id
+            assert history[0][2].startswith(("Here are the results:", "Hayde el natije:")), draft.id  # its shown answer
+        assert jobs["ch06"]["outcome"]["rows"] == 2  # an item bought only twice: still both purchases
+
+
+def test_a_follow_up_is_replayed_with_its_earlier_turn_as_a_written_chat():
+    job = {"id": "ch1", "part": "price2", "shape": "the other times, after pc1", "screen": "-", "screen_found": "-",
+           "user": 2, "language": "ar", "gold": "history;fuel", "question": "w ghayr marat?", "gold_reply": "SELECT 2",
+           "today": "2025-04-29", "names": {"items": ["fuel"], "vendors": ["IPT"], "categories": ["Transport"]},
+           "outcome": {"passed": True, "rows": 3},
+           "history": [["aday tghayar se3er el benzine?", "SELECT 1", "Hayde el natije: first_date:; 2025-01-02;"]]}
+    (row,) = r.examples([job], {"ch1": "w ghayr marat?"})
+    labels, prompt = row["labels"], row["messages"][0]["content"]
+    assert labels["spec"] == "ft6-ch-b2-ch1" and labels["history_role"] == "dependent" and labels["history"] == 1
+    assert "Earlier in this chat:" in prompt and "Question: aday tghayar se3er el benzine?" in prompt
+    assert prompt.rstrip().endswith("Question: w ghayr marat?\nReply:")
+    alone = {**job, "id": "pc1", "history": []}
+    assert r.examples([alone], {"pc1": "w ghayr marat?"})[0]["labels"]["spec"] == "ft6-b2-pc1"
+
+
+@needs_drafts
+def test_her_week_spellings_are_in_part_4_and_not_all_one_answer_type():
+    lines = mine("price2")
+    for spelling in ("jemaa", "jem3a", "jem3ten", "jeme3tein", "jme3", "jema3"):
+        assert [d for d in lines if w._has(d.question, spelling)], spelling
+    forms = Counter(d.form for d in lines if re.search(r"\bje?m(e?3|ea|aa)", d.question.lower()))
+    assert forms["SQL"] >= 3 and forms["CLARIFY"] >= 3, forms

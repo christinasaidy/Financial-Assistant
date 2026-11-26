@@ -43,6 +43,7 @@ from pathlib import Path
 from app.domain.assistant.answer import PART_COLUMN
 
 from research.dataset import build
+from research.dataset import ft6_chats as chats
 from research.dataset import ft6_words as w
 from research.dataset import templates as t
 
@@ -54,12 +55,18 @@ DATA_DIR = build.DATA_DIR / "ft6"
 REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_batch2_review.md"
 ROUND1 = RAW_DIR / "review_round1_her_edits.md"  # her round-1 review file as she edited it (2026-11-26), kept as it is
 DRAFTS_ROUND1 = RAW_DIR / "drafts_round1.txt"  # the drafts she reviewed in round 1
-# Forms she replaced in every line of round 1 (2026-11-26): em7e -> m7i / lghi (delete), tfe7 -> tefe7 (apples).
-WRONG = ("em7e", "tfe7")
-PARTS = ("receipts", "two", "price")
+# Forms she replaced in every line of round 1 (2026-11-26): em7e -> m7i / lghi (delete), tfe7 -> tefe7 (apples);
+# and 7otle, which she called wrong (2026-11-26: "put it for me" is 7otele / 7otoli / hoteli); ghili (it is "ghele").
+WRONG = ("em7e", "tfe7", "7otle", "ghili")
+CHAT_SPEC_PREFIX = "ft6-ch-b2-"  # a follow-up with its own earlier turn: history.py's written chats ("ft6-ch-")
+ROUND2 = RAW_DIR / "review_round2_her_edits.md"  # her round-2 file (2026-11-26): no edits, all 30 lines approved
+DRAFTS_ROUND2 = RAW_DIR / "drafts_round2.txt"  # the drafts she had approved after round 2 (parts 1-3)
+SPEC_PREFIX = "ft6-b2-"  # history.py reads every "ft6-" spec as reviewed; "b2-" keeps batch 2's ids apart from batch 1's
+PARTS = ("receipts", "two", "price", "price2")
 SCREENS = ("scan", "receipts", "-")
 PART_TITLES = {"receipts": "Receipt requests (add, scan, edit, delete)", "two": "Two questions in one message",
-               "price": "The priciest or cheapest item at one shop, and one item's price at one shop"}  # fmt: skip
+               "price": "The priciest or cheapest item at one shop, and one item's price at one shop",
+               "price2": "Prices at shops 2: comparing shops, first against latest, first times, films"}  # fmt: skip
 PRICE = t.UNIT_PRICE
 
 
@@ -87,6 +94,12 @@ class Draft:
     def form(self) -> str:
         head = self.gold.split(";", 1)[0]
         return {"unsupported": "UNSUPPORTED", "clarify": "CLARIFY", "reply": "REPLY"}.get(head, "SQL")
+
+    @property
+    def after(self) -> str | None:
+        """The id of the turn this follow-up comes after ("... , after f20" in the shape), or None."""
+        found = re.search(r"after (\w+)$", self.shape)
+        return found.group(1) if found else None
 
 
 def read_drafts(path: Path = DRAFTS) -> list[Draft]:
@@ -253,13 +266,137 @@ def two_part_sql(parts: list[Part], data) -> str:
     return " UNION ALL ".join(branches) + order
 
 
+# --- part 4, prices at shops 2 (her new questions, 2026-11-26) ---
+
+
+def _per_size(unit: str | None) -> tuple[str, str, str]:
+    """prompt.py's compare rule: per 100 g / 100 ml, per piece for sizes in pcs, by unit price for lines with no size;
+    only lines with that one size unit. Returns the price, the condition on the size and the column name."""
+    if unit in ("g", "ml"):
+        return f"{PRICE} / size_amount * 100", f"size_unit = {t.quoted(unit)}", "average_price_per_100"
+    if unit == "pcs":
+        return f"{PRICE} / size_amount", "size_unit = 'pcs'", "average_price_per_piece"
+    return PRICE, "size_amount IS NULL", "average_price"
+
+
+def _shops_in(shops: str, data) -> str:
+    names = [name.strip() for name in shops.split(",") if name.strip()]
+    for name in names:
+        _shop(name, data)
+    return "vendor IN (" + ", ".join(t.quoted(n) for n in names) + ")" if len(names) > 1 else _shop(names[0], data)
+
+
+def b_compare(a, p, s, d):
+    """ "2arenle se3er X bi Y": X at every shop it was bought at (with s = "A,B": at those two), per size, cheapest first,
+    with the number of purchases each figure is based on, per currency."""
+    price, basis, name = _per_size(w._unit(a, d))
+    shops = _shops_in(s, d) if "," in s else ""
+    if s and "," not in s and s not in {r.shop for r, line in d.lines if line.item in w._items(a, d)}:
+        raise DraftError(f"{a} was never bought at {s}")
+    return (f"SELECT vendor, currency, COUNT(*) AS purchase_count, ROUND(AVG({price}), 2) AS {name} FROM purchases"
+            f"{_w(w._item_filter(a, d), basis, shops, p)} GROUP BY vendor, currency ORDER BY {name}, vendor")
+
+
+def b_firstlatest(a, p, s, d):
+    """The item's price at its first purchase (at the shop, if named; in the period, if named) against its latest, in
+    the latest one's currency (per kilo or litre when it has a size in g or ml), with both dates, the difference and
+    the percent change. "aday tghayar se3er X" is this too (her ruling, 2026-11-26); "ghele X?" is not (b_ghele)."""
+    unit = w._unit(a, d)
+    shop = _shop(s, d) if s else ""
+    where = _w(w._item_filter(a, d), shop, p)
+    latest_currency = f"(SELECT currency FROM purchases{where} ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1)"
+    if unit in ("g", "ml"):
+        price, per = f"{PRICE} / size_amount * 1000", "_per_kilo" if unit == "g" else "_per_litre"
+        kept = _w(w._item_filter(a, d), shop, f"size_unit = {t.quoted(unit)}", f"currency = {latest_currency}", p)
+    else:
+        price, per = PRICE, ""
+        kept = _w(w._item_filter(a, d), shop, f"currency = {latest_currency}", p)
+    one = f"SELECT receipt_date, currency, {price} AS price FROM purchases{kept} ORDER BY receipt_date{{}}, receipt_id{{}} LIMIT 1"
+    first, latest = one.format("", ""), one.format(" DESC", " DESC")
+    return (f"SELECT first_buy.receipt_date AS first_date, ROUND(first_buy.price, 2) AS first_price{per}, "
+            f"latest_buy.receipt_date AS latest_date, ROUND(latest_buy.price, 2) AS latest_price{per}, "
+            f"latest_buy.currency, ROUND(latest_buy.price - first_buy.price, 2) AS difference, "
+            f"ROUND(100.0 * (latest_buy.price - first_buy.price) / first_buy.price, 1) AS percent_change "
+            f"FROM ({first}) AS first_buy CROSS JOIN ({latest}) AS latest_buy")
+
+
+def b_ghele(a, p, s, d):
+    """ "ghele (se3er) el X?" (did it get more expensive): the latest purchase against the one before it, in the latest
+    one's currency, per kilo or litre when it has a size in g or ml (the mix's shape, prompt.py's price-change rule)."""
+    unit = w._unit(a, d)
+    latest_currency = (f"(SELECT currency FROM purchases{_w(w._item_filter(a, d))} ORDER BY receipt_date DESC, "
+                       "receipt_id DESC LIMIT 1)")
+    if unit in ("g", "ml"):
+        price = f"{PRICE} / size_amount * 1000"
+        kept = _w(w._item_filter(a, d), f"size_unit = {t.quoted(unit)}", f"currency = {latest_currency}")
+    else:
+        price, kept = PRICE, _w(w._item_filter(a, d), f"currency = {latest_currency}")
+    one = (f"(SELECT receipt_date, currency, {price} AS price FROM purchases{kept} ORDER BY receipt_date DESC, "
+           "receipt_id DESC LIMIT 1{})")
+    return ("SELECT latest.currency, latest.receipt_date AS latest_date, ROUND(latest.price, 2) AS latest_price, "
+            "previous.receipt_date AS previous_date, ROUND(previous.price, 2) AS previous_price, "
+            "ROUND((latest.price - previous.price) / NULLIF(previous.price, 0) * 100, 1) AS percent_change "
+            f"FROM {one.format('')} AS latest, {one.format(' OFFSET 1')} AS previous")
+
+
+def b_firstbought(a, p, s, d):
+    """ "aymata awal mara reht aal cine": the first purchase of the item (the cinema ticket) with its date and place."""
+    return (f"SELECT receipt_date, vendor FROM purchases{_w(w._item_filter(a, d))} ORDER BY receipt_date, receipt_id "
+            "LIMIT 1")
+
+
+def b_firstvisit(a, p, s, d):
+    """ "When did I first go to <shop>": MIN(receipt_date), and the visits since (prompt.py's rule)."""
+    return f"SELECT MIN(receipt_date) AS first_visit, COUNT(DISTINCT receipt_id) AS visits FROM receipts{_w(_shop(a, d))}"
+
+
+def b_priciestlast(a, p, s, d):
+    """The priciest item (per unit, in USD) on the latest receipt from the shop, with its date."""
+    latest = (f"(SELECT receipt_id FROM receipts{_w(_shop(s, d))} ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1)")
+    return (f"SELECT receipt_date, item_name, line_total_usd / quantity AS price_usd FROM purchases WHERE receipt_id = "
+            f"{latest} ORDER BY price_usd DESC LIMIT {int(a or 1)}")
+
+
+def b_pricierat(a, p, s, d):
+    """ "aya gharad aam jibo aghla aand A men B": the items bought at both, per item, currency and size unit (the
+    compare rule's per-size price), whose average is higher at A, with both prices, the biggest difference first."""
+    first, second = [name.strip() for name in a.split(",")]
+    for name in (first, second):
+        _shop(name, d)
+    price = (f"CASE WHEN size_unit IN ('g', 'ml') THEN {PRICE} / size_amount * 100 WHEN size_unit = 'pcs' THEN {PRICE} / "
+             f"size_amount ELSE {PRICE} END")
+    at = {name: f"AVG({price}) FILTER (WHERE vendor = {t.quoted(name)})" for name in (first, second)}
+    column = {name: "price_at_" + re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") for name in (first, second)}
+    return (f"SELECT item_name, currency, size_unit, ROUND({at[first]}, 2) AS {column[first]}, ROUND({at[second]}, 2) AS "
+            f"{column[second]} FROM purchases{_w(f'vendor IN ({t.quoted(first)}, {t.quoted(second)})', p)} GROUP BY "
+            f"item_name, currency, size_unit HAVING {at[first]} > {at[second]} ORDER BY currency, {at[first]} - {at[second]} DESC")
+
+
+def b_movielast(a, p, s, d):
+    """ "aya movie hderet ekher mara": the latest cinema ticket as the receipt prints it (item), with date and place."""
+    return (f"SELECT receipt_date, vendor, item FROM purchases{_w(w._item_filter('cinema ticket', d), p)} ORDER BY "
+            "receipt_date DESC, receipt_id DESC LIMIT 1")
+
+
+def b_movies(a, p, s, d):
+    """ "aymata reht 3al movies w shu hdoret": every cinema ticket as printed, with its date and place, by date."""
+    return (f"SELECT receipt_date, vendor, item FROM purchases{_w(w._item_filter('cinema ticket', d), p)} ORDER BY "
+            "receipt_date")
+
+
 BUILDERS = {**w.BUILDERS, **{name[2:]: value for name, value in globals().items()
                              if name.startswith("b_") and callable(value)}}  # fmt: skip
 WHAT = {**w.WHAT, "boughtspent": "the items bought at {a} with their prices (the total is their sum)",
         "visitsspent": "visits to {a} and the total there", "timesspent": "times {a} was bought and the total on it",
         "priciestat": "the {n} priciest item{s} (per unit)", "cheapestat": "the {n} cheapest item{s} (per unit)",
         "latestat": "the latest price of {a}", "kiloat": "the latest price per kilo or litre of {a}",
-        "usualat": "the usual price and range of {a}", "lastreceipt": "the latest receipt from {a}"}  # fmt: skip
+        "usualat": "the usual price and range of {a}", "lastreceipt": "the latest receipt from {a}",
+        "compare": "the price of {a} at every shop it was bought at, cheapest first",
+        "firstlatest": "the price of {a} at its first purchase against its latest", "firstbought": "the first {a}, with the place",
+        "firstvisit": "the first visit to {a}, and the visits since", "priciestlast": "the priciest item on the latest receipt",
+        "pricierat": "the items that cost more at the first shop than at the second ({a})",
+        "movielast": "the latest cinema ticket as the receipt prints it", "movies": "every cinema ticket as the receipt prints it",
+        "ghele": "the latest price of {a} against the one before it"}  # fmt: skip
 PART_WHAT = {"total": "total spent{at}", "item": "spent on {name}", "cat": "spent on the category {name}",
              "visits": "visits to {name}", "times": "times {name} was bought", "bought": "what was bought at {name}",
              "count": "number of receipts"}  # fmt: skip
@@ -302,7 +439,7 @@ def describe(draft: Draft) -> str:
     what = WHAT[kind].format(a=arg.replace(",", ", "), n="" if number == 1 else number, s="s" if number > 1 else "")
     what = re.sub(r" {2,}", " ", what)
     when = _when(period)
-    return "SQL: " + what + (f" at {shop}" if shop else "") + (f", {when}" if when else "")
+    return "SQL: " + what + (f" at {shop.replace(',', ' and ')}" if shop else "") + (f", {when}" if when else "")
 
 
 # --- prepare: every draft through the app's SQL step ---
@@ -365,9 +502,17 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE) -> l
             user_id = seed_user(services, data.user)
             try:
                 names = services.assistant.prompt_names(user_id)
+                asked: dict[str, tuple[str, str, str]] = {}  # id -> (question, reply, shown), for a follow-up after it
                 for draft in (d for d in mine if golds[d.id] is not None):
-                    outcome = services.assistant.run_question(user_id, draft.question, ())
                     checked = w.app_reply(golds[draft.id])
+                    earlier = [asked[draft.after]] if draft.after in asked else []
+                    if draft.after and not earlier:
+                        jobs.append({**asdict(draft), "gold_reply": golds[draft.id], "names": asdict(names),
+                                     "today": data.today.isoformat(), "screen_found": screen_of(draft.question),
+                                     "outcome": {"passed": False, "problems": [f"{draft.after} is not an earlier turn of "
+                                                                                f"this user that passed"]}})  # fmt: skip
+                        continue
+                    outcome = services.assistant.run_question(user_id, draft.question, chats.as_exchanges(earlier))
                     found = w._outcome(outcome, draft, checked)
                     if outcome.result is not None and PART_COLUMN in outcome.result.columns:
                         found["part_rows"] = part_rows(outcome.result.columns, outcome.result.rows)
@@ -376,9 +521,14 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE) -> l
                             found["passed"] = False
                             found["problems"] = found["problems"] + [f"part {', '.join(empty)} returned nothing"]
                     shown = app_messages.unsupported(draft.question) if found["form"] == "UNSUPPORTED" else None
+                    answer = (chats.shown_text(draft.question, outcome.result.columns, outcome.result.rows)
+                              if outcome.result is not None else shown or (outcome.reply.text if outcome.reply else ""))
+                    if found["passed"]:
+                        asked[draft.id] = (draft.question, checked, answer)
                     jobs.append({**asdict(draft), "gold_reply": golds[draft.id], "names": asdict(names),
                                  "today": data.today.isoformat(), "outcome": found,
                                  "screen_found": screen_of(draft.question), "shown": shown,
+                                 **({"history": [list(turn) for turn in earlier]} if draft.after else {}),
                                  **({"checked_reply": checked} if checked != golds[draft.id] else {})})  # fmt: skip
             finally:
                 remove_user(services, user_id)
@@ -402,6 +552,7 @@ AUDIT_WORDS = (
     "shile", "em7e", "ma7e", "ghayer", "ghayyer", "3adel", "sa7e7", "fatoura", "fwatir", "fwetir", "fatourit",
     "receipt", "honik", "w shu", "w adesh", "w aday", "w kam", "aghla", "arkhas", "ha2o", "ha2", "7a2", "se3r",
     "se3ro", "bi aday", "kilo", "3adatan", "aadatan", "ekher marra", "ekher mara",
+    "jem3a", "jemaa", "jema3", "jme3", "jem3ten", "jem3tein", "jeme3tein", "jeme3ten", "tghayar", "ghele", "ghili",
 )  # fmt: skip
 
 
@@ -451,16 +602,29 @@ def shown(draft: Draft) -> str:
     return describe(draft) + {"scan": " + the Scan line", "receipts": " + the Receipts line", "-": ""}[draft.screen]
 
 
-def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dict | None = None) -> str:
-    """Her review file: only the lines that are new or changed since her last review (flagged ones first, with why:
-    ⚠ Arabizi, the app sent the gold back, a rejected or wrong-gender word, a test copy), then the ids she already
-    approved as they are, the ids dropped since, and for the lead the lines whose Scan / Receipts line the app misses."""
+def locked(drafts: list[Draft], reviewed_file: Path = REVIEWED, approved_drafts: Path = DRAFTS_ROUND2) -> set[str]:
+    """The lines she approved, as reviewed.json holds them: the same question and the same gold as when she approved
+    them (drafts_round2.txt). A line changed since is shown to her again."""
+    if not reviewed_file.exists():
+        return set()
+    reviewed = json.loads(reviewed_file.read_text(encoding="utf-8"))
+    golds = {d.id: d.gold for d in read_drafts(approved_drafts)} if approved_drafts.exists() else {}
+    return {d.id for d in drafts if reviewed.get(d.id) == d.question and golds.get(d.id) == d.gold}
+
+
+def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, approved: set[str] | None = None) -> str:
+    """Her review file: only the lines she has not approved yet (flagged ones first, with why: ⚠ Arabizi, the app sent
+    the gold back, a rejected or wrong-gender word, a form she replaced, a test copy), then the ids she approved
+    (locked in reviewed.json), and for the lead the lines whose Scan / Receipts line the app misses."""
     drafts = read_drafts()
-    before = her_round() if before is None else before
+    approved = locked(drafts) if approved is None else approved
     jobs = {j["id"]: j for j in (read_jobs() if jobs is None else jobs)}
-    copied = w.test_copies([d.question for d in drafts])
+    copied = w.test_copies([d.question for d in drafts if d.id not in approved])
     flagged, changed, kept = [], [], []
     for draft in drafts:
+        if draft.id in approved:
+            kept.append(draft)
+            continue
         why = [draft.flag] if draft.flag else []
         job = jobs.get(draft.id)
         if job is None or not job["outcome"]["passed"]:
@@ -469,39 +633,29 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dic
         why += [f"her round 1: {word} is wrong" for word in WRONG if w._has(draft.question, word)]
         why += [f"speaker form {word}" for word in w.speaker_problems(draft)]
         why += copied.get(draft.question, [])
-        if why:
-            flagged.append((draft, why))
-        elif unchanged(draft, before):
-            kept.append(draft)
-        else:
-            changed.append(draft)
+        (flagged if why else changed).append((draft, why))
 
     def line(draft: Draft) -> str:
-        seen = before.get(draft.id)
-        note = "  (new)" if seen is None else ""
-        return f"`{draft.id}` {draft.question} -> {shown(draft)}{note}"
+        return f"`{draft.id}` {draft.question} -> {shown(draft)}"
 
-    text = ["# Fine-tune 6, batch 2, round 2: what went wrong in your chat", "",
-            "Only the lines that are new or changed since your review: your edits, and each alternative of your slashes",
-            "on its own line (another user). Each line: the question -> what the assistant does (for SQL, what the query",
-            "gives), and the line the app adds under it. Name only the wrong lines (silence = approved).", "",
+    text = ["# Fine-tune 6, batch 2, round 3: prices at shops 2, and films", "",
+            "Only the lines you have not seen yet. Each line: the question -> what the assistant does (for SQL, what the",
+            "query gives). A film is answered with the ticket line as the receipt prints it, never a made-up title.",
+            "Name only the wrong lines (silence = approved). ⚠ = Arabizi I am not sure of.", "",
             "## ⚠ Flagged", ""]  # fmt: skip
     text += [f"- ⚠ {line(d)}  \n  why: {'; '.join(why)}" for d, why in flagged] or ["(none)"]
-    text += ["", "## New or changed"]
+    text += ["", "## New"]
     for part in PARTS:
         shapes: dict[str, list[Draft]] = defaultdict(list)
-        for draft in changed:
+        for draft, _ in changed:
             if draft.part == part:
-                shapes[draft.shape].append(draft)
+                shapes[re.sub(r", after \w+$", "", draft.shape)].append(draft)  # a chat's follow-ups together
         if shapes:
             text += ["", f"### {PART_TITLES[part]}"]
         for shape, mine in shapes.items():
             text += ["", f"**{shape}**", ""] + [f"- {line(d)}" for d in mine]
-    earlier = read_drafts(DRAFTS_ROUND1) if DRAFTS_ROUND1.exists() else []
-    dropped = [d.id for d in earlier if d.id not in {d.id for d in drafts}]
     missed = [d.id for d in drafts if screen_of(d.question) != d.screen]
-    text += ["", f"## Approved in round 1, unchanged ({len(kept)} lines)", "", ", ".join(d.id for d in kept) or "(none)"]
-    text += ["", f"## Dropped since round 1 ({len(dropped)})", "", ", ".join(dropped) or "(none)"]
+    text += ["", f"## Approved and locked in reviewed.json ({len(kept)} lines)", "", ", ".join(d.id for d in kept) or "(none)"]
     text += ["", f"## For the lead, not for you: the app adds no Scan / Receipts line under these ({len(missed)})", "",
              ", ".join(missed) or "(none)"]  # fmt: skip
     out = "\n".join(text) + "\n"
@@ -511,6 +665,23 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, before: dic
 
 
 # --- replay: only her reviewed versions ---
+
+
+def history_labels(job: dict) -> tuple[str, str]:
+    """The template and period labels history.py reads (as ft6_words.history_labels). A question back about a shop the
+    user never went to is C2, about an item never bought C1 (history: "an item or shop the user does not have"); every
+    other line is R6-<part>. An SQL line's period is its gold's ("none" when it names none); a two-part query's is its
+    first part's with one; other lines have none."""
+    if job["shape"] == "shop the user never went to":
+        return "C2", "none"
+    if job["shape"] == "item the user never bought":
+        return "C1", "none"
+    period = "none"
+    if w.answer_form(job["gold_reply"]) == "SQL":
+        kind, arg, period, _ = w.gold_parts(job["gold"])
+        if kind == "two":
+            period = next((part.period for part in read_parts(arg, period) if part.period != "none"), "none")
+    return f"R6-{job['part']}", w.PERIOD_LABELS.get(period, period.replace(":", "_"))
 
 
 def examples(jobs: list[dict], reviewed: dict[str, str | None]) -> list[dict]:
@@ -534,14 +705,20 @@ def examples(jobs: list[dict], reviewed: dict[str, str | None]) -> list[dict]:
             raise DraftError(f"{ident}: rejected spelling {w.rejected(question)}")
         if [word for word in WRONG if w._has(question, word)]:
             raise DraftError(f"{ident}: a form she replaced in round 1")
-        prompt = build_prompt(question, UserNames(**job["names"]), date.fromisoformat(job["today"]), (),
+        history = chats.as_exchanges([tuple(turn) for turn in job.get("history", ())])
+        if len(history) != len(job.get("history", ())):
+            raise DraftError(f"{ident}: the app's history would not keep its earlier turn")
+        prompt = build_prompt(question, UserNames(**job["names"]), date.fromisoformat(job["today"]), history,
                               gender=gender_of(job["user"]))  # fmt: skip
-        labels_ = {"part": "ft6_requests", "template": f"R6-{job['part']}", "kind": w.answer_form(
-            job["gold_reply"]).lower(), "batch_part": job["part"], "shape": job["shape"], "screen": job["screen"],
+        template, period = history_labels(job)
+        labels_ = {"part": "ft6_requests", "template": template, "kind": w.answer_form(job["gold_reply"]).lower(),
+                   "period": period, "batch_part": job["part"], "shape": job["shape"], "screen": job["screen"],
                    "screen_found": job["screen_found"],  # the line is the app's, not the model's: a natural form the
                    # app misses still trains the right reply (listed for the lead, never dropped here)
                    "language": w.LANGUAGES[job["language"]], "user": job["user"], "split": "validation" if job["user"]
-                   in w.VALIDATION else "train", "spec": ident, "result_rows": job["outcome"].get("rows")}  # fmt: skip
+                   in w.VALIDATION else "train", "spec": (CHAT_SPEC_PREFIX if history else SPEC_PREFIX) + ident,
+                   "history_role": "dependent" if history else "independent", "history": len(history),
+                   "result_rows": job["outcome"].get("rows")}  # fmt: skip
         out.append({"messages": [{"role": "user", "content": prompt},
                                  {"role": "assistant", "content": job["gold_reply"]}], "labels": labels_})
     return out
@@ -551,7 +728,8 @@ def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir:
     jobs = read_jobs(jobs_file)
     found = examples(jobs, json.loads(reviewed_file.read_text(encoding="utf-8")))
     questions = {j["id"]: j["question"] for j in jobs}
-    copied = w.test_copies([questions[e["labels"]["spec"]] for e in found])
+    copied = w.test_copies([questions[e["labels"]["spec"].removeprefix(CHAT_SPEC_PREFIX).removeprefix(SPEC_PREFIX)]
+                            for e in found])  # fmt: skip
     if copied:
         raise DraftError(f"test copies: {list(copied)[:3]}")
     out = {"train": [], "validation": []}
