@@ -217,6 +217,14 @@ class Gender(StrEnum):
     NOT_GIVEN = "not given"
 
 
+def prompt_gender(signed_up: object) -> Gender:
+    """The prompt's gender for the one asked at sign-up (2026-11-27): female -> woman, male -> man, and "prefer not to
+    say" or an account made before sign-up asked (None) -> not given."""
+    from app.domain.users.user import Gender as UserGender  # noqa: PLC0415
+
+    return {UserGender.FEMALE: Gender.WOMAN, UserGender.MALE: Gender.MAN}.get(signed_up, Gender.NOT_GIVEN)
+
+
 GENDER_LINES = {
     Gender.WOMAN: "The user is a woman.",
     Gender.MAN: "The user is a man.",

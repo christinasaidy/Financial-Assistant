@@ -1,6 +1,8 @@
 """The prompts and the chat history sent with a question. Decisions approved by the user on 2026-11-03; do not
 change an expected value to make a test pass."""
 
+import pytest
+
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
@@ -435,3 +437,12 @@ def test_the_answer_prompt_lists_the_chats_earlier_questions_only_when_there_are
             "- aday sarafet 3al laban hal shaher?\nQuestion: w el shaher el madi?\n") in chat  # fmt: skip
     assert chat.replace("Earlier questions in this chat (the question below may follow on from them; name what it is "
                         "about):\n- aday sarafet 3al laban hal shaher?\n", "") == alone  # fmt: skip
+
+
+@pytest.mark.parametrize("signed_up, said", [("female", "woman"), ("male", "man"), ("prefer_not_to_say", "not given"),
+                                             (None, "not given")])  # fmt: skip
+def test_the_sign_up_gender_becomes_the_prompts(signed_up, said):  # 2026-11-27
+    from app.domain.assistant.prompt import prompt_gender
+    from app.domain.users.user import Gender as UserGender
+
+    assert prompt_gender(UserGender(signed_up) if signed_up else None).value == said

@@ -8,17 +8,22 @@ from app.application.assistant.dtos import (
     AskResult,
     ConversationView,
     MessageView,
+    ModeStatus,
     QueryResult,
     QuestionOutcome,
     SavedQuestion,
     SourceReceipt,
+    TurnRequest,
+    UsageView,
+    WorkflowAnswer,
+    budget_proposals,
 )
 from app.application.assistant.interfaces import (
     AssistantModel,
     QueryRules,
     ReadOnlyQueryRunner,
-    UserGenders,
     SqlGuard,
+    StandardAssistant,
 )
 from app.application.shared.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.domain.assistant import answer as answers
@@ -26,27 +31,38 @@ from app.domain.assistant import answer_checks, app_messages, follow_ups
 from app.domain.assistant.answer import ReplyForm
 from app.domain.assistant.answer_checks import ListIncomplete
 from app.domain.assistant.app_messages import for_question
+from app.domain.assistant.arabizi import address_for
 from app.domain.assistant.checks import AppAsks, AppRefuses, AppReplies, OnePharmacy, is_arabizi
 from app.domain.assistant.conversation import (
+    DEFAULT_MODE,
     AnswerDetails,
     AnswerKind,
+    AssistantMode,
     Attempt,
     Conversation,
     Message,
     MessageRole,
     Rating,
     Step,
+    Turn,
+    TurnStatus,
+    clean_idempotency_key,
     clean_question,
     title_from,
 )
 from app.domain.assistant.errors import (
+    AssistantModeConflict,
     CannotRateQuestion,
     ConversationNotFound,
+    DailyLimitReached,
+    IdempotencyKeyReused,
     MessageNotFound,
     ModelFailed,
     ModelUnavailable,
     QueryFailed,
     QueryRejected,
+    TurnInProgress,
+    TurnSuperseded,
     UnsafeQuery,
     UnusableReply,
 )
@@ -54,6 +70,7 @@ from app.domain.assistant.prompt import (
     VIEW_CATEGORIES,
     Exchange,
     Gender,
+    prompt_gender,
     UserNames,
     answer_repair_prompt,
     build_answer_prompt,
@@ -61,6 +78,7 @@ from app.domain.assistant.prompt import (
     recent_exchanges,
     repair_prompt,
 )
+from app.domain.assistant.usage import StandardQuota, TurnUsage, over_cap
 from app.domain.receipts.normalization import MAX_NAME_WORDS, names_for_prompt
 from app.domain.receipts.status import ReceiptStatus
 
@@ -75,13 +93,19 @@ DEFAULT_HISTORY_CHARACTERS = 6000
 # A question back may name a small count the user did not type ("azdak awal 3 oshhor mn el sene?", "ekher 10
 # iyem?"): months, weeks or days, never an amount. Her call, 2026-11-24: 27 approved questions back were refused.
 CLARIFY_COUNTS = tuple(Decimal(n) for n in range(1, 32))
+# A turn still running after this long is taken to be abandoned (its worker stopped or hung) and given up, so the
+# conversation can be asked again. Above the Beta workflow's worst case: four model calls, each up to twice 60 s.
+DEFAULT_TURN_TIMEOUT_SECONDS = 900.0
+DEFAULT_TIME_ZONE = "Asia/Beirut"  # whose days and months the usage counts are in, without a quota
 
 
 class AssistantService:
     """Answers spending questions and keeps the conversations they belong to.
 
-    The question flow (`ask`, phase 3) is built on `save_question`, `run_query` and `save_answer`; the rest is
-    what the conversation screens need.
+    `ask` answers a question in its conversation's mode: Beta (the fine-tuned model's SQL workflow, below) or
+    Standard (a separate workflow, injected). Both share the conversations, the turn rules and the saved answers.
+    `save_question` and `save_answer` save one message each, for tests and tools; the rest is what the
+    conversation screens need.
     """
 
     def __init__(
@@ -94,10 +118,18 @@ class AssistantService:
         today: Callable[[], date] = date.today,
         history_exchanges: int = DEFAULT_HISTORY_EXCHANGES,
         history_characters: int = DEFAULT_HISTORY_CHARACTERS,
-        genders: UserGenders | None = None,
+        *,
+        standard: StandardAssistant | None = None,
+        beta_available: bool = True,
+        turn_timeout_seconds: float = DEFAULT_TURN_TIMEOUT_SECONDS,
+        standard_quota: StandardQuota | None = None,
     ) -> None:
+        """The positional arguments are the Beta workflow's (the research evaluation builds the service with them
+        alone). `standard` is the Standard workflow, None when it is not configured: its conversations are then
+        answered "not available", exactly as Beta's are without a model; neither mode ever answers for the other.
+        `beta_available` only says whether Beta's model is configured, for `modes()`. `standard_quota` holds the
+        Standard limits (None: no limits)."""
         self._uow = uow
-        self._genders = genders  # sign-up's answer (2026-11-27); None: not given, as the research evaluation runs
         self._guard = guard
         self._runner = runner
         self._rules = rules
@@ -105,26 +137,200 @@ class AssistantService:
         self._today = today
         self._history_exchanges = history_exchanges
         self._history_characters = history_characters
+        self._standard = standard
+        self._beta_available = beta_available
+        self._turn_timeout = turn_timeout_seconds
+        self._quota = standard_quota
 
     # --- answering a question (decisions approved by the user on 2026-11-03) ---
 
-    def ask(self, user_id: int, conversation_id: int | None, question: str) -> AskResult:
+    def ask(
+        self,
+        user_id: int,
+        conversation_id: int | None,
+        question: str,
+        *,
+        mode: AssistantMode | None = None,
+        idempotency_key: str | None = None,
+    ) -> AskResult:
         """Answer a question and save both, in a new conversation if no id is given.
 
-        The question is saved first, on its own, so it is kept even if answering fails. Then: the model writes SQL
-        (or asks, refuses or replies), the guard and the answering rules check it, it runs as the read-only role,
-        the model writes the answer from the result and every number in it is checked against that result. Each
-        model step gets one second attempt, told what was wrong with the first."""
-        saved = self.save_question(user_id, conversation_id, question)
+        A new conversation is answered in `mode` (the original Beta workflow when it is not given). A conversation
+        keeps its mode: `mode` may be left out for it, and a different one is refused before anything is saved or
+        any model is called. The question is answered in a turn: saved first, on its own, so it is kept even if
+        answering fails; at most one turn of a conversation runs at a time (TurnInProgress otherwise, with nothing
+        saved). With an `idempotency_key`, a repeated request returns the first one's saved answer instead of
+        answering again. No database transaction is open while a model is answering.
+
+        Beta: the model writes SQL (or asks, refuses or replies), the guard and the answering rules check it, it runs
+        as the read-only role, the model writes the answer from the result and every number in it is checked against
+        that result. Each model step gets one second attempt, told what was wrong with the first."""
         question = clean_question(question)
+        key = clean_idempotency_key(idempotency_key)
+        turn, replay, capped = self._start_turn(user_id, conversation_id, question, mode, key)
+        if replay is not None:
+            return replay
+        try:
+            answer = _capped_answer() if capped else self._run_turn(user_id, turn)
+        except Exception as exc:
+            self._fail_turn(user_id, turn.id, type(exc).__name__)
+            raise
+        self._record_usage(user_id, turn.id, answer)
+        return self._finish_turn(user_id, turn, answer)
+
+    def modes(self, user_id: int | None = None) -> list[ModeStatus]:
+        """Which modes are configured on this server (no provider is called to find out). For a user, Standard is
+        also unavailable once they reached today's limit or the app reached this month's cap."""
+        standard_models = (self._standard.model,) if self._standard is not None else ()
+        beta_models = tuple(dict.fromkeys((self._model.sql_model, self._model.answer_model)))
+        reason = None if self._standard is not None else "not_configured"
+        if reason is None and user_id is not None and self._quota is not None:
+            with self._uow(user_id) as work:
+                reason = self._limit_reached(work)
+        return [
+            ModeStatus(AssistantMode.STANDARD, reason is None, standard_models, reason),
+            ModeStatus(AssistantMode.BETA, self._beta_available, beta_models,
+                       None if self._beta_available else "not_configured"),
+        ]  # fmt: skip
+
+    def usage(self, user_id: int) -> UsageView:
+        """The user's own question counts (kept when conversations are deleted), and today's Standard questions left."""
+        zone = self._quota.time_zone if self._quota else DEFAULT_TIME_ZONE
         with self._uow(user_id) as work:
-            history = recent_exchanges(
-                work.messages.list_for(saved.conversation_id), self._history_exchanges, self._history_characters
-            )
+            today = {mode: work.usage.count_since(mode, "day", zone) for mode in AssistantMode}
+            month = {mode: work.usage.count_since(mode, "month", zone) for mode in AssistantMode}
+        limit = self._quota.daily_questions_per_user if self._quota else None
+        left = None if limit is None else max(limit - today[AssistantMode.STANDARD], 0)
+        return UsageView(today, month, limit, left)
+
+    def _limit_reached(self, work: UnitOfWork) -> str | None:
+        """Why one more Standard question may not be asked now ("daily_limit" or "monthly_cap"), or None."""
+        quota = self._quota
+        limit = quota.daily_questions_per_user
+        if limit is not None and work.usage.count_since(AssistantMode.STANDARD, "day", quota.time_zone) >= limit:
+            return "daily_limit"
+        spent, unpriced = work.usage.standard_month_spending(quota.time_zone)
+        return "monthly_cap" if over_cap(spent, unpriced, quota) else None
+
+    # --- one turn: start, run, finish ---
+
+    def _start_turn(
+        self, user_id: int, conversation_id: int | None, question: str, mode: AssistantMode | None, key: str | None
+    ) -> tuple[Turn, AskResult | None, bool]:
+        """Save the question, claim the conversation's turn and reserve its usage, or return the earlier answer to a
+        repeated request. Raises (with nothing saved) for another user's conversation, a mode conflict, a turn still
+        running, or a user past today's Standard limit. The last value says the app's monthly Standard cap is reached:
+        the question is then answered "not available" without calling the model.
+
+        A Standard start holds the app-wide start lock until its transaction ends: the limits are checked and the
+        question reserved while no other Standard question can start, so two at once cannot both slip under a limit."""
+        with self._uow(user_id) as work:  # on its own, so it stays done: give up a turn whose worker stopped
+            earlier = work.turns.find_by_key(key) if key is not None else None
+            target = earlier.conversation_id if earlier is not None else conversation_id
+            if target is not None:
+                work.turns.give_up_abandoned(target, self._turn_timeout)
+
+        with self._uow(user_id) as work:
+            if key is not None:
+                earlier = work.turns.find_by_key(key)
+                if earlier is not None:
+                    return earlier, self._replay(work, earlier, conversation_id, question, mode), False
+            if conversation_id is None:
+                chosen = mode or DEFAULT_MODE
+                conversation_id = work.conversations.create(title_from(question), chosen)
+            else:
+                saved_mode = work.conversations.mode_of(conversation_id)
+                if saved_mode is None:
+                    raise ConversationNotFound
+                if mode is not None and mode is not saved_mode:
+                    raise AssistantModeConflict
+                chosen = saved_mode
+            capped = False
+            if chosen is AssistantMode.STANDARD and self._standard is not None and self._quota is not None:
+                work.usage.lock_standard_starts()
+                reason = self._limit_reached(work)
+                if reason == "daily_limit":  # raising rolls back the conversation made just now, if any
+                    raise DailyLimitReached
+                capped = reason == "monthly_cap"
+            message = work.messages.add(conversation_id, MessageRole.USER, question)
+            turn_id = work.turns.start(conversation_id, message.id, chosen, key)
+            if turn_id is None:  # raising rolls back the question (and a conversation made just now)
+                raise TurnInProgress
+            work.usage.reserve(turn_id, chosen)
+        turn = Turn(turn_id, conversation_id, message.id, question, chosen, TurnStatus.RUNNING, idempotency_key=key)
+        return turn, None, capped
+
+    def _replay(
+        self, work: UnitOfWork, earlier: Turn, conversation_id: int | None, question: str, mode: AssistantMode | None
+    ) -> AskResult:
+        same = earlier.question == question and conversation_id in (None, earlier.conversation_id)
+        if not same or (mode is not None and mode is not earlier.mode):
+            raise IdempotencyKeyReused
+        if earlier.status is TurnStatus.RUNNING:
+            raise TurnInProgress
+        if earlier.status is TurnStatus.FAILED or earlier.answer_message_id is None:
+            raise IdempotencyKeyReused("That request failed without an answer; ask again with a new Idempotency-Key")
+        message = work.messages.get(earlier.answer_message_id)
+        if message is None:
+            raise ConversationNotFound
+        return AskResult(earlier.conversation_id, self._view(work, message), earlier.mode)
+
+    def _run_turn(self, user_id: int, turn: Turn) -> WorkflowAnswer:
+        standard = turn.mode is AssistantMode.STANDARD and self._standard is not None
+        with self._uow(user_id) as work:
+            messages = work.messages.list_for(turn.conversation_id)
             waiting = work.receipts.count_with_status(ReceiptStatus.NEEDS_REVIEW)
-        gender = self._genders.gender_of(user_id) if self._genders is not None else Gender.NOT_GIVEN
-        content, details = self._answer(user_id, question, history, waiting, gender)
-        return AskResult(saved.conversation_id, self.save_answer(user_id, saved.conversation_id, content, details))
+            # Standard only: memories. Beta's prompt is its training contract: the training lines state the user's
+            # gender (man, woman or not given), so Beta gets the sign-up answer as the prompt's gender (2026-11-27).
+            memories = tuple(work.memories.list_all()) if standard else ()
+            signed_up = work.profile.gender()
+            address = address_for(signed_up) if standard else None
+            # The budget changes the previous answer asked to confirm: the only ones this question may set.
+            proposals = budget_proposals(work.turns.previous_execution(turn.conversation_id, turn.id)) if standard \
+                else ()  # fmt: skip
+        if turn.mode is AssistantMode.BETA:
+            history = recent_exchanges(messages, self._history_exchanges, self._history_characters)
+            content, details = self._answer(user_id, turn.question, history, waiting, prompt_gender(signed_up))
+            models = sorted({attempt.model for attempt in details.attempts})
+            execution = {"workflow": "beta", "models": models, "outcome": details.kind.value,
+                         "model_calls": len(details.attempts), "duration_ms": details.duration_ms}  # fmt: skip
+            # Beta's model reports no tokens: they stay unknown, never 0.
+            usage = TurnUsage(len(details.attempts), None, None, None, None, None, None)
+            return WorkflowAnswer(content, details, execution, usage)
+        if self._standard is None:
+            return _not_available("not_configured")
+        before = tuple(message for message in messages if message.id != turn.question_message_id)
+        request = TurnRequest(user_id, turn.conversation_id, turn.id, turn.question, before, waiting,
+                              turn.question_message_id, address, memories, proposals)  # fmt: skip
+        return self._standard.answer(request)
+
+    def _finish_turn(self, user_id: int, turn: Turn, answer: WorkflowAnswer) -> AskResult:
+        with self._uow(user_id) as work:
+            if not work.conversations.hold(turn.conversation_id):  # deleted while answering: never recreated
+                raise ConversationNotFound
+            message = work.messages.add(turn.conversation_id, MessageRole.ASSISTANT, answer.content, answer.details)
+            if not work.turns.complete(turn.id, message.id, answer.execution):
+                raise TurnSuperseded  # given up as abandoned meanwhile; this rolls the late answer back
+            return AskResult(turn.conversation_id, self._view(work, message), turn.mode)
+
+    def _fail_turn(self, user_id: int, turn_id: int, problem: str) -> None:
+        try:
+            with self._uow(user_id) as work:
+                work.turns.fail(turn_id, problem)
+                work.usage.finish(turn_id, f"failed: {problem}", None)  # its cost stays unknown: counted as reserved
+        except Exception:  # the original error matters more; the turn is given up later as abandoned
+            logger.exception("Could not mark turn %s as failed", turn_id)
+
+    def _record_usage(self, user_id: int, turn_id: int, answer: WorkflowAnswer) -> None:
+        """On its own, before the answer is saved: the tokens were spent even if the answer is then not saved (its
+        conversation deleted meanwhile, or the turn given up). Best effort: an unrecorded question stays counted at
+        the reserve."""
+        outcome = (answer.execution or {}).get("outcome") or answer.details.kind.value
+        try:
+            with self._uow(user_id) as work:
+                work.usage.finish(turn_id, str(outcome), answer.usage)
+        except Exception:
+            logger.exception("Could not record the usage of turn %s", turn_id)
 
     def run_question(self, user_id: int, question: str, history: Sequence[Exchange] = (),
                      gender: Gender = Gender.NOT_GIVEN) -> QuestionOutcome:  # fmt: skip
@@ -460,12 +666,14 @@ class AssistantService:
 
     # --- saving a question and its answer (used by the question flow) ---
 
-    def save_question(self, user_id: int, conversation_id: int | None, question: str) -> SavedQuestion:
-        """Save a question. Without a conversation id, it starts a new conversation named after it."""
+    def save_question(
+        self, user_id: int, conversation_id: int | None, question: str, mode: AssistantMode = DEFAULT_MODE
+    ) -> SavedQuestion:
+        """Save a question. Without a conversation id, it starts a new conversation named after it, in `mode`."""
         question = clean_question(question)
         with self._uow(user_id) as work:
             if conversation_id is None:
-                conversation_id = work.conversations.create(title_from(question))
+                conversation_id = work.conversations.create(title_from(question), mode)
             elif not work.conversations.exists(conversation_id):
                 raise ConversationNotFound
             message = work.messages.add(conversation_id, MessageRole.USER, question)
@@ -539,3 +747,16 @@ class AssistantService:
             rating=message.rating,
             understood=understood,
         )
+
+
+def _capped_answer() -> WorkflowAnswer:
+    """The app reached this month's Standard cap."""
+    return _not_available("monthly_cap")
+
+
+def _not_available(outcome: str) -> WorkflowAnswer:
+    """Standard is not available ("monthly_cap", "not_configured"): no model is called, so the question is recorded
+    as costing nothing, never as unknown (which would count at the reserve against the monthly cap)."""
+    execution = {"workflow": "standard", "outcome": outcome, "calls": [], "tools": []}
+    usage = TurnUsage(0, 0, 0, 0, 0, Decimal(0), "no-model-call")
+    return WorkflowAnswer(answers.NOT_AVAILABLE, AnswerDetails(AnswerKind.ERROR), execution, usage)
