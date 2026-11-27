@@ -265,8 +265,11 @@ def add_history(rows: list[dict], split: str) -> tuple[list[dict], dict]:
     # About two thirds of them (a stable pick) may be given history; the rest stay first messages (a half left
     # Arabizi 20.1 points behind English once the follow-ups came in).
     # Fine-tune 6's lines have one version each too (2026-11-26: none of batch 1's 386 got history): the same rule.
+    # Her ft6 Arabizi lines may all lend their one version (2026-11-27: with batch 5's chats, which use their history,
+    # Arabizi had history on 35.8% against English 49.1%; only two thirds of these could take an "ignore it" chat).
     for spec, v in versions.items():
-        if (spec.startswith(("ft6-", *WRITTEN_CHATS)) and not any(t.chat for t in v)) and _lendable(spec):
+        arabizi_ft6 = spec.startswith("ft6-") and any(t.group == "arabizi" for t in v)
+        if (spec.startswith(("ft6-", *WRITTEN_CHATS)) and not any(t.chat for t in v)) and (_lendable(spec) or arabizi_ft6):
             allowed[spec], arabizi_left[spec] = max(allowed[spec], 1), max(arabizi_left[spec], 2)
     candidates = sorted((t for t in turns if can_be_given(t, rows[t.index])), key=lambda t: (t.spec, t.index))
     rng.shuffle(candidates)
