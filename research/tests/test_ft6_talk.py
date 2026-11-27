@@ -258,7 +258,7 @@ def test_every_turn_passed_the_app_as_drafted():
         assert [x["question"] for x in job["turns"]] == [x.question for x in chat.turns], job["id"]
         for turn, entry in zip(chat.turns, job["turns"]):
             if turn.form == "REPLY":
-                assert entry["checked_reply"] == t.reply_text(turn, Gender.NOT_GIVEN, spelled=True)  # no gender
+                assert entry["checked_reply"] == t.reply_text(turn, chat.gender, spelled=True)  # the app has it
                 assert entry["gold_reply"] == t.reply_text(turn, chat.gender)
             else:
                 assert entry["outcome"]["rows"] >= 1
@@ -269,7 +269,7 @@ def test_the_examples_are_what_the_mix_keeps(monkeypatch):
     """With these forms in genders.py (the lead's step), the mix's rerender changes nothing in any example."""
     from research.dataset.rerender import read_prompt, rerender
 
-    round2 = {k: t.REPLIES[k].forms for k in t.ROUND2_REPLIES if t.REPLIES[k].language == "ar"}  # after her review
+    round2 = {k: t.REPLIES[k].forms for k in t.UNREVIEWED if t.REPLIES[k].language == "ar"}  # after her review
     extra = tuple((genders._pattern(forms.man), forms) for forms in {**t.gendered_forms(), **round2}.values())
     monkeypatch.setattr(genders, "_PATTERNS", (*genders._PATTERNS, *extra))
     rows = t.examples(JOBS, {j["id"]: [x["question"] for x in j["turns"]] for j in JOBS})
@@ -400,5 +400,30 @@ def test_the_chat_check_refuses_a_form_she_replaced_everywhere():
     assert any("replaced everywhere" in p for p in t.chat_problems(_chat("react", 1, ("enta robot aw insan?",
                                                                                      "reply:robot-1"))))  # fmt: skip
     assert any("replaced everywhere" in p for p in t.chat_problems(_chat("react", 1, ("jad, ghannile", "reply:sing-1"))))
-    assert not set(t.ROUND2_REPLIES) & set(t.gendered_forms())  # unreviewed: not in table J yet
+    assert not set(t.UNREVIEWED) & set(t.gendered_forms())  # unreviewed: not in table J yet
     assert {"useless-1", "useless-5"} <= set(t.gendered_forms())  # her round 2: approved, in table J
+
+
+# --- round 3: her chat's reactions (approved 2026-11-27) ---
+
+
+@needs_drafts
+def test_round_three_reacts_as_she_asked():
+    chats = {chat.id: chat for chat in CHATS if chat.part == "round3"}
+    assert 12 <= len(chats) <= 18
+    for chat in chats.values():
+        text = t.reply_text(chat.final, chat.gender).lower()
+        if t.CONGRATS.search(chat.final.question.lower()) and "etjawaz" not in chat.final.question:
+            assert "walaw" not in text and ("ybarik" in text or "thank" in text), chat.id  # thanked, never "Walaw"
+        if "aafye" in chat.final.question.lower() or "3afye" in chat.final.question.lower():
+            assert "y3afi" in text, chat.id
+    assert t.REPLIES["mab-1"].of(Gender.WOMAN) == "REPLY: Allah ybarik fiki!"
+    assert t.REPLIES["afye-1"].of(Gender.MAN) == "REPLY: Allah y3afik!"
+    assert {chat.gender for chat in chats.values()} == set(Gender)
+    assert all(t.REPLIES[k].new for k in t.UNREVIEWED)
+
+
+def test_the_additions_file_holds_the_unreviewed_gendered_forms():
+    namespace = {"Forms": genders.Forms}
+    exec("ADD = {\n" + t.genders_additions() + "\n}", namespace)
+    assert set(namespace["ADD"]) == {"mab-1", "mab-2", "afye-1", "afye-2", "yalla-1"}

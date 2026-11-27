@@ -73,10 +73,13 @@ REVIEWED = RAW_DIR / "reviewed.json"
 DATA_DIR = build.DATA_DIR / "ft6"
 REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_talk_review.md"
 SPEC = "ft6-st-"
-PARTS = ("chain", "react", "neutral", "useless")
-WANTED = {"chain": 40, "react": 40, "neutral": 20, "useless": 6}  # the plan's "about"; "useless": her ask, 2026-11-26
-NEW_PARTS: tuple[str, ...] = ()  # "useless" reviewed in round 2 (2026-11-26): every part is in reviewed.json
-ROUND2_REPLIES: tuple[str, ...] = ()  # her round-2 review (raw/ft6/talk/review2_her_edits.md): all approved, in table J
+PARTS = ("chain", "react", "neutral", "useless", "round3")
+WANTED = {"chain": 40, "react": 40, "neutral": 20, "useless": 6, "round3": 12}  # "about"; "useless" / "round3": hers
+# Drafted after her round-2 review (her chat's reactions, approved 2026-11-27): not in reviewed.json until reviewed.
+NEW_PARTS: tuple[str, ...] = ("round3",)
+# Replies she has not reviewed yet: kept out of table J (genders_table_j.py), listed in the additions file instead.
+UNREVIEWED = ("joke-1", "joke-2", "joke-3", "en-joke-moon", "mab-1", "mab-2", "en-mab", "marry-1", "marry-2", "marry-3",
+              "en-marry", "afye-1", "afye-2", "yalla-1", "yalla-2", "en-yalla")
 MAX_EARLIER = 4
 MOST_COPIES = 2  # one reply text, or one question, at most twice in the batch
 MOST_SENTENCE = 3  # one sentence of a reply ("W eza fi shi, ana hon.") at most three times
@@ -307,6 +310,28 @@ def _replies() -> dict[str, Reply]:
                           "Sorry iza el jaweb ma se3dik! Shu kente 3am tes2ale bel zabt?",
                           "Sorry iza el jaweb ma se3ad! Fi shi tene fiye shoufo bel fwatir?", offer=True),
         "en-useless-1": _en("Sorry I wasn't more help! Could you try asking another way?", True),
+        # Round 3 (her chat's reactions, approved 2026-11-27; ⚠ all): a joke about the app or prices is laughed off,
+        # never taken literally; "mabruk" said TO the assistant is thanked ("Allah ybarik fik / fiki"), never
+        # "Walaw"; the user's own wedding news: warm, light, never romantic; "yaatik el aafye" said to it:
+        # "Allah y3afik / y3afiki"; "yala" = come on.
+        "joke-1": _new("Hahaha la2, khalina bel fwatir a7san!"),
+        "joke-2": _new("Hahaha ya rayt! Bas el fwatir ra7 yle7a2ouna."),
+        "joke-3": _new("Hahaha, fikra! Bas ana bel fwatir mfid aktar."),
+        "mab-1": _new("Allah ybarik fik!", "Allah ybarik fiki!", "Merci, Allah ybarik!"),
+        "mab-2": _new("Hahaha merci, Allah ybarik fik! Shu fiye a3melak?", "Hahaha merci, Allah ybarik fiki! Shu fiye a3melik?",
+                      "Hahaha merci, Allah ybarik! Shu fiye a3mel?", offer=True),
+        "marry-1": _new("Mabruk w bel rafa2 w el banin!"),
+        "marry-2": _new("Alf mabruk! Nshalla bel fara7 2ariban."),
+        "marry-3": _new("Hahaha, nshalla 3al kheir! Bel tawfi2."),
+        "afye-1": _new("Allah y3afik!", "Allah y3afiki!", "Merci! Allah y3afi el kel."),
+        "afye-2": _new("Allah y3afik! W eza badak shi tene, ana hon.", "Allah y3afiki! W eza badik shi tene, ana hon.",
+                       "Merci, Allah y3afi el kel! W eza fi shi tene, ana hon.", offer=True),
+        "yalla-1": _new("Yala! Shu badak nshuf?", "Yala! Shu badik nshuf?", "Yala! Shu el su2al?", offer=True),
+        "yalla-2": _new("Hahaha, ana jehez! Shu el su2al?", offer=True),
+        "en-joke-moon": _en("Haha, I hear rent's cheap up there! I'll stick to your receipts though."),
+        "en-mab": _en("Thank you, that's kind!"),
+        "en-marry": _en("Congratulations! Wishing you both lots of happiness."),
+        "en-yalla": _en("Ha, ready when you are! What do you want to look at?", True),
         # --- new English replies ---
         "en-sing-1": _en("Haha, I'd love to, but I can't sing! I'm only good with receipts."),
         "en-sing-2": _en("Haha, still can't sing, I promise! Want me to check something in your receipts instead?",
@@ -343,7 +368,7 @@ MASCULINE = (*MASCULINE_WORDS, "badak", "inta", "kifak", "3endak", "aandak", "fw
              "da7aktak", "3aynak", "hboub", "khod", "tez3al", "yaatik", "2eltellak", "nharak", "y3inak", "yhemmak",
              "nshoufak", "salamtak", "y2awik", "zhe2t", "masroufak", "sarafet", "dafa3et", "jebet", "aayiz",
              "tshuf", "ta3ref", "fawatirak", "2elak", "b2ellak", "es2alne", "kifak", "fhemtak", "t2elle", "su2alak",
-             "kent", "tes2al", "jarreb", "s2alne", "t3id")  # "jareb" alone is also I try  # fmt: skip
+             "kent", "tes2al", "jarreb", "s2alne", "t3id", "y3afik")  # "jareb" alone is also I try  # fmt: skip
 FEMININE = ("ente", "enti", "kifik", "badik", "baddik", "se3dik", "bse3dik", "a3melik", "3aynik", "ma3ik", "fiki",
             "2elile", "sad2ine", "bfarjik", "bfarjike", "farjike", "khede", "tez3ale", "yaatike", "ya3tike", "rte7e",
             "hboube", "fawatirik", "fwatirik", "masroufik", "masrufik", "masarifik", "azdik", "2asdik", "elik",
@@ -351,7 +376,7 @@ FEMININE = ("ente", "enti", "kifik", "badik", "baddik", "se3dik", "bse3dik", "a3
             "sheflik", "shuflik", "ajedik", "ze3jik", "wa7dik", "7a2ik", "7alik", "3a2belik", "tenbesete", "tru7e",
             "terja3e", "nshoufik", "y2awike", "tshoufe", "ta3rfe", "ghanke", "dal3e", "2eltile", "btetzakkari",
             "3ayze", "aayze", "da7aktik", "2eltellik", "zhe2te", "ta3e", "2ellik", "b2ellik", "es2aline", "fhemtik",
-            "t2elile", "su2alik", "kente", "tes2ale", "jarbi", "jarrbe", "s2alini", "s2aline", "t3ide")  # fmt: skip
+            "t2elile", "su2alik", "kente", "tes2ale", "jarbi", "jarrbe", "s2alini", "s2aline", "t3ide", "y3afiki")  # fmt: skip
 # Her rulings on small talk (grammar notes, 2026-11-25 / 26): never in a reply.
 NEVER_IN_REPLY = ("shi ghaleb", "3an shu tene", "bel fwatirak", "bel fwatirik", "bel fawatirak", "bel fawatirik",
                   # her round-1 review (2026-11-26): forms she replaced everywhere; "is2alne": her, s2alne only
@@ -535,11 +560,14 @@ def build_gold(turn: Turn, user: int) -> str:
 
 
 def app_gold(turn: Turn, user: int) -> str:
-    """What the app is asked to take: the not-given form of a reply (the app never knows the gender), the SQL."""
-    return reply_text(turn, Gender.NOT_GIVEN, spelled=True) if turn.form == "REPLY" else build_gold(turn, user)
+    """What the app is asked to take: the reply in the user's form, spelled as the mix keeps it (the app has the
+    user's gender since 2026-11-27, sign-up asks it), or the SQL."""
+    from research.dataset.users import gender_of  # noqa: PLC0415
+
+    return reply_text(turn, gender_of(user), spelled=True) if turn.form == "REPLY" else build_gold(turn, user)
 
 
-def reply_check(text: str, question: str, history) -> str | None:
+def reply_check(text: str, question: str, history, gender: Gender = Gender.NOT_GIVEN) -> str | None:
     """The app's own reply checks (query_rules.check_reply: a masculine word, a receipt action claimed, a repeat of an
     earlier reply): the problem, or None when the app takes the reply as it is."""
     from app.domain.assistant import checks  # noqa: PLC0415
@@ -547,7 +575,7 @@ def reply_check(text: str, question: str, history) -> str | None:
     rules = _rules()
     body = text.removeprefix("REPLY: ")
     try:
-        kept = rules.check_reply("reply", body, question, history)
+        kept = rules.check_reply("reply", body, question, history, gender)
     except checks.AppAsks as exc:
         return str(exc)
     return None if kept == body else f"the app changed it to {kept!r}"
@@ -624,7 +652,13 @@ def chat_problems(chat: Chat) -> list[str]:
         if re.search(r"(?<![a-z])tyeb(?![a-z])", q):
             found.append(f"{chat.id}: 'tyeb' is only clothes; okay is tayeb / tyb (her ruling, 2026-11-26)")
         if turn.form == "REPLY":
-            problem = reply_check(app_gold(turn, chat.user), turn.question, offline_history(chat, n))
+            problem = reply_check(app_gold(turn, chat.user), turn.question, offline_history(chat, n), gender)
+            neutral = reply_check(reply_text(turn, Gender.NOT_GIVEN, spelled=True), turn.question,
+                                  c.as_exchanges([(x.question, reply_text(x, Gender.NOT_GIVEN, spelled=True)
+                                                   if x.form == "REPLY" else build_gold(x, chat.user),
+                                                   "" if x.form == "REPLY" else "(the answer)")
+                                                  for x in chat.turns[:n]]))  # fmt: skip
+            problem = problem or (f"its no-gender form: {neutral}" if neutral else None)
             if problem:
                 found.append(f"{chat.id} turn {n + 1}: the app's reply check: {problem}")
     return found
@@ -750,7 +784,7 @@ def _prepare_chat(services, user_id: int, standin, chat: Chat, names, today: dat
             break
         history = c.as_exchanges(earlier)
         standin.answer = checked
-        outcome = services.assistant.run_question(user_id, turn.question, history)
+        outcome = services.assistant.run_question(user_id, turn.question, history, gender=chat.gender)
         found = _outcome(outcome, turn, checked)
         found["history"] = len(history)
         if len(history) != len(earlier):
@@ -869,16 +903,17 @@ def review(chats: list[Chat] | None = None, path: Path = REVIEW_FILE) -> str:
     return text
 
 
-REVIEW2_FILE = REVIEW_FILE.with_name("ft6_talk_review2.md")
+REVIEW3_FILE = REVIEW_FILE.with_name("ft6_talk_review3.md")
 
 
-def review2(chats: list[Chat] | None = None, path: Path = REVIEW2_FILE) -> str:
-    """Only the lines drafted after her round-1 review (NEW_PARTS): their new replies, then the chats."""
+def review_new(chats: list[Chat] | None = None, path: Path = REVIEW3_FILE) -> str:
+    """Only the lines she has not reviewed (NEW_PARTS): their new replies, then the chats."""
     chats = [ch for ch in (read_drafts() if chats is None else chats) if ch.part in NEW_PARTS]
     keys = list(dict.fromkeys(x.key for ch in chats for x in ch.turns if x.form == "REPLY"))
-    out = ["# Fine-tune 6 small talk, round 2: \"ma elak aaze\" and the like", "",
-           "Only the new lines. Mark a line ❌ (or rewrite it) when it is wrong; silence means approved. Each reply is",
-           "an apology and an offer to try again or ask another way (never a joke back, never \"msh sa7\").",
+    out = ["# Fine-tune 6 small talk, round 3: reactions from your 25 November chat", "",
+           "Only the new lines (new wordings of your chat's situations, never its turns). Mark a line ❌ (or rewrite it)",
+           "when it is wrong; silence means approved. A joke is laughed off; \"mabruk\" said to the assistant is",
+           "thanked (never \"Walaw\"); your own wedding news is warm and light; \"yaatik el aafye\" gets \"Allah y3afik\".",
            "", "## New replies ⚠ (man / woman / no gender given)", ""]  # fmt: skip
     for k in keys:
         if REPLIES[k].new:
@@ -901,7 +936,7 @@ def gendered_forms() -> dict[str, Forms]:
     """The new replies whose man's form differs from another form: the mix's for_gender must know them (the examples
     hold them as written; rerender finds the forms, then spells fwatirak / fawatirak)."""
     return {key: reply.forms for key, reply in REPLIES.items()
-            if (reply.new or reply.source.startswith("her edit")) and reply.language == "ar" and key not in ROUND2_REPLIES
+            if (reply.new or reply.source.startswith("her edit")) and reply.language == "ar" and key not in UNREVIEWED
             and len({reply.forms.man, reply.forms.woman, reply.forms.not_given}) > 1
             and not _known(reply.forms.man)}  # fmt: skip
 
@@ -913,6 +948,16 @@ def _known(man: str) -> bool:
 
     table_j = set(getattr(genders, "SMALLTALK6", {}).values())
     return any(pattern.match(man) for pattern, forms in genders._PATTERNS if forms not in table_j)
+
+
+def genders_additions() -> str:
+    """Table J's additions for the unreviewed replies (UNREVIEWED), to paste once she has approved them."""
+    forms = {key: REPLIES[key].forms for key in UNREVIEWED if REPLIES[key].language == "ar"
+             and len({REPLIES[key].forms.man, REPLIES[key].forms.woman, REPLIES[key].forms.not_given}) > 1}  # fmt: skip
+    lines = ["# Table J additions (ft6_talk round 3, reports/ft6_talk_review3.md): paste inside SMALLTALK6 after her review."]
+    for key, f in forms.items():
+        lines.append(f"    {key!r}: Forms({f.man!r},\n{' ' * 14}{f.woman!r},\n{' ' * 14}{f.not_given!r}),")
+    return "\n".join(lines)
 
 
 def genders_lines() -> str:
@@ -986,7 +1031,7 @@ def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    for flag in ("--prepare", "--review", "--review2", "--audit", "--replay", "--genders"):
+    for flag in ("--prepare", "--review", "--review3", "--audit", "--replay", "--genders", "--genders-new"):
         mode.add_argument(flag, action="store_true")
     args = parser.parse_args(argv)
     if args.prepare:
@@ -1000,13 +1045,15 @@ def main(argv=None) -> int:
     elif args.review:
         review()
         print("written", REVIEW_FILE)
-    elif args.review2:
-        review2()
-        print("written", REVIEW2_FILE)
+    elif args.review3:
+        review_new()
+        print("written", REVIEW3_FILE)
     elif args.audit:
         print(json.dumps(audit(), ensure_ascii=False, indent=1, default=str))
     elif args.genders:
         print(genders_lines())
+    elif args.genders_new:
+        print(genders_additions())
     else:
         print(replay())
     return 0
