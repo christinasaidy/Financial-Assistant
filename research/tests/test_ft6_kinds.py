@@ -16,7 +16,8 @@ HAVE_DRAFTS = k.DRAFTS.exists()
 needs_drafts = pytest.mark.skipif(not HAVE_DRAFTS, reason="no raw/ft6/kinds/drafts.txt here")
 DRAFTS = k.read_drafts() if HAVE_DRAFTS else []
 NOT_QUERIES = {"user has none of the kind": "CLARIFY", "which is better": "CLARIFY", "someone else's": "UNSUPPORTED",
-               "prediction": "UNSUPPORTED", "prices in general": "UNSUPPORTED", "pure advice": "UNSUPPORTED"}  # fmt: skip
+               "prediction": "UNSUPPORTED", "prices in general": "UNSUPPORTED", "pure advice": "UNSUPPORTED",
+               "no period": "CLARIFY"}  # fmt: skip
 # Her not-found forms (her approved question backs), with the user's own word in them.
 NOT_FOUND = (r"^ma la2ayt (.+) bel fwatir, msajal(in)? bi esem tene\?$", r"^ma edert le2e fatoura 3an (.+)$",
              r"^I can't find any (.+) on your receipts\. Which items do you mean\?$")
@@ -156,8 +157,8 @@ def test_the_audit_counts_the_kind_words():
 
 @needs_drafts
 def test_her_top_shop_forms_plural_and_singular_on_different_users_and_asked_back_for_every_shape():
-    plural = [d for d in DRAFTS if re.search(r"mn aya ma7alet 3am j(i|ee)b aktar shi", d.question) and d.form == "SQL"]
-    singular = [d for d in DRAFTS if re.search(r"mn aya ma7al aam j(i|ee)b .+ aktar shi$", d.question) and d.form == "SQL"]
+    plural = [d for d in DRAFTS if re.search(r"mn aya (ma7alet|pharmacie) 3am j(i|ee)b aktar shi", d.question) and d.form == "SQL"]
+    singular = [d for d in DRAFTS if re.search(r"mn aya (ma7al|pharmacie) aam j(i|ee)b .+ aktar shi$", d.question) and d.form == "SQL"]
     assert len(plural) >= 4 and len(singular) >= 4
     assert {w.gold_parts(d.gold)[0] for d in plural} == {"where"}  # every shop, most first, no LIMIT
     assert {w.gold_parts(d.gold)[0] for d in singular} == {"wheretop"}  # the one shop
@@ -174,3 +175,24 @@ def test_her_top_shop_forms_plural_and_singular_on_different_users_and_asked_bac
         shapes["list"] += bool(re.search(r"^shu jebet|^3edele", text))
     assert all(shapes[s] >= 1 for s in ("top", "latest", "count", "where", "total", "list")), shapes
     assert shapes["top"] >= 4 and len({d.user for d in none}) >= 8
+
+
+def test_lately_with_no_period_is_asked_back_and_never_given_earlier_turns():
+    job = {"words": ["tyeb"], "reading": "no period", "gold": "clarify;x", "gold_reply": "CLARIFY: 3an aya fatra bel zabt?"}
+    assert w.history_labels(job, "mn aya ma7alet 3am jeeb aktar shi tyeb ekher fatra") == ("C4", "hal fatra")
+
+
+@needs_drafts
+def test_reviewed_holds_every_line_and_the_replay_only_her_reviewed_lines():
+    if not k.REVIEWED.exists():
+        pytest.skip("no reviewed.json yet")
+    reviewed = json.loads(k.REVIEWED.read_text(encoding="utf-8"))
+    assert reviewed == {d.id: d.question for d in DRAFTS}  # nothing was dropped
+    files = [w.DATA_DIR / f"kinds_{split}.jsonl" for split in ("train", "validation")]
+    if not all(f.exists() for f in files):
+        pytest.skip("run --replay first")
+    rows = [json.loads(line) for f in files for line in f.read_text(encoding="utf-8").splitlines()]
+    assert sorted(r["labels"]["spec"] for r in rows) == sorted(k.SPEC_PREFIX + i for i in reviewed)
+    for row in rows:
+        ident = row["labels"]["spec"].removeprefix(k.SPEC_PREFIX)
+        assert f"Question: {reviewed[ident]}" in row["messages"][0]["content"], ident

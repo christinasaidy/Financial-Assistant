@@ -3,6 +3,7 @@
     python -m research.dataset.ft6_kinds --prepare   # build every SQL gold, run every draft through the app -> jobs.jsonl
     python -m research.dataset.ft6_kinds --review    # -> reports/ft6_kinds_review.md (⚠ lines first)
     python -m research.dataset.ft6_kinds --audit     # copies, skew, the test-set leak check
+    python -m research.dataset.ft6_kinds --replay    # her reviewed lines -> data/ft6/kinds_{train,validation}.jsonl
 
 The audit before (2026-11-27): "clothes" 1 line (English), medicine 0, fruits / vegetables 0-2, makeup 0, skincare 3,
 snacks 8. prompt.py's rule already says it: a kind of product that is not one of the user's categories filters
@@ -25,6 +26,8 @@ RAW_DIR = build.RAW_DIR / "ft6" / "kinds"
 DRAFTS = RAW_DIR / "drafts.txt"
 JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEW_FILE = w.REVIEW_FILE.parent / "ft6_kinds_review.md"
+REVIEWED = RAW_DIR / "reviewed.json"
+SPEC_PREFIX = "ft6-k"  # batch 1's specs are ft6-<id>, batch 4's ft6-v<id>
 TITLE = "# Fine-tune 6: kinds of product (clothes, medicine, fruits, vegetables, makeup, skincare, snacks, ...)"
 KINDS = ("clothes", "medicine", "fruits", "vegetables", "makeup", "skincare", "snacks", "cleaning", "electronics",
          "stationery")  # fmt: skip
@@ -78,7 +81,7 @@ def review(jobs=None, path=REVIEW_FILE) -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    for flag in ("--prepare", "--review", "--audit"):
+    for flag in ("--prepare", "--review", "--audit", "--replay"):
         mode.add_argument(flag, action="store_true")
     args = parser.parse_args(argv)
     if args.prepare:
@@ -90,8 +93,10 @@ def main(argv=None) -> int:
     elif args.review:
         review()
         print("written", REVIEW_FILE)
-    else:
+    elif args.audit:
         print(json.dumps(audit(), ensure_ascii=False, indent=1))
+    else:
+        print(w.replay(REVIEWED, JOBS_FILE, w.DATA_DIR, "kinds", SPEC_PREFIX))
     return 0
 
 

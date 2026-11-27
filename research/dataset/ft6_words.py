@@ -943,7 +943,7 @@ def history_labels(job: dict, question: str) -> tuple[str, str]:
     vague period: never given earlier exchanges, never one itself); "hedek el shaher" with nothing earlier is its C3
     (refers back to nothing: the same). An SQL line's period is its gold's, "none" when it names none (so it never
     follows a question with a period); other lines have none."""
-    if job["gold_reply"].startswith("CLARIFY") and _has(question, "hal fatra"):
+    if job["gold_reply"].startswith("CLARIFY") and (_has(question, "hal fatra") or _has(question, "ekher fatra")):
         return "C4", "hal fatra"
     if job["reading"] == "that month, nothing earlier":
         return "C3", "none"
