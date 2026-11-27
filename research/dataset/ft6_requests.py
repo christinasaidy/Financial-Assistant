@@ -63,13 +63,16 @@ ROUND2 = RAW_DIR / "review_round2_her_edits.md"  # her round-2 file (2026-11-26)
 DRAFTS_ROUND2 = RAW_DIR / "drafts_round2.txt"  # the drafts she had approved after round 2 (parts 1-3)
 APPROVED_DRAFTS = RAW_DIR / "drafts_approved.txt"  # every line she has approved, as locked in reviewed.json (round 3)
 SPEC_PREFIX = "ft6-b2-"  # history.py reads every "ft6-" spec as reviewed; "b2-" keeps batch 2's ids apart from batch 1's
-PARTS = ("receipts", "two", "price", "price2", "topn")
+PARTS = ("receipts", "two", "price", "price2", "topn", "topn2")
 TOPN_REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_topn_review.md"  # part 5 (2026-11-27)
+PART_REVIEW_FILES = {"topn": TOPN_REVIEW_FILE,
+                     "topn2": Path(__file__).resolve().parents[2] / "reports" / "ft6_topn2_review.md"}  # part 6 (2026-11-28)
 SCREENS = ("scan", "receipts", "-")
 PART_TITLES = {"receipts": "Receipt requests (add, scan, edit, delete)", "two": "Two questions in one message",
                "price": "The priciest or cheapest item at one shop, and one item's price at one shop",
                "price2": "Prices at shops 2: comparing shops, first against latest, first times, films",
-               "topn": "Top N restaurants, shops and receipts, the last restaurant, the top categories"}  # fmt: skip
+               "topn": "Top N restaurants, shops and receipts, the last restaurant, the top categories",
+               "topn2": "Shops and things: a year ago today, yesterday, two weeks ago, the last shop, the top items"}  # fmt: skip
 PRICE = t.UNIT_PRICE
 
 
@@ -181,6 +184,18 @@ def b_topreceipts(a, p, s, d):
 def b_receiptlist(a, p, s, d):
     """ "List my receipts": every receipt with its date, vendor and total, by date (the list side of top N)."""
     return f"SELECT receipt_date, vendor, currency, total, total_usd FROM receipts{_w(p)} ORDER BY receipt_date"
+
+
+def b_topitems(a, p, s, d):
+    """ "Top N items (ghrad)": the items by their USD total, most first, N of them (prompt.py's items rule)."""
+    return w.b_itemsby(a, p, s, d) + f" LIMIT {int(a)}"
+
+
+def b_lastshop(a, p, s, d):
+    """ "The last shop I went to": the latest receipt that is a visit (bills and subscriptions left out)."""
+    return (f"SELECT receipt_date, vendor, currency, total, total_usd FROM receipts WHERE receipt_id IN (SELECT "
+            f"receipt_id FROM category_spending WHERE {w._not_bills(d)}){' AND ' + p if p else ''} ORDER BY "
+            "receipt_date DESC, receipt_id DESC LIMIT 1")
 
 
 def b_lastrest(a, p, s, d):
@@ -432,7 +447,8 @@ WHAT = {**w.WHAT, "boughtspent": "the items bought at {a} with their prices (the
         "ghele": "the latest price of {a} against the one before it",
         "toprest": "the top {a} restaurants by visits", "topshops": "the top {a} places by visits",
         "topreceipts": "the {a} biggest receipts", "receiptlist": "every receipt, by date",
-        "lastrest": "the latest restaurant receipt, with its date and total"}  # fmt: skip
+        "lastrest": "the latest restaurant receipt, with its date and total",
+        "topitems": "the top {a} items by money spent", "lastshop": "the latest shop receipt (no bills), with its date and total"}  # fmt: skip
 PART_WHAT = {"total": "total spent{at}", "item": "spent on {name}", "cat": "spent on the category {name}",
              "visits": "visits to {name}", "times": "times {name} was bought", "bought": "what was bought at {name}",
              "count": "number of receipts"}  # fmt: skip
@@ -515,7 +531,7 @@ def screen_of(question: str) -> str:
 
 def check_ties(found: dict, draft: Draft, problem_of, sql: str) -> None:
     """A top N line (part 5) is checked with the C3 tie logic; a LIMIT that cuts a tie, or changes nothing, fails it."""
-    if draft.part != "topn":
+    if draft.part not in ("topn", "topn2"):
         return
     tie = problem_of(sql)
     found["tie_checked"] = True
@@ -885,8 +901,8 @@ def main(argv=None) -> int:
         for job in failed:
             print(" ", job["id"], job["question"], "->", job["outcome"])
     elif args.review and args.part:
-        review(path=TOPN_REVIEW_FILE if args.part == "topn" else REVIEW_FILE, parts=(args.part,))
-        print("written", TOPN_REVIEW_FILE if args.part == "topn" else REVIEW_FILE)
+        review(path=PART_REVIEW_FILES.get(args.part, REVIEW_FILE), parts=(args.part,))
+        print("written", PART_REVIEW_FILES.get(args.part, REVIEW_FILE))
     elif args.prepare:
         jobs = prepare()
         failed = [j for j in jobs if not j["outcome"]["passed"] or j["screen_found"] != j["screen"]]

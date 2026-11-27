@@ -17,7 +17,7 @@ HAVE_DRAFTS = r.DRAFTS.exists()
 LOCKED_PARTS = ("receipts", "two", "price", "price2")  # approved by her in rounds 1-3 (2026-11-26)
 # Part 5 lines not locked after her top-N round (2026-11-27): three in my wording, and tn69 (hers, "3and min 2akalt
 # mberha"), which the app's names check sends back (no restaurant word): for her and the lead.
-TOPN_WAITING = {"tn42", "tn56", "tn69", "tn71"}
+TOPN_WAITING: set[str] = set()  # all four approved and locked by her answers (2026-11-28)
 needs_drafts = pytest.mark.skipif(not HAVE_DRAFTS, reason="no raw/ft6/batch2/drafts.txt here")
 DRAFTS = r.read_drafts() if HAVE_DRAFTS else []
 TEST_USERS = range(900, 1000)
@@ -174,9 +174,9 @@ PERIOD_CUES = {
     "l2w": r"(ekher|el) jem?e?3t(ein|ain|en)|jem?e?3t(ein|ain|en) el ekhrin",
     "ly": r"el sene el madye|el sene li mar2it|last year|haydik el sene",
     "m2": r"mn shah?r(ein|ain|en|eyn)",
-    "w2": r"mn jem?e?3t(ein|ain|en)",
-    "yd": r"mberha|fi mbereh",
-    "yago": r"lyom men sene|el yom mn sene",
+    "w2": r"mn jem?e?3t(ein|ain|en)|the week before last",
+    "yd": r"mberha|fi mbereh|mbereh\?",
+    "yago": r"lyom men sene|el yom mn sene|a year ago today",
     "none": r"",
 }  # fmt: skip
 ANY = "|".join(cue for cue in PERIOD_CUES.values() if cue)
@@ -342,6 +342,7 @@ def test_the_review_file_shows_only_the_lines_she_has_not_approved(tmp_path):
     approved = r.locked(DRAFTS)
     # parts 1-4 (her three rounds) and part 5 (her top-N round), but the lines still waiting for her
     assert approved == {d.id for d in DRAFTS if d.part in LOCKED_PARTS or d.part == "topn"} - TOPN_WAITING
+    assert not approved & {d.id for d in mine("topn2")}  # part 6 waits for her review
     for draft in DRAFTS:
         if draft.id in approved:
             assert draft.id in kept and f"`{draft.id}`" not in flagged + new, draft.id
@@ -529,7 +530,7 @@ LEAST = {"compare": 30, "firstlatest": 15, "firstbought": 15, "firstvisit": 8, "
          "movielast": 15, "movies": 12, "ghele": 3, "history": 8}  # fmt: skip
 # The 17 film lines of hers ("cine", "movie(s)", "film(s)") the names check sent back until the lead added the film
 # words to the word table (2026-11-26): none now.
-APP_WORD_GAPS = {"tn69"}  # her "3and min 2akalt mberha": no restaurant word for the names check (2026-11-27)
+APP_WORD_GAPS: set[str] = set()  # tn69 is now her "3and aya mat3am akalt mberha?" (2026-11-28), which passes
 HER_PART4 = {  # her own questions, as she wrote them
     "f01": "shu el fare2 bi se3er el tawouk bayn awal w ekher meshwar reht fi 3a Malak el Tawouk",
     "g01": "aymata awal mara reht aal cine",
@@ -836,7 +837,7 @@ HER_TOPN = {
     "tn63": "aya mat3am akalet fi lyom men sene", "tn64": "aya mat3am akalet fi metel el yom mn sene",
     "tn65": "aya mataam akalet fi aktar shi haydik el sene", "tn66": "aya mat3am akalet 3endo mn shahrein",
     "tn67": "aya mat3am akalet 3endo mn jeme3tain", "tn68": "shu el mat3am yali 2akalet eendo ekher mara",
-    "tn69": "3and min 2akalt mberha", "tn70": "mataam akalet eendo last month?",
+    "tn69": "3and aya mat3am akalt mberha?", "tn70": "mataam akalet eendo last month?",
     "tn45": "2ekher mat3am akalt fi w adesh dafa3et?", "tn46": "last mat3am akalt fi w adesh dafa3et?",
     "tn61": "3and aya mat3am akalet ekher mara daharet fiya?", "tn62": "aya categories def3a aalayon aktar shi hal sene?",
 }  # fmt: skip
@@ -856,3 +857,51 @@ def test_her_top_n_round_is_kept_with_single_month_spellings_as_often_as_double(
     assert gender_of(by_id["tn62"].user).value == "woman"  # "def3a" is the woman's form
     assert r.period_sql("yago", __import__("datetime").date(2028, 2, 29)) == "receipt_date = '2027-02-28'"
     assert r.period_sql("yd", __import__("datetime").date(2026, 1, 1)) == "receipt_date = CURRENT_DATE - 1"
+
+
+# --- part 6: her top-N shapes for shops and things (2026-11-28) ---
+
+TOPN2_SHAPES = {
+    "places": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', "
+              "'Tax, discounts & rounding')",
+    "list": "SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases WHERE ",
+    "shops": "SELECT vendor, currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE ",
+    "lastshop": "SELECT receipt_date, vendor, currency, total, total_usd FROM receipts WHERE receipt_id IN (SELECT receipt_id "
+                "FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding')",
+    "topitems": "SELECT item_name, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE ",
+}  # fmt: skip
+
+
+@needs_drafts
+def test_her_shop_and_item_shapes_have_one_query_each():
+    lines = mine("topn2")
+    assert len(lines) >= 18
+    languages = Counter(d.language for d in lines)
+    assert languages["ar"] > len(lines) / 2 and languages["mix"] >= 2 and languages["en"] >= 2, languages
+    kinds = Counter(w.gold_parts(d.gold)[0] for d in lines)
+    assert all(kinds[k] >= 3 for k in TOPN2_SHAPES), kinds
+    for draft in lines:
+        kind = w.gold_parts(draft.gold)[0]
+        sql = gold_of(draft)
+        assert sql.startswith(TOPN2_SHAPES[kind]), draft.id
+        assert (kind == "topitems") == sql.endswith("LIMIT 5"), draft.id
+        if kind == "lastshop":
+            assert sql.endswith("ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1"), draft.id
+    her = {"sh01": "aya ma7al rehet 3alay lyom men sene", "sh05": "shu jebet metel el yom mn sene",
+           "sh08": "3and min dafa3et mberha", "sh11": "aya ma7al rehet 3alay mn jeme3tain",
+           "sh14": "2ekher ma7al rehet 3alay w adesh dafa3et", "sh17": "top 5 ghrad men hay el sene",
+           "sh18": "top 5 items men hay el sene"}  # fmt: skip
+    by_id = {d.id: d for d in DRAFTS}
+    assert all(by_id[i].question == q for i, q in her.items())
+
+
+FULL_ON_IT = r"\b(3alay|aalay|3alaya|aalaya|3alayha|aalayha|3alayon|aalayon)\b"
+SHORT_ON_IT = r"\b(3leh|3leha|3layon)\b"
+
+
+@needs_drafts
+def test_on_it_is_mostly_the_full_form_her_hard_rule():
+    full = sum(len(re.findall(FULL_ON_IT, d.question.lower())) for d in DRAFTS)
+    short = sum(len(re.findall(SHORT_ON_IT, d.question.lower())) for d in DRAFTS)
+    assert short * 5 <= full + short, (short, full)  # the short forms at most 1 in 5 (2026-11-28)
+    assert not [d.id for d in mine("topn2") if re.search(SHORT_ON_IT, d.question.lower())]
