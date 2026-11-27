@@ -571,6 +571,8 @@ def read_jobs(path: Path = JOBS_FILE) -> list[dict]:
 # The user's own "I" words by gender (woman, man), beyond ft6_words' lists: her "I felt it" forms of 2026-11-27 (for
 # genders.SPEAKER_WORDS, so the mix swaps them with the user's gender). "7asayto / hasayto" are for anyone.
 SPEAKER_WORDS = (("7eseto", "7eso"), ("heseto", "heso"))
+# Forms she ruled wrong beyond ft6_words.NEVER: "aya aan fatra" (2026-11-27: "ya3ne aya fatra" or "aan aya fatra").
+NEVER = ("aya aan",)
 
 
 # Turns the app answers itself before the model (follow_ups.py): never a turn here.
@@ -603,7 +605,9 @@ def wording_problems(chat: Chat) -> list[str]:
         found += [f"turn {n}: rejected spelling {x}" for x in w.rejected(q)]
         found += [f"turn {n}: speaker form {x}" for x in wrong if w._has(q, x)]
         found += [f"turn {n}: a form she ruled wrong: {x}" for x in w.wrong_request_forms(q)]
-        found += [f"turn {n}: {x} (her rulings: never)" for x in w.NEVER if w._has(q, x)]
+        found += [f"turn {n}: {x} (her rulings: never)" for x in w.NEVER + NEVER if w._has(q, x)]
+        if turn.form in ("CLARIFY", "REPLY"):
+            found += [f"turn {n}: reply says {x} (her rulings: never)" for x in NEVER if w._has(turn.gold, x)]
         if app_answers_itself(q) and _app_takes_it(chat.turns[:n - 1], q):
             found.append(f"turn {n}: the app answers it itself (what else / explain again)")
     return found

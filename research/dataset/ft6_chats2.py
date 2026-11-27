@@ -40,10 +40,13 @@ SIMPLER = [
           "CLARIFY: ya3ne aya shaher aw aya jemaa?"),
     Forms("CLARIFY: ya3ne aya wa7de azdak: {x} wala {y}?", "CLARIFY: ya3ne aya wa7de azdik: {x} wala {y}?",
           "CLARIFY: ya3ne aya wa7de: {x} wala {y}?"),
-    # Her replacement (2026-11-27), her exact text; whether "aya aan" should read "aan aya" is asked.
-    Forms("CLARIFY: ya3ne aya aan fatra badak ta3eref: shaher m3ayan aw jemaa m3ayane?",
-          "CLARIFY: ya3ne aya aan fatra badik ta3erfe: shaher m3ayan aw jemaa m3ayane?",
+    # Her replacement (2026-11-27), in her two orders: "ya3ne aya fatra" / "aan aya fatra", never "aya aan fatra".
+    Forms("CLARIFY: ya3ne aya fatra badak ta3eref: shaher m3ayan aw jemaa m3ayane?",
+          "CLARIFY: ya3ne aya fatra badik ta3erfe: shaher m3ayan aw jemaa m3ayane?",
           "CLARIFY: ya3ne aya fatra: shaher aw jemaa?"),
+    Forms("CLARIFY: aan aya fatra badak ta3eref: shaher m3ayan aw jemaa m3ayane?",
+          "CLARIFY: aan aya fatra badik ta3erfe: shaher m3ayan aw jemaa m3ayane?",
+          "CLARIFY: yaane aya fatra: shaher aw jemaa?"),
 ]
 # What a user says after a question back, beyond "ma fhemet" (her list in e01, round 1): the app passes them all to the
 # model there (it only explains again after an answer), and the gold is the same simpler question back. Also the
@@ -88,7 +91,7 @@ def _register_simpler(chats: list[c.Chat]) -> None:
                     filled = Forms(*(f.format(x=x, y=y) for f in (forms.man, forms.woman, forms.not_given)))
                     if filled not in c.LOCAL_FORMS:
                         c.LOCAL_FORMS.append(filled)
-    for forms in (SIMPLER[0], SIMPLER[2]):
+    for forms in (SIMPLER[0], *SIMPLER[2:]):
         if forms not in c.LOCAL_FORMS:
             c.LOCAL_FORMS.append(forms)
 

@@ -146,3 +146,9 @@ def test_a_pharmacy_simpler_form_is_registered_in_each_gender():
     r._register_simpler([chat])
     assert c.build_gold(chat.final, 14) == "CLARIFY: ya3ne aya wa7de azdik: Mazloum wala Nassar?"
     assert c.build_gold(chat.final, 16) == c.app_reply(c.drafted(chat.final)) == "CLARIFY: ya3ne aya wa7de: Mazloum wala Nassar?"
+
+
+def test_aya_aan_is_never_written_in_a_question_or_a_reply():
+    chat = c.Chat("z", "explain", 12, "ar", (c.Turn("aday sarafet hal fatra?", "clarify;azdak mn emta la emta?"),
+                                            c.Turn("ma fhemet", "clarify;ya3ne aya aan fatra badak ta3eref?")))
+    assert any("aya aan" in x for x in c.wording_problems(chat))

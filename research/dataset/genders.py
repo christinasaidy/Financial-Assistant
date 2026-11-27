@@ -81,9 +81,12 @@ FORMS = (
           "CLARIFY: ya3ne aya shaher aw aya jemaa?"),
     Forms("CLARIFY: ya3ne aya wa7de azdak: {x} wala {y}?", "CLARIFY: ya3ne aya wa7de azdik: {x} wala {y}?",
           "CLARIFY: ya3ne aya wa7de: {x} wala {y}?"),
-    Forms("CLARIFY: ya3ne aya aan fatra badak ta3eref: shaher m3ayan aw jemaa m3ayane?",
-          "CLARIFY: ya3ne aya aan fatra badik ta3erfe: shaher m3ayan aw jemaa m3ayane?",
-          "CLARIFY: ya3ne aya fatra: shaher aw jemaa?"),
+    Forms("CLARIFY: ya3ne aya fatra badak ta3eref: shaher m3ayan aw jemaa m3ayane?",
+          "CLARIFY: ya3ne aya fatra badik ta3erfe: shaher m3ayan aw jemaa m3ayane?",
+          "CLARIFY: ya3ne aya fatra: shaher aw jemaa?"),  # never "aya aan fatra" (her ruling, 2026-11-27)
+    Forms("CLARIFY: aan aya fatra badak ta3eref: shaher m3ayan aw jemaa m3ayane?",
+          "CLARIFY: aan aya fatra badik ta3erfe: shaher m3ayan aw jemaa m3ayane?",
+          "CLARIFY: yaane aya fatra: shaher aw jemaa?"),
 )
 
 # Table F: the small-talk replies of batch 5 part 2, by their number in raw/batch5/smalltalk_replies_review.md
