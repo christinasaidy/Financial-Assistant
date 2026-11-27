@@ -106,14 +106,12 @@ def test_every_written_answer_passes_the_checks():
 
 @needs_jobs
 def test_her_round_1_is_applied_and_each_question_is_its_source_line():
-    from research.dataset.fixes import fixed_question
     from research.dataset.rerender import read_prompt
 
     for job in JOBS.values():  # batch 1 took her round-1 wording: the answer prompt asks its line's question
         if job["file"] != "stored":
             line = fa.locked_lines()[job["spec"]]
-            # word for word, with the question fixes the mix applies to every question (defe3t -> defe3, 2026-11-27)
-            assert job["question"] == fixed_question(read_prompt(line["messages"][0]["content"]).question)
+            assert job["question"] == read_prompt(line["messages"][0]["content"]).question  # word for word
             assert job["language"] == line["labels"]["language"]
     for job_id, spec in (("fa-list-025", "ft6-t02f"), ("fa-list-037", "ft6-t02c"), ("fa-list-036", "ft6-t03d"),
                          ("fa-list-146", "ft6-t11b"), ("fa-list-147", "ft6-t06c"), ("fa-list-148", "ft6-t06b"),

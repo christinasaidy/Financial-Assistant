@@ -47,7 +47,6 @@ from pathlib import Path
 
 from research.dataset import answers, answers_build, build
 from research.dataset import ft6_words as w
-from research.dataset.fixes import fixed_question
 
 RAW_DIR = build.RAW_DIR / "ft6" / "answers"
 JOBS_FILE = RAW_DIR / "jobs.jsonl"
@@ -192,7 +191,6 @@ def plan(picks=None) -> list[dict]:
             job = source_job(kind, source, index)
         except SourceGone:
             continue  # its batch dropped the line (left_out() names it); the other job ids stay as they were
-        job["question"] = fixed_question(job["question"])  # as the mix shows it (mix.with_fixed_question): defe3t -> defe3
         jobs.append(job)
     seen = Counter((j["user"], j["question"]) for j in jobs)
     if twice := [key for key, n in seen.items() if n > 1]:
