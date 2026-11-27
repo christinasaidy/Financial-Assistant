@@ -568,6 +568,11 @@ def read_jobs(path: Path = JOBS_FILE) -> list[dict]:
 
 # --- checks on the wording ---
 
+# The user's own "I" words by gender (woman, man), beyond ft6_words' lists: her "I felt it" forms of 2026-11-27 (for
+# genders.SPEAKER_WORDS, so the mix swaps them with the user's gender). "7asayto / hasayto" are for anyone.
+SPEAKER_WORDS = (("7eseto", "7eso"), ("heseto", "heso"))
+
+
 # Turns the app answers itself before the model (follow_ups.py): never a turn here.
 def app_answers_itself(question: str) -> bool:
     from app.domain.assistant import follow_ups  # noqa: PLC0415
@@ -581,8 +586,8 @@ def wording_problems(chat: Chat) -> list[str]:
 
     found = []
     gender = gender_of(chat.user).value
-    wrong = (w.MAN_SPEAKER if gender == "woman" else w.WOMAN_SPEAKER if gender == "man"
-             else w.WOMAN_SPEAKER + w.MAN_SPEAKER)  # fmt: skip
+    woman, man = w.WOMAN_SPEAKER + tuple(x for x, _ in SPEAKER_WORDS), w.MAN_SPEAKER + tuple(y for _, y in SPEAKER_WORDS)
+    wrong = man if gender == "woman" else woman if gender == "man" else woman + man
     for n, turn in enumerate(chat.turns, 1):
         q = turn.question
         found += [f"turn {n}: rejected spelling {x}" for x in w.rejected(q)]

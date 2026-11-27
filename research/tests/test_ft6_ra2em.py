@@ -129,7 +129,7 @@ def test_receipt_counts_and_lists():
     lines = counts()
     assert all(not chat.earlier for chat in lines)
     for chat in lines:
-        listed = bool(re.search(r"3edele|list|show", chat.final.question))
+        listed = bool(re.search(r"3edele|list|show|farjine|2ele aan|hene el fwatir", chat.final.question))
         assert parts(chat.final)[0] == ("receiptlist" if listed else "receipts"), chat.id
     periods = [parts(chat.final)[2] for chat in lines]
     assert sum(p != "none" for p in periods) / len(periods) >= 0.6 and periods.count("none") >= 3
@@ -219,3 +219,22 @@ def test_tax_and_discount_are_also_queries_so_neither_word_is_mostly_replies():
     for word in ("tax", "discount"):
         forms = Counter(chat.form for chat in CHATS if word in chat.final.question.lower())
         assert max(forms.values()) / sum(forms.values()) <= w.SKEW, (word, forms)
+
+
+def test_her_felt_it_forms_follow_the_users_gender():
+    def problems(user, question):
+        return c.wording_problems(c.Chat("g", "ra2em", user, "ar", (c.Turn("x", "total;;tm"), c.Turn(question, "total;;tm"))))
+
+    assert problems(14, "hal raem mazbout? heseto ktir") == []  # a woman
+    assert problems(12, "hal raem mazbout? 7eso ktir") == []  # a man
+    assert problems(12, "hal raem mazbout? heseto ktir") and problems(14, "hal raem mazbout? 7eso ktir")
+    assert problems(16, "hal raem mazbout? heso ktir")  # gender not given: neither
+    assert problems(16, "hal raem mazbout? hasayto ktir") == []  # for anyone
+
+
+@needs_drafts
+def test_her_felt_it_forms_are_spread():
+    asked = Counter(x for chat in CHATS for x in re.findall(r"[a-z0-9]+", chat.final.question.lower()))
+    for form in ("7assayto", "hassayto", "7asayto", "hasayto", "heseto", "7eseto", "7eso", "heso"):
+        assert asked[form] >= 1, form
+    assert asked["7asayto"] + asked["hasayto"] >= asked["7assayto"] + asked["hassayto"]

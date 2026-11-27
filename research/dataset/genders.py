@@ -72,6 +72,10 @@ FORMS = (
           "CLARIFY: ekher 10 iyem mn hal shaher?"),
     # "hedek el shaher" with no month earlier in the chat (her a10 note, ft6 batch 1, 2026-11-26).
     Forms("CLARIFY: aya shaher azdak?", "CLARIFY: aya shaher azdik?", "CLARIFY: aya shaher bel zabt?"),
+    # "Hayda el ra2em abel el discount aw ba3do?" (ft6 batch 5, her review 2026-11-27)
+    Forms("REPLY: Ba3d el discount: hayda li dafa3et 3al fatoura.",
+          "REPLY: Ba3d el discount: hayda li dafa3te 3al fatoura.",
+          "REPLY: Ba3d el discount: hayda li ndafa3 3al fatoura."),
 )
 
 # Table F: the small-talk replies of batch 5 part 2, by their number in raw/batch5/smalltalk_replies_review.md
@@ -554,6 +558,7 @@ SPEAKER_WORDS = (  # (woman, man)
     ("3ayshe", "3ayesh"), ("aayshe", "aayesh"),  # living ("3ayesh bi Total"), 2026-11-19
     ("mwa2a3a", "mwa2a3"), ("metwa23a", "metwa2i3"),  # "ma kent mwa2a3a": expecting, 2026-11-20
     ("rayha", "rayi7"), ("ray7a", "rayih"),  # "sarle msh rayha / rayi7 aa X", not going (ft6 visits, 2026-11-26)
+    ("7eseto", "7eso"), ("heseto", "heso"),  # "7eseto ktir" (I felt it was a lot), ft6 ra2em review, 2026-11-27
 )  # fmt: skip
 _TO_MAN = {woman: man for woman, man in SPEAKER_WORDS}
 _TO_WOMAN = {man: woman for woman, man in reversed(SPEAKER_WORDS)}  # defe3 -> def3a, 7eses -> 7esa (the first listed)
