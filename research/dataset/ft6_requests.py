@@ -12,8 +12,9 @@ The three parts:
    under the answer; "mn honik" with no shop named = the new receipt -> UNSUPPORTED. Contrast lines use the same
    verbs as questions ("kam fatoura sajalet") and get no line.
 2. two: two questions in one message, answered by ONE query:
-   - the same rows answer both (a total and the items of one shop, her H1 turn 9 key; a count and a total of one
-     shop): one SELECT, the total being the items' USD column total;
+   - the same rows answer both (a count and a total of one shop): one SELECT. A total and the items of one shop are
+     NOT the same rows (an outside review, 2026-11-28: purchase lines leave out 'Tax, discounts & rounding' and
+     receipts with no lines), so they are a UNION: part "total" from receipts, part "items" from purchases;
    - otherwise a UNION ALL with a `part` column first (answer.PART_COLUMN): which question each row answers, so the
      app totals each part on its own. Every branch has the same columns (receipt_date, item_name, currency, times,
      amount, amount_usd: the ones either part needs, NULL where a part has none); a part listing purchases adds
@@ -246,7 +247,7 @@ def b_usualat(a, p, s, d):
 # --- two questions in one query: a UNION ALL with a `part` column (answer.PART_COLUMN) ---
 
 COLUMNS = ("receipt_date", "item_name", "currency", "times", "amount", "amount_usd")  # every branch, in this order
-_SAME_NAME = {"total": "spent", "item": "spent", "cat": "spent", "visits": "visits", "times": "times",
+_SAME_NAME = {"total": "total", "item": "spent", "cat": "spent", "visits": "visits", "times": "times",
               "bought": "items", "count": "receipts"}  # fmt: skip
 
 
@@ -372,13 +373,13 @@ def b_ghele(a, p, s, d):
     """ "ghele (se3er) el X?" (did it get more expensive): the latest purchase against the one before it, in the latest
     one's currency, per kilo or litre when it has a size in g or ml (the mix's shape, prompt.py's price-change rule)."""
     unit = w._unit(a, d)
-    latest_currency = (f"(SELECT currency FROM purchases{_w(w._item_filter(a, d))} ORDER BY receipt_date DESC, "
+    latest_currency = (f"(SELECT currency FROM purchases{_w(w._item_filter(a, d), p)} ORDER BY receipt_date DESC, "
                        "receipt_id DESC LIMIT 1)")
     if unit in ("g", "ml"):
         price = f"{PRICE} / size_amount * 1000"
-        kept = _w(w._item_filter(a, d), f"size_unit = {t.quoted(unit)}", f"currency = {latest_currency}")
+        kept = _w(w._item_filter(a, d), f"size_unit = {t.quoted(unit)}", f"currency = {latest_currency}", p)
     else:
-        price, kept = PRICE, _w(w._item_filter(a, d), f"currency = {latest_currency}")
+        price, kept = PRICE, _w(w._item_filter(a, d), f"currency = {latest_currency}", p)
     one = (f"(SELECT receipt_date, currency, {price} AS price FROM purchases{kept} ORDER BY receipt_date DESC, "
            "receipt_id DESC LIMIT 1{})")
     return ("SELECT latest.currency, latest.receipt_date AS latest_date, ROUND(latest.price, 2) AS latest_price, "

@@ -199,14 +199,19 @@ def test_every_query_has_the_periods_its_question_names():
 
 
 @needs_drafts
-def test_a_total_and_the_items_of_one_shop_are_the_items_with_their_usd_values():
+def test_a_total_and_the_items_of_one_shop_are_a_union_of_the_receipts_total_and_the_lines():
+    # An outside review (2026-11-28): purchase lines leave out 'Tax, discounts & rounding' and receipts with no lines,
+    # so the items' column total is not what was spent (t01: lines $41.10, receipts $56.20). The total is the receipts'.
     lines = mine("two", "total + items, one shop")
     assert len(lines) >= 12
     for draft in lines:
+        kind, arg, period, _ = w.gold_parts(draft.gold)
+        parts = r.read_parts(arg, period)
+        assert kind == "two" and [p.kind for p in parts] == ["total", "bought"] and parts[0].name == parts[1].name
         sql = gold_of(draft)
-        assert w.gold_parts(draft.gold)[0] == "boughtspent", draft.id
-        assert sql.startswith("SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases")
-        assert " AS part" not in sql and "vendor = " in sql, draft.id
+        assert sql.startswith("SELECT 'total' AS part, NULL AS receipt_date, NULL AS item_name, currency AS currency, "
+                              "SUM(total) AS amount, SUM(total_usd) AS amount_usd FROM receipts WHERE vendor = "), draft.id
+        assert " UNION ALL SELECT 'items' AS part, receipt_date AS receipt_date, " in sql, draft.id
 
 
 @needs_drafts
@@ -407,8 +412,9 @@ def test_two_parts_about_the_same_name_are_told_apart_by_what_they_give():
     assert r.labels(parts) == ["visits", "items"]
     assert r.labels(r.read_parts("total:/bought:Hibou", "tm")) == ["all spending", "Hibou"]
     assert r.labels(r.read_parts("count:/bought:Hibou", "tm")) == ["receipts", "Hibou"]
+    assert r.labels(r.read_parts("total:Hibou/bought:Hibou", "tm")) == ["total", "items"]  # the review's labels
     with pytest.raises(r.DraftError):
-        r.labels(r.read_parts("total:Hibou/item:Hibou", "tm"))  # both "spent": not told apart
+        r.labels(r.read_parts("item:Hibou/cat:Hibou", "tm"))  # both "spent": not told apart
     with pytest.raises(r.DraftError):
         r.read_parts("total:Hibou", "tm")  # one part only
     assert [p.period for p in r.read_parts("total:A@lm/bought:B", "tm")] == ["lm", "tm"]  # the period carries over
@@ -923,3 +929,30 @@ def test_the_part_6_builders_and_its_tie_check():
     shops = r.Draft("x", "topn2", "top N items", "-", 37, "ar", "topitems;5;yr", "q")
     r.check_ties(found, shops, lambda sql: "LIMIT 5 cuts a tie or has one inside: ranks []", "SELECT 1")
     assert found["tie_checked"] and not found["passed"]  # part 6 is checked for ties too
+
+
+
+@needs_drafts
+def test_only_her_first_and_last_wordings_are_first_against_latest():
+    allowed = re.compile(r"tghayar|awal (mara|marra)|awal w ekher|bayn awal|first", re.I)
+    for draft in DRAFTS:
+        kind = w.gold_parts(draft.gold)[0]
+        if kind == "firstlatest":
+            assert allowed.search(draft.question), draft.id
+        if re.search(r"\bghele\b|go up|went up", draft.question, re.I) and not re.search(r"awal|first", draft.question):
+            assert kind == "ghele", draft.id  # her ruling of 2026-11-19: the latest against the one before
+    assert w.gold_parts({d.id: d for d in DRAFTS}["pc12"].gold)[:3] == ("ghele", "salad", "yr")
+
+
+def test_ghele_keeps_a_period_when_one_is_named():
+    data = w.user_data(27)
+    year = "receipt_date >= date_trunc('year', CURRENT_DATE)"
+    sql = r.b_ghele("salad", year, "", data)
+    assert sql.count(year) == 4  # both purchases and both currency look-ups stay inside the year (pc12)
+    assert year not in r.b_ghele("salad", "", "", data)
+
+
+def test_ghele_keeps_a_period_for_an_item_with_a_size_too():
+    year = "receipt_date >= date_trunc('year', CURRENT_DATE)"
+    sql = r.b_ghele("walnuts", year, "", w.user_data(3))  # walnuts are in g: per kilo
+    assert "size_unit = 'g'" in sql and sql.count(year) == 4
