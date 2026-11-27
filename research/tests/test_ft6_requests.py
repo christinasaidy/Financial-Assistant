@@ -42,7 +42,7 @@ def test_every_draft_is_a_batch_1_to_4_user_and_its_split_follows_the_user():
 
 
 @needs_drafts
-@pytest.mark.parametrize("part, least", [("receipts", 55), ("two", 55), ("price", 35), ("price2", 100)])
+@pytest.mark.parametrize("part, least", [("receipts", 55), ("two", 55), ("price", 35), ("price2", 100), ("topn", 30)])
 def test_each_part_has_its_lines_mostly_in_arabizi_with_some_mixed_and_english(part, least):
     lines = mine(part)
     assert len(lines) >= least
@@ -169,6 +169,7 @@ PERIOD_CUES = {
     "yr": r"hal sene|me?n awal el sene|this year",
     "l3m": r"ekher tlet shhour|ekher 3 shhour|last (3|three) months",
     "l2w": r"(ekher|el) jem?e?3t(ein|ain|en)|jem?e?3t(ein|ain|en) el ekhrin",
+    "ly": r"el sene el madye|el sene li mar2it|last year",
     "none": r"",
 }  # fmt: skip
 ANY = "|".join(cue for cue in PERIOD_CUES.values() if cue)
@@ -707,3 +708,108 @@ def test_her_round_3_wording_is_kept_and_watching_is_bel_cinema():
     assert (by_id["f08"].language, by_id["u06"].language) == ("ar", "ar")  # her Arabizi rewrites of two mixed lines
     for draft in DRAFTS:  # "hderet / shefet / hdoret ... 3al cinema" (watched at) is bel / bl; "rehet 3al cinema" stays
         assert not re.search(r"(hderet|hdoret|7doret|shefet|shefto|hderto)( ekher marra)? 3al cinema", draft.question), draft.id
+
+
+# --- part 5: top N (her ask, 2026-11-27) ---
+
+TOPN_SHAPES = {
+    "toprest": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category = 'Dining'",
+    "placescat": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category = 'Dining'",
+    "topshops": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', "
+                "'Tax, discounts & rounding')",
+    "places": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', "
+              "'Tax, discounts & rounding')",
+    "topreceipts": "SELECT receipt_date, vendor, currency, total, total_usd FROM receipts",
+    "receiptlist": "SELECT receipt_date, vendor, currency, total, total_usd FROM receipts",
+    "lastrest": "SELECT receipt_date, vendor, currency, total, total_usd FROM receipts WHERE receipt_id IN (SELECT receipt_id "
+                "FROM category_spending WHERE category = 'Dining')",
+    "lastreceipt": "SELECT receipt_date, vendor, currency, total, total_usd FROM receipts",
+    "topcats": "SELECT category, SUM(amount_usd) AS total_spent_usd FROM category_spending",
+}  # fmt: skip
+NUMBER_WORDS = {"tnen": 2, "tneyn": 2, "mat3amein": 2, "tlet": 3, "khames": 5, "single": 1}
+
+
+@needs_drafts
+def test_each_top_n_kind_has_one_shape_and_the_number_asked():
+    lines = mine("topn")
+    kinds = Counter(w.gold_parts(d.gold)[0] for d in lines)
+    for kind, least in {"toprest": 8, "topshops": 5, "topreceipts": 6, "lastrest": 5, "topcats": 4, "placescat": 2,
+                        "places": 2, "receiptlist": 2, "lastreceipt": 2}.items():
+        assert kinds[kind] >= least, (kind, kinds[kind])
+    for draft in lines:
+        kind = w.gold_parts(draft.gold)[0]
+        sql, text = gold_of(draft), draft.question.lower()
+        assert sql.startswith(TOPN_SHAPES[kind]), draft.id
+        text = re.sub(r"(ekher|in the last|last) (tlet|3|three) (shhour|months)", "", text)  # a period, not the N
+        limit = re.search(r"LIMIT (\d+)$", sql)
+        if kind in ("placescat", "places", "receiptlist"):  # the list side: every row, no LIMIT
+            assert limit is None, draft.id
+            continue
+        if kind in ("lastrest", "lastreceipt"):
+            assert sql.endswith("ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1"), draft.id
+            continue
+        digits = re.search(r"\b(\d)\b", text)
+        words = [n for word, n in NUMBER_WORDS.items() if word in text]
+        if kind == "topcats":
+            wanted = 3  # no number: the top 3 ("Top categories this month?" in training)
+            assert not digits or digits.group(1) == "3", draft.id
+        elif digits:
+            wanted = int(digits.group(1))
+        elif words:
+            wanted = words[0]
+        else:
+            wanted = 1  # "aktar shi" / "the most": the top one
+        assert limit and int(limit.group(1)) == wanted, (draft.id, wanted, sql[-12:])
+    assert not [d.id for d in lines if "defe3t" in d.question.lower()]
+
+
+@needs_drafts
+def test_every_top_n_gold_was_checked_for_ties():
+    if not r.JOBS_FILE.exists():
+        pytest.skip("run --prepare first")
+    jobs = {j["id"]: j for j in r.read_jobs()}
+    for draft in mine("topn"):
+        assert jobs[draft.id]["outcome"].get("tie_checked"), draft.id  # c3_check.tie_problem ran on this user
+        assert jobs[draft.id]["outcome"]["passed"], (draft.id, jobs[draft.id]["outcome"]["problems"])
+
+
+def test_a_limit_that_cuts_a_tie_is_found():
+    from types import SimpleNamespace
+
+    from app.domain.assistant.prompt import UserNames
+
+    def services(rows):
+        return SimpleNamespace(assistant=SimpleNamespace(run_query=lambda user_id, sql: SimpleNamespace(
+            columns=["vendor", "visits"], rows=rows)))
+
+    names = UserNames(items=[], vendors=["A", "B", "C"], categories=["Dining"])
+    sql = "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM receipts GROUP BY vendor ORDER BY visits DESC LIMIT 2"
+    today = __import__("datetime").date(2026, 11, 27)
+    assert r.tie_problem(services([("A", 5), ("B", 4), ("C", 3)]), 1, names, today, sql) is None
+    assert "cuts a tie" in r.tie_problem(services([("A", 5), ("B", 3), ("C", 3)]), 1, names, today, sql)
+    assert "has one inside" in r.tie_problem(services([("A", 5), ("B", 5), ("C", 3)]), 1, names, today, sql)
+    assert "changes nothing" in r.tie_problem(services([("A", 5), ("B", 3)]), 1, names, today, sql)
+
+
+@needs_drafts
+def test_the_top_n_review_shows_only_its_own_new_lines(tmp_path):
+    if not r.JOBS_FILE.exists():
+        pytest.skip("run --prepare first")
+    text = r.review(path=tmp_path / "topn.md", parts=("topn",))
+    assert all(f"`{d.id}`" in text for d in mine("topn"))
+    assert not [d.id for d in DRAFTS if d.part != "topn" and re.search(rf"\b{d.id}\b", text)]
+    assert text.startswith("# Fine-tune 6, batch 2: Top N") and "SELECT" not in text
+
+
+def test_only_a_top_n_line_is_checked_for_ties_and_a_tie_fails_it():
+    top = r.Draft("x", "topn", "top N restaurants", "-", 5, "ar", "toprest;2", "q")
+    found = {"passed": True, "problems": []}
+    r.check_ties(found, top, lambda sql: "LIMIT 2 cuts a tie or has one inside: ranks [(3,), (3,), (1,)]", "SELECT 1")
+    assert found == {"passed": False, "problems": ["LIMIT 2 cuts a tie or has one inside: ranks [(3,), (3,), (1,)]"],
+                     "tie_checked": True}  # fmt: skip
+    fine = {"passed": True, "problems": []}
+    r.check_ties(fine, top, lambda sql: None, "SELECT 1")
+    assert fine == {"passed": True, "problems": [], "tie_checked": True}
+    other = {"passed": True, "problems": []}
+    r.check_ties(other, r.Draft("y", "price", "s", "-", 5, "ar", "item;x", "q"), lambda sql: "tie", "SELECT 1")
+    assert other == {"passed": True, "problems": []}

@@ -90,8 +90,8 @@ CATEGORY_MEANINGS = {
 SHOP_KIND_WORDS = {
     "supermarket": ("supermarket", "supermarkets", "soubermarket", "ma2ade"),
     "minimarket": ("dekkene", "dekkeneh", "minimarket", "mini market"),
-    "restaurant": ("restaurant", "restaurants", "resto", "mat3am", "mata3em", "matam"),
-    "fast_food": ("restaurant", "restaurants", "resto", "mat3am", "mata3em", "fast food"),
+    "restaurant": ("restaurant", "restaurants", "resto", "mat3am", "mata3em", "matam", "mat3amein"),  # mat3amein: her C3 ruling
+    "fast_food": ("restaurant", "restaurants", "resto", "mat3am", "mata3em", "fast food", "mat3amein"),
     "cafe": ("cafe", "cafes", "kafe", "coffee shop"),
     "bakery": ("bakery", "furn", "forn", "fern"),
     "pharmacy": ("saydaliye", "saydaliyet", "pharmacy", "pharmacies", "pharmacie"),

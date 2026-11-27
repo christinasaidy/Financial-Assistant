@@ -591,9 +591,9 @@ def _app_takes_it(before: tuple[Turn, ...], question: str) -> bool:
 
 
 def wording_problems(chat: Chat) -> list[str]:
-    from research.dataset.fixes import fixed_question  # noqa: PLC0415
     from research.dataset.users import gender_of  # noqa: PLC0415
 
+    # No question fixes here: ft6 rows keep her exact wording (rerender leaves specs starting "ft6-" as they are).
     found = []
     gender = gender_of(chat.user).value
     woman, man = w.WOMAN_SPEAKER + tuple(x for x, _ in SPEAKER_WORDS), w.MAN_SPEAKER + tuple(y for _, y in SPEAKER_WORDS)
@@ -606,8 +606,6 @@ def wording_problems(chat: Chat) -> list[str]:
         found += [f"turn {n}: {x} (her rulings: never)" for x in w.NEVER if w._has(q, x)]
         if app_answers_itself(q) and _app_takes_it(chat.turns[:n - 1], q):
             found.append(f"turn {n}: the app answers it itself (what else / explain again)")
-        if fixed_question(q) != q:
-            found.append(f"turn {n}: the mix's question fixes would change it to {fixed_question(q)!r}")
     return found
 
 

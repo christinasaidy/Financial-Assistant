@@ -4699,7 +4699,8 @@
    "resto",
    "mat3am",
    "mata3em",
-   "fast food"
+   "fast food",
+   "mat3amein"
   ],
   "fuel": [
    "station",
@@ -4727,7 +4728,8 @@
    "resto",
    "mat3am",
    "mata3em",
-   "matam"
+   "matam",
+   "mat3amein"
   ],
   "subscription": [
    "subscription",

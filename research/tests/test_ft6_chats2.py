@@ -27,6 +27,14 @@ def part(name):
     return [chat for chat in CHATS if chat.part == name]
 
 
+def any_period(chat) -> bool:
+    return chat.final.question.startswith(r.ANY_PERIOD)
+
+
+def asked_back():
+    return [chat for chat in part("explain") if not any_period(chat)]
+
+
 def her_back(text: str) -> bool:
     pharmacies = re.escape(genders.PHARMACIES.man).replace(r"\{x\}", ".+").replace(r"\{y\}", ".+")
     return text in HER_BACKS or re.fullmatch(pharmacies, text) is not None
@@ -46,14 +54,23 @@ def test_ma_fhemet_follows_one_of_her_questions_back():
     for chat in part("explain"):
         (first,) = chat.earlier
         assert first.form == "CLARIFY" and her_back(c.drafted(first)), chat.id
-        assert follow_ups.is_explain_again(chat.final.question), chat.id
+        said = chat.final.question
+        assert (follow_ups.is_explain_again(said) or said.startswith(r.HER_TURNS)
+                or said.lower() == first.question.lower()), chat.id  # her list: e01, round 1
         assert not c._app_takes_it(chat.earlier, chat.final.question), chat.id  # it reaches the model
 
 
 @needs_drafts
+def test_it_does_not_matter_is_answered_over_all_receipts_never_a_third_question_back():
+    chats = [chat for chat in part("explain") if any_period(chat)]
+    assert len(chats) >= 6
+    for chat in chats:  # her option b (2026-11-27)
+        assert chat.final.form == "SQL" and c.gold_parts(chat.final.gold)[2] == "none", chat.id
+
+
 def test_the_gold_is_the_same_question_asked_more_simply_never_the_first_one_again():
     simpler = {f.man for f in r.SIMPLER} | set(r.SAME)
-    for chat in part("explain"):
+    for chat in asked_back():
         gold = c.drafted(chat.final)
         assert chat.final.form == "CLARIFY", chat.id
         assert gold != c.drafted(chat.earlier[0]) and c.build_gold(chat.final, chat.user) != c.build_gold(
@@ -98,8 +115,9 @@ def test_english_refused_follow_ups_after_an_english_question():
 def test_no_copy_no_leak_no_wording_problem_and_no_reply_more_than_twice_in_train():
     assert c.test_copies(c.all_questions(CHATS)) == {}
     assert w.copies([chat.final.question for chat in CHATS]) == {}
-    assert {chat.id: p for chat in CHATS if (p := c.wording_problems(chat))} == {}
-    golds = Counter(c.build_gold(chat.final, chat.user) for chat in part("explain") if chat.split == "train")
+    found = {chat.id: c.wording_problems(chat) for chat in CHATS}
+    assert {i: p for i, p in found.items() if p} == {}
+    golds = Counter(c.build_gold(chat.final, chat.user) for chat in asked_back() if chat.split == "train")
     assert {g: n for g, n in golds.items() if n > 2} == {}
 
 
@@ -111,7 +129,7 @@ def test_every_turn_went_through_the_app_at_once_with_full_history():
         assert job["passed"], chat.id
         for n, entry in enumerate(job["turns"]):
             assert entry["outcome"]["attempts"] == 1 and entry["outcome"]["history"] == n, (chat.id, n)
-        if chat.part == "explain":
+        if chat in asked_back():
             assert f"CLARIFY: {job['turns'][-1]['outcome']['text']}" == c.app_reply(c.drafted(chat.final)), chat.id
 
 

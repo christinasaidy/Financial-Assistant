@@ -63,11 +63,13 @@ ROUND2 = RAW_DIR / "review_round2_her_edits.md"  # her round-2 file (2026-11-26)
 DRAFTS_ROUND2 = RAW_DIR / "drafts_round2.txt"  # the drafts she had approved after round 2 (parts 1-3)
 APPROVED_DRAFTS = RAW_DIR / "drafts_approved.txt"  # every line she has approved, as locked in reviewed.json (round 3)
 SPEC_PREFIX = "ft6-b2-"  # history.py reads every "ft6-" spec as reviewed; "b2-" keeps batch 2's ids apart from batch 1's
-PARTS = ("receipts", "two", "price", "price2")
+PARTS = ("receipts", "two", "price", "price2", "topn")
+TOPN_REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_topn_review.md"  # part 5 (2026-11-27)
 SCREENS = ("scan", "receipts", "-")
 PART_TITLES = {"receipts": "Receipt requests (add, scan, edit, delete)", "two": "Two questions in one message",
                "price": "The priciest or cheapest item at one shop, and one item's price at one shop",
-               "price2": "Prices at shops 2: comparing shops, first against latest, first times, films"}  # fmt: skip
+               "price2": "Prices at shops 2: comparing shops, first against latest, first times, films",
+               "topn": "Top N restaurants, shops and receipts, the last restaurant, the top categories"}  # fmt: skip
 PRICE = t.UNIT_PRICE
 
 
@@ -153,8 +155,38 @@ def b_timesspent(a, p, s, d):
 
 
 def b_lastreceipt(a, p, s, d):
-    """ "My last receipt from <shop>" (ekher fatoura): the latest one, with its date, vendor and total."""
-    return (f"SELECT receipt_date, vendor, currency, total, total_usd FROM receipts{_w(_shop(a, d), p)} ORDER BY "
+    """ "My last receipt (from <shop>)" (ekher fatoura): the latest one, with its date, vendor and total."""
+    return (f"SELECT receipt_date, vendor, currency, total, total_usd FROM receipts{_w(_shop(a, d) if a else '', p)} "
+            "ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")
+
+
+# --- part 5, top N (2026-11-27): one shape per kind, prompt.py's rules; a LIMIT never cuts a tie (checked by prepare) ---
+
+
+def b_toprest(a, p, s, d):
+    """ "Top N restaurants I went to": the vendors of Dining spending by visits, N of them (1 for "the most")."""
+    return w.b_placescat("Dining", p, s, d) + f" LIMIT {int(a)}"
+
+
+def b_topshops(a, p, s, d):
+    """ "The N places I went to most": every vendor by visits (bills and subscriptions left out), N of them."""
+    return w.b_places(a, p, s, d) + f" LIMIT {int(a)}"
+
+
+def b_topreceipts(a, p, s, d):
+    """ "Top N receipts": the receipts with the highest total_usd, with their date, vendor and total."""
+    return w.b_receiptsby(a, p, s, d) + f" LIMIT {int(a)}"
+
+
+def b_receiptlist(a, p, s, d):
+    """ "List my receipts": every receipt with its date, vendor and total, by date (the list side of top N)."""
+    return f"SELECT receipt_date, vendor, currency, total, total_usd FROM receipts{_w(p)} ORDER BY receipt_date"
+
+
+def b_lastrest(a, p, s, d):
+    """ "The last restaurant I went to": the latest receipt with Dining spending, with its date, vendor and total."""
+    return (f"SELECT receipt_date, vendor, currency, total, total_usd FROM receipts WHERE receipt_id IN (SELECT "
+            f"receipt_id FROM category_spending WHERE category = 'Dining'){' AND ' + p if p else ''} ORDER BY "
             "receipt_date DESC, receipt_id DESC LIMIT 1")
 
 
@@ -397,7 +429,10 @@ WHAT = {**w.WHAT, "boughtspent": "the items bought at {a} with their prices (the
         "firstvisit": "the first visit to {a}, and the visits since", "priciestlast": "the priciest item on the latest receipt",
         "pricierat": "the items that cost more at the first shop than at the second ({a})",
         "movielast": "the latest cinema ticket as the receipt prints it", "movies": "every cinema ticket as the receipt prints it",
-        "ghele": "the latest price of {a} against the one before it"}  # fmt: skip
+        "ghele": "the latest price of {a} against the one before it",
+        "toprest": "the top {a} restaurants by visits", "topshops": "the top {a} places by visits",
+        "topreceipts": "the {a} biggest receipts", "receiptlist": "every receipt, by date",
+        "lastrest": "the latest restaurant receipt, with its date and total"}  # fmt: skip
 PART_WHAT = {"total": "total spent{at}", "item": "spent on {name}", "cat": "spent on the category {name}",
              "visits": "visits to {name}", "times": "times {name} was bought", "bought": "what was bought at {name}",
              "count": "number of receipts"}  # fmt: skip
@@ -436,6 +471,13 @@ def describe(draft: Draft) -> str:
             when = _when(part.period)
             shown.append(what + (f", {when}" if when else ""))
         return "SQL, two parts: " + " + ".join(shown)
+    if kind in ("toprest", "topshops", "topreceipts") and arg == "1":
+        what = {"toprest": "the restaurant visited most", "topshops": "the place visited most",
+                "topreceipts": "the biggest receipt"}[kind]  # fmt: skip
+        when = _when(period)
+        return "SQL: " + what + (f", {when}" if when else "")
+    if kind == "lastreceipt" and not arg:
+        return "SQL: the latest receipt, with its date, shop and total"
     number = int(arg or 1) if kind in ("priciestat", "cheapestat") else 1
     what = WHAT[kind].format(a=arg.replace(",", ", "), n="" if number == 1 else number, s="s" if number > 1 else "")
     what = re.sub(r" {2,}", " ", what)
@@ -454,6 +496,53 @@ def screen_of(question: str) -> str:
     if line is None:
         return "-"
     return "receipts" if line == app_messages.for_question(question).receipts else "scan"
+
+
+def check_ties(found: dict, draft: Draft, problem_of, sql: str) -> None:
+    """A top N line (part 5) is checked with the C3 tie logic; a LIMIT that cuts a tie, or changes nothing, fails it."""
+    if draft.part != "topn":
+        return
+    tie = problem_of(sql)
+    found["tie_checked"] = True
+    if tie is not None:
+        found["passed"] = False
+        found["problems"] = found["problems"] + [tie]
+
+
+def tie_problem(services, user_id: int, names, today: date, sql: str) -> str | None:
+    """The C3 tie logic (research/evaluation/c3_check.tie_problem) on this user: a top-N gold must keep exactly N rows
+    that no tie decides, N+1 distinct ranks at the top. Ranked by its ORDER BY keys: an output column (an alias such as
+    "visits") is read from the result; any other key goes through c3_check's own ranking query."""
+    import sqlglot  # noqa: PLC0415
+
+    from app.infrastructure.sql.query_rules import SqlGlotQueryRules  # noqa: PLC0415
+    from app.infrastructure.sql.sql_guard import SqlGlotGuard  # noqa: PLC0415
+
+    from research.evaluation import c3_check  # noqa: PLC0415
+
+    def gold(text: str):
+        return services.assistant.run_query(user_id, SqlGlotQueryRules().prepare(SqlGlotGuard().check(text), names, today))
+
+    tree = sqlglot.parse_one(sql, read="postgres")
+    n, order = c3_check.limit_of(sql), tree.args.get("order")
+    if n is None or order is None:
+        return None
+    keys = [ordered.this for ordered in order.expressions]
+    if any(isinstance(key, sqlglot.exp.Column) and key.name == "receipt_id" for key in keys):
+        return None  # ordered down to the receipt: no two rows rank the same ("the last X")
+    aliases = [projection.alias_or_name for projection in tree.expressions]
+    if not all(isinstance(key, sqlglot.exp.Column) and not key.table and key.name in aliases for key in keys):
+        return c3_check.tie_problem(type("Run", (), {"gold": staticmethod(gold)}), sql)
+    tree.set("limit", None)
+    tree.set("offset", None)
+    result = gold(tree.sql(dialect="postgres"))
+    columns = list(getattr(result, "columns", aliases))
+    ranks = [tuple(row[columns.index(key.name)] for key in keys) for row in result.rows]
+    if len(ranks) <= n:
+        return f"LIMIT {n} changes nothing: only {len(ranks)} rows without it"
+    if len(set(ranks[: n + 1])) != n + 1:
+        return f"LIMIT {n} cuts a tie or has one inside: ranks {ranks[: n + 1]}"
+    return None
 
 
 def expected_labels(draft: Draft) -> list[str]:
@@ -515,6 +604,9 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE) -> l
                         continue
                     outcome = services.assistant.run_question(user_id, draft.question, chats.as_exchanges(earlier))
                     found = w._outcome(outcome, draft, checked)
+                    if outcome.result is not None:
+                        check_ties(found, draft, lambda sql: tie_problem(services, user_id, names, data.today, sql),
+                                   golds[draft.id])  # fmt: skip
                     if outcome.result is not None and PART_COLUMN in outcome.result.columns:
                         found["part_rows"] = part_rows(outcome.result.columns, outcome.result.rows)
                         empty = [label for label in expected_labels(draft) if not found["part_rows"].get(label)]
@@ -538,6 +630,20 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE) -> l
     jobs_file.parent.mkdir(parents=True, exist_ok=True)
     jobs_file.write_text("".join(json.dumps(j, ensure_ascii=False, default=str) + "\n" for j in jobs), encoding="utf-8")
     return jobs
+
+
+def prepare_part(part: str, jobs_file: Path = JOBS_FILE) -> list[dict]:
+    """Prepare one part's drafts only, and put their jobs in place of that part's old ones (the rest are kept)."""
+    import tempfile as _tempfile  # noqa: PLC0415
+
+    mine = [d for d in read_drafts() if d.part == part]
+    with _tempfile.TemporaryDirectory() as folder:
+        new = prepare(mine, Path(folder) / "jobs.jsonl")
+    kept = [j for j in read_jobs(jobs_file) if j.get("part") != part] if jobs_file.exists() else []
+    order = {d.id: i for i, d in enumerate(read_drafts())}
+    jobs = sorted(kept + new, key=lambda j: order.get(j["id"], len(order)))
+    jobs_file.write_text("".join(json.dumps(j, ensure_ascii=False, default=str) + "\n" for j in jobs), encoding="utf-8")
+    return new
 
 
 def read_jobs(path: Path = JOBS_FILE) -> list[dict]:
@@ -613,7 +719,8 @@ def locked(drafts: list[Draft], reviewed_file: Path = REVIEWED, approved_drafts:
     return {d.id for d in drafts if reviewed.get(d.id) == d.question and golds.get(d.id) == d.gold}
 
 
-def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, approved: set[str] | None = None) -> str:
+def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, approved: set[str] | None = None,
+           parts: tuple[str, ...] = PARTS) -> str:
     """Her review file: only the lines she has not approved yet (flagged ones first, with why: ⚠ Arabizi, the app sent
     the gold back, a rejected or wrong-gender word, a form she replaced, a test copy), then the ids she approved
     (locked in reviewed.json), and for the lead the lines whose Scan / Receipts line the app misses."""
@@ -623,6 +730,8 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, approved: s
     copied = w.test_copies([d.question for d in drafts if d.id not in approved])
     flagged, changed, kept = [], [], []
     for draft in drafts:
+        if draft.part not in parts:
+            continue
         if draft.id in approved:
             kept.append(draft)
             continue
@@ -639,10 +748,10 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, approved: s
     def line(draft: Draft) -> str:
         return f"`{draft.id}` {draft.question} -> {shown(draft)}"
 
-    text = ["# Fine-tune 6, batch 2, round 3: prices at shops 2, and films", "",
+    title = PART_TITLES[parts[0]] if len(parts) == 1 else "batch 2"
+    text = [f"# Fine-tune 6, batch 2: {title}", "",
             "Only the lines you have not seen yet. Each line: the question -> what the assistant does (for SQL, what the",
-            "query gives). A film is answered with the ticket line as the receipt prints it, never a made-up title.",
-            "Name only the wrong lines (silence = approved). ⚠ = Arabizi I am not sure of.", "",
+            "query gives). Name only the wrong lines (silence = approved). ⚠ = Arabizi I am not sure of.", "",
             "## ⚠ Flagged", ""]  # fmt: skip
     text += [f"- ⚠ {line(d)}  \n  why: {'; '.join(why)}" for d, why in flagged] or ["(none)"]
     text += ["", "## New"]
@@ -748,8 +857,18 @@ def main(argv=None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     for flag in ("--prepare", "--review", "--audit", "--replay"):
         mode.add_argument(flag, action="store_true")
+    parser.add_argument("--part", choices=PARTS, help="prepare or review one part only (its own review file for topn)")
     args = parser.parse_args(argv)
-    if args.prepare:
+    if args.prepare and args.part:
+        jobs = prepare_part(args.part)
+        failed = [j for j in jobs if not j["outcome"]["passed"]]
+        print(len(jobs), args.part, "drafts;", len(failed), "not passed")
+        for job in failed:
+            print(" ", job["id"], job["question"], "->", job["outcome"])
+    elif args.review and args.part:
+        review(path=TOPN_REVIEW_FILE if args.part == "topn" else REVIEW_FILE, parts=(args.part,))
+        print("written", TOPN_REVIEW_FILE if args.part == "topn" else REVIEW_FILE)
+    elif args.prepare:
         jobs = prepare()
         failed = [j for j in jobs if not j["outcome"]["passed"] or j["screen_found"] != j["screen"]]
         print(len(jobs), "drafts;", len(failed), "not passed")

@@ -40,13 +40,26 @@ SIMPLER = [
           "CLARIFY: ya3ne aya shaher aw aya jemaa?"),
     Forms("CLARIFY: ya3ne aya wa7de azdak: {x} wala {y}?", "CLARIFY: ya3ne aya wa7de azdik: {x} wala {y}?",
           "CLARIFY: ya3ne aya wa7de: {x} wala {y}?"),
+    # Her replacement (2026-11-27), her exact text; whether "aya aan" should read "aan aya" is asked.
+    Forms("CLARIFY: ya3ne aya aan fatra badak ta3eref: shaher m3ayan aw jemaa m3ayane?",
+          "CLARIFY: ya3ne aya aan fatra badik ta3erfe: shaher m3ayan aw jemaa m3ayane?",
+          "CLARIFY: ya3ne aya fatra: shaher aw jemaa?"),
 ]
+# What a user says after a question back, beyond "ma fhemet" (her list in e01, round 1): the app passes them all to the
+# model there (it only explains again after an answer), and the gold is the same simpler question back. Also the
+# question again, as it was or in capitals.
+# "Whatever / it doesn't matter" after the period question back: answered over all receipts (her option b,
+# 2026-11-27): the first question's query with no date filter, never a third question back.
+ANY_PERIOD = ("7ayala", "ma btefro2", "msh fer2a", "mish fer2a")
+HER_TURNS = ("shu yaane", "sho azdak", "??", "ma fhemet ya bro", "sho khrit", "shu khrit", "wade7le shu azdak", "huh",
+             "ma fhemt aalayk", "7ayala", "ma btefro2", "msh fer2a", "mish fer2a")  # fmt: skip
 # The same for everyone (no "you"): the period, akel, kanoun, teshreen, the two pharmacies.
 SAME = ("CLARIFY: ya3ne hal shaher, ekher shaher, aw fatra tenye?", "CLARIFY: ya3ne hal jemaa, hal shaher aw hal sene?",
         "CLARIFY: ya3ne mata3em aw supermarket?", "CLARIFY: ya3ne akel barra aw akel el bayt?",
         "CLARIFY: ya3ne December aw January?", "CLARIFY: ya3ne kanoun el awal (December) aw kanoun el tene (January)?",
         "CLARIFY: ya3ne October aw November?", "CLARIFY: ya3ne teshreen el awal (October) aw teshreen el tene (November)?",
-        "CLARIFY: ya3ne {x} wala {y}?")  # fmt: skip
+        "CLARIFY: ya3ne {x} wala {y}?", "CLARIFY: ya3ne aya shaher? aw aya jemaa?",
+        "CLARIFY: ya3ne hal shaher aw ekher shaher?", "CLARIFY: ya3ne aya fatra bel zabt: jemaa, shaher, sene?")  # fmt: skip
 # Her approved period questions back (genders.PERIOD_QUESTIONS), so a draft can name any of them in the man's form.
 LOCAL_FORMS = [*PERIOD_QUESTIONS[1:]]
 for forms in LOCAL_FORMS:
@@ -68,14 +81,14 @@ def _register_simpler(chats: list[c.Chat]) -> None:
     for chat in chats:
         for turn in chat.turns:
             text = c.drafted(turn) if turn.form == "CLARIFY" else ""
-            for forms in SIMPLER[1:]:
+            for forms in (SIMPLER[1],):
                 head, tail = forms.man.split("{x}")
                 if text.startswith(head) and " wala " in text:
                     x, y = text[len(head):].rstrip("?").split(" wala ")
                     filled = Forms(*(f.format(x=x, y=y) for f in (forms.man, forms.woman, forms.not_given)))
                     if filled not in c.LOCAL_FORMS:
                         c.LOCAL_FORMS.append(filled)
-    for forms in SIMPLER[:1]:
+    for forms in (SIMPLER[0], SIMPLER[2]):
         if forms not in c.LOCAL_FORMS:
             c.LOCAL_FORMS.append(forms)
 

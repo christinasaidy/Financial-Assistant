@@ -446,13 +446,13 @@ def test_the_audit_counts_parts_copies_and_variants():
     assert found["variants"]["this week / last week"]["el jemaa el madye"] == 3
 
 
-def test_wording_problems_find_a_speaker_form_a_rejected_spelling_a_fix_and_a_turn_the_app_answers():
+def test_wording_problems_find_a_speaker_form_a_rejected_spelling_and_a_turn_the_app_answers_but_keep_her_spelling():
     chat = c.Chat("b1", "list", 12, "ar", (c.Turn("adesh def3a 3al baskawit hal sene?", "total;;yr"),
                                            c.Turn("w ghayro?", "list;;yr"), c.Turn("shu jebet mn Carrefour el shaher li ata3?", "list;;lm")))
     found = " / ".join(c.wording_problems(chat))
     assert "turn 1: speaker form def3a" in found and "turn 1: rejected spelling baskawit" in found
     assert "turn 2: the app answers it itself" in found
-    assert "turn 3: the mix's question fixes would change it" in found
+    assert "turn 3" not in found  # "shu" stays: ft6 rows keep her exact wording (the lead, 2026-11-27)
 
 
 def test_the_app_is_asked_a_question_back_in_the_neutral_form_with_the_chat_so_far():
