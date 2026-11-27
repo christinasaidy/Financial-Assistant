@@ -496,6 +496,8 @@ PERIOD_QUESTIONS = (
     Forms("CLARIFY: aan aya fatra baddak ta3rif?", "CLARIFY: aan aya fatra baddik ta3irfe?",
           "CLARIFY: 3an aya fatra bel zabt?"),
 )  # fmt: skip
+# A stored man's form of the other period questions finds its forms too (ft6 chats ask with them, 2026-11-27).
+_PATTERNS = (*_PATTERNS, *((_pattern(forms.man), forms) for forms in PERIOD_QUESTIONS[1:]))
 
 
 def _same(reply: str) -> Forms:
