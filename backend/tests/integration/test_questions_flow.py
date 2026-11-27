@@ -910,7 +910,7 @@ def test_explain_again_after_a_question_back_goes_to_the_model(client, model, al
 def test_only_a_bare_explain_request_is_one():
     from app.domain.assistant.follow_ups import is_explain_again
 
-    assert all(map(is_explain_again, ["ma fhemet", "shra7le aktar", "sorry?", "shu ya3ne?", "shu yaane",
+    assert all(map(is_explain_again, ["ma fhemet", "shra7le aktar", "sorry?", "shu ya3ne?", "shu yaane", "sho yaane?",
                                       "ma fhemet el jaweb, wade7le aktar", "what do you mean?"]))  # fmt: skip
     assert not any(map(is_explain_again, ["ma fhemtne, azdi aday sarafet", "ma fhemet, azdi kam marra rehet",
                                           "ma fhemet, badi kam marra jebt msh adde", "sorry", "aday sarafet hal shaher",

@@ -580,6 +580,16 @@ def app_answers_itself(question: str) -> bool:
     return follow_ups.is_what_else(question) or follow_ups.is_explain_again(question)
 
 
+def _app_takes_it(before: tuple[Turn, ...], question: str) -> bool:
+    """Whether the app answers this "what else" / "explain again" turn itself (follow_ups.py): "explain again" right
+    after an answer, "what else" after any query. After a question back the model gets it (batch 6's part)."""
+    from app.domain.assistant import follow_ups  # noqa: PLC0415
+
+    if follow_ups.is_explain_again(question):
+        return bool(before) and before[-1].form == "SQL"
+    return any(turn.form == "SQL" for turn in before)
+
+
 def wording_problems(chat: Chat) -> list[str]:
     from research.dataset.fixes import fixed_question  # noqa: PLC0415
     from research.dataset.users import gender_of  # noqa: PLC0415
@@ -594,7 +604,7 @@ def wording_problems(chat: Chat) -> list[str]:
         found += [f"turn {n}: speaker form {x}" for x in wrong if w._has(q, x)]
         found += [f"turn {n}: a form she ruled wrong: {x}" for x in w.wrong_request_forms(q)]
         found += [f"turn {n}: {x} (her rulings: never)" for x in w.NEVER if w._has(q, x)]
-        if app_answers_itself(q):
+        if app_answers_itself(q) and _app_takes_it(chat.turns[:n - 1], q):
             found.append(f"turn {n}: the app answers it itself (what else / explain again)")
         if fixed_question(q) != q:
             found.append(f"turn {n}: the mix's question fixes would change it to {fixed_question(q)!r}")

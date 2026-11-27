@@ -238,3 +238,10 @@ def test_her_felt_it_forms_are_spread():
     for form in ("7assayto", "hassayto", "7asayto", "hasayto", "heseto", "7eseto", "7eso", "heso"):
         assert asked[form] >= 1, form
     assert asked["7asayto"] + asked["hasayto"] >= asked["7assayto"] + asked["hassayto"]
+
+
+@needs_drafts
+def test_no_reply_text_is_in_train_more_than_twice():
+    golds = Counter(c.build_gold(chat.final, chat.user) for chat in CHATS
+                    if chat.form == "REPLY" and chat.split == "train")  # fmt: skip
+    assert {g: n for g, n in golds.items() if n > 2} == {}

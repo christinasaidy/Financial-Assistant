@@ -55,7 +55,7 @@ def rest_of(columns: Sequence[str], rows: Sequence[Sequence[object]], shown: Seq
 # to the model as before.
 _EXPLAIN = re.compile(
     r"(?<![a-z0-9])(ma fhemet|ma fhemt|ma fhamet|ma fhimet|ma fhemt shi|shra7le|shra7li|shar7le|shra7 aktar|"
-    r"tshra7|teshra7|teshrahle|wade7le|wadda7le|fasserle|2ula bi tari2a|shu ya3ne|shu yaane|sho ya3ne|shu ya3ni|"
+    r"tshra7|teshra7|teshrahle|wade7le|wadda7le|fasserle|2ula bi tari2a|shu ya3ne|shu yaane|sho ya3ne|sho yaane|shu ya3ni|"
     r"ya3ne shu|yaane shu|what do you mean|what does that mean|i don't understand|i dont understand|"
     r"i didn't get|i didnt get|didn't understand|didnt understand|explain|confusing|huh)(?![a-z0-9])"
 )  # fmt: skip

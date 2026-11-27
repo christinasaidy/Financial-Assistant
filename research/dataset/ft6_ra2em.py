@@ -65,10 +65,14 @@ PERIOD_REPLIES_ENGLISH = {
     "lw": "REPLY: That's for last week, Monday to Sunday.",
     "yr": "REPLY: That's for this year, from January until today.",
 }
-TAX_REPLIES = ("REPLY: Eh, ma3 el tax, metel ma maktoub bel fatoura.", "REPLY: Ma3 el tax, metel ma tole3 3al fatoura.")
+# Her approved pieces ("Eh, ma3 el tax", "metel ma maktoub / tole3", "bel / 3al fatoura") in all eight ways, so no reply is
+# in train more than twice (the fixer's copy cap, 2026-11-27); "Eh, ..." on the yes / no questions.
+TAX_REPLIES = tuple(f"REPLY: {eh}ma3 el tax, metel ma {verb} {at} fatoura." .replace("REPLY: ma3", "REPLY: Ma3")
+                    for eh in ("Eh, ", "") for verb in ("maktoub", "tole3") for at in ("bel", "3al"))
 TAX_REPLY_ENGLISH = "REPLY: Yes, it includes tax, as printed on the receipts."
 DISCOUNT_MAN = "REPLY: Ba3d el discount: hayda li dafa3et 3al fatoura."
-DISCOUNT_REPLIES = (DISCOUNT_MAN, "REPLY: Ba3d el discount, ya3ne li ndafa3 3al fatoura.")
+DISCOUNT_REPLIES = (DISCOUNT_MAN, "REPLY: Ba3d el discount, ya3ne li ndafa3 3al fatoura.",
+                    "REPLY: Ba3d el discount: hayda li ndafa3 3al fatoura.")
 DISCOUNT_REPLY_ENGLISH = "REPLY: After the discount: it's what was paid."
 LOCAL_FORMS = [
     Forms(DISCOUNT_MAN, "REPLY: Ba3d el discount: hayda li dafa3te 3al fatoura.",
