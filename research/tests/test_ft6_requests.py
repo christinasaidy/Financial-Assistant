@@ -15,6 +15,9 @@ from research.dataset import ft6_words as w
 
 HAVE_DRAFTS = r.DRAFTS.exists()
 LOCKED_PARTS = ("receipts", "two", "price", "price2")  # approved by her in rounds 1-3 (2026-11-26)
+# Part 5 lines not locked after her top-N round (2026-11-27): three in my wording, and tn69 (hers, "3and min 2akalt
+# mberha"), which the app's names check sends back (no restaurant word): for her and the lead.
+TOPN_WAITING = {"tn42", "tn56", "tn69", "tn71"}
 needs_drafts = pytest.mark.skipif(not HAVE_DRAFTS, reason="no raw/ft6/batch2/drafts.txt here")
 DRAFTS = r.read_drafts() if HAVE_DRAFTS else []
 TEST_USERS = range(900, 1000)
@@ -166,10 +169,14 @@ PERIOD_CUES = {
     "lm": r"el shaher el madi|el shaher li mara2|el shaher li ata3|ekher shaher|last month",
     "tw": r"hal jem3a|hal jemaa|hay el jem3a|this week",
     "lw": r"el jem3a li mar2it|el jemaa li mar2it|el jemaa el madye|el jem3a el madye|ekher jemaa|last week",
-    "yr": r"hal sene|me?n awal el sene|this year",
-    "l3m": r"ekher tlet shhour|ekher 3 shhour|last (3|three) months",
+    "yr": r"hal sene|me?n awal el sene|this year|hay el sene|haydi seni",
+    "l3m": r"ekher tlet (shhour|eshor|eshhor|oshhor|oshor)|ekher 3 shhour|last (3|three) months",
     "l2w": r"(ekher|el) jem?e?3t(ein|ain|en)|jem?e?3t(ein|ain|en) el ekhrin",
-    "ly": r"el sene el madye|el sene li mar2it|last year",
+    "ly": r"el sene el madye|el sene li mar2it|last year|haydik el sene",
+    "m2": r"mn shah?r(ein|ain|en|eyn)",
+    "w2": r"mn jem?e?3t(ein|ain|en)",
+    "yd": r"mberha|fi mbereh",
+    "yago": r"lyom men sene|el yom mn sene",
     "none": r"",
 }  # fmt: skip
 ANY = "|".join(cue for cue in PERIOD_CUES.values() if cue)
@@ -305,7 +312,7 @@ def test_every_gold_went_through_the_app_and_was_taken_as_it_is():
     gaps = {d.id for d in DRAFTS if not jobs[d.id]["outcome"]["passed"]}
     assert gaps == APP_WORD_GAPS  # the word table's missing film words: for the lead
     for ident in gaps:
-        assert {"'cinema ticket' (item) is not something the user mentioned" in problem
+        assert {"is not something the user mentioned" in problem
                 for problem in jobs[ident]["outcome"]["problems"]} == {True}, ident
     for draft in (d for d in DRAFTS if d.id not in gaps):
         job = jobs[draft.id]
@@ -333,7 +340,8 @@ def test_the_review_file_shows_only_the_lines_she_has_not_approved(tmp_path):
     new, closing = rest.split("\n## Approved and locked in reviewed.json", 1)
     kept = set(closing.split("\n\n", 2)[1].split(", "))
     approved = r.locked(DRAFTS)
-    assert approved == {d.id for d in DRAFTS if d.part in LOCKED_PARTS}  # parts 1-4, her three rounds
+    # parts 1-4 (her three rounds) and part 5 (her top-N round), but the lines still waiting for her
+    assert approved == {d.id for d in DRAFTS if d.part in LOCKED_PARTS or d.part == "topn"} - TOPN_WAITING
     for draft in DRAFTS:
         if draft.id in approved:
             assert draft.id in kept and f"`{draft.id}`" not in flagged + new, draft.id
@@ -521,7 +529,7 @@ LEAST = {"compare": 30, "firstlatest": 15, "firstbought": 15, "firstvisit": 8, "
          "movielast": 15, "movies": 12, "ghele": 3, "history": 8}  # fmt: skip
 # The 17 film lines of hers ("cine", "movie(s)", "film(s)") the names check sent back until the lead added the film
 # words to the word table (2026-11-26): none now.
-APP_WORD_GAPS: set[str] = set()
+APP_WORD_GAPS = {"tn69"}  # her "3and min 2akalt mberha": no restaurant word for the names check (2026-11-27)
 HER_PART4 = {  # her own questions, as she wrote them
     "f01": "shu el fare2 bi se3er el tawouk bayn awal w ekher meshwar reht fi 3a Malak el Tawouk",
     "g01": "aymata awal mara reht aal cine",
@@ -740,7 +748,7 @@ def test_each_top_n_kind_has_one_shape_and_the_number_asked():
         kind = w.gold_parts(draft.gold)[0]
         sql, text = gold_of(draft), draft.question.lower()
         assert sql.startswith(TOPN_SHAPES[kind]), draft.id
-        text = re.sub(r"(ekher|in the last|last) (tlet|3|three) (shhour|months)", "", text)  # a period, not the N
+        text = re.sub(r"(ekher|in the last|last) (tlet|3|three) (shhour|eshor|eshhor|oshhor|oshor|months)", "", text)
         limit = re.search(r"LIMIT (\d+)$", sql)
         if kind in ("placescat", "places", "receiptlist"):  # the list side: every row, no LIMIT
             assert limit is None, draft.id
@@ -768,7 +776,7 @@ def test_every_top_n_gold_was_checked_for_ties():
     if not r.JOBS_FILE.exists():
         pytest.skip("run --prepare first")
     jobs = {j["id"]: j for j in r.read_jobs()}
-    for draft in mine("topn"):
+    for draft in (d for d in mine("topn") if d.id not in APP_WORD_GAPS):
         assert jobs[draft.id]["outcome"].get("tie_checked"), draft.id  # c3_check.tie_problem ran on this user
         assert jobs[draft.id]["outcome"]["passed"], (draft.id, jobs[draft.id]["outcome"]["problems"])
 
@@ -796,7 +804,9 @@ def test_the_top_n_review_shows_only_its_own_new_lines(tmp_path):
     if not r.JOBS_FILE.exists():
         pytest.skip("run --prepare first")
     text = r.review(path=tmp_path / "topn.md", parts=("topn",))
-    assert all(f"`{d.id}`" in text for d in mine("topn"))
+    approved = r.locked(DRAFTS)
+    assert all(f"`{d.id}`" in text for d in mine("topn") if d.id not in approved)
+    assert all(d.id in text.split("## Approved and locked", 1)[1] for d in mine("topn") if d.id in approved)
     assert not [d.id for d in DRAFTS if d.part != "topn" and re.search(rf"\b{d.id}\b", text)]
     assert text.startswith("# Fine-tune 6, batch 2: Top N") and "SELECT" not in text
 
@@ -813,3 +823,36 @@ def test_only_a_top_n_line_is_checked_for_ties_and_a_tie_fails_it():
     other = {"passed": True, "problems": []}
     r.check_ties(other, r.Draft("y", "price", "s", "-", 5, "ar", "item;x", "q"), lambda sql: "tie", "SELECT 1")
     assert other == {"passed": True, "problems": []}
+
+
+# Her top-N round 1 (2026-11-27): her wording, her slashes spread, her notes' new lines.
+HER_TOPN = {
+    "tn16": "sho el ma7alet li rehet 3alayon hal sene, mn el aktar la el a2al",
+    "tn19": "shu kenu akbar 4 fwatir 3endi el sene el madye?", "tn43": "shu keno akbar 3 fwatir 3endi yeha el sene el madye?",
+    "tn44": "shu kenu aghla 5 fwatir 3endi el sene el madye?", "tn18": "3edele top 5 fwatir eendi yeha hal sene",
+    "tn50": "shu el top 5 fwatir men hal sene", "tn51": "shu el top 5 receipts men hal sene",
+    "tn52": "3edele top 5 fwetir mbayni eendi hal sene", "tn53": "sho el top 5 receipts yali 3endi yeha haydi seni",
+    "tn54": "top 5 fatoura men hay el sene", "tn55": "top 5 fatouras men hay el sene",
+    "tn63": "aya mat3am akalet fi lyom men sene", "tn64": "aya mat3am akalet fi metel el yom mn sene",
+    "tn65": "aya mataam akalet fi aktar shi haydik el sene", "tn66": "aya mat3am akalet 3endo mn shahrein",
+    "tn67": "aya mat3am akalet 3endo mn jeme3tain", "tn68": "shu el mat3am yali 2akalet eendo ekher mara",
+    "tn69": "3and min 2akalt mberha", "tn70": "mataam akalet eendo last month?",
+    "tn45": "2ekher mat3am akalt fi w adesh dafa3et?", "tn46": "last mat3am akalt fi w adesh dafa3et?",
+    "tn61": "3and aya mat3am akalet ekher mara daharet fiya?", "tn62": "aya categories def3a aalayon aktar shi hal sene?",
+}  # fmt: skip
+
+
+@needs_drafts
+def test_her_top_n_round_is_kept_with_single_month_spellings_as_often_as_double():
+    by_id = {d.id: d for d in DRAFTS}
+    for ident, question in HER_TOPN.items():
+        assert by_id[ident].question == question, ident
+    months = [d.question for d in mine("topn") if d.language != "en"]
+    single = sum(bool(re.search(rf"\b{s}\b", q)) for q in months for s in ("eshor", "oshor"))
+    double = sum(bool(re.search(rf"\b{s}\b", q)) for q in months for s in ("shhour", "eshhor", "oshhor"))
+    assert single >= double, (single, double)
+    from research.dataset.users import gender_of
+
+    assert gender_of(by_id["tn62"].user).value == "woman"  # "def3a" is the woman's form
+    assert r.period_sql("yago", __import__("datetime").date(2028, 2, 29)) == "receipt_date = '2027-02-28'"
+    assert r.period_sql("yd", __import__("datetime").date(2026, 1, 1)) == "receipt_date = CURRENT_DATE - 1"

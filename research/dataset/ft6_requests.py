@@ -452,11 +452,26 @@ def build_gold(draft: Draft) -> str:
         return two_part_sql(read_parts(arg, period), data)
     if kind not in BUILDERS:
         raise DraftError(f"{draft.id}: unknown builder {kind!r}")
-    return BUILDERS[kind](arg, w.period_sql(period), shop, data)
+    return BUILDERS[kind](arg, period_sql(period, data.today), shop, data)
+
+
+def period_sql(key: str, today: date) -> str:
+    """ft6_words' periods, and two of her top-N round (2026-11-27): yesterday (mberha) and the same day a year ago
+    (lyom men sene / metel el yom mn sene), written out as a date as prompt.py does for a named day."""
+    if key == "yd":
+        return "receipt_date = CURRENT_DATE - 1"
+    if key == "yago":
+        try:
+            day = today.replace(year=today.year - 1)
+        except ValueError:  # 29 February
+            day = today.replace(year=today.year - 1, day=28)
+        return f"receipt_date = '{day.isoformat()}'"
+    return w.period_sql(key)
 
 
 def _when(period: str) -> str:
-    return w.PERIOD_WORDS.get(period, period.replace("y:", ""))
+    return {"yd": "yesterday", "yago": "the same day a year ago"}.get(period) or w.PERIOD_WORDS.get(
+        period, period.replace("y:", ""))
 
 
 def describe(draft: Draft) -> str:
@@ -660,6 +675,7 @@ AUDIT_WORDS = (
     "receipt", "honik", "w shu", "w adesh", "w aday", "w kam", "aghla", "arkhas", "ha2o", "ha2", "7a2", "se3r",
     "se3ro", "bi aday", "kilo", "3adatan", "aadatan", "ekher marra", "ekher mara",
     "jem3a", "jemaa", "jema3", "jme3", "jem3ten", "jem3tein", "jeme3tein", "jeme3ten", "tghayar", "ghele", "ghili",
+    "shhour", "eshor", "eshhor", "oshhor", "oshor", "mat3am", "mataam", "mata3em", "fwatir", "fwetir", "receipts",
 )  # fmt: skip
 
 
@@ -770,6 +786,9 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, approved: s
              ", ".join(missed) or "(none)"]  # fmt: skip
     out = "\n".join(text) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and path.parent == REVIEW_FILE.parent:  # she may have edited it in place: keep her copy first
+        kept = RAW_DIR / (path.stem.removeprefix("ft6_").removeprefix("batch2_") + "_before_rewrite.md")
+        kept.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
     path.write_text(out, encoding="utf-8")
     return out
 
