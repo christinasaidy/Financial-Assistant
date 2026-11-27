@@ -76,6 +76,14 @@ FORMS = (
     Forms("REPLY: Ba3d el discount: hayda li dafa3et 3al fatoura.",
           "REPLY: Ba3d el discount: hayda li dafa3te 3al fatoura.",
           "REPLY: Ba3d el discount: hayda li ndafa3 3al fatoura."),
+    # Simpler questions back after "ma fhemet" (ft6 chats 2, her review 2026-11-27)
+    Forms("CLARIFY: ya3ne aya shaher aw aya jemaa azdak?", "CLARIFY: ya3ne aya shaher aw aya jemaa azdik?",
+          "CLARIFY: ya3ne aya shaher aw aya jemaa?"),
+    Forms("CLARIFY: ya3ne aya wa7de azdak: {x} wala {y}?", "CLARIFY: ya3ne aya wa7de azdik: {x} wala {y}?",
+          "CLARIFY: ya3ne aya wa7de: {x} wala {y}?"),
+    Forms("CLARIFY: ya3ne aya aan fatra badak ta3eref: shaher m3ayan aw jemaa m3ayane?",
+          "CLARIFY: ya3ne aya aan fatra badik ta3erfe: shaher m3ayan aw jemaa m3ayane?",
+          "CLARIFY: ya3ne aya fatra: shaher aw jemaa?"),
 )
 
 # Table F: the small-talk replies of batch 5 part 2, by their number in raw/batch5/smalltalk_replies_review.md
