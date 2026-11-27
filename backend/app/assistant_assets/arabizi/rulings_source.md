@@ -198,3 +198,9 @@ App copy corrections (2026-11-26, the invoice design's text): "addeh sraft 3al a
 - (2026-11-26) **"naw3 / no3 masrouf" (kind of spending) is not the most natural** and was overused: prefer her
   category forms ("kel category la7ala", "7asab el categories", "category category", "3a aya category", "akbar
   7essa / jeze2 mn masroufe"); keep naw3 rare. "mara / marat / bara" are fine next to marra / barra.
+- (2026-11-26, ra2em review) "Is that with tax": "heda ma3 el tax aw bala / baleha?", "fi / fiyo / ma3 / fiho / maa
+  tax aw la2?" - no need for "ra2em" in every follow-up. Discount totals: "adde ken majmou3 / total el discounts 3a
+  (kel) fawatire hal sene". Decision: tax / discount amounts are answered from the combined 'Tax, discounts &
+  rounding' category, and the answer always says it holds all three.
+- (2026-11-26) "I felt it was a lot": 7assayto / hassayto / **hasayto / 7asayto** (any); woman **heseto / 7eseto**;
+  man **7eso / heso**. Spread them; the gendered ones are the user's own words.

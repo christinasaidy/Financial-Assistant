@@ -87,6 +87,11 @@
     "man": "CLARIFY: aya shaher azdak?",
     "woman": "CLARIFY: aya shaher azdik?",
     "neutral": "CLARIFY: aya shaher bel zabt?"
+   },
+   {
+    "man": "REPLY: Ba3d el discount: hayda li dafa3et 3al fatoura.",
+    "woman": "REPLY: Ba3d el discount: hayda li dafa3te 3al fatoura.",
+    "neutral": "REPLY: Ba3d el discount: hayda li ndafa3 3al fatoura."
    }
   ],
   "SMALLTALK": {
@@ -577,6 +582,14 @@
   {
    "woman": "ray7a",
    "man": "rayih"
+  },
+  {
+   "woman": "7eseto",
+   "man": "7eso"
+  },
+  {
+   "woman": "heseto",
+   "man": "heso"
   }
  ],
  "spellings": {
