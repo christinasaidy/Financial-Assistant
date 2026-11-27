@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from app.domain.assistant.conversation import AnswerDetails, AnswerKind, Message, MessageRole
+from app.domain.assistant.follow_ups import is_explain_again
 from app.domain.assistant.prompt import Exchange, build_prompt, recent_exchanges
 
 from research.dataset.rerender import read_prompt
@@ -125,6 +126,8 @@ def can_be_earlier(turn: Turn) -> bool:
 def can_be_given(turn: Turn, row: dict) -> bool:
     if not turn.reviewed or turn.kind == "follow_up" or turn.template in NEVER_GIVEN or is_written_chat(turn):
         return False
+    if "no shop" in str(row["labels"].get("shape", "")):  # "honik" with no shop anywhere: history would give it one (2026-11-27)
+        return False
     return not (turn.template == "C4" and str(row["labels"].get("period")) in VAGUE_PERIODS)
 
 
@@ -142,6 +145,8 @@ def well_ordered(earlier: list[Turn]) -> bool:
 
 def follows_well(question: Turn, earlier: list[Turn]) -> bool:
     """Whether `question` can come right after `earlier` (oldest first) without contradicting the prompt line."""
+    if question.template == "C6" and earlier and earlier[-1].is_sql and is_explain_again(question.question):
+        return False  # "explain again" right after an answer is the app's own job (2026-11-27)
     if any(turn.spec == question.spec for turn in earlier) or not well_ordered(earlier):
         return False
     if not question.is_sql:

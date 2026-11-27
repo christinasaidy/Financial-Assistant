@@ -410,7 +410,7 @@ def test_the_chat_check_refuses_a_form_she_replaced_everywhere():
 @needs_drafts
 def test_round_three_reacts_as_she_asked():
     chats = {chat.id: chat for chat in CHATS if chat.part == "round3"}
-    assert 12 <= len(chats) <= 18
+    assert 12 <= len(chats) <= 26  # + her round-3 slash forms spread over new chats
     for chat in chats.values():
         text = t.reply_text(chat.final, chat.gender).lower()
         if t.CONGRATS.search(chat.final.question.lower()) and "etjawaz" not in chat.final.question:
@@ -423,7 +423,21 @@ def test_round_three_reacts_as_she_asked():
     assert all(t.REPLIES[k].new for k in t.UNREVIEWED)
 
 
-def test_the_additions_file_holds_the_unreviewed_gendered_forms():
+def test_round_three_is_reviewed_and_in_table_j():
     namespace = {"Forms": genders.Forms}
     exec("ADD = {\n" + t.genders_additions() + "\n}", namespace)
-    assert set(namespace["ADD"]) == {"mab-1", "mab-2", "afye-1", "afye-2", "yalla-1"}
+    assert namespace["ADD"] == {}  # nothing left unreviewed
+    assert {"mab-1", "mab-2", "afye-1", "afye-2", "yalla-1"} <= set(t.gendered_forms())
+    assert "marry-1" not in t.REPLIES  # her "dont use that"
+
+
+@needs_drafts
+def test_her_round_three_rewrites_are_in():
+    by_id = {chat.id: chat for chat in CHATS}
+    assert by_id["v01"].final.question == "ta3a nesro2 el supermarket w khalasna"
+    assert by_id["v10"].final.question == "khatabet mbere7!" and by_id["v07"].final.question == "mabruk elak ya fatourati"
+    assert t.REPLIES["joke-2"].of(Gender.MAN) == "REPLY: Hahaha ya rayt! Bas el fwatir ra7 yel7a2ouna."
+    questions = set(t.all_questions(CHATS))
+    for spread in ("3am fakir etjawaz", "3am fakkir etjawaz", "ya3tik el aafye fatourati",
+                   "mabruk ya fatourati, tol3et shater bl ekhir", "ta3a nruh ana w yek nesro2 el supermarket w khalasna"):
+        assert spread in questions, spread

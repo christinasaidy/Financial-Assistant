@@ -193,7 +193,9 @@ def rerender(example: dict) -> dict:
                            english=labels.get("language") == "english")  # "the pharmacy" with two: ask which (2026-11-22)
     reply = advice_reply(reply, parts.question)  # answerable + advice with no period: ask the period (2026-11-23)
     rebuilt["messages"][1]["content"] = reply_spellings(for_gender(reply, gender, parts.question), parts.question)
-    if rebuilt["messages"][1]["content"] == "UNSUPPORTED" and labels["kind"] == "reply":
+    if rebuilt["messages"][1]["content"] == "UNSUPPORTED" and labels.get("kind") == "reply":
         rebuilt["labels"]["kind"] = "unsupported"  # how to stop smoking is advice (fixes.advice_reply, 2026-11-26)
+    if rebuilt["messages"][1]["content"].startswith("SELECT") and labels.get("kind") in ("clarify", "reply", "unsupported"):
+        rebuilt["labels"]["kind"] = "sql"  # a gold that became a query: month by month, answerable + advice (2026-11-27)
     rebuilt["labels"]["gender"] = gender.value
     return rebuilt

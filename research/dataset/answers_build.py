@@ -186,7 +186,8 @@ JOBS_FILE = RAW_DIR / "answer_jobs.jsonl"
 PILOT_FILE = RAW_DIR / "answer_jobs_pilot.jsonl"  # the 40 approved pilot jobs (2026-11-20), kept as they were reviewed
 AUTHORED_DIR = RAW_DIR / "answers_authored"
 # kallefetne / kallefoune: her past forms are kalafetne / kalafoune (2026-11-20)
-REJECTED = (*batch5_build.REJECTED, "sakin", "3alla2at", "el 3afu", "shtret", "3elka", "kallefetne", "kallefoune")
+REJECTED = (*batch5_build.REJECTED, "sakin", "3alla2at", "el 3afu", "shtret", "3elka", "kallefetne", "kallefoune",
+            "defe3t")  # defe3t: it is defe3 (her ruling, 2026-11-27)
 WINNER_KINDS = ("compare", "brands", "top shop money", "top shop visits", "categories", "top categories")
 MAN_ONLY = ("sarafet", "dafa3et", "jebet", "rehet", "akalet", "3endak", "btedfa3", "trou7", "jebto", "baddak", "se3dak",
             "azdak", "elak", "fik", "masroufak", "masrufak", "masarifak", "fawatirak", "enta", "7abeb")  # fmt: skip

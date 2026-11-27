@@ -38,7 +38,7 @@ TEST_USER_NUMBERS = TEST_USERS  # 900-999, reserved for tests in research/datase
 LANGUAGES = ("en", "arabizi", "mixed")
 GENDERS = {"woman": Gender.WOMAN, "man": Gender.MAN, "not given": Gender.NOT_GIVEN}
 # Never in a test line (her rejected spellings, 2026-11-14 to 2026-11-23).
-REJECTED = ("li fet", "fetou", "jem3at", "ekhirin", "sarle spent", "baskawit", "li mar2o", "sakin", "3alla2at",
+REJECTED = ("li fet", "fetou", "jem3at", "defe3t", "ekhirin", "sarle spent", "baskawit", "li mar2o", "sakin", "3alla2at",
             "el 3afu", "shtret", "3elka", "kallefetne", "kallefoune", "sarfet", "man2ish", "b2otlob", "sraft",
             "ba2it el jem3a", "trimestre", "quarter el tene", "shaher shaher")  # fmt: skip
 EXTRA_PLACEHOLDERS = {"{THIS_YEAR}": THIS_YEAR, "{THIS_WEEK}": THIS_WEEK}

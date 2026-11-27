@@ -74,12 +74,11 @@ DATA_DIR = build.DATA_DIR / "ft6"
 REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_talk_review.md"
 SPEC = "ft6-st-"
 PARTS = ("chain", "react", "neutral", "useless", "round3")
-WANTED = {"chain": 40, "react": 40, "neutral": 20, "useless": 6, "round3": 12}  # "about"; "useless" / "round3": hers
-# Drafted after her round-2 review (her chat's reactions, approved 2026-11-27): not in reviewed.json until reviewed.
-NEW_PARTS: tuple[str, ...] = ("round3",)
+WANTED = {"chain": 40, "react": 40, "neutral": 20, "useless": 6, "round3": 15}  # "about"; "useless" / "round3": hers
+# Parts drafted after her last review: not in reviewed.json until she reviews them. None now (round 3 reviewed).
+NEW_PARTS: tuple[str, ...] = ()
 # Replies she has not reviewed yet: kept out of table J (genders_table_j.py), listed in the additions file instead.
-UNREVIEWED = ("joke-1", "joke-2", "joke-3", "en-joke-moon", "mab-1", "mab-2", "en-mab", "marry-1", "marry-2", "marry-3",
-              "en-marry", "afye-1", "afye-2", "yalla-1", "yalla-2", "en-yalla")
+UNREVIEWED: tuple[str, ...] = ()  # round 3 reviewed (raw/ft6/talk/review3_her_edits.md, 2026-11-27): all in table J
 MAX_EARLIER = 4
 MOST_COPIES = 2  # one reply text, or one question, at most twice in the batch
 MOST_SENTENCE = 3  # one sentence of a reply ("W eza fi shi, ana hon.") at most three times
@@ -315,13 +314,16 @@ def _replies() -> dict[str, Reply]:
         # "Walaw"; the user's own wedding news: warm, light, never romantic; "yaatik el aafye" said to it:
         # "Allah y3afik / y3afiki"; "yala" = come on.
         "joke-1": _new("Hahaha la2, khalina bel fwatir a7san!"),
-        "joke-2": _new("Hahaha ya rayt! Bas el fwatir ra7 yle7a2ouna."),
-        "joke-3": _new("Hahaha, fikra! Bas ana bel fwatir mfid aktar."),
+        # her round-3 edits (raw/ft6/talk/review3_her_edits.md): her slashes each in its own reply
+        "joke-2": _new("Hahaha ya rayt! Bas el fwatir ra7 yel7a2ouna."),
+        "joke-2b": _new("Hahaha ya rayt! Bas el fwatir la7 yle7a2ouna."),
+        "joke-3": _new("Hahaha, fikra! Bas ana bel fwatir mufid aktar."),
+        "joke-3b": _new("Hahaha, fekra! Bas ana bel fwatir bfid aktar."),
         "mab-1": _new("Allah ybarik fik!", "Allah ybarik fiki!", "Merci, Allah ybarik!"),
         "mab-2": _new("Hahaha merci, Allah ybarik fik! Shu fiye a3melak?", "Hahaha merci, Allah ybarik fiki! Shu fiye a3melik?",
                       "Hahaha merci, Allah ybarik! Shu fiye a3mel?", offer=True),
-        "marry-1": _new("Mabruk w bel rafa2 w el banin!"),
-        "marry-2": _new("Alf mabruk! Nshalla bel fara7 2ariban."),
+        "marry-2": _new("Alf mabruk! Nshalla bel fara7 2ariban."),  # marry-1 dropped: her "dont use that"
+        "marry-2b": _new("Alf mabruk! Nshalla bel farah 2ariban."),
         "marry-3": _new("Hahaha, nshalla 3al kheir! Bel tawfi2."),
         "afye-1": _new("Allah y3afik!", "Allah y3afiki!", "Merci! Allah y3afi el kel."),
         "afye-2": _new("Allah y3afik! W eza badak shi tene, ana hon.", "Allah y3afiki! W eza badik shi tene, ana hon.",
@@ -381,6 +383,8 @@ FEMININE = ("ente", "enti", "kifik", "badik", "baddik", "se3dik", "bse3dik", "a3
 NEVER_IN_REPLY = ("shi ghaleb", "3an shu tene", "bel fwatirak", "bel fwatirik", "bel fawatirak", "bel fawatirik",
                   # her round-1 review (2026-11-26): forms she replaced everywhere; "is2alne": her, s2alne only
                   "insan", "3amalouni", "3amalak", "ghlet", "aba2an", "is2alne",
+                  # her round-3 review: "mfid" -> mufid / bfid; "bel rafa2 w el banin" ("dont use that")
+                  "mfid", "rafa2 w el banin",
                   "el 3afu", "estanna", "bfarjak", "tyeb", "sarfet", "sraft", "7kitle", "shu ghele")  # fmt: skip
 # The user's own "I" words by gender (her table D and the usual adjectives): a man never says the woman's, a woman
 # never the man's, a user with no gender neither.
@@ -388,7 +392,8 @@ WOMAN_SPEAKER = ("te3bene", "ze3lane", "zhe2ane", "7azine", "metdaye2a", "mabsut
 # Forms she replaced in every user line she saw (round 1): never in a question. "or2os" alone (the imperative) is
 # "r2os"; "jad" alone (seriously) is "3anjad / aanjd" ("3an jad" stays).
 # (her single-letter rewrites, 7abet / bhebak / badik / yala, were variety: both spellings are right, 2026-11-26)
-WRONG_IN_QUESTION = ("insan", "3amalak", "3amalouni", "aba2an", "ghaba2", "2ebelouni", "is2alne")
+WRONG_IN_QUESTION = ("insan", "3amalak", "3amalouni", "aba2an", "ghaba2", "2ebelouni", "is2alne",
+                     "nesra2", "nkhatabet", "fakker")  # round 3: nesro2, khatabet, faker / fakir / fakkir
 WRONG_IN_QUESTION_RE = re.compile(r"(?<![a-z0-9])or2os(?![a-z0-9])|(?<!3an )(?<!aan )(?<![a-z0-9])jad(?![a-z0-9])")
 MAN_SPEAKER = ("te3ben", "ze3lan", "zhe2an", "7azin", "metdaye2", "mabsut", "defe3", "hases", "7eses")
 # Turn words that would make a reply wrong for a reason she named: tired -> no "Ma3ley"; "Mabruk" -> no "Walaw".

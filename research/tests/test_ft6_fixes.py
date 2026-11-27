@@ -204,8 +204,11 @@ def test_in_replies_and_answers_single_is_at_least_as_common():
         assert 0.45 <= share <= 0.7, (double, share)
 
 
-def test_barra_in_a_question_is_always_bara_and_a_capital_stays():
-    assert spread_letters("aday sarafet 3al akel barra hal shaher?") == "aday sarafet 3al akel bara hal shaher?"
+def test_barra_in_a_question_is_bara_in_about_half_and_a_capital_stays():
+    # Changed on 2026-11-27: with her ft6 lines in the spread (19 of 36 uses), half is enough for single >= double;
+    # all of them made the whole mix 13/65 (her: both forms right).
+    fixed = [spread_letters(f"aday sarafet 3al akel barra {n} hal shaher?") for n in range(400)]
+    assert 0.4 <= sum(" bara " in f for f in fixed) / len(fixed) <= 0.6
     capitals = [spread_letters(f"Marra {n}, aday sarafet?") for n in range(60)]
     assert {c.split()[0] for c in capitals} == {"Marra", "Mara"}
 
@@ -245,24 +248,29 @@ def test_a_row_gets_the_spread_in_its_question_and_earlier_turns_but_never_in_sq
     assert new["messages"][1]["content"] == "SELECT 'barra'" and new["labels"] == _barra_row()["labels"]
 
 
-def test_her_ft6_lines_and_earlier_turns_taken_from_them_keep_their_words():
-    row = _barra_row(spec="ft6-w01")
-    assert spelled(row) is row
+def test_her_ft6_lines_get_only_the_double_letter_spread():
+    # Changed on 2026-11-27 by her ruling (ft6 was 81% "marra" and 24:1 "barra"; both forms right, single at least as
+    # common): her ft6 lines now take the double-letter spread too, and nothing else of her wording changes.
+    row = decision_row("aday sarafet bi kel el ma7allet 3al akel barra 7asab no3 el masrouf?", "SELECT 1",
+                       spec="ft6-w01")
+    new = spelled(row)["messages"][0]["content"]
+    assert "Question: aday sarafet bi kel el ma7allet 3al akel bara 7asab no3 el masrouf?\n" in new
     prompt = spelled(_barra_row(specs=["ft6-w02"]))["messages"][0]["content"]
-    assert "Question: aday sarafet 3al akel barra?" in prompt  # from an ft6 line: kept
-    assert "Question: w akel bara hal jem3a?" in prompt  # the row's own turn: respelled
+    assert "Question: aday sarafet 3al akel bara?" in prompt and "Question: w akel bara hal jem3a?" in prompt
+    shops = decision_row("w kam marra rehet aal Sushi Co?", "SELECT 1", spec="ft6-w03")
+    assert "aal Sushi Co" in spelled(shops)["messages"][0]["content"]  # her wording: only the letters
 
 
 def test_an_answer_example_gets_the_spread_in_its_question_and_sentence_only():
-    prompt = "Write the answer.\nQuestion: w akel barra?\nResult columns: vendor\nRow: Barra Cafe\n\nAnswer:"
+    prompt = "Write the answer.\nQuestion: w el akel barra?\nResult columns: vendor\nRow: Barra Cafe\n\nAnswer:"
     row = {"messages": [{"role": "user", "content": prompt}, {"role": "assistant", "content": "Akalte barra 3 marrat."}],
            "labels": {"kind": "answer", "spec": "b5-a-1", "user": 1}}
     new = spelled(row)
-    assert "Question: w akel bara?" in new["messages"][0]["content"] and "Row: Barra Cafe" in new["messages"][0]["content"]
+    assert "Question: w el akel bara?" in new["messages"][0]["content"] and "Row: Barra Cafe" in new["messages"][0]["content"]
     assert new["messages"][1]["content"] in ("Akalte barra 3 marrat.", "Akalte bara 3 marrat.", "Akalte barra 3 marat.",
                                              "Akalte bara 3 marat.")
-    ft6 = {**row, "labels": {**row["labels"], "spec": "ft6-answer-1"}}
-    assert spelled(ft6) is ft6
+    ft6 = {**row, "labels": {**row["labels"], "spec": "ft6-answer-1"}}  # since 2026-11-27: letters only, for hers too
+    assert "Question: w el akel bara?" in spelled(ft6)["messages"][0]["content"]
 
 
 # --- "7asab no3 el masrouf" in her other words (her, 2026-11-26: not the most natural, repeats a lot) ---
@@ -295,7 +303,7 @@ def test_the_rewording_reaches_a_row_but_not_its_query_nor_her_ft6_lines():
     assert f"Question: {expected}\n" in new["messages"][0]["content"]
     assert new["messages"][1]["content"] == "SELECT category FROM category_spending"
     ft6 = decision_row(question, "SELECT 1", spec="ft6-k01")
-    assert spelled(ft6) is ft6
+    assert spelled(ft6) is ft6  # no listed double letters: her line stays as it is
 
 
 def test_running_the_spread_again_changes_nothing_when_a_text_has_two_listed_words():
@@ -310,3 +318,94 @@ def test_answer_sentences_get_the_spread_too():
              "labels": {"kind": "answer", "spec": f"b5-a-{n}", "user": 1}} for n in range(100)]
     sentences = [spelled(r)["messages"][1]["content"] for r in rows]
     assert 0.45 <= sum(" mara " in s for s in sentences) / len(sentences) <= 0.75
+
+
+# --- The pre-ft6 audits (her answers of 2026-11-27) ---
+
+from research.dataset.fixes import (MONTHLY_TREND, PRICES_REPLY, TIRED_REPLY, TIRED_SHORT,  # noqa: E402
+                                    fixed_question, question_place_words)
+
+F01_GOLD = ("SELECT date_trunc('month', receipt_date) AS month, SUM(total_usd) AS total_spent_usd FROM receipts WHERE "
+            "receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '6 months' GROUP BY month ORDER BY month")
+
+
+@pytest.mark.parametrize("question", ["Bte2dar tfarjine kel shaher la7alo?", "bte2dar t2elle adde sarafet kel shaher la7alo?",
+                                      "Can you show me each month separately?",
+                                      "Bade e2dar 2aren masroufe men shaher la shaher.",
+                                      "be2dar 2aren adde sarafet shaher b shaher?"])  # fmt: skip
+def test_month_by_month_with_no_period_is_the_trend_query_of_ft6_f01(question):
+    assert advice_reply("CLARIFY: azdak ayya ashhor bel zabt?", question) == MONTHLY_TREND == F01_GOLD
+    assert advice_reply("CLARIFY: Which months exactly?", question) == F01_GOLD
+
+
+def test_the_trend_query_passes_the_apps_query_checks_and_other_questions_back_stay():
+    from app.infrastructure.sql.query_rules import SqlGlotQueryRules
+
+    SqlGlotQueryRules().prepare(MONTHLY_TREND, NAMES, TODAY)  # raises if the app would send it back
+    assert advice_reply("CLARIFY: azdak ayya ashhor bel zabt?", "aday sarafet bel ashhor el ekhira?") == (
+        "CLARIFY: azdak ayya ashhor bel zabt?")
+
+
+def test_a_tired_user_gets_her_yaatik_el_aafye_never_ma3lesh_and_not_well_keeps_its_reply():
+    ma3lesh = "REPLY: Ma3lesh, inshalla kel shi bi sir a7san! Fiye se3dak b shi?"
+    assert advice_reply(ma3lesh, "msh ktir mni7, ta3ben") == TIRED_REPLY
+    assert advice_reply(ma3lesh.replace("se3dak", "se3dik"), "meshe el 7al bs ta3bene") == TIRED_REPLY
+    assert for_gender(TIRED_REPLY, Gender.WOMAN) == "REPLY: Yaatike el aafye, rte7e shwe! W eza baddik shi ba3den, ana hon."
+    assert advice_reply(ma3lesh, "msh mnih") == ma3lesh  # not well: her approved reply
+
+
+@pytest.mark.parametrize("stored, question, fixed", [
+    ("REPLY: Wallah ma3ak 7a2, el wad3 ktir bu ta3ib! Eza baddak shuf adde sarafet, 2elle.", "ktir ghalye hal hayet",
+     PRICES_REPLY),
+    ("REPLY: Wallah el wad3 ktir b ta3ib! W eza fi shi bel fwatir, ana hon.", "Ma aam sade2 aday fi ghala wain maken",
+     PRICES_REPLY),
+    ("REPLY: Wallah ma3ik 7a2, el wad3 ktir met3ib! Eza baddik shuf adde sarafte, 2elile.", "Ana 3anjad te3bene",
+     TIRED_SHORT),
+])  # fmt: skip
+def test_el_wad3_ktir_met3ib_becomes_her_own_replies(stored, question, fixed):
+    assert advice_reply(stored, question) == fixed
+    assert for_gender(fixed, Gender.WOMAN) in ("REPLY: Ktir fi ghala, ma3ik 7a2!", "REPLY: Ya3tike el 3afye! Rte7e shwe.")
+
+
+def test_sarafit_to_a_woman_is_sarafte():
+    assert reply_spellings("REPLY: Ma3ley! Badik sheflik adde sarafit 3al akel?", "q") == (
+        "REPLY: Ma3ley! Badik sheflik adde sarafte 3al akel?")
+    assert reply_spellings("SELECT 'sarafit'", "q") == "SELECT 'sarafit'"
+
+
+@pytest.mark.parametrize("stored, fixed", [
+    ("aday dafa3et ijar ekher shaher?", "aday dafa3et ajar ekher shaher?"),
+    ("el ijar aday ken bi teshreen el awal?", "el ajar aday ken bi teshreen el awal?"),
+    ("sho hiye aktar 5 categories sarafet 3layon lyom?", "sho hine aktar 5 categories sarafet 3layon lyom?"),
+    ("shu hiye aktar 3 categories sarafet 3layon bi tamouz?", "shu hine aktar 3 categories sarafet 3layon bi tamouz?"),
+    ("shu hiye aktar supermarket rehet 3leh?", "shu hiye aktar supermarket rehet 3leh?"),  # one: "hiye" stays
+    ("adde defe3t 3a kel category b ekher jem3ten?", "adde defe3 3a kel category b ekher jem3ten?"),
+])  # fmt: skip
+def test_her_question_words_of_2026_11_27(stored, fixed):
+    assert fixed_question(stored) == fixed
+
+
+@pytest.mark.parametrize("question, vendors, fixed", [
+    ("merci, w aday sarafet 3al Furn Assaf ekher tlet jema3?", ["Furn Assaf"],
+     "merci, w aday sarafet 3and Furn Assaf ekher tlet jema3?"),
+    ("Shu 3adad el marat yali rehet fiha aal Furn Karam el shaher li mara2?", ["Furn Karam"],
+     "Shu 3adad el marat yali rehet fiha aa Furn Karam el shaher li mara2?"),
+    ("shu el masrouf 3al Tohme Pet Shop hal shaher?", ["Tohme Pet Shop"], "shu el masrouf 3and Tohme Pet Shop hal shaher?"),
+    ("aday spent 3al wooden bakery bread in the last 7 days?", ["Wooden Bakery"],
+     "aday spent 3al wooden bakery bread in the last 7 days?"),  # an item (bread), not the shop
+    ("aday dafa3et 3al Toters hal shaher?", ["Toters"], "aday dafa3et 3al Toters hal shaher?"),  # a company you pay
+    ("nafs el shi la Petzone?", ["Petzone"], "nafs el shi la Petzone?"),  # "la" = for
+    ("aday sarafet 3al akel hal shaher?", ["Furn Assaf"], "aday sarafet 3al akel hal shaher?"),
+])  # fmt: skip
+def test_3al_before_a_named_shop_in_a_question_is_3and_or_aa_after_going(question, vendors, fixed):
+    assert question_place_words(question, vendors) == fixed
+
+
+def test_the_place_fix_reaches_older_rows_through_spelled_but_never_her_ft6_wording():
+    names = UserNames(items=["bread"], vendors=["Furn Assaf"], categories=["Groceries"])
+    prompt = build_prompt("merci, w aday sarafet 3al Furn Assaf ekher tlet jema3?", names, TODAY, (), gender=Gender.MAN)
+    row = {"messages": [{"role": "user", "content": prompt}, {"role": "assistant", "content": "SELECT 1"}],
+           "labels": {"user": MAN, "spec": "b5-35-2", "kind": "sql", "language": "arabizi"}}
+    assert "3and Furn Assaf" in spelled(row)["messages"][0]["content"]
+    hers = {**row, "labels": {**row["labels"], "spec": "ft6-x01"}}
+    assert spelled(hers) is hers

@@ -90,6 +90,7 @@ ANSWER_SOURCES = ("batch5/answers_{split}.jsonl", "batch5/new_kinds_answers_{spl
                   "batch5/chat_answers_{split}.jsonl",  # answers that see the chat's earlier questions (2026-11-23)
                   "batch5/chat_answers2_{split}.jsonl",  # unrelated earlier questions, long and cut-off lists (2026-11-24)
                   "ft6/answers_{split}.jsonl")  # ft6: every row named for 6-29 rows, two-part, follow-ups (2026-11-26)
+REPAIR_SOURCES = ("ft6/repairs_{split}.jsonl",)  # second attempts after a check sent the reply back (2026-11-27)
 _QUESTION_LINE = re.compile(r"^Question: (.*)$", re.MULTILINE)
 
 
@@ -377,7 +378,10 @@ def build_mix(data_dir: Path = DATA_DIR, out_dir: Path | None = None, swap_shops
         answers = [with_fixed_question(row) for source in ANSWER_SOURCES
                    for line in (data_dir / source.format(split=split)).read_text(encoding="utf-8").splitlines()
                    if line.strip() and not contradicts_every_row(row := json.loads(line))]  # fmt: skip
-        rows = without_test_copies(rebuilt + answers, test_questions)
+        repairs = [json.loads(line) for source in REPAIR_SOURCES
+                   for line in (data_dir / source.format(split=split)).read_text(encoding="utf-8").splitlines()
+                   if line.strip()]  # fmt: skip
+        rows = without_test_copies(rebuilt + answers + repairs, test_questions)
         rows = [spelled(row) for row in rows]  # single letters as often as double, ma7allet in both answer types, her by-category words (2026-11-26)
         random.Random(f"{SEED}/{split}/answers").shuffle(rows)
         splits[split] = [json.dumps(row, ensure_ascii=False) for row in rows]

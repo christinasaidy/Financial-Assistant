@@ -88,7 +88,13 @@ QUESTION_WORDS = ((re.compile(r"(?<!\w)man2ish(?!\w)", re.IGNORECASE), "mana2ish
                   # "la" is not used for going to a place (her, 2026-11-23: "ro7t aa / jit aa / ro7t aand X"); only
                   # "la 3end X" is ("rehet la 3end Mcdonalds"), and so is "la honik" (her, 2026-11-23: right)
                   (re.compile(r"(?<!\w)(ro7t|re7t|rehet|reht|ru7t|rohet) la (?!(?:3and|3end|aand|3andon|3endon|aandon|"
-                              r"3endo|3ando|honik|hunik)(?!\w))", re.IGNORECASE), r"\1 aa "))
+                              r"3endo|3ando|honik|hunik)(?!\w))", re.IGNORECASE), r"\1 aa "),
+                  # her answers of 2026-11-27 (the pre-ft6 audits): rent is "ajar" (never "ijar"); plural "they are"
+                  # is "hine" (her 2026-11-23 ruling: "shu hine aktar 3 categories"); "defe3t" is wrong, it is "defe3"
+                  (re.compile(r"(?<!\w)ijar(?!\w)", re.IGNORECASE), "ajar"),
+                  (re.compile(r"(?<!\w)hiye(?= aktar (?:\d+|tlet|arba3|khames|khamst|tnen|tnayn) categories(?!\w))",
+                              re.IGNORECASE), "hine"),
+                  (re.compile(r"(?<!\w)defe3t(?!\w)", re.IGNORECASE), "defe3"))
 QUESTION_RULES = (batch1_cleanup.sarfet, batch1_cleanup.kam_money, batch1_cleanup.rejected_word, batch1_cleanup.dual,
                   batch1_cleanup.period)  # batch 1's order
 
@@ -271,12 +277,15 @@ def shuf_fwatir(reply: str) -> str:
                                    + (f"{m.group(3)}{m.group(4)}" if m.group(4) else "el fwatir"), reply)  # fmt: skip
 
 
+_SARAFIT = re.compile(r"(?<!\w)sarafit(?!\w)")
+
+
 def reply_spellings(reply: str, question: str) -> str:
     """About 60% of the replies saying fawatirak / fwatirak say fwatirak, the rest fawatirak, whatever the stored reply
     said (the check table, 2026-11-23: 37 stored replies already said fwatirak, so changing only the fawatirak ones
     gave 76%). Never "bel fwatirak" after shuf (shuf_fwatir, 2026-11-26)."""
     if not reply.startswith("SELECT"):
-        reply = shuf_fwatir(reply)
+        reply = _SARAFIT.sub("sarafte", shuf_fwatir(reply))  # "you spent" to a woman: sarafte (2026-11-27)
     if reply.startswith("SELECT") or not _EITHER_FAWATIR.search(reply):
         return reply
     short = int(hashlib.sha256(f"fwatir/{_usual(question)}".encode("utf-8")).hexdigest(), 16) % 10 < 6
@@ -354,11 +363,38 @@ _HOW_TO_STOP = re.compile(r"^\W*kif (?:fie|fiye|fiyi|fine|fini|bi|b)? ?(?:wa2(?:
                           r"bo2ta3|b2e2ta3)\b", re.IGNORECASE)  # fmt: skip
 
 
+# - Month by month with no period (the pre-ft6 audit, 2026-11-27): the rule and the trend lines (ft6-f01, f03) answer
+#   it with one USD total a month over the last 6 complete months and this one; five talk lines asked "which months"
+#   back (CLARIFY: azdak ayya ashhor bel zabt?). Their gold is now that query, as ft6-f01's.
+MONTH_BY_MONTH = frozenset({"bte2dar tfarjine kel shaher la7alo?", "bte2dar t2elle adde sarafet kel shaher la7alo?",
+                            "can you show me each month separately?", "bade e2dar 2aren masroufe men shaher la shaher.",
+                            "be2dar 2aren adde sarafet shaher b shaher?"})  # fmt: skip
+MONTHLY_TREND = ("SELECT date_trunc('month', receipt_date) AS month, SUM(total_usd) AS total_spent_usd FROM receipts "
+                 "WHERE receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '6 months' GROUP BY month "
+                 "ORDER BY month")  # fmt: skip
+# - Small talk (her rulings, 2026-11-24 / 25, applied to older lines on 2026-11-27): a TIRED user gets "yaatik / yaatike
+#   el aafye, rte7 / rte7e shwe" (never "Ma3lesh"; table J's tired-c, her forms), and "el wad3 ktir met3ib / b ta3ib"
+#   (the writer's, not hers) becomes her own reply to price complaints, "Ktir fi ghala, ma3ak 7a2!", or for a tired
+#   user her "Ya3tik el 3afye! Rte7 shwe.". The man's form is written here; for_gender gives the user's form.
+_TIRED = re.compile(r"(?<!\w)(ta3ben|ta3bene|ta3ban|ta3bane|te3ben|te3bene|t3ebet|te3bet|t3abet)(?!\w)", re.IGNORECASE)
+_MA3LESH_BETTER = re.compile(r"^REPLY: Ma3lesh, inshalla kel shi bi sir a7san! (?:Fiye se3d[ai]k b shi\?|Fi shi fiye se3ed "
+                             r"fi\?)$")  # fmt: skip
+TIRED_REPLY = "REPLY: Yaatik el aafye, rte7 shwe! W eza baddak shi ba3den, ana hon."
+_HARD_TIMES = re.compile(r"^REPLY: Wallah (?:ma3[ai]k 7a2, )?el wad3 ktir (?:bu ta3ib|b ta3ib|met3ib)!")
+PRICES_REPLY, TIRED_SHORT = "REPLY: Ktir fi ghala, ma3ak 7a2!", "REPLY: Ya3tik el 3afye! Rte7 shwe."
+
+
 def advice_reply(reply: str, question: str) -> str:
     if reply.strip() == "UNSUPPORTED" and question.strip() in ANSWERABLE_ADVICE:
         return ALL_SPENDING_BY_CATEGORY
     if reply.startswith("REPLY:") and _HOW_TO_STOP.search(question):
         return "UNSUPPORTED"
+    if reply.startswith("CLARIFY:") and question.strip().lower() in MONTH_BY_MONTH:
+        return MONTHLY_TREND
+    if _MA3LESH_BETTER.match(reply) and _TIRED.search(question):
+        return TIRED_REPLY
+    if _HARD_TIMES.match(reply):
+        return TIRED_SHORT if _TIRED.search(question) else PRICES_REPLY
     return reply
 
 
@@ -416,7 +452,7 @@ def history_problem(question_turns, names) -> str | None:
 #   - ma7allet / ma7alet in a question: a hash of the question (either spelling read as ma7allet) picks one of the
 #     two, half each, whatever the answer type, so neither spelling goes with one type.
 LETTER_SPREAD = (  # (doubled, single, share in questions, share in replies and answers)
-    ("marraat", "marat", 0, 6), ("marrat", "marat", 0, 6), ("marra", "mara", 5, 6), ("barra", "bara", 10, 6),
+    ("marraat", "marat", 0, 6), ("marrat", "marat", 0, 6), ("marra", "mara", 5, 6), ("barra", "bara", 5, 6),
     ("baddik", "badik", 5, 5), ("baddak", "badak", 5, 5), ("badde", "bade", 7, 5))  # fmt: skip
 _LETTER_WORDS = {double: re.compile(rf"(?<![\w-]){double}(?![\w-])", re.IGNORECASE) for double, *_ in LETTER_SPREAD}
 _AS_DOUBLED = re.compile(r"(?<![\w-])(" + "|".join(sorted({single for _, single, *_ in LETTER_SPREAD} | {"ma7alet"},
@@ -503,23 +539,56 @@ def spelled_question(question: str, names=()) -> str:
     return spread_shops_word(spread_letters(by_category_words(question), names=names), names)
 
 
+# - "aal / 3al <shop>" in a question (her rulings of 2026-11-16 and 2026-11-25): before a named shop "3and / aand",
+#   or "aa / 3a" after a verb of going ("rehet aa Pharmacie Nassar"); "la <shop>" stays ("nafs el shi la X" = for X),
+#   and so does a company the user pays and a shop name followed by an item word (a brand: "3al Wooden Bakery bread").
+_GOING = re.compile(r"(?<!\w)(rehet|reht|re7t|ro7t|ru7t|rohet|ruh|rou7|ra7|rehte|ro7te)(?:\s+\w+){0,2}\s*$", re.IGNORECASE)
+
+
+def question_place_words(question: str, vendors=()) -> str:
+    if not re.search(r"(?i)(?<!\w)(3al|aal)\s", question):
+        return question
+    from app.domain.assistant.answer_checks import _PAYEE_KINDS
+    from app.infrastructure.sql.word_table import load_word_table
+
+    table = load_word_table()
+    places = [v for v in sorted(vendors, key=len, reverse=True) if v and table.shop_kind(v) not in _PAYEE_KINDS]
+    if not places:
+        return question
+    items = table.item_words()
+    shops = "|".join(re.escape(v) for v in places)
+
+    def one(m: re.Match) -> str:
+        after = question[m.end():].split(None, 1)
+        if after and re.sub(r"\W", "", after[0]).lower() in items:
+            return m.group(0)
+        going = _GOING.search(question[: m.start()])
+        word = ("3a" if going else "3and") if m.group(1).lower() == "3al" else ("aa" if going else "aand")
+        return f"{word} {m.group(3)}"
+
+    return re.sub(rf"(?i)(?<!\w)(3al|aal)\s+(el\s+)?({shops})(?!\w)", one, question)
+
+
 def spelled(row: dict) -> dict:
-    """The finished row (a question with its earlier turns, or an answer example) with the spelling spread; her
-    fine-tune 6 lines (spec "ft6-") and earlier turns taken from them (labels history_specs) are left as they are."""
+    """The finished row (a question with its earlier turns, or an answer example) with the spelling spread. Her
+    fine-tune 6 lines (spec "ft6-") and earlier turns taken from them (labels history_specs) get only the double-letter
+    spread of LETTER_SPREAD (her ruling of 2026-11-27: both forms right, single at least as common); every other word
+    of her wording stays."""
     from app.domain.assistant.prompt import Exchange, build_prompt
 
     from research.dataset.rerender import UnreadablePrompt, read_prompt
     from research.dataset.users import gender_of
 
     labels = row["labels"]
-    if str(labels.get("spec", "")).startswith("ft6-"):
+    if labels.get("repair"):  # a second attempt (ft6_repairs): its wrong first reply is quoted in the prompt as it was
         return row
+    hers = str(labels.get("spec", "")).startswith("ft6-")
     prompt, reply = row["messages"][0]["content"], row["messages"][1]["content"]
     if labels["kind"] == "answer":
         question = _ANSWER_QUESTION.search(prompt)
         asked = question.group(1) if question else ""
-        new_prompt = _ANSWER_QUESTION.sub(lambda m: "Question: " + spread_letters(by_category_words(m.group(1))), prompt,
-                                          count=1)  # fmt: skip
+        new_prompt = _ANSWER_QUESTION.sub(lambda m: "Question: " + spread_letters(
+            m.group(1) if hers else by_category_words(m.group(1))), prompt, count=1)  # fmt: skip
         new_reply = spread_letters(reply, asked, reply=True)
     else:
         try:
@@ -528,10 +597,17 @@ def spelled(row: dict) -> dict:
             return row
         names = (*parts.names.vendors, *parts.names.items, *parts.names.categories)
         specs = labels.get("history_specs") or []
-        history = tuple(e if index < len(specs) and str(specs[index]).startswith("ft6-") else
-                        Exchange(spelled_question(e.question, names), spread_letters(e.reply, e.question, names, True))
-                        for index, e in enumerate(parts.history))  # fmt: skip
-        question = spelled_question(parts.question, names)
+
+        def asked_well(text: str, from_hers: bool) -> str:
+            if from_hers:
+                return spread_letters(text, names=names)
+            return spelled_question(question_place_words(text, parts.names.vendors), names)
+
+        history = tuple(
+            Exchange(asked_well(e.question, hers or (index < len(specs) and str(specs[index]).startswith("ft6-"))),
+                     spread_letters(e.reply, e.question, names, True))
+            for index, e in enumerate(parts.history))  # fmt: skip
+        question = asked_well(parts.question, hers)
         new_reply = spread_letters(reply, parts.question, names, reply=True)
         if question == parts.question and history == parts.history:
             new_prompt = prompt
