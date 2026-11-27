@@ -29,7 +29,7 @@ TITLE = "# Fine-tune 6: kinds of product (clothes, medicine, fruits, vegetables,
 KINDS = ("clothes", "medicine", "fruits", "vegetables", "makeup", "skincare", "snacks", "cleaning", "electronics",
          "stationery")  # fmt: skip
 SHAPES = {"kind total": "item", "kind list": "listitems", "kind count": "times", "kind where": "where",
-          "kind latest": "lastof", "a category word": "cat"}  # fmt: skip
+          "kind latest": "lastof", "kind top shop": "wheretop", "a category word": "cat"}  # fmt: skip
 AUDIT_WORDS = ("tyeb", "malebis", "clothes", "dawa", "adwiye", "edewye", "medicine", "fweke", "fawakeh", "fruit",
                "khodra", "khodar", "vegetables", "makeup", "maquillage", "skincare", "snacks", "na2rashe", "tandif",
                "tondif", "electronics", "kartasiye", "2artasiye", "stationery", "beauty", "health", "household",

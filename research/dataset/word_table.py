@@ -74,7 +74,9 @@ FOOD_KINDS = {
                                                                 "espresso")),
 }  # fmt: skip
 # English words for the medicine kind, besides her list's (dawa, adwiye): ⚠ for her review.
-KIND_WORDS = {"medicine": ("medicines", "meds", "medication", "pills")}
+KIND_WORDS = {"medicine": ("medicines", "meds", "medication", "pills"),
+              # her forms in the kinds review (2026-11-27)
+              "skincare": ("creme lal wej",), "electronics": ("2ajhize electroniye",)}
 # The two categories the views make up (prompt.py VIEW_CATEGORIES), as a user may call them.
 VIEW_CATEGORY_WORDS = {"Uncategorized": ("uncategorized", "no category", "without a category", "bala category"),
                        "Tax, discounts & rounding": ("tax", "taxes", "discount", "discounts", "rounding")}

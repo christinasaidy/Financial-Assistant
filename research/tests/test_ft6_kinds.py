@@ -18,7 +18,8 @@ DRAFTS = k.read_drafts() if HAVE_DRAFTS else []
 NOT_QUERIES = {"user has none of the kind": "CLARIFY", "which is better": "CLARIFY", "someone else's": "UNSUPPORTED",
                "prediction": "UNSUPPORTED", "prices in general": "UNSUPPORTED", "pure advice": "UNSUPPORTED"}  # fmt: skip
 # Her not-found forms (her approved question backs), with the user's own word in them.
-NOT_FOUND = (r"^ma la2ayt (.+) bel fwatir, msajal(in)? bi esem tene\?$", r"^ma edert le2e fatoura 3an (.+)$")
+NOT_FOUND = (r"^ma la2ayt (.+) bel fwatir, msajal(in)? bi esem tene\?$", r"^ma edert le2e fatoura 3an (.+)$",
+             r"^I can't find any (.+) on your receipts\. Which items do you mean\?$")
 
 
 @needs_drafts
@@ -57,9 +58,10 @@ def test_a_user_with_none_of_the_kind_is_asked_back_in_her_form():
     for draft in (d for d in DRAFTS if d.reading == "user has none of the kind"):
         text = w.build_gold(draft).removeprefix("CLARIFY: ")
         hit = next((re.match(p, text) for p in NOT_FOUND if re.match(p, text)), None)
-        assert hit and hit.group(1) in draft.question, draft.id
-        words ={"tyeb": "clothes", "dawa": "medicine", "makeup": "makeup", "skincare": "skincare", "tondif": "cleaning",
-                 "electronics": "electronics", "kartasiye": "stationery", "stationery": "stationery"}  # fmt: skip
+        assert hit and (hit.group(1) in draft.question or hit.group(1) == "clothes"), draft.id  # "clothing" in English
+        words = {"tyeb": "clothes", "malebis": "clothes", "clothes": "clothes", "dawa": "medicine", "makeup": "makeup",
+                 "skincare": "skincare", "tondif": "cleaning", "electronics": "electronics", "kartasiye": "stationery",
+                 "stationery": "stationery"}  # fmt: skip
         with pytest.raises(w.DraftError):
             w._items("@" + words[hit.group(1)], w.user_data(draft.user))
 
@@ -150,3 +152,25 @@ def test_the_latest_purchase_of_a_kind():
 def test_the_audit_counts_the_kind_words():
     assert {"dawa", "fweke", "khodra", "makeup", "skincare", "snacks", "kartasiye", "tyeb"} <= set(k.AUDIT_WORDS)
     assert json.dumps(k.SHAPES)  # one builder per question kind
+
+
+@needs_drafts
+def test_her_top_shop_forms_plural_and_singular_on_different_users_and_asked_back_for_every_shape():
+    plural = [d for d in DRAFTS if re.search(r"mn aya ma7alet 3am j(i|ee)b aktar shi", d.question) and d.form == "SQL"]
+    singular = [d for d in DRAFTS if re.search(r"mn aya ma7al aam j(i|ee)b .+ aktar shi$", d.question) and d.form == "SQL"]
+    assert len(plural) >= 4 and len(singular) >= 4
+    assert {w.gold_parts(d.gold)[0] for d in plural} == {"where"}  # every shop, most first, no LIMIT
+    assert {w.gold_parts(d.gold)[0] for d in singular} == {"wheretop"}  # the one shop
+    assert not {d.user for d in plural} & {d.user for d in singular}
+    none = [d for d in DRAFTS if d.reading == "user has none of the kind"]
+    shapes = Counter()
+    for draft in none:
+        text = draft.question.lower()
+        shapes["top"] += bool(re.search(r"aktar shi", text))
+        shapes["latest"] += bool(re.search(r"ekher|last", text))
+        shapes["count"] += bool(re.search(r"kam mar", text))
+        shapes["where"] += bool(re.search(r"mn wen", text))
+        shapes["total"] += bool(re.search(r"aday|adesh", text))
+        shapes["list"] += bool(re.search(r"^shu jebet|^3edele", text))
+    assert all(shapes[s] >= 1 for s in ("top", "latest", "count", "where", "total", "list")), shapes
+    assert shapes["top"] >= 4 and len({d.user for d in none}) >= 8
