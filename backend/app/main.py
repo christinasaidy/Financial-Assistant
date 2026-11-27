@@ -28,6 +28,7 @@ from app.infrastructure.database.connection import create_db_engine
 from app.infrastructure.database.readonly_query_runner import SqlReadOnlyQueryRunner, UnavailableQueryRunner
 from app.infrastructure.database.unit_of_work import SqlUnitOfWorkFactory
 from app.infrastructure.database.user_repository import SqlUserRepository
+from app.infrastructure.database.user_genders import AccountGenders
 from app.infrastructure.extraction.gemini_receipt_extractor import GeminiReceiptExtractor
 from app.infrastructure.extraction.unavailable_receipt_extractor import UnavailableReceiptExtractor
 from app.infrastructure.language_model.openai_compatible_assistant_model import OpenAiCompatibleAssistantModel
@@ -110,6 +111,7 @@ def build_container(
             assistant_today,
             settings.assistant_history_exchanges,
             settings.assistant_history_characters,
+            AccountGenders(SqlUserRepository(engine)),  # the gender sign-up asks (2026-11-27)
         ),
     )
 

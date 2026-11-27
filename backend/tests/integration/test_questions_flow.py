@@ -101,11 +101,11 @@ def client(container):
 def sign_in(client, engine):
     emails: list[str] = []
 
-    def _sign_in() -> tuple[dict[str, str], int]:
+    def _sign_in(gender: str = "male") -> tuple[dict[str, str], int]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
         body = {"email": email, "password": "correct-horse"}
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
+        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": gender}).status_code == 201
         result = client.post("/auth/login", json=body).json()
         return {"Authorization": f"Bearer {result['access_token']}"}, result["user"]["id"]
 
@@ -831,15 +831,15 @@ def test_what_else_need_not_name_the_shop_again(client, model, alice):
 # --- C1 (2026-11-25): the gender is not given, so the man's forms are not shown; a repeated reply is not shown ---
 
 
-def test_a_masculine_question_back_her_forms_know_becomes_her_neutral_form(client, model, alice):
-    headers, _, _ = alice
+def test_a_masculine_question_back_her_forms_know_becomes_her_neutral_form(client, model, sign_in):
+    headers, _ = sign_in("prefer_not_to_say")  # the neutral form is for a user who did not say (2026-11-27)
     model.sql_replies = ["CLARIFY: azdak awal 3 oshhor mn el sene?"]
     answer = ask(client, headers, "adde sarafet bi awal el sene?")
     assert answer["content"] == "awal 3 oshhor mn el sene?" and len(model.sql_prompts) == 1
 
 
-def test_other_masculine_text_is_sent_back_and_then_her_neutral_line_is_shown(client, model, alice):  # items 14, 15
-    headers, _, _ = alice
+def test_other_masculine_text_is_sent_back_and_then_her_neutral_line_is_shown(client, model, sign_in):  # items 14, 15
+    headers, _ = sign_in("prefer_not_to_say")  # the neutral form is for a user who did not say (2026-11-27)
     model.sql_replies = ["REPLY: Meshe el 7al, w enta? Badak tshuf adesh sarafet?", "REPLY: Mnih! w enta?"]
     answer = ask(client, headers, "kifak inta")
     assert "The user's gender is not given" in model.sql_prompts[1] and "not enta, badak" in model.sql_prompts[1]
@@ -959,3 +959,13 @@ def test_a_plain_answer_names_no_screen(client, model, alice):
                                       where="vendor = 'Barbar' AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'")]
     answer = ask(client, headers, "aday sarafet 3and Barbar bi aylul?")
     assert answer["content"] == "Ma la2ayt wala fatoura."
+
+
+def test_the_prompt_states_the_gender_given_at_sign_up(client, model, sign_in):  # 2026-11-27
+    headers, _ = sign_in()  # signs up as male
+    model.sql_replies = ["REPLY: Marhaba! fiye se3dak b shi?"]
+
+    answer = ask(client, headers, "marhaba")
+
+    assert "The user is a man." in model.sql_prompts[0]
+    assert answer["content"] == "Marhaba! fiye se3dak b shi?"  # the man's form is right for him: kept as written

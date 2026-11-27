@@ -72,3 +72,31 @@ def test_a_question_back_may_say_recorded():  # training: "sajalto bi esem tene?
 
     text = "Ma la2ayt ajar, sajalto bi esem tene?"
     assert SqlGlotQueryRules().check_reply("clarify", text, "adesh dafa3et ajar?", ()) == text
+
+
+# --- the user's gender from sign-up (2026-11-27) ---
+
+
+@pytest.mark.parametrize("line, woman", [
+    ("CLARIFY: azdak Pharmacie Mazloum aw Pharmacie Nassar?", "CLARIFY: azdik Pharmacie Mazloum aw Pharmacie Nassar?"),
+    ("REPLY: hahaha, fie se3dak b shi tene?", "REPLY: hahaha, fie se3dik b shi tene?"),
+])  # fmt: skip
+def test_a_known_masculine_line_becomes_her_womans_form(line, woman):
+    assert rc.woman_form(line, FORMS) == woman
+
+
+def test_the_reply_check_follows_the_users_gender():
+    from app.domain.assistant.checks import AppAsks
+    from app.domain.assistant.prompt import Gender
+    from app.infrastructure.sql.query_rules import SqlGlotQueryRules
+
+    rules, asked = SqlGlotQueryRules(), "aday sarafet bel saydaliye?"
+    line = "azdak Pharmacie Mazloum aw Pharmacie Nassar?"
+    assert rules.check_reply("clarify", line, asked, (), Gender.MAN) == line  # right for a man
+    assert rules.check_reply("clarify", line, asked, (), Gender.WOMAN) == "azdik Pharmacie Mazloum aw Pharmacie Nassar?"
+    assert rules.check_reply("clarify", line, asked, (), Gender.NOT_GIVEN) == "Pharmacie Mazloum aw Pharmacie Nassar?"
+    unknown = "badak tshuf adesh sarafet bel saydaliye?"  # masculine, in none of her lines
+    assert rules.check_reply("clarify", unknown, asked, (), Gender.MAN) == unknown
+    for gender in (Gender.WOMAN, Gender.NOT_GIVEN):
+        with pytest.raises(AppAsks):
+            rules.check_reply("clarify", unknown, asked, (), gender)

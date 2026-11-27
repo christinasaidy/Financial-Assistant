@@ -1,6 +1,7 @@
 """Checks on the assistant's own text (a question back or a short reply) before it is shown (C1, approved by the user
 on 2026-11-25, from her fine-tune 5 chat):
-- gender: the app never knows the user's gender yet, so a reply in the man's form is replaced by her approved neutral
+- gender: sign-up asks it (2026-11-27). For a man the man's form is right; for a woman a reply in the man's form
+  becomes her woman's form, and for a user who did not say, her approved neutral
   form when it is one of her reply forms (forms.json, exported from research/dataset/genders.py), and sent back
   once otherwise (in the pod run, 11 of 22 questions back were masculine; in her chat, items 14 and 15). The test
   before it was built: 0 of 1,358 woman and not-given gold rows flagged, 7 of 7 masculine chat texts caught;
@@ -29,31 +30,40 @@ ENGLISH_FALLBACK_CLARIFY = "What do you mean exactly?"
 class ReplyForms:
     pairs: tuple[tuple[re.Pattern, str], ...]  # the man's form as a pattern, and her neutral form
     masculine: frozenset[str]
+    woman_pairs: tuple[tuple[re.Pattern, str], ...] = ()  # the man's form as a pattern, and her woman's form
 
     @classmethod
     def from_dict(cls, data: Mapping) -> "ReplyForms":
         pairs: list[tuple[str, str]] = []
-        _collect(data.get("reply_forms", {}), pairs)
+        woman: list[tuple[str, str]] = []
+        _collect(data.get("reply_forms", {}), pairs, woman)
         masculine = {*data.get("masculine_words", ()), *EXTRA_MASCULINE}
         compiled = tuple((_pattern(man), neutral) for man, neutral in sorted(set(pairs), key=lambda p: -len(p[0])))
-        return cls(compiled, frozenset(masculine))
+        for_woman = tuple((_pattern(man), form) for man, form in sorted(set(woman), key=lambda p: -len(p[0])))
+        return cls(compiled, frozenset(masculine), for_woman)
 
 
-def _collect(node: object, pairs: list[tuple[str, str]]) -> None:
+def _collect(node: object, pairs: list[tuple[str, str]], woman: list[tuple[str, str]] | None = None) -> None:
+    woman = [] if woman is None else woman
     if isinstance(node, dict):
         neutral = node.get("neutral", node.get("not given"))
         if isinstance(node.get("man"), str) and isinstance(neutral, str) and node["man"] != neutral:
             pairs.append((node["man"], neutral))
+        if isinstance(node.get("man"), str) and isinstance(node.get("woman"), str) and node["man"] != node["woman"]:
+            woman.append((node["man"], node["woman"]))
         if "openings" in node and isinstance(node.get("suggestion"), dict):  # "ma la2ayt fatoura bi X, 2asdak Y?"
             suggestion = node["suggestion"]
             for opening in node["openings"]:
                 pairs.append((f"CLARIFY: {opening} {{x}}{suggestion['man']}",
                               f"CLARIFY: {opening} {{x}}{suggestion.get('not given', suggestion.get('neutral'))}"))
+                if isinstance(suggestion.get("woman"), str):
+                    woman.append((f"CLARIFY: {opening} {{x}}{suggestion['man']}",
+                                  f"CLARIFY: {opening} {{x}}{suggestion['woman']}"))
         for value in node.values():
-            _collect(value, pairs)
+            _collect(value, pairs, woman)
     elif isinstance(node, list):
         for value in node:
-            _collect(value, pairs)
+            _collect(value, pairs, woman)
 
 
 def _pattern(template: str) -> re.Pattern:
@@ -63,7 +73,16 @@ def _pattern(template: str) -> re.Pattern:
 
 def neutral_form(line: str, forms: ReplyForms) -> str | None:
     """Her neutral form of a masculine reply line ("CLARIFY: azdak X aw Y?" -> "CLARIFY: X aw Y?"), or None."""
-    for pattern, neutral in forms.pairs:
+    return _matched(line, forms.pairs)
+
+
+def woman_form(line: str, forms: ReplyForms) -> str | None:
+    """Her woman's form of a masculine reply line ("CLARIFY: azdak X aw Y?" -> "CLARIFY: azdik X aw Y?"), or None."""
+    return _matched(line, forms.woman_pairs)
+
+
+def _matched(line: str, pairs: tuple[tuple[re.Pattern, str], ...]) -> str | None:
+    for pattern, neutral in pairs:
         found = pattern.match(line.strip())
         if found:
             return neutral.format(**found.groupdict())

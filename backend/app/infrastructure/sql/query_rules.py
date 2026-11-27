@@ -42,7 +42,7 @@ from app.application.assistant.dtos import QueryResult
 from app.domain.assistant import answer_checks, checks, reply_checks
 from app.domain.assistant.errors import QueryRejected, UnusableReply
 from app.domain.assistant.mentions import Mentions, WordTable
-from app.domain.assistant.prompt import Exchange, UserNames
+from app.domain.assistant.prompt import Exchange, Gender, UserNames
 from app.infrastructure.sql.word_table import load_word_table
 
 # Her reply forms and masculine words (exported from research/dataset/genders.py), for the reply checks (C1).
@@ -156,14 +156,20 @@ class SqlGlotQueryRules:
                     f"receipt_date >= '{latest}' AND receipt_date < '{_next_month(latest)}'"
                 )
 
-    def check_reply(self, form: str, text: str, question: str, history: Sequence[Exchange]) -> str:
-        """The text of a question back or a short reply (domain/assistant/reply_checks.py): a masculine line her
-        forms know becomes her neutral one; any other masculine text, or a reply the same as an earlier one, is sent
-        back (AppReplies / AppAsks: after the repair, the app shows her approved neutral line)."""
+    def check_reply(self, form: str, text: str, question: str, history: Sequence[Exchange],
+                    gender: Gender = Gender.NOT_GIVEN) -> str:  # fmt: skip
+        """The text of a question back or a short reply (domain/assistant/reply_checks.py), for the user's gender
+        (sign-up asks it, 2026-11-27). A man's form is right for a man. For a woman, a masculine line her forms know
+        becomes her woman's form; for a user who did not say, her neutral one. Any other masculine text for a woman or
+        a user who did not say, or a reply the same as an earlier one, is sent back (AppReplies / AppAsks: after the
+        repair, the app shows her approved neutral line)."""
         forms = load_reply_forms()
-        neutral = reply_checks.neutral_form(f"{form.upper()}: {text}", forms)
-        if neutral is not None:
-            text = neutral.split(":", 1)[1].strip()
+        if gender is not Gender.MAN:
+            line = f"{form.upper()}: {text}"
+            other = reply_checks.woman_form(line, forms) if gender is Gender.WOMAN else None
+            other = other or reply_checks.neutral_form(line, forms)
+            if other is not None:
+                text = other.split(":", 1)[1].strip()
         fallback = checks.AppReplies if form == "reply" else checks.AppAsks
         arabizi = checks.is_arabizi(question) or checks.is_arabizi(text)
         line = (reply_checks.FALLBACK_REPLY if arabizi else reply_checks.ENGLISH_FALLBACK_REPLY) if form == "reply"             else (reply_checks.FALLBACK_CLARIFY if arabizi else reply_checks.ENGLISH_FALLBACK_CLARIFY)
@@ -171,7 +177,9 @@ class SqlGlotQueryRules:
         if claimed:  # 2026-11-26: after the repair, the app refuses (pointing to the Scan or Receipts screen)
             raise checks.AppRefuses(f"The assistant cannot add, scan, change or delete receipts, so never say it did "
                                     f"(not {', '.join(claimed)}): reply UNSUPPORTED")  # fmt: skip
-        words = reply_checks.masculine_words(text, forms)
+        words = reply_checks.masculine_words(text, forms) if gender is not Gender.MAN else []
+        if words and gender is Gender.WOMAN:
+            raise fallback(f"The user is a woman: write it in the woman's form (not {', '.join(words)})", line)
         if words:
             raise fallback(f"The user's gender is not given: write it with no 'you' forms (not {', '.join(words)}), "
                            "as the neutral examples do", line)  # fmt: skip

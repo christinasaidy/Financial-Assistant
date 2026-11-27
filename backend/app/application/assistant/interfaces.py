@@ -10,7 +10,7 @@ from app.domain.assistant.conversation import (
     MessageRole,
     Rating,
 )
-from app.domain.assistant.prompt import Exchange, UserNames
+from app.domain.assistant.prompt import Exchange, Gender, UserNames
 
 
 class SqlGuard(Protocol):
@@ -46,9 +46,11 @@ class QueryRules(Protocol):
         """Raise QueryRejected if a question back (CLARIFY) should have been answered: "el saydaliyet" (all the
         user's pharmacies), "el saydaliye" when the user has only one; or asks which pharmacy without naming them."""
 
-    def check_reply(self, form: str, text: str, question: str, history: Sequence[Exchange]) -> str:
-        """The question back or reply as it may be shown (her neutral form of a masculine line); raise AppAsks /
-        AppReplies for other masculine text or a repeated reply."""
+    def check_reply(self, form: str, text: str, question: str, history: Sequence[Exchange],
+                    gender: Gender = Gender.NOT_GIVEN) -> str:  # fmt: skip
+        """The question back or reply as it may be shown, for the user's gender (her woman's or neutral form of a
+        masculine line); raise AppAsks / AppReplies for other wrong-gender text or a repeated reply."""
+
 
     def check_answer(self, text: str, question: str, result: QueryResult, today: date, name_known: bool = False
                      ) -> None:  # fmt: skip
@@ -132,3 +134,8 @@ class FeedbackRepository(Protocol):
         """Create or replace the rating of an assistant answer."""
 
     def clear(self, message_id: int) -> bool: ...
+
+
+class UserGenders(Protocol):
+    def gender_of(self, user_id: int) -> Gender:
+        """The gender the user gave at sign-up, as the prompt states it (NOT_GIVEN for "prefer not to say")."""

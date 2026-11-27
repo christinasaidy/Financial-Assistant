@@ -17,6 +17,7 @@ from app.application.assistant.interfaces import (
     AssistantModel,
     QueryRules,
     ReadOnlyQueryRunner,
+    UserGenders,
     SqlGuard,
 )
 from app.application.shared.unit_of_work import UnitOfWork, UnitOfWorkFactory
@@ -93,8 +94,10 @@ class AssistantService:
         today: Callable[[], date] = date.today,
         history_exchanges: int = DEFAULT_HISTORY_EXCHANGES,
         history_characters: int = DEFAULT_HISTORY_CHARACTERS,
+        genders: UserGenders | None = None,
     ) -> None:
         self._uow = uow
+        self._genders = genders  # sign-up's answer (2026-11-27); None: not given, as the research evaluation runs
         self._guard = guard
         self._runner = runner
         self._rules = rules
@@ -119,10 +122,12 @@ class AssistantService:
                 work.messages.list_for(saved.conversation_id), self._history_exchanges, self._history_characters
             )
             waiting = work.receipts.count_with_status(ReceiptStatus.NEEDS_REVIEW)
-        content, details = self._answer(user_id, question, history, waiting)
+        gender = self._genders.gender_of(user_id) if self._genders is not None else Gender.NOT_GIVEN
+        content, details = self._answer(user_id, question, history, waiting, gender)
         return AskResult(saved.conversation_id, self.save_answer(user_id, saved.conversation_id, content, details))
 
-    def run_question(self, user_id: int, question: str, history: Sequence[Exchange] = ()) -> QuestionOutcome:
+    def run_question(self, user_id: int, question: str, history: Sequence[Exchange] = (),
+                     gender: Gender = Gender.NOT_GIVEN) -> QuestionOutcome:  # fmt: skip
         """The SQL step on its own: the model turns the question into SQL (or asks, refuses or replies), the guard
         and the answering rules check it, and it runs as the read-only role, with one repair. Nothing is saved.
 
@@ -131,7 +136,8 @@ class AssistantService:
         question = clean_question(question)
         names = self.prompt_names(user_id)
         attempts: list[Attempt] = []
-        outcome = self._write_sql(user_id, question, names, list(history), attempts, self.item_categories(user_id))
+        outcome = self._write_sql(user_id, question, names, list(history), attempts, self.item_categories(user_id),
+                                  gender)  # fmt: skip
         return QuestionOutcome(
             result=outcome if isinstance(outcome, QueryResult) else None,
             reply=outcome if isinstance(outcome, answers.ModelReply) else None,
@@ -164,7 +170,7 @@ class AssistantService:
         return found
 
     def _answer(
-        self, user_id: int, question: str, history: list[Exchange], waiting: int
+        self, user_id: int, question: str, history: list[Exchange], waiting: int, gender: Gender = Gender.NOT_GIVEN
     ) -> tuple[str, AnswerDetails]:
         started = time.perf_counter()
         attempts: list[Attempt] = []
@@ -178,15 +184,15 @@ class AssistantService:
             return content, AnswerDetails(kind, attempts=tuple(attempts), duration_ms=duration_ms, **found)
 
         if follow_ups.is_what_else(question):
-            handled = self._what_else(user_id, question, history, attempts)
+            handled = self._what_else(user_id, question, history, attempts, gender)
             if handled is not None:
                 return finished(AnswerKind.ANSWER, handled[0], **handled[1])
         if follow_ups.is_explain_again(question):
-            handled = self._explain_again(user_id, question, history, attempts)
+            handled = self._explain_again(user_id, question, history, attempts, gender)
             if handled is not None:
                 return finished(AnswerKind.ANSWER, handled[0], **handled[1])
         try:
-            outcome = self.run_question(user_id, question, history)
+            outcome = self.run_question(user_id, question, history, gender)
         except ModelUnavailable:
             return finished(AnswerKind.ERROR, for_question(question).not_available)
         attempts.extend(outcome.attempts)
@@ -203,7 +209,7 @@ class AssistantService:
             return finished(AnswerKind.ANSWER, for_question(question).no_matches, sql=result.sql,
                             row_count=len(result.rows))
         receipt_ids = self._sources(user_id, result.sql)
-        text = self._write_answer(question, result, receipt_ids, attempts,
+        text = self._write_answer(question, result, receipt_ids, attempts, gender,
                                   earlier_questions=tuple(e.question for e in history))  # fmt: skip
         found: dict[str, object] = {"sql": result.sql, "receipt_ids": receipt_ids or (), "row_count": len(result.rows)}
         if text is None:  # no answer passed the number check: show the result itself
@@ -212,7 +218,8 @@ class AssistantService:
         return finished(AnswerKind.ANSWER, text, **found)
 
     def _what_else(
-        self, user_id: int, question: str, history: list[Exchange], attempts: list[Attempt]
+        self, user_id: int, question: str, history: list[Exchange], attempts: list[Attempt],
+        gender: Gender = Gender.NOT_GIVEN,
     ) -> tuple[str, dict[str, object]] | None:
         """ "w ghayro? / what else?" straight after a query (C1, 2026-11-25): that query again without its LIMIT, keeping
         only the rows the answers since it have not shown. None when it does not apply (no query before, a total, or
@@ -241,7 +248,7 @@ class AssistantService:
         attempts.append(Attempt(Step.SQL, APP_WRITER, written))
         found: dict[str, object] = {"sql": sql, "row_count": len(rest)}
         rest_result = QueryResult(sql, result.columns, rest, result.truncated and bool(rest))
-        text = self._write_answer(question, rest_result, None, attempts,
+        text = self._write_answer(question, rest_result, None, attempts, gender,
                                   earlier_questions=tuple(e.question for e in history), name_known=True,
                                   nothing_else=not rest)  # fmt: skip
         if text is None and not rest:  # her forms, when the model's sentence fails twice
@@ -254,7 +261,8 @@ class AssistantService:
         return text, found
 
     def _explain_again(
-        self, user_id: int, question: str, history: list[Exchange], attempts: list[Attempt]
+        self, user_id: int, question: str, history: list[Exchange], attempts: list[Attempt],
+        gender: Gender = Gender.NOT_GIVEN,
     ) -> tuple[str, dict[str, object]] | None:
         """ "ma fhemet / shra7le aktar / sorry? / shu ya3ne" straight after an answer (C1, 2026-11-25): its query again,
         and the answer written more simply. None when the turn before was not an answer: the model answers as before."""
@@ -273,7 +281,7 @@ class AssistantService:
             return None
         attempts.append(Attempt(Step.SQL, APP_WRITER, earlier.reply))
         receipt_ids = self._sources(user_id, result.sql)
-        text = self._write_answer(earlier.question, result, receipt_ids, attempts,
+        text = self._write_answer(earlier.question, result, receipt_ids, attempts, gender,
                                   earlier_questions=tuple(e.question for e in history[:-1]), name_known=True,
                                   simpler=(earlier.shown, question))  # fmt: skip
         found: dict[str, object] = {"sql": result.sql, "receipt_ids": receipt_ids or (), "row_count": len(result.rows)}
@@ -284,13 +292,13 @@ class AssistantService:
 
     def _write_sql(
         self, user_id: int, question: str, names: UserNames, history: list[Exchange], attempts: list[Attempt],
-        item_categories: dict[str, str] | None = None,
+        item_categories: dict[str, str] | None = None, gender: Gender = Gender.NOT_GIVEN,
     ) -> QueryResult | answers.ModelReply | None:
         """The query's result, or the model's clarifying question, refusal or reply. None if both attempts failed
         or the model could not be reached (it already waited and retried once by then)."""
         today = self._today()  # one date for the prompt and for CURRENT_DATE, so they can never disagree
-        # Not given until sign-up asks for it (a later branch); the model then replies without gendered "you" forms.
-        prompt = build_prompt(question, names, today, history, gender=Gender.NOT_GIVEN)
+        # Sign-up's answer (2026-11-27): the man's or woman's forms, or no gendered "you" when the user did not say.
+        prompt = build_prompt(question, names, today, history, gender=gender)
         asked = "\n".join([*(exchange.question for exchange in history), question])  # a follow-up keeps its period
         current = prompt
         app_asks: AppAsks | None = None  # check 1 or 3 on the last attempt: then the app asks the user itself
@@ -323,7 +331,7 @@ class AssistantService:
                         self._rules.check_question_back(reply.text, question, history, names)
                     if reply.form in (ReplyForm.CLARIFY, ReplyForm.REPLY):  # gender and repeats (C1)
                         reply = answers.ModelReply(reply.form, self._rules.check_reply(reply.form.value, reply.text,
-                                                                                       question, history))
+                                                                                       question, history, gender))
                     outcome = reply
             except ModelUnavailable:
                 raise
@@ -379,7 +387,7 @@ class AssistantService:
         gender: Gender = Gender.NOT_GIVEN, earlier_questions: Sequence[str] = (),
     ) -> tuple[str | None, tuple[Attempt, ...]]:
         """The answer step on its own, as `ask` runs it (with the same number check and one repair), for the
-        research evaluation; `gender` is the speaker's (the app sends NOT_GIVEN until sign-up asks). Nothing is saved.
+        research evaluation; `gender` is the speaker's (from sign-up in `ask`). Nothing is saved.
         Returns the answer (None if both attempts failed) and the attempts."""
         attempts: list[Attempt] = []
         return self._write_answer(question, result, receipt_ids, attempts, gender, earlier_questions), tuple(attempts)
@@ -401,7 +409,7 @@ class AssistantService:
             None if receipt_ids is None else len(receipt_ids),
             result.truncated,
             today,
-            gender=gender,  # NOT_GIVEN from `ask`, as in the SQL step, until sign-up asks
+            gender=gender,  # sign-up's answer in `ask`, as in the SQL step
             earlier_questions=earlier_questions,  # the chat's earlier questions (her decision, 2026-11-23)
             simpler=simpler,
             nothing_else=nothing_else,
