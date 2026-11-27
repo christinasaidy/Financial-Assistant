@@ -166,10 +166,22 @@ def period_sql(key: str) -> str:
 # --- the SQL builders (the shapes prompt.py teaches and the mix already uses) ---
 
 
+WORD_TABLE = Path(__file__).resolve().parents[2] / "backend" / "app" / "assistant_assets" / "names" / "word_table.json"
+
+
+@cache
+def word_table_kinds() -> dict[str, frozenset[str]]:
+    """Each item's kinds as the app's word table has them (its catalogue group, and her list's kinds: fruits,
+    vegetables, dairy, nuts, coffee), so a kind's items are exactly the ones the app's meaning check asks for."""
+    items = json.loads(WORD_TABLE.read_text(encoding="utf-8"))["items"]
+    return {name: frozenset({entry.get("kind"), *entry.get("kinds", ())} - {None}) for name, entry in items.items()}
+
+
 def _items(arg: str, data: UserData) -> list[str]:
     if arg.startswith("@"):
         kind = arg[1:]
-        found = sorted(name for name in data.items if data.catalogue.item(name).group == kind)
+        table = word_table_kinds()
+        found = sorted(name for name in data.items if kind in table.get(name, frozenset()))  # its groups too
         if not found:
             raise DraftError(f"user {data.user.number} has no items of the kind {kind}")
         return found
@@ -779,7 +791,7 @@ AUDIT_WORDS = (
     "7awele", "de2 la", "tetesel", "totosil", "tosil", "ettesel", "tettesel", "book", "pay", "transfer", "remind", "send",
     "call",
 )  # fmt: skip
-NEVER = ("zawrate", "zawra", "categoryen")  # her rulings of 2026-11-26 (farouj and farrouj are both right)
+NEVER = ("zawrate", "zawra", "categoryen", "defe3t")  # her rulings (farouj / farrouj both right; defe3, not defe3t)
 # Her round-2 rulings (2026-11-26): book = 7jezle / hjezle, pay = dfa3le, call = de2 la / tetesel / totosil / tosil bi,
 # rent = ajar. "can you e7jezle" (q05) she left as it is, so e7jezle is wrong only without it.
 WRONG_REQUEST_FORMS = ("edfa3le", "ehjezle", "ettesel", "tettesel", "ijar")

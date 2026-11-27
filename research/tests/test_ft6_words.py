@@ -270,7 +270,7 @@ def test_her_words_never_come_back_and_no_question_has_a_slash():
         assert not [word for word in w.NEVER if w._has(draft.question, word)], draft.id  # zawrate, zawra, categoryen
         assert "categoryen" not in draft.words, draft.id
         assert "/" not in draft.question, draft.id  # her slashes are alternatives: each on its own line
-    assert w.NEVER == ("zawrate", "zawra", "categoryen")
+    assert w.NEVER == ("zawrate", "zawra", "categoryen", "defe3t")
 
 
 # Her seven forms for the top category (under k05); "rah/ra7" and "jeze2/7essa" each on their own line.
@@ -612,6 +612,11 @@ ANSWERS_REVIEW_EDITS = {
     "ks17": "badde tafasil masroufe el shaher li mara2, kel naw3 la7alo ma3 el majmou3 taba3o",
     "a18": "kam farouj jebet el shaher li ata3?",  # her single-letter form (farrouj is right too; plural frarij)
     "k15b": "aya naw3 akel el kleb jebet ekher marra?",
+    # her answers of 2026-11-27 (the fixer): "defe3", never "defe3t"
+    "ks04": "el shaher li abel el madi, adde defe3 3a kel category?",
+    "ks10": "adde defe3 3a kel category b ekher jem3ten?",
+    "ks22": "el shaher li abel el madi, adde defe3 3a kel naw3 masrouf?",
+    "k19c": "aya naw3 sponge lezem jib?",  # same words, now UNSUPPORTED: buying advice is refused (her, 2026-11-27)
     # "kel naw3 la7alo" is not the most natural (her, 2026-11-26): half of the train ones in her category forms
     "ks11": "farjine masarife hal shaher m2asame 7asab el categories",
     "ks12": "el shaher el madi, adde saraft 3al akel barra, el benzin, w ghayron? badde kel category la7ala",
