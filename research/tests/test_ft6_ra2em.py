@@ -245,3 +245,12 @@ def test_no_reply_text_is_in_train_more_than_twice():
     golds = Counter(c.build_gold(chat.final, chat.user) for chat in CHATS
                     if chat.form == "REPLY" and chat.split == "train")  # fmt: skip
     assert {g: n for g, n in golds.items() if n > 2} == {}
+
+
+@needs_drafts
+def test_tax_and_discount_replies_follow_only_a_receipt_total():
+    """A category or item total holds no tax or discount (category_spending keeps them in their own category), so
+    "with tax / after the discount" is true only after a shop total or the whole total (outside review, 2026-11-28)."""
+    for chat in ra2em():
+        if kind(chat) in (3, 4):
+            assert parts(chat.earlier[0])[0] in ("shop", "total"), chat.id
