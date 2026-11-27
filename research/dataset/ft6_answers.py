@@ -55,8 +55,8 @@ REVIEWED = RAW_DIR / "reviewed.json"
 DATA_DIR = build.DATA_DIR / "ft6"
 REVIEW_FILE = Path(__file__).resolve().parents[2] / "reports" / "ft6_answers_review.md"
 EVALUATION_DATA = w.EVALUATION_DATA
-LOCKED = ("words", "chats", "requests")  # data/ft6/<name>_{train,validation}.jsonl
-KINDS = ("list", "long", "two", "followup", "thin", "empty", "price")
+LOCKED = ("words", "chats", "requests", "ra2em")  # data/ft6/<name>_{train,validation}.jsonl
+KINDS = ("list", "long", "two", "followup", "thin", "empty", "price", "tax")
 LIST_ROWS = (6, 29)  # every row named; 30+ keep her summary forms
 SHORT, LONG_LIMIT = 400, 1200  # characters: one line always; a list of many rows may be longer
 MOST_FORMS = 2  # no sentence form in more than 2 answers
@@ -110,7 +110,9 @@ PICKS: tuple[tuple[str, str], ...] = tuple(
     # batch 2 part B (locked 2026-11-26): the first price against the latest, at one shop and anywhere; the cinema
     # line as printed (the latest ticket, every ticket)
     + _picks("price", "b2-f01 b2-f02 b2-f06 b2-f07 b2-f13 b2-f15 b2-pc03 b2-pc06 b2-pc08 b2-pc14 b2-pc11 b2-wk03 "
-                      "b2-m01 b2-m03 b2-m06 b2-m02 b2-m24 b2-m28 b2-m29"))  # fmt: skip
+                      "b2-m01 b2-m03 b2-m06 b2-m02 b2-m24 b2-m28 b2-m29")
+    # batch 5's tax / discount questions (option a: the 'Tax, discounts & rounding' category, 2026-11-27)
+    + _picks("tax", "ch-x01 ch-x03 ch-x04 ch-x05 ch-x06 ch-x07 ch-x09 ch-x13"))  # fmt: skip
 
 # Her round-1 review (raw/ft6/answers/review_round1_her_edits.md, 2026-11-26) rewrote 17 questions and gave slashed
 # forms and one more variation: batch 1 (ft6_words) took them into its own lines (t02f, t02c, t03d, t11b, t06b, t06c,
@@ -553,6 +555,10 @@ def kind_problems(job: dict, text: str) -> list[str]:
         found += row_problems(job, text)
     if kind == "price":
         found += price_problems(job, text)
+    if kind == "tax":
+        said = [word for word in ("tax", "discount", "rounding") if not re.search(rf"(?i){word}", text)]
+        if said:
+            found.append(f"the number holds tax, discounts and rounding together: say all three (missing {said})")
     return found
 
 

@@ -328,3 +328,11 @@ def test_single_letters_at_least_as_often_as_doubled_ones():
     assert fa.doubled_by_default(jobs, mixed) == []
     assert fa.doubled_by_default(list(JOBS.values()), WRITTEN) == []
     assert not fa.answer_problems(_job("fa-thin-127"), "El shaher li ata3 jebte 3 frarij.")
+
+
+@needs_jobs
+def test_a_tax_or_discount_answer_says_the_number_holds_all_three():
+    job, good = _job("fa-tax-175"), _answer("fa-tax-175")
+    assert not fa.answer_problems(job, good)
+    assert fa.answer_problems(job, "Last month discounts took 15,000 LBP (about $0.17) off your receipts.")
+    assert fa.answer_problems(job, good.replace(" and rounding", ""))
