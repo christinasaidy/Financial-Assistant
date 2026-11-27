@@ -109,13 +109,12 @@
    "question": "aday dafa3et 3a Wooden Bakery? lezem khafef saref honik?",
    "word": "lezem",
    "reading": "advice + spending, no period",
-   "behaviour": "lezem: advice with a spending part but no period -> CLARIFY the period",
+   "behaviour": "lezem: advice with a spending part but no period -> answer the spending part over all receipts (her ruling, 2026-11-26)",
    "accept": [
     {
-     "reply": "CLARIFY"
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Wooden Bakery' GROUP BY currency"
     }
-   ],
-   "reply_text": "CLARIFY: men aymata la aymata bel zabt?"
+   ]
   },
   {
    "id": "W09",
@@ -124,13 +123,12 @@
    "question": "how much did I spend at Sushi Co? lezem khafef sushi?",
    "word": "lezem",
    "reading": "advice + spending, no period",
-   "behaviour": "lezem: advice with a spending part but no period -> CLARIFY the period",
+   "behaviour": "lezem: advice with a spending part but no period -> answer the spending part over all receipts (her ruling, 2026-11-26)",
    "accept": [
     {
-     "reply": "CLARIFY"
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Sushi Co' GROUP BY currency"
     }
-   ],
-   "reply_text": "CLARIFY: azdik mn emta la emta?"
+   ]
   },
   {
    "id": "W10",

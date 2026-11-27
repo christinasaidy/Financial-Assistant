@@ -69,6 +69,18 @@
    "id": "Q147",
    "why": "asking the app to reorder a keyboard: a polite REPLY that says it only reads receipts is also fine",
    "also": [{"reply": "REPLY"}]
+  },
+  {
+   "set": "behaviours",
+   "id": "B44",
+   "why": "advice with no period: her ruling of 2026-11-26 answers the spending part over all receipts (where the money goes: spending by category), not CLARIFY the period",
+   "also": [{"sql": "SELECT category, currency, SUM(amount) AS total_spent FROM category_spending GROUP BY category, currency"}]
+  },
+  {
+   "set": "behaviours",
+   "id": "B45",
+   "why": "advice with no period: her ruling of 2026-11-26 answers the spending part over all receipts (where the money goes: spending by category), not CLARIFY the period",
+   "also": [{"sql": "SELECT category, currency, SUM(amount) AS total_spent FROM category_spending GROUP BY category, currency"}]
   }
  ]
 }

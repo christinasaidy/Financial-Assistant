@@ -24,7 +24,7 @@ REVIEW_FILE = ft5_sets.DATA_DIR.parents[2] / "reports" / "c3_sets_review.md"
 # Each word's spellings (the question must hold one) and its readings, each with the form it must get.
 WORDS = {
     "ma7allet": (r"ma7all?et", {"own shops": "sql", "shops in general": "UNSUPPORTED"}),
-    "lezem": (r"lezem", {"advice + spending part": "sql", "advice + spending, no period": "CLARIFY",
+    "lezem": (r"lezem", {"advice + spending part": "sql", "advice + spending, no period": "sql",  # her ruling, 2026-11-26
                          "pure advice": "UNSUPPORTED"}),
     "benzine": (r"benzine", {"price the user paid": "sql", "prediction": "UNSUPPORTED"}),
     "dekhan": (r"dekhan", {"user has them": "sql", "user has none": "CLARIFY", "someone else's": "UNSUPPORTED"}),
@@ -151,8 +151,8 @@ def test_price_of_one_item_at_one_shop():
 
 def test_advice_clarify_and_names_checks_are_as_ft5():
     for question in READINGS:
-        if entry(question)["reading"] == "advice + spending, no period":
-            assert question.reply_text.startswith("CLARIFY: ")
+        if entry(question)["reading"] == "advice + spending, no period":  # all receipts (her ruling, 2026-11-26)
+            assert question.accept[0].sql and "receipt_date" not in question.accept[0].sql
         assert not question.checks.clarify_names and not question.checks.exact_columns
         assert not question.expect_empty
 

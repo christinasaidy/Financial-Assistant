@@ -316,7 +316,8 @@ def test_leak_check_finds_copies_and_long_shared_runs(tmp_path):
 KEY_FIXES = ft5_sets.load_key_fixes()
 APPROVED_FIXES = {("chats", "C05.1"), ("chats", "C05.2"), ("chats", "C27.1"), ("behaviours", "B26"),
                   ("behaviours", "B32"), ("behaviours", "K19"), ("behaviours", "K01"), ("behaviours", "B47"),
-                  ("chats", "C26.3"), ("chats", "C31.2"), ("old155", "Q147")}  # fmt: skip
+                  ("chats", "C26.3"), ("chats", "C31.2"), ("old155", "Q147"),
+                  ("behaviours", "B44"), ("behaviours", "B45")}  # fmt: skip  # B44/B45: her advice ruling, 2026-11-27
 
 
 def test_key_fixes_are_exactly_the_approved_ones():
