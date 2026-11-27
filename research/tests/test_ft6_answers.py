@@ -192,9 +192,13 @@ def test_two_parts_are_both_answered_in_order_with_their_own_totals():
     assert fa.answer_problems(job, good.replace(", $55.80 bel majmou3", ""))  # the second part's own total
     first, second = good.split(" W mn Spinneys ")
     assert fa.answer_problems(job, f"Mn Spinneys {second.rstrip('.')}. {first}")  # the second part first
-    one = _job("fa-two-042")  # one SELECT: the items and their USD total
+    one = _job("fa-two-042")  # one shop's total and items: the receipts' total ($56.20), not the lines' sum ($41.10)
+    assert fa.part_labels(one) == ["total", "items"]
     assert not fa.answer_problems(one, _answer("fa-two-042"))
-    assert fa.answer_problems(one, _answer("fa-two-042").replace("$41.10 ", ""))
+    assert fa.answer_problems(one, _answer("fa-two-042").replace("$56.20 ", ""))
+    assert fa.answer_problems(one, _answer("fa-two-042").replace("$56.20", "$41.10"))
+    same = _job("fa-two-049")  # the receipts' total is the lines' sum here: saying it is right
+    assert not fa.answer_problems(same, _answer("fa-two-049"))
     count = _job("fa-two-057")
     assert fa.answer_problems(count, _answer("fa-two-057").replace("3 marat ", ""))  # the visits part
 
@@ -342,7 +346,7 @@ def test_a_tax_or_discount_answer_says_the_number_holds_all_three():
 def test_a_number_the_prompt_never_shows_is_refused_and_defe3t_is_ruled_out():
     job, good = _job("fa-two-048"), _answer("fa-two-048")
     assert not fa.answer_problems(job, good)
-    computed = good.replace(", about $9.74", ": 872,000 LBP, about $9.74")  # the LBP total: allowed, never shown
+    computed = good.replace("about $9.83", "about $9.83 (872,000 LBP for the items)")  # the items' LBP total: never shown
     assert any("not in the prompt" in p for p in fa.answer_problems(job, computed))
     assert "defe3 3a kel category" in JOBS["fa-list-003"]["question"]
     assert fa.answer_problems(_job("fa-list-003"), "Defe3t " + _answer("fa-list-003"))

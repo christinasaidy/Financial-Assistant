@@ -451,3 +451,33 @@ def read_q(row):
     from research.dataset.rerender import read_prompt
 
     return read_prompt(row["messages"][0]["content"]).question
+
+
+# --- The shop swap and nicknames (an outside review, 2026-11-28): a shop written in a spelling the swap cannot
+#     replace ("Carefour", her spelling of Carrefour) is not swapped ---
+
+from research.dataset.fixes import near_spellings  # noqa: E402
+
+CARREFOUR = ["Carrefour", "kerfour", "carfour"]  # the catalogue's spellings, which the swap replaces
+
+
+def test_her_carefour_is_a_spelling_the_swap_would_miss():
+    assert near_spellings("ekher mara rehet 3a Carefour, shu ken el total?", CARREFOUR, ["Carrefour", "Spinneys"]) == [
+        "carefour"]
+    assert near_spellings("ekher mara rehet 3a Carrefour?", CARREFOUR, ["Carrefour"]) == []  # a listed spelling
+    assert near_spellings("ekher mara rehet 3a kerfour?", CARREFOUR, ["Carrefour"]) == []
+
+
+@pytest.mark.parametrize("question, spellings, listed", [
+    ("how much defe3 3al deodorant la halla2?", ["Hallab"], ["Hallab"]),  # Arabizi with a digit: until now
+    ("khali 2ale eno Medco a7san", ["Bou Khalil", "boukhalil"], ["Bou Khalil", "Medco"]),  # my uncle, a prefix
+    ("aday ro7t 3al cinema bi Cinema Nasr hal sene?", ["Grand Cinemas"], ["Cinéma Nasr"]),  # a kind word
+    ("adesh dafa3et bel saydaliye hal shaher?", ["Pharmacie Mazloum", "saydaliyet mazloum"], ["Pharmacie Aziz"]),
+    ("ma 3am tefham aalaye, azdi Pharmacie Nasr", ["Pharmacie Nassar"], ["Pharmacie Nasr", "Pharmacie Tohme"]),
+    ("kam zyara 3melet 3a Stories hal shaher?", ["Zara"], ["Zara", "Stories"]),  # short names: never guessed
+    ("shu jebet mn el coops?", ["Coop"], ["Coop"]),
+    ("adesh dafa3et bel saydaliyeh hal shaher?", ["Pharmacie Mazloum", "saydaliyet mazloum"], ["Pharmacie Aziz"]),
+    ("aday sarafet 3and Supermarket Hadad?", ["Supermarket Haddad"], ["Supermarket Hadad"]),  # another listed shop
+])  # fmt: skip
+def test_words_that_only_look_like_a_shop_are_not_taken_for_it(question, spellings, listed):
+    assert near_spellings(question, spellings, listed) == []

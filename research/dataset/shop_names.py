@@ -25,6 +25,7 @@ from app.domain.assistant.prompt import Exchange, UserNames, build_prompt
 
 from research.dataset import build
 from research.dataset import templates as t
+from research.dataset.fixes import near_spellings
 from research.dataset.rerender import UnreadablePrompt, read_prompt
 from research.dataset.users import gender_of
 
@@ -165,7 +166,8 @@ class Swapper:
         reply = row["messages"][1]["content"]
         replies = [reply, *(e.reply for e in parts.history)]
         questions = [parts.question, *(e.question for e in parts.history)]
-        named = [s for s in referenced(replies) if SHOPS[s]["kind"] in PRINTED]
+        named = [s for s in referenced(replies) if SHOPS[s]["kind"] in PRINTED
+                 and not any(near_spellings(q, _spellings(s), parts.names.vendors) for q in questions)]  # a spelling the swap cannot replace: not swapped (2026-11-28)
         swap = [s for s in named if s in ASK_BACK_ONLY]
         if rng.random() < SWAP_SHARE:
             swap = named

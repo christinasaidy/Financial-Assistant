@@ -443,6 +443,9 @@ def period_problems(job: dict, text: str) -> list[str]:
 # --- each kind's rules ---
 
 
+TOTAL_PART, ITEMS_PART = "total", "items"  # batch 2's one-shop "total + items" gold (2026-11-28)
+
+
 def part_labels(job: dict) -> list[str]:
     """A two-part UNION's labels in the question's order (the branches' order in the SQL)."""
     return [m.replace("''", "'") for m in re.findall(r"SELECT '((?:[^']|'')*)' AS part", job["ran_sql"])]
@@ -472,7 +475,8 @@ def _part_said(job: dict, label: str, rows: list, text: str) -> tuple[list[str],
             match = re.search(rf"(?<![\w.,]){n}(?![\w.,])|marra wa7de|martain|martein|once|twice", text, re.IGNORECASE)
             at.append(match.start() if match else -1)
     usd = job["totals"].get(f"amount_usd ({label})")
-    if usd is not None and len(items) > 1 and answers.usd(usd) not in text:
+    receipts_total = TOTAL_PART in part_labels(job) and label != TOTAL_PART  # the total is the receipts' (2026-11-28)
+    if usd is not None and len(items) > 1 and not receipts_total and answers.usd(usd) not in text:
         found.append(f"part {label!r}: its own total {answers.usd(usd)} is not given")
     places = [a for a in at if a is not None and a >= 0]
     return found, min(places) if places else None
@@ -495,6 +499,16 @@ def two_problems(job: dict, text: str) -> list[str]:
         said, at = _part_said(job, label, rows, text)
         found += said
         starts.append((label, at))
+    labels = part_labels(job)
+    if TOTAL_PART in labels and ITEMS_PART in labels:
+        # one shop's total and its items: the total is the receipts' total ("total" part: tax, discounts and receipts
+        # with no lines included), never the items' sum; the gold puts the total first whatever the question's order
+        usd_index = columns.index("amount_usd")
+        items = job["totals"].get(f"amount_usd ({ITEMS_PART})")
+        total = sum(Decimal(str(r[usd_index])) for r in job["rows"] if r[index] == TOTAL_PART and r[usd_index] is not None)
+        if items is not None and answers.usd(items) != answers.usd(total) and answers.usd(items) in text:
+            found.append(f"the total is the receipts' total, not the items' sum {answers.usd(items)}")
+        return found
     if len(starts) == 2 and None not in (starts[0][1], starts[1][1]) and starts[0][1] > starts[1][1]:
         found.append(f"the parts are answered in the question's order: {starts[0][0]} first")
     return found

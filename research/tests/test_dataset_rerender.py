@@ -532,7 +532,7 @@ def test_the_mix_has_no_left_out_gold_and_no_impossible_history():
     for split in ("train", "validation"):
         for line in (mix.DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
             row = json.loads(line)
-            if row["labels"]["kind"] == "answer":
+            if row["labels"]["kind"] == "answer" or row["labels"].get("repair"):  # repair rows: the app's retry prompt
                 continue
             parts = read_prompt(row["messages"][0]["content"])
             assert wrong_gold(parts.question, row["messages"][1]["content"]) is None, parts.question
@@ -680,7 +680,7 @@ def test_in_the_mix_the_two_lines_are_answered_and_no_refused_line_asks_where_th
     for split in ("train", "validation"):
         for line in (DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
             row = _json.loads(line)
-            if row["labels"]["kind"] == "answer":
+            if row["labels"]["kind"] == "answer" or row["labels"].get("repair"):  # repair rows: the app's retry prompt
                 continue
             parts = read_prompt(row["messages"][0]["content"])
             question = parts.question[0].lower() + parts.question[1:]  # the capital stage

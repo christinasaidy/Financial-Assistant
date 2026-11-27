@@ -649,3 +649,71 @@ def spelled(row: dict) -> dict:
 
 
 _ANSWER_QUESTION = re.compile(r"^Question: (.*)$", re.MULTILINE)
+
+
+# - The shop swap (shop_names.Swapper) and nicknames (an outside review, 2026-11-28): s-t-17 asked about "Carefour"
+#   (her spelling of Carrefour, not one the catalogue lists) while the swapped gold filtered "Supermarket Assaf". A shop
+#   is swapped only when no question of the row writes it in a spelling the swap cannot replace: a word of 5 letters
+#   or more close to one of the shop's own words (one letter off up to 6 letters, two for a longer one, the same first
+#   two letters) that is none of its listed spellings, no word of a listed shop, no item word and none of the app's
+#   English or Arabizi words.
+_LETTERS = re.compile(r"[a-z0-9]+")
+_KIND_WORDS = frozenset({"supermarket", "supermarche", "market", "cafe", "café", "pharmacie", "pharmacy", "restaurant",
+                         "snack", "furn", "boulangerie", "station", "boucherie", "patisserie", "pâtisserie", "mini",
+                         "epicerie", "alimentation", "chez", "shop", "the", "el", "and", "bou", "abou", "abi", "cinema",
+                         "cinemas", "saydaliye", "saydaliyet", "saydalie", "dekenet", "dekkenet", "dekkene", "ma7al"})  # fmt: skip
+
+
+def _plain_words(text: str) -> list[str]:
+    import unicodedata
+
+    text = "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
+    return _LETTERS.findall(text)
+
+
+def _distance(a: str, b: str) -> int:
+    previous = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        current = [i]
+        for j, y in enumerate(b, 1):
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (x != y)))
+        previous = current
+    return previous[-1]
+
+
+def near_spellings(text: str, spellings, listed=()) -> list[str]:
+    """The words of `text` that look like a misspelling of the shop (`spellings`: its name and the spellings the swap
+    replaces) but are none of them and no word of a `listed` shop."""
+    known = {w for s in spellings for w in _plain_words(s)}
+    own = {w for w in known if len(w) >= 5 and not _is_kind(w)}
+    others = {w for name in listed for w in _plain_words(name)} | _common_words()
+    found = []
+    for word in _plain_words(text):
+        if len(word) < 5 or word in known or word in others or _is_kind(word) or re.search(r"\d", word):
+            continue  # a word with a digit is Arabizi ("halla2"), never a printed shop name
+        for mine in own:
+            if mine.startswith(word):  # "khali" (my uncle) is no misspelling of "Khalil"
+                continue
+            if word[:2] == mine[:2] and _distance(word, mine) <= (1 if min(len(word), len(mine)) <= 6 else 2):
+                found.append(word)
+                break
+    return found
+
+
+def _is_kind(word: str) -> bool:
+    """A kind of shop (saydaliye, cinema, dekkenet ...): never one shop's name."""
+    return word in _KIND_WORDS
+
+
+def _common_words() -> frozenset[str]:
+    """Words that are never a shop's misspelling: the app's English and Arabizi words and every item's spellings."""
+    global _COMMON
+    if _COMMON is None:
+        from app.domain.assistant import checks
+        from app.infrastructure.sql.word_table import load_word_table
+
+        _COMMON = frozenset(checks._ARABIZI | checks._ENGLISH | load_word_table().item_words())
+    return _COMMON
+
+
+_COMMON = None

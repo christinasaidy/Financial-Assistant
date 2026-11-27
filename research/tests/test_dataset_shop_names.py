@@ -25,7 +25,10 @@ def _row(question: str, reply: str, vendors=None) -> dict:
 
 
 def _mix_rows(split="train"):
-    return [json.loads(line) for line in (mix.DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines()]
+    """The mix's rows the swap can touch: not the second-attempt rows (labels "repair", 2026-11-27), whose prompt is
+    the app's repair prompt and is never swapped."""
+    rows = [json.loads(line) for line in (mix.DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines()]
+    return [row for row in rows if not row["labels"].get("repair")]
 
 
 def test_the_held_out_names_are_never_in_a_training_pool():
