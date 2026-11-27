@@ -92,6 +92,26 @@
     "man": "REPLY: Ba3d el discount: hayda li dafa3et 3al fatoura.",
     "woman": "REPLY: Ba3d el discount: hayda li dafa3te 3al fatoura.",
     "neutral": "REPLY: Ba3d el discount: hayda li ndafa3 3al fatoura."
+   },
+   {
+    "man": "CLARIFY: ya3ne aya shaher aw aya jemaa azdak?",
+    "woman": "CLARIFY: ya3ne aya shaher aw aya jemaa azdik?",
+    "neutral": "CLARIFY: ya3ne aya shaher aw aya jemaa?"
+   },
+   {
+    "man": "CLARIFY: ya3ne aya wa7de azdak: {x} wala {y}?",
+    "woman": "CLARIFY: ya3ne aya wa7de azdik: {x} wala {y}?",
+    "neutral": "CLARIFY: ya3ne aya wa7de: {x} wala {y}?"
+   },
+   {
+    "man": "CLARIFY: ya3ne aya fatra badak ta3eref: shaher m3ayan aw jemaa m3ayane?",
+    "woman": "CLARIFY: ya3ne aya fatra badik ta3erfe: shaher m3ayan aw jemaa m3ayane?",
+    "neutral": "CLARIFY: ya3ne aya fatra: shaher aw jemaa?"
+   },
+   {
+    "man": "CLARIFY: aan aya fatra badak ta3eref: shaher m3ayan aw jemaa m3ayane?",
+    "woman": "CLARIFY: aan aya fatra badik ta3erfe: shaher m3ayan aw jemaa m3ayane?",
+    "neutral": "CLARIFY: yaane aya fatra: shaher aw jemaa?"
    }
   ],
   "SMALLTALK": {
@@ -329,8 +349,8 @@
     "neutral": "CLARIFY: ma fiye 2oul 3an kel {x}, bas fiye shuf wen kenet arkhas bel fwatir. 3an aya {y}?"
    },
    "shops": {
-    "man": "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlak el {y} li rehet 3layon. shu habeb taaref?",
-    "woman": "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlik el {y} li rehte 3layon. shu habe taarfe?",
+    "man": "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlak el {y} li rehet 3alayon. shu habeb taaref?",
+    "woman": "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlik el {y} li rehte 3alayon. shu habe taarfe?",
     "neutral": "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2aren el {y} bel fwatir. shu bel zabt?"
    }
   },
@@ -711,7 +731,8 @@
     "shtret",
     "3elka",
     "kallefetne",
-    "kallefoune"
+    "kallefoune",
+    "defe3t"
    ],
    "months._ALSO_REJECTED": [
     "sarfet",
@@ -726,6 +747,7 @@
    "3elka",
    "baskawit",
    "bekhlas",
+   "defe3t",
    "ekhirin",
    "el 3afu",
    "fetou",
@@ -964,6 +986,18 @@
    {
     "pattern": "(?<!\\w)(ro7t|re7t|rehet|reht|ru7t|rohet) la (?!(?:3and|3end|aand|3andon|3endon|aandon|3endo|3ando|honik|hunik)(?!\\w))",
     "replacement": "\\1 aa "
+   },
+   {
+    "pattern": "(?<!\\w)ijar(?!\\w)",
+    "replacement": "ajar"
+   },
+   {
+    "pattern": "(?<!\\w)hiye(?= aktar (?:\\d+|tlet|arba3|khames|khamst|tnen|tnayn) categories(?!\\w))",
+    "replacement": "hine"
+   },
+   {
+    "pattern": "(?<!\\w)defe3t(?!\\w)",
+    "replacement": "defe3"
    }
   ],
   "single_letters": {

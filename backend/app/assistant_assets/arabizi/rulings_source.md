@@ -204,3 +204,14 @@ App copy corrections (2026-11-26, the invoice design's text): "addeh sraft 3al a
   rounding' category, and the answer always says it holds all three.
 - (2026-11-26) "I felt it was a lot": 7assayto / hassayto / **hasayto / 7asayto** (any); woman **heseto / 7eseto**;
   man **7eso / heso**. Spread them; the gendered ones are the user's own words.
+- (2026-11-27) **"defe3t" is wrong**; the man's form is **defe3** (woman def3a). "Which is best": a brand she
+  bought -> ask back offering the cheaper one; buying advice -> UNSUPPORTED.
+- (2026-11-27) After a period question back, "7ayala / ma btefro2 / msh fer2a (ma3e)" = whatever: answer over all
+  receipts, never ask a third time. Simpler period question back: "ya3ne aya shaher? aw aya jemaa?", "ya3ne hal
+  shaher aw ekher shaher?", "ya3ne aya fatra bel zabt: jemaa, shaher, sene?", man "ya3ne / yaane aya fatra (or aan aya fatra) badak ta3eref: shaher m3ayan
+  aw jemaa m3ayane?" / woman "...badik ta3erfe...". Not "sho azdak" for her "shu azdak": ft6 keeps her words.
+- (2026-11-27) **Never "aya aan fatra"**: it is "ya3ne / yaane aya fatra…" or "aan aya fatra…".
+- (2026-11-28, she is FED UP with this one: "stop defaulting to 3leh… i always fix it and yet its always the
+  default") **"on it / on them": the FULL forms are the main ones** - 3alay / aalay (m), 3alaya / aalaya / 3alayha
+  (f), 3alayon / aalayon (pl). The short forms 3leh / 3leha / 3layon are a rare variant (at most ~1 in 5), NEVER the
+  default. Same lesson as the double letters: never default to one form; check the split before handing over.

@@ -225,8 +225,8 @@ PRICES = {
     "thing": Forms("CLARIFY: ma fiye 2elak 3an kel {x}, bas fiye shuf wen jebta arkhas mn fwatirak. 3an aya {y} badak ta3ref?",
                    "CLARIFY: ma fiye 2elik 3an kel {x}, bas fiye shuf wen jebta arkhas mn fwatirik. 3an aya {y} badik ta3rfe?",
                    "CLARIFY: ma fiye 2oul 3an kel {x}, bas fiye shuf wen kenet arkhas bel fwatir. 3an aya {y}?"),
-    "shops": Forms("CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlak el {y} li rehet 3layon. shu habeb taaref?",
-                   "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlik el {y} li rehte 3layon. shu habe taarfe?",
+    "shops": Forms("CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlak el {y} li rehet 3alayon. shu habeb taaref?",
+                   "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlik el {y} li rehte 3alayon. shu habe taarfe?",
                    "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2aren el {y} bel fwatir. shu bel zabt?"),
 }  # fmt: skip
 
@@ -483,7 +483,9 @@ _ALL_FORMS = (*FORMS, *SMALLTALK.values(), *(forms for group in DECIDING.values(
 # Stored replies whose man's form was changed after they were written: the old text still finds its new forms.
 RETIRED = {"REPLY: Ma3ak 7a2, kel shi sar ghale! Badak tshuf 3a shu ra7 aktar shi masari?": SMALLTALK[27],
            # "Es2alne" is wrong, it is "s2alne" (her ruling, 2026-11-26)
-           "REPLY: Es2alne 3an fawatirak: el majmou3, el categories, el ma7allet w el as3ar.": SMALLTALK[21]}
+           "REPLY: Es2alne 3an fawatirak: el majmou3, el categories, el ma7allet w el as3ar.": SMALLTALK[21],
+           # the full form is the main one: "3alayon", not "3layon" (her ruling, 2026-11-28)
+           "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlak el {y} li rehet 3layon. shu habeb taaref?": PRICES["shops"]}
 _PATTERNS = (*((_pattern(forms.man), forms) for forms in _ALL_FORMS),
              *((_pattern(old), forms) for old, forms in RETIRED.items()))
 

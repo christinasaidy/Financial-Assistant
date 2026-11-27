@@ -409,3 +409,45 @@ def test_the_place_fix_reaches_older_rows_through_spelled_but_never_her_ft6_word
     assert "3and Furn Assaf" in spelled(row)["messages"][0]["content"]
     hers = {**row, "labels": {**row["labels"], "spec": "ft6-x01"}}
     assert spelled(hers) is hers
+
+
+# --- "On it / on them": the full forms are the main ones (her ruling of 2026-11-28) ---
+
+from research.dataset.fixes import ON_IT, spread_on_it  # noqa: E402
+
+FULL = {"3leh": {"3alay", "aalay"}, "3leha": {"3alaya", "aalaya", "3alayha"},  # her ruling, word for word
+        "3layon": {"3alayon", "aalayon"}}
+
+
+@pytest.mark.parametrize("short", ["3leh", "3leha", "3layon"])
+def test_a_short_form_stays_in_at_most_about_1_in_5_and_the_rest_take_her_full_forms(short):
+    questions = [f"aday dafa3et {short} {n} hal shaher?" for n in range(500)]
+    fixed = [spread_on_it(q) for q in questions]
+    kept = sum(f == q for f, q in zip(fixed, questions)) / len(questions)
+    assert 0.1 <= kept <= 0.25
+    used = {f.split()[2] for f, q in zip(fixed, questions) if f != q}
+    assert used == FULL[short]  # every full form of her ruling, nothing else
+    assert [spread_on_it(f) for f in fixed] == fixed  # stable
+
+
+def test_replies_and_answers_get_it_too_but_never_a_query_or_a_name():
+    replies = [spread_on_it(f"Dafa3te $5 3leh {n}.", f"q {n}", reply=True) for n in range(300)]
+    assert sum(" 3leh " in r for r in replies) / len(replies) <= 0.25
+    assert spread_on_it("SELECT '3leh' FROM purchases", reply=True) == "SELECT '3leh' FROM purchases"
+    for n in range(50):  # a listed name is never respelled, whatever the pick
+        named = f"aday sarafet {n} 3and 3layon Cafe?"
+        assert spread_on_it(named, names=("3layon Cafe",)) == named
+    assert spread_on_it("aday dafa3et 3alay hal shaher?") == "aday dafa3et 3alay hal shaher?"  # already full
+
+
+def test_her_ft6_lines_get_the_full_forms_through_spelled():
+    rows = [decision_row(f"aday def3a 3layon {n} hal shaher?", "SELECT 1", spec=f"ft6-x{n}") for n in range(100)]
+    asked = [read_q(spelled(r)) for r in rows]
+    assert sum(" 3layon " in q for q in asked) <= 25 and all(" 3layon " in q or " 3alayon " in q or " aalayon " in q
+                                                             for q in asked)
+
+
+def read_q(row):
+    from research.dataset.rerender import read_prompt
+
+    return read_prompt(row["messages"][0]["content"]).question

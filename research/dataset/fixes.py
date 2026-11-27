@@ -490,16 +490,45 @@ def _respelled(text: str, word: re.Pattern, spelling: str, names) -> str:
     return word.sub(one, text)
 
 
+# - "On it / on them" (her ruling of 2026-11-28, "fed up with this one"): the FULL forms are the main ones, 3alay /
+#   aalay (m), 3alaya / aalaya / 3alayha (f), 3alayon / aalayon (pl); the short 3leh / 3leha / 3layon are a rare
+#   variant, at most about 1 in 5. A short form stays in 2 of 10 of the texts that write it (a hash of the text with
+#   every form of the group read as the short one, so the pick is stable); the others take one of the full forms, by
+#   the same hash. Questions, replies and answer sentences, her ft6 lines too; never a query or a listed name.
+ON_IT = (("3leh", ("3alay", "aalay")), ("3leha", ("3alaya", "aalaya", "3alayha")), ("3layon", ("3alayon", "aalayon")))
+SHORT_KEPT = 2  # in 10
+_SHORT_ON_IT = {short: re.compile(rf"(?<![\w-]){short}(?![\w-])", re.IGNORECASE) for short, _ in ON_IT}
+_FULL_ON_IT = re.compile(r"(?<![\w-])(" + "|".join(sorted({f for _, full in ON_IT for f in full}, key=len, reverse=True))
+                         + r")(?![\w-])", re.IGNORECASE)  # fmt: skip
+_AS_SHORT = {f: short for short, full in ON_IT for f in full}
+
+
+def spread_on_it(text: str, context: str = "", names=(), reply: bool = False) -> str:
+    """`text` with each short "on it" form kept in about 2 of 10 texts and a full form in the others."""
+    if text.startswith(("SELECT", "WITH")) or not any(word.search(text) for word in _SHORT_ON_IT.values()):
+        return text
+    key = _FULL_ON_IT.sub(lambda m: _AS_SHORT[m.group(1).lower()], _spelling_key(context + "\n" + text if reply else text))
+    for short, full in ON_IT:
+        if not _SHORT_ON_IT[short].search(text):
+            continue
+        pick = int(hashlib.sha256(f"on-it/{short}/{key}".encode("utf-8")).hexdigest(), 16)
+        if pick % 10 < SHORT_KEPT:
+            continue
+        text = _respelled(text, _SHORT_ON_IT[short], full[pick // 10 % len(full)], names)
+    return text
+
+
 def spread_letters(text: str, context: str = "", names=(), reply: bool = False) -> str:
     """`text` (a question, or with reply=True a reply or answer sentence; `context` is its question) with the listed
-    doubled words single in their share of the texts."""
+    doubled words single in their share of the texts, and the short "on it" forms rare (spread_on_it, 2026-11-28).
+    The double-letter picks read the text as it came, so they are the same as before the "on it" spread."""
     if text.startswith(("SELECT", "WITH")):
         return text
     key = _spelling_key(context + "\n" + text if reply else text)
     for double, single, in_questions, in_replies in LETTER_SPREAD:
         if _LETTER_WORDS[double].search(text) and _picked(f"letters/{double}", key, in_replies if reply else in_questions):
             text = _respelled(text, _LETTER_WORDS[double], single, names)
-    return text
+    return spread_on_it(text, context, names, reply)
 
 
 def spread_shops_word(question: str, names=()) -> str:
