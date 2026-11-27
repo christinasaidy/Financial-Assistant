@@ -169,7 +169,7 @@ PERIOD_CUES = {
     "lm": r"el shaher el madi|el shaher li mara2|el shaher li ata3|ekher shaher|last month",
     "tw": r"hal jem3a|hal jemaa|hay el jem3a|this week",
     "lw": r"el jem3a li mar2it|el jemaa li mar2it|el jemaa el madye|el jem3a el madye|ekher jemaa|last week",
-    "yr": r"hal sene|me?n awal el sene|this year|hay el sene|haydi seni",
+    "yr": r"hal sene|me?n awal el sene|this year|hay el sene|haydi seni|hayde l sene",
     "l3m": r"ekher tlet (shhour|eshor|eshhor|oshhor|oshor)|ekher 3 shhour|last (3|three) months",
     "l2w": r"(ekher|el) jem?e?3t(ein|ain|en)|jem?e?3t(ein|ain|en) el ekhrin",
     "ly": r"el sene el madye|el sene li mar2it|last year|haydik el sene",
@@ -341,8 +341,8 @@ def test_the_review_file_shows_only_the_lines_she_has_not_approved(tmp_path):
     kept = set(closing.split("\n\n", 2)[1].split(", "))
     approved = r.locked(DRAFTS)
     # parts 1-4 (her three rounds) and part 5 (her top-N round), but the lines still waiting for her
-    assert approved == {d.id for d in DRAFTS if d.part in LOCKED_PARTS or d.part == "topn"} - TOPN_WAITING
-    assert not approved & {d.id for d in mine("topn2")}  # part 6 waits for her review
+    assert approved == {d.id for d in DRAFTS if d.part in LOCKED_PARTS or d.part in ("topn", "topn2")} - TOPN_WAITING
+    assert {d.id for d in mine("topn2")} <= approved  # part 6: her round 1 (2026-11-28)
     for draft in DRAFTS:
         if draft.id in approved:
             assert draft.id in kept and f"`{draft.id}`" not in flagged + new, draft.id
@@ -869,6 +869,7 @@ TOPN2_SHAPES = {
     "lastshop": "SELECT receipt_date, vendor, currency, total, total_usd FROM receipts WHERE receipt_id IN (SELECT receipt_id "
                 "FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding')",
     "topitems": "SELECT item_name, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE ",
+    "topreceipts": "SELECT receipt_date, vendor, currency, total, total_usd FROM receipts WHERE ",  # her "top 5 daf3at"
 }  # fmt: skip
 
 
@@ -879,18 +880,19 @@ def test_her_shop_and_item_shapes_have_one_query_each():
     languages = Counter(d.language for d in lines)
     assert languages["ar"] > len(lines) / 2 and languages["mix"] >= 2 and languages["en"] >= 2, languages
     kinds = Counter(w.gold_parts(d.gold)[0] for d in lines)
-    assert all(kinds[k] >= 3 for k in TOPN2_SHAPES), kinds
+    assert all(kinds[k] >= 3 for k in TOPN2_SHAPES if k != "topreceipts"), kinds
     for draft in lines:
         kind = w.gold_parts(draft.gold)[0]
         sql = gold_of(draft)
         assert sql.startswith(TOPN2_SHAPES[kind]), draft.id
-        assert (kind == "topitems") == sql.endswith("LIMIT 5"), draft.id
+        assert (kind in ("topitems", "topreceipts")) == sql.endswith("LIMIT 5"), draft.id
         if kind == "lastshop":
             assert sql.endswith("ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1"), draft.id
     her = {"sh01": "aya ma7al rehet 3alay lyom men sene", "sh05": "shu jebet metel el yom mn sene",
            "sh08": "3and min dafa3et mberha", "sh11": "aya ma7al rehet 3alay mn jeme3tain",
-           "sh14": "2ekher ma7al rehet 3alay w adesh dafa3et", "sh17": "top 5 ghrad men hay el sene",
-           "sh18": "top 5 items men hay el sene"}  # fmt: skip
+           "sh14": "2ekher ma7al rehet 3alay w shu dafa3et", "sh17": "top 5 ghrad men hay el sene",
+           "sh18": "top 5 items men hay el sene", "sh03": "aya ma7alet rehet 3alayon metl lyom men sene?",
+           "sh21": "top 5 purchases men hay el sene", "sh22": "top 5 daf3at hayde l sene"}  # fmt: skip
     by_id = {d.id: d for d in DRAFTS}
     assert all(by_id[i].question == q for i, q in her.items())
 
@@ -905,3 +907,19 @@ def test_on_it_is_mostly_the_full_form_her_hard_rule():
     short = sum(len(re.findall(SHORT_ON_IT, d.question.lower())) for d in DRAFTS)
     assert short * 5 <= full + short, (short, full)  # the short forms at most 1 in 5 (2026-11-28)
     assert not [d.id for d in mine("topn2") if re.search(SHORT_ON_IT, d.question.lower())]
+
+
+def test_the_part_6_builders_and_its_tie_check():
+    data = w.user_data(37)
+    year = "receipt_date >= date_trunc('year', CURRENT_DATE)"
+    assert r.b_topitems("5", year, "", data) == (
+        "SELECT item_name, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE "
+        f"{year} GROUP BY item_name ORDER BY total_spent_usd DESC LIMIT 5")
+    assert r.b_topitems("2", "", "", data).endswith("ORDER BY total_spent_usd DESC LIMIT 2")
+    last = r.b_lastshop("", "", "", data)
+    assert f"WHERE {w._not_bills(data)})" in last and last.endswith("ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")
+    assert f"{w._not_bills(data)}) AND {year} ORDER BY" in r.b_lastshop("", year, "", data)  # a period is kept
+    found = {"passed": True, "problems": []}
+    shops = r.Draft("x", "topn2", "top N items", "-", 37, "ar", "topitems;5;yr", "q")
+    r.check_ties(found, shops, lambda sql: "LIMIT 5 cuts a tie or has one inside: ranks []", "SELECT 1")
+    assert found["tie_checked"] and not found["passed"]  # part 6 is checked for ties too
