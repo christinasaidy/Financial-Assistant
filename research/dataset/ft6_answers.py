@@ -47,6 +47,7 @@ from pathlib import Path
 
 from research.dataset import answers, answers_build, build
 from research.dataset import ft6_words as w
+from research.dataset.fixes import fixed_question
 
 RAW_DIR = build.RAW_DIR / "ft6" / "answers"
 JOBS_FILE = RAW_DIR / "jobs.jsonl"
@@ -63,7 +64,7 @@ MOST_FORMS = 2  # no sentence form in more than 2 answers
 COPY_RATIO = 0.85  # an answer this close to a test-set reference answer is a copy
 NEVER = (*w.NEVER, "em7e", "tfe7", "7otle", "ghili", "sraft", "sarfet", "li fet", "li fetou", "shaher shaher",
          "jem3at", "ba2it el jem3a", "estanna", "bel fwatirak", "bel fwatirik", "tyeb", "djeje", "el3ab", "ekhe",
-         "kallefetne", "kallefoune", "ya allah shu ktir")  # fmt: skip
+         "kallefetne", "kallefoune", "ya allah shu ktir", "defe3t")  # fmt: skip  defe3t: it is defe3 (her, 2026-11-27)
 # Not ruled out: farrouj (her correction, 2026-11-26: farouj and farrouj are both right, frarij the plural; she objects
 # to double letters by default). Single letters at least as often as doubled ones: double_letter_problems.
 
@@ -188,9 +189,11 @@ def plan(picks=None) -> list[dict]:
     jobs = []
     for index, (kind, source) in enumerate(picks, 1):
         try:
-            jobs.append(source_job(kind, source, index))
+            job = source_job(kind, source, index)
         except SourceGone:
             continue  # its batch dropped the line (left_out() names it); the other job ids stay as they were
+        job["question"] = fixed_question(job["question"])  # as the mix shows it (mix.with_fixed_question): defe3t -> defe3
+        jobs.append(job)
     seen = Counter((j["user"], j["question"]) for j in jobs)
     if twice := [key for key, n in seen.items() if n > 1]:
         raise AnswersError(f"a question asked twice of one user: {twice[:3]}")
@@ -684,6 +687,10 @@ def answer_problems(job: dict, text: str) -> list[str]:
     except UnusableReply as error:
         if str(error) not in " ".join(found):
             found.append(f"the app: {error}")
+    try:  # the model sees only the prompt: a number the app allows (an LBP column total) but the prompt never shows
+        app_answers.check_numbers(text, app_answers.numbers_in(job["prompt"]), "the prompt")  # would be computed
+    except UnusableReply as error:
+        found.append(str(error))
     if rules.fix_answer(text, result, today) != text:
         found.append('the app would change its place words ("3al / la <shop>" -> "3and <shop>")')
     if bad := [word for word in NEVER if w._has(text, word)]:

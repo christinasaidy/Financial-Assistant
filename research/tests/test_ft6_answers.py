@@ -106,12 +106,14 @@ def test_every_written_answer_passes_the_checks():
 
 @needs_jobs
 def test_her_round_1_is_applied_and_each_question_is_its_source_line():
+    from research.dataset.fixes import fixed_question
     from research.dataset.rerender import read_prompt
 
     for job in JOBS.values():  # batch 1 took her round-1 wording: the answer prompt asks its line's question
         if job["file"] != "stored":
             line = fa.locked_lines()[job["spec"]]
-            assert job["question"] == read_prompt(line["messages"][0]["content"]).question
+            # word for word, with the question fixes the mix applies to every question (defe3t -> defe3, 2026-11-27)
+            assert job["question"] == fixed_question(read_prompt(line["messages"][0]["content"]).question)
             assert job["language"] == line["labels"]["language"]
     for job_id, spec in (("fa-list-025", "ft6-t02f"), ("fa-list-037", "ft6-t02c"), ("fa-list-036", "ft6-t03d"),
                          ("fa-list-146", "ft6-t11b"), ("fa-list-147", "ft6-t06c"), ("fa-list-148", "ft6-t06b"),
@@ -336,3 +338,13 @@ def test_a_tax_or_discount_answer_says_the_number_holds_all_three():
     assert not fa.answer_problems(job, good)
     assert fa.answer_problems(job, "Last month discounts took 15,000 LBP (about $0.17) off your receipts.")
     assert fa.answer_problems(job, good.replace(" and rounding", ""))
+
+
+@needs_jobs
+def test_a_number_the_prompt_never_shows_is_refused_and_defe3t_is_ruled_out():
+    job, good = _job("fa-two-048"), _answer("fa-two-048")
+    assert not fa.answer_problems(job, good)
+    computed = good.replace(", about $9.74", ": 872,000 LBP, about $9.74")  # the LBP total: allowed, never shown
+    assert any("not in the prompt" in p for p in fa.answer_problems(job, computed))
+    assert "defe3 3a kel category" in JOBS["fa-list-003"]["question"]
+    assert fa.answer_problems(_job("fa-list-003"), "Defe3t " + _answer("fa-list-003"))

@@ -97,7 +97,9 @@ def with_fixed_question(answer: dict) -> dict:
     """An answer example as written, but its question with the approved question fixes (fixes.fixed_question), as
     every rebuilt question has them (2026-11-22), and "3and <shop>" in its sentence, never "3al / la" (2026-11-25)."""
     prompt = answer["messages"][0]["content"]
-    fixed = _QUESTION_LINE.sub(lambda m: "Question: " + fixed_question(m.group(1)), prompt)
+    # Fine-tune 6's answers ask her reviewed questions word for word, as their batch lines do (2026-11-27).
+    own = answer.get("labels", {}).get("spec", "").startswith("ft6-")
+    fixed = prompt if own else _QUESTION_LINE.sub(lambda m: "Question: " + fixed_question(m.group(1)), prompt)
     sentence = answer_place_words(answer["messages"][1]["content"])
     if fixed == prompt and sentence == answer["messages"][1]["content"]:
         return answer
