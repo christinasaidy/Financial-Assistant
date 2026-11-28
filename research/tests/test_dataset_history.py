@@ -364,7 +364,7 @@ def test_arabizi_questions_get_history_on_all_but_one_version_and_keep_one_witho
     for line in (mix.DATA_DIR / "mix" / "train.jsonl").read_text(encoding="utf-8").splitlines():
         row = json.loads(line)
         labels = row["labels"]
-        if labels["kind"] == "answer" or not labels.get("spec") or labels.get("chat"):
+        if labels["kind"] == "answer" or labels.get("repair") or not labels.get("spec") or labels.get("chat"):
             continue  # written chats come with their own history; the limit is for questions the builder gives it to
         versions[labels["spec"]] += 1
         if labels.get("history_role") == "independent" and labels.get("history_specs"):
@@ -384,7 +384,7 @@ def test_arabizi_history_share_rose_and_the_gap_to_english_closed():
     counts, with_history = Counter(), Counter()
     for line in (mix.DATA_DIR / "mix" / "train.jsonl").read_text(encoding="utf-8").splitlines():
         row = json.loads(line)
-        if row["labels"]["kind"] == "answer":
+        if row["labels"]["kind"] == "answer" or row["labels"].get("repair"):
             continue
         group = "english" if row["labels"]["language"] == "english" else "arabizi"
         counts[group] += 1

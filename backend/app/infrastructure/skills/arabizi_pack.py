@@ -22,7 +22,7 @@ from app.domain.assistant.arabizi import ArabiziWords
 
 PACK_DIR = Path(__file__).resolve().parents[2] / "assistant_assets" / "arabizi"
 FILES = ("VERSION", "style_guide.md", "forms.json", "examples.jsonl")
-EXPECTED_FINGERPRINT = "b2737227ebfea01ba92579748fdfc22fb57de16b95ded44ead523055c507f265"  # pack of 2026-11-28: her rulings to date, generated (--check clean)
+EXPECTED_FINGERPRINT = "e5f61dddfb33be9190a6ed32e603f816257b75be191ad35ee9568bb1eef0755e"  # pack of 2026-11-28: her rulings to date, generated (--check clean)
 
 _INTRO = """These are the rulings of the app's owner, the native Lebanese Arabizi speaker, exported from tables she
 approved. Follow them for every Arabizi or mixed reply. Do not invent, extend or "correct" Arabizi beyond them; never

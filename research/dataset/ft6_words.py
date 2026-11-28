@@ -746,7 +746,7 @@ def mix_questions(path: Path = MIX_TRAIN) -> list[tuple[str, str]]:
     with path.open(encoding="utf-8") as lines:
         for line in lines:
             row = json.loads(line)
-            if row["labels"].get("kind") == "answer":
+            if row["labels"].get("kind") == "answer" or row["labels"].get("repair"):  # repair rows: the app's retry
                 continue
             found.append((read_prompt(row["messages"][0]["content"]).question, answer_form(row["messages"][-1]["content"])))
     return found
