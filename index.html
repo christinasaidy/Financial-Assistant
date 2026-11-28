@@ -3,8 +3,9 @@
   DEV ONLY: Entra sign-in "return to app" page for Expo Go on Android.
   Chrome blocks the exp:// redirect when it isn't triggered by a tap, so Entra
   redirects here and the user taps the button to go back to Expo Go.
-  The app puts its return URL in `state` as "<random>.<base64url(returnUrl)>".
-  This page only sees the one-time code, which is useless without the app's PKCE verifier.
+  The app puts its return URL in `state` as "<random>.<base64url(returnUrl)>". It must be one of ALLOWED below.
+  Never widen that to a pattern: anyone can start their own sign-in (with their own PKCE verifier), point `state`
+  at their own app, and receive the code of whoever taps the button. PKCE does not protect against that.
   Remove this redirect URI from the app registration before production.
 -->
 <html lang="en">
@@ -32,7 +33,8 @@
   <p id="debug" style="font-size: 12px; opacity: 0.7; word-break: break-all;"></p>
   <script>
     (function () {
-      var ALLOWED = /^(exp|exps|fatourati):\/\//;
+      // The exact Expo Go addresses of the developer's own networks. Add a new one here when the IP changes.
+      var ALLOWED = ['198', '179', '2', '3'].map(function (n) { return 'exp://192.168.1.' + n + ':8081/--/auth'; });
       var query = location.search || (location.hash ? '?' + location.hash.slice(1) : '');
       var params = new URLSearchParams(query);
       var message = document.getElementById('message');
@@ -50,7 +52,7 @@
       }
 
       var returnUrl = decodeReturnUrl(params.get('state'));
-      if (!returnUrl || !ALLOWED.test(returnUrl)) {
+      if (!returnUrl || ALLOWED.indexOf(returnUrl) < 0) {
         message.textContent = 'This page only works when opened from the Fatourati sign-in.';
         message.className = 'error';
         return;
