@@ -36,7 +36,10 @@ from app.infrastructure.database.user_repository import SqlUserRepository
 from app.infrastructure.extraction.gemini_receipt_extractor import GeminiReceiptExtractor
 from app.infrastructure.extraction.unavailable_receipt_extractor import UnavailableReceiptExtractor
 from app.infrastructure.language_model.anthropic_chat_model import AnthropicChatModel
-from app.infrastructure.language_model.openai_compatible_assistant_model import OpenAiCompatibleAssistantModel
+from app.infrastructure.language_model.openai_compatible_assistant_model import (
+    OpenAiCompatibleAssistantModel,
+    not_as_trained,
+)
 from app.infrastructure.language_model.unavailable_assistant_model import UnavailableAssistantModel
 from app.infrastructure.security.password_hasher import Argon2PasswordHasher
 from app.infrastructure.skills.arabizi_pack import ArabiziPackUnavailable, load_arabizi_pack
@@ -77,6 +80,10 @@ def build_container(
         )
 
     if assistant_model is None:
+        # A served fine-tune is only ever asked as it was trained: thinking off, replies capped (2026-11-28).
+        problem = not_as_trained(settings.assistant_base_url, settings.assistant_thinking, settings.assistant_max_tokens)
+        if problem:
+            raise RuntimeError(f"{problem} (see backend/.env.example)")
         api_key = settings.assistant_api_key or settings.gemini_api_key
         assistant_model = (
             OpenAiCompatibleAssistantModel(

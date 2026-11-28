@@ -13,6 +13,31 @@ RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 DEFAULT_WAIT = 2.0  # seconds before the one retry
 DEFAULT_TIMEOUT = 60.0  # seconds per call, like the receipt reader (Gemini often takes 15-20 s)
 
+# Where the fine-tune is served: this machine or a RunPod pod (vLLM). Everything else is a hosted model.
+SELF_SERVED_HOSTS = ("localhost", "127.0.0.1", "0.0.0.0")
+SELF_SERVED_DOMAINS = (".runpod.net", ".runpod.io")
+
+
+def not_as_trained(base_url: str, thinking: bool | None, max_tokens: int | None) -> str | None:
+    """Why a self-served model would not be asked the way the fine-tune was trained, or None when it would be (or
+    the model is a hosted one, which takes its own defaults).
+
+    The fine-tune is trained with thinking off, and Qwen on vLLM thinks unless told not to; with no reply cap a reply
+    stuck repeating itself runs to the timeout. The test runner always set both; the app only did when the two
+    settings were filled in, so a served fine-tune could be asked differently from how it was trained and tested
+    (found 2026-11-28)."""
+    host = httpx.URL(base_url).host
+    if host not in SELF_SERVED_HOSTS and not host.endswith(SELF_SERVED_DOMAINS):
+        return None
+    missing = []
+    if thinking is not False:
+        missing.append("ASSISTANT_THINKING=false")
+    if max_tokens is None:
+        missing.append("ASSISTANT_MAX_TOKENS (768 for the fine-tune)")
+    if not missing:
+        return None
+    return f"The assistant model at {host} is self-served, so it needs " + " and ".join(missing)
+
 
 class OpenAiCompatibleAssistantModel:
     """The assistant's language model through the OpenAI-compatible chat API, which both Gemini (during

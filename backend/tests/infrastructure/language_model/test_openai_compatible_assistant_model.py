@@ -152,3 +152,47 @@ def test_the_reply_cap_setting_treats_empty_as_unset(value, expected, monkeypatc
 
     monkeypatch.setenv("ASSISTANT_MAX_TOKENS", value)
     assert Settings().assistant_max_tokens == expected
+
+
+@pytest.mark.parametrize("url", ["http://localhost:8000/v1", "http://127.0.0.1:8000/v1",
+                                 "https://abc123-8000.proxy.runpod.net/v1"])  # fmt: skip
+@pytest.mark.parametrize(("thinking", "max_tokens", "named"), [
+    (None, 768, ["ASSISTANT_THINKING=false"]),  # unset: Qwen on vLLM then thinks, which training never had
+    (True, 768, ["ASSISTANT_THINKING=false"]),
+    (False, None, ["ASSISTANT_MAX_TOKENS"]),
+    (None, None, ["ASSISTANT_THINKING=false", "ASSISTANT_MAX_TOKENS"]),
+])  # fmt: skip
+def test_a_self_served_model_must_be_asked_as_the_fine_tune_was_trained(url, thinking, max_tokens, named):
+    from app.infrastructure.language_model.openai_compatible_assistant_model import not_as_trained
+
+    problem = not_as_trained(url, thinking, max_tokens)
+    assert problem is not None and all(name in problem for name in named)
+    assert ("ASSISTANT_MAX_TOKENS" in problem) == (max_tokens is None)
+    assert ("ASSISTANT_THINKING" in problem) == (thinking is not False)
+
+
+@pytest.mark.parametrize("url", ["http://localhost:8000/v1", "https://abc123-8000.proxy.runpod.net/v1"])
+def test_a_self_served_model_with_thinking_off_and_a_cap_is_fine(url):
+    from app.infrastructure.language_model.openai_compatible_assistant_model import not_as_trained
+
+    assert not_as_trained(url, False, 768) is None
+
+
+@pytest.mark.parametrize("url", ["https://generativelanguage.googleapis.com/v1beta/openai/",
+                                 "https://notrunpod.net.example.com/v1", "https://localhost.example.com/v1"])  # fmt: skip
+def test_a_hosted_model_keeps_its_own_defaults(url):
+    from app.infrastructure.language_model.openai_compatible_assistant_model import not_as_trained
+
+    assert not_as_trained(url, None, None) is None  # Gemini needs both left unset
+
+
+def test_the_app_refuses_to_start_on_a_self_served_model_asked_differently(monkeypatch):
+    from app.infrastructure.config import Settings
+    from app.main import build_app
+
+    monkeypatch.setenv("JWT_SECRET", "x" * 40)
+    monkeypatch.setenv("ASSISTANT_BASE_URL", "http://localhost:8000/v1")
+    monkeypatch.setenv("ASSISTANT_THINKING", "")
+    monkeypatch.setenv("ASSISTANT_MAX_TOKENS", "768")
+    with pytest.raises(RuntimeError, match="ASSISTANT_THINKING=false"):
+        build_app(Settings())
