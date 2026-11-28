@@ -594,7 +594,7 @@ def part_rows(columns, rows) -> dict[str, int]:
     return found
 
 
-def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE) -> list[dict]:
+def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE, chains: bool = False) -> list[dict]:
     from app.domain.assistant import app_messages  # noqa: PLC0415
 
     from research.dataset.users import remove_user, seed_user  # noqa: PLC0415
@@ -607,6 +607,7 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE) -> l
     by_user = defaultdict(list)
     for draft in drafts:
         by_user[draft.user].append(draft)
+    by_id = {draft.id: draft for draft in drafts}
     for number, mine in sorted(by_user.items()):
         data = w.user_data(number)
         golds = {}
@@ -628,6 +629,11 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE) -> l
                 for draft in (d for d in mine if golds[d.id] is not None):
                     checked = w.app_reply(golds[draft.id])
                     earlier = [asked[draft.after]] if draft.after in asked else []
+                    if chains and earlier:  # ft6_cards: the turns before the earlier one too, oldest first
+                        before = by_id[draft.after].after
+                        while before in asked:
+                            earlier.insert(0, asked[before])
+                            before = by_id[before].after
                     if draft.after and not earlier:
                         jobs.append({**asdict(draft), "gold_reply": golds[draft.id], "names": asdict(names),
                                      "today": data.today.isoformat(), "screen_found": screen_of(draft.question),

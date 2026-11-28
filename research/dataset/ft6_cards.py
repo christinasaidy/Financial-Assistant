@@ -209,7 +209,7 @@ def read_drafts():
 
 
 def prepare() -> list[dict]:
-    return r.prepare(read_drafts(), JOBS_FILE)
+    return r.prepare(read_drafts(), JOBS_FILE, chains=True)  # a correction may reach back two or three turns
 
 
 def replay() -> dict:
