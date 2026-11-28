@@ -41,7 +41,7 @@ describe('BudgetsService', () => {
 
 function repositoryWith(...replies: Parameters<typeof fetchMock>) {
   const { fetchFn, requests } = fetchMock(...replies);
-  const http = createHttpClient({ baseUrl: 'http://192.168.1.23:8000', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn });
+  const http = createHttpClient({ baseUrl: 'http://192.0.2.23:8000', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn });
   return { repository: new ApiBudgetsRepository(http), requests };
 }
 
@@ -65,7 +65,7 @@ describe('ApiBudgetsRepository', () => {
     await expect(repository.budgets('2026-11')).resolves.toEqual([
       { categoryId: 2, name: 'Eating out', currency: 'USD', limit: '80.00', spent: '71.50', percentUsed: '89.4', state: 'near' },
     ]);
-    expect(requests[0]?.url).toBe('http://192.168.1.23:8000/budgets?month=2026-11');
+    expect(requests[0]?.url).toBe('http://192.0.2.23:8000/budgets?month=2026-11');
     expect(() => toBudget({ ...budgetDto, state: 'over' })).toThrow(BudgetsError);
   });
 
@@ -82,7 +82,7 @@ describe('ApiBudgetsRepository', () => {
       categories: [{ categoryId: 3, amount: '186.40' }],
       lbpPerUsd: '89500.00',
     });
-    expect(requests[0]?.url).toBe('http://192.168.1.23:8000/spending/summary?month=2026-11&currency=USD');
+    expect(requests[0]?.url).toBe('http://192.0.2.23:8000/spending/summary?month=2026-11&currency=USD');
   });
 
   it('sets a budget with PUT and removes one with DELETE', async () => {
@@ -90,11 +90,11 @@ describe('ApiBudgetsRepository', () => {
     await repository.setBudget(2, '2026-11', 'LBP', '3000000');
     await repository.removeBudget(2);
     expect(requests[0]).toMatchObject({
-      url: 'http://192.168.1.23:8000/budgets/2',
+      url: 'http://192.0.2.23:8000/budgets/2',
       method: 'PUT',
       body: { month: '2026-11', currency: 'LBP', limit_amount: '3000000' },
     });
-    expect(requests[1]).toMatchObject({ url: 'http://192.168.1.23:8000/budgets/2', method: 'DELETE' });
+    expect(requests[1]).toMatchObject({ url: 'http://192.0.2.23:8000/budgets/2', method: 'DELETE' });
   });
 
   it('keeps the backend’s message when it refuses a budget, and says when it cannot be reached', async () => {
