@@ -1,6 +1,6 @@
 # Auth migration plan: custom email/password → Microsoft Entra External ID
 
-Status: **Phases 0, 1 and 2 done, Phase 3 written** (2026-11-28) and waiting for a test on both phones; Phase 4 next. Last updated 2026-11-29.
+Status: **Phases 0, 1, 2 and 4 done, Phase 3 written** and waiting for a test on both phones. Last updated 2026-11-29.
 
 ## Why
 
@@ -112,7 +112,7 @@ Done (2026-11-28).
 - **Config**: replace `JWT_SECRET`/`JWT_EXPIRE_MINUTES` with `ENTRA_TENANT_ID`, `ENTRA_API_CLIENT_ID`, `ENTRA_APP_CLIENT_ID`, `ENTRA_AUTHORITY`.
 - **Assistant**: keeps reading gender from `users` (no change).
 - **Also checked** (review, 2026-11-28): `azp` = the mobile app; keys are kept if a later download fails, and the download is tried again 30 s later. A key that cannot be looked up during such a failure answers 503, not 401. The backend log says why a token was rejected, never the token.
-- **Done (2026-11-28).** The password code (`JwtTokenService`, `Argon2PasswordHasher`, email/password validation) was removed here rather than in Phase 4; the `password_hash` column stays until Phase 4.
+- **Done (2026-11-28).** The password code (`JwtTokenService`, `Argon2PasswordHasher`, email/password validation) was removed here rather than in Phase 4; the `password_hash` column was dropped in Phase 4.
 - **Tests**: integration tests and research seed scripts that call `/auth/register` switch to a test-only token signer: tests sign RS256 tokens with a local key and the verifier is given that key's JWKS. New negative tests: wrong `aud`, wrong `iss`, wrong `tid`, missing `scp`, ID token instead of access token, expired token, unknown `kid`, `alg=none`, HS256 confusion.
 
 ### Phase 3: Frontend
@@ -128,6 +128,8 @@ Done (2026-11-28).
 - New decision record in `frontend/docs/design/DECISIONS.md` superseding the relevant parts of D040, D041 and D044.
 
 ### Phase 4: Cleanup
+
+**Done (2026-11-29).** Migration `0014` drops the column. The developer's database held no pre-Entra rows.
 
 - Drop the `password_hash` column. (The password code itself was removed in Phase 2.)
 - Remove pre-Entra user rows (`entra_oid IS NULL`) from the dev database (fresh start, decision 1).

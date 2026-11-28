@@ -1,9 +1,9 @@
 # Sign-in migration notes (Microsoft Entra External ID)
 
-As of 2026-11-28. Full plan with reasons and sources: [auth-migration-plan.md](auth-migration-plan.md).
+As of 2026-11-29. Full plan with reasons and sources: [auth-migration-plan.md](auth-migration-plan.md).
 
-**Where we are:** Phases 0 to 3 are written (2026-11-28): portal, backend and the app's sign-in. Tests pass, but the
-new app sign-in has **not been tried on a phone yet**. Phase 4 (cleanup) is next.
+**Where we are:** Phases 0 to 3 are written (2026-11-28): portal, backend and the app's sign-in. Phase 4 (cleanup) was done on
+2026-11-29. Tests pass, but the new app sign-in has **not been tried on a phone yet**.
 
 - Work is on git branch `feature/entra-auth`.
 - The repository is **public**, so real values (tenant, client IDs, network addresses) are not written here. They
@@ -141,8 +141,9 @@ in `frontend/`, `npm run phone`.
       only in development (`__DEV__`).
 - [ ] Try Phase 3 on both phones: create an account, sign in, close and reopen the app, wait over an hour (refresh),
       sign out, then delete a test account from Settings. Check `gender` and `surname` are saved.
-- [ ] **Phase 4, cleanup:** drop the `password_hash` column (the password code is already gone), delete old test users
-      (existing accounts are not migrated), update the README and `.env.example` files.
+- [x] Phase 4, cleanup (2026-11-29): migration `0014` drops `password_hash`. Run `alembic upgrade head`.
+      A database that still has accounts from before Entra (they cannot sign in) can remove them, with all their
+      data, by running `DELETE FROM users WHERE entra_oid IS NULL;`.
 
 `frontend/app/auth.tsx` is part of the real app now (where the sign-in link lands). **Keep it.**
 
@@ -186,7 +187,7 @@ Sources: [Apple](https://developer.apple.com/support/offering-account-deletion-i
 App (`frontend/.env`): see `frontend/.env.example`.
 
 Backend (`backend/.env`): `ENTRA_TENANT_ID`, `ENTRA_API_CLIENT_ID` (fatourati-api), `ENTRA_APP_CLIENT_ID` (fatourati), `ENTRA_AUTHORITY`.
-Run `alembic upgrade head` once (migration 0013) before starting the backend.
+Run `alembic upgrade head` (migrations 0013 and 0014) before starting the backend.
 
 ## Decision (2026-11-28): stay on Expo Go for now, EAS build later
 
