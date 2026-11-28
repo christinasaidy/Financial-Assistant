@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { getContainer } from '@/container';
 
 import type { AuthService } from '../application/authService';
-import type { SignUpDetails, User } from '../domain/types';
+import type { User } from '../domain/types';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'signedIn';
 
@@ -12,11 +12,11 @@ export type SessionValue = {
   status: SessionStatus;
   /** The signed-in user; null unless status is 'signedIn'. */
   user: User | null;
-  /** Throws AuthError (code: 'invalid-credentials' | 'network' | ...) when it fails. */
-  signIn: (email: string, password: string) => Promise<User>;
-  /** Creates the account and signs in. Throws AuthError ('email-taken', 'invalid-details', ...). */
-  signUp: (details: SignUpDetails) => Promise<User>;
+  /** Microsoft's sign-in page. Throws AuthError (code: 'cancelled' | 'network' | ...) when it fails. */
+  signIn: () => Promise<User>;
   signOut: () => Promise<void>;
+  /** Deletes the account and signs out. Throws AuthError, still signed in, when it fails. */
+  deleteAccount: () => Promise<void>;
 };
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -58,9 +58,9 @@ export function SessionProvider({ children, authService }: Props) {
   const value = useMemo<SessionValue>(
     () => ({
       ...state,
-      signIn: (email, password) => service.signIn(email, password),
-      signUp: (details) => service.signUp(details),
+      signIn: () => service.signIn(),
       signOut: () => service.signOut(),
+      deleteAccount: () => service.deleteAccount(),
     }),
     [state, service],
   );

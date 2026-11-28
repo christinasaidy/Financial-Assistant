@@ -1,15 +1,10 @@
-/**
- * Why signing in or creating an account failed, in terms the screens can act on. The data layer turns
- * HTTP statuses into these, so the UI never looks at status codes.
- */
+/** Why signing in or using the session failed, in terms the app can act on. */
 export type AuthErrorCode =
-  /** Wrong email or password (sign in). */
-  | 'invalid-credentials'
-  /** The email already has an account (create account). */
-  | 'email-taken'
-  /** The backend refused a value: an invalid email, a weak password, a missing name. `message` says which. */
-  | 'invalid-details'
-  /** The phone could not reach the backend. */
+  /** The person closed the sign-in page. Nothing to say. */
+  | 'cancelled'
+  /** The tokens are no longer accepted: only signing in again helps. */
+  | 'session-expired'
+  /** The phone could not reach Microsoft or the backend. */
   | 'network'
   /** Anything else (a server error). */
   | 'unexpected';

@@ -1,23 +1,26 @@
-import type { Session, SignUpDetails, User } from '../domain/types';
+import type { Session, Tokens, User } from '../domain/types';
 
 /**
  * The ports of the auth feature: what AuthService needs from the outside world, written from its point of
- * view. The data layer implements them (apiAuthRepository.ts, secureTokenStore.ts); tests use fakes.
+ * view. The data layer implements them; tests use fakes. Implementations throw AuthError.
  */
 
-export type SignInResult = {
-  accessToken: string;
-  /** Seconds the token stays valid, as the backend sends it. */
-  expiresInSeconds: number;
-  user: User;
-};
+/** Microsoft Entra External ID: sign-up, sign-in and passwords happen on its pages, not in the app. */
+export interface IdentityProvider {
+  /** Opens the sign-in page. Throws AuthError('cancelled') if the person closes it. */
+  signIn(): Promise<Tokens>;
+  /** Throws AuthError('session-expired') when the refresh token no longer works. */
+  refresh(refreshToken: string): Promise<Tokens>;
+  /** Ends any session left in the browser (Microsoft's sign-out page). iPhone leaves none, so does nothing. */
+  signOut(): Promise<void>;
+}
 
-/** Accounts on the backend. Implementations throw AuthError for expected failures. */
+/** The account on the backend. */
 export interface AuthRepository {
-  register(details: SignUpDetails): Promise<User>;
-  login(email: string, password: string): Promise<SignInResult>;
-  /** The account the token belongs to. Throws AuthError('invalid-credentials') if the token is rejected. */
+  /** The account the token belongs to. Throws AuthError('session-expired') if the token is rejected. */
   currentUser(accessToken: string): Promise<User>;
+  /** Deletes the signed-in account and everything it owns. The Microsoft sign-in stays. */
+  deleteAccount(): Promise<void>;
 }
 
 /** Keeps the session across app launches, somewhere safe (the Keychain). */

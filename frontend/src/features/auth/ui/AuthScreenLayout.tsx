@@ -1,22 +1,10 @@
-import { Link, type Href } from 'expo-router';
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@/shared/theme';
 import { AppText, Button, PaperSheet, Wordmark } from '@/shared/ui';
 
 import { ReceiptSlips } from './ReceiptSlips';
-
-export type SwitchLinkProps = {
-  /** The sentence before the link ("New to Fatourati?"). */
-  question: string;
-  /** The cobalt link ("Create an account"). */
-  label: string;
-  href: Href;
-  /** Go back to the screen if it is already in the stack, instead of stacking another copy. */
-  dismissTo?: boolean;
-};
 
 type Props = {
   /** The cobalt cap label at the top of the form sheet ("Sign in"). */
@@ -25,14 +13,11 @@ type Props = {
   heading: string;
   /** The sentence under the heading. */
   sentence: string;
-  /** The fields. */
-  children: ReactNode;
-  /** About the whole form (wrong password, no connection); shown above the button. */
+  /** Why signing in failed (no connection); shown above the button. */
   formError: string | null;
   submitLabel: string;
   onSubmit: () => void;
   busy: boolean;
-  switchLink: SwitchLinkProps;
 };
 
 /**
@@ -44,19 +29,17 @@ const TOP_SHIFT = 8 - 22;
 const FORM_TOP = 282;
 
 /**
- * What sign in and create account share (design/screens/02-sign-in.png): on the grey background, the
- * wordmark and four crumpled receipt slips; below, the clean form sheet (`paperClean`, almost no crease,
- * straight top edge, a shadow above it) with the cobalt cap label, the heading, one sentence, the fields,
- * the cobalt button and the link to the other screen at the bottom. Everything scrolls, so the keyboard and
- * large text sizes never cut anything off.
+ * The sign-in frame (design/screens/02-sign-in.png): on the grey background, the wordmark and four crumpled
+ * receipt slips; below, the clean form sheet (`paperClean`, almost no crease, straight top edge, a shadow
+ * above it) with the cobalt cap label, the heading, one sentence and the cobalt button (D054). Everything
+ * scrolls, so large text sizes never cut anything off.
  */
-export function AuthScreenLayout({ eyebrow, heading, sentence, children, formError, submitLabel, onSubmit, busy, switchLink }: Props) {
+export function AuthScreenLayout({ eyebrow, heading, sentence, formError, submitLabel, onSubmit, busy }: Props) {
   const insets = useSafeAreaInsets();
   const shift = insets.top + TOP_SHIFT;
   return (
     <View style={styles.screen}>
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView style={styles.fill} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+        <ScrollView style={styles.fill} contentContainerStyle={styles.content}>
           <View style={{ height: FORM_TOP + shift }}>
             <View style={[styles.wordmark, { top: 22 + shift }]}>
               <Wordmark />
@@ -88,8 +71,6 @@ export function AuthScreenLayout({ eyebrow, heading, sentence, children, formErr
               {sentence}
             </AppText>
 
-            <View style={styles.fields}>{children}</View>
-
             {formError ? (
               <AppText size={14} color="redText" accessibilityLiveRegion="polite" style={styles.formError}>
                 {formError}
@@ -99,29 +80,8 @@ export function AuthScreenLayout({ eyebrow, heading, sentence, children, formErr
             <View style={styles.button}>
               <Button label={submitLabel} onPress={onSubmit} busy={busy} />
             </View>
-
-            <SwitchLink {...switchLink} />
           </PaperSheet>
         </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
-  );
-}
-
-/** "New to Fatourati? Create an account": 14.5 px, the link in cobalt 600, centred, wrapping if needed. */
-function SwitchLink({ question, label, href, dismissTo = false }: SwitchLinkProps) {
-  return (
-    <View style={styles.switch}>
-      <AppText size={14.5} color="formSoft">
-        {question}
-      </AppText>
-      <Link href={href} dismissTo={dismissTo} asChild>
-        <Pressable accessibilityRole="link" accessibilityLabel={label} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}>
-          <AppText size={14.5} weight={600} color="cobalt">
-            {label}
-          </AppText>
-        </Pressable>
-      </Link>
     </View>
   );
 }
@@ -142,17 +102,6 @@ const styles = StyleSheet.create({
   between: { flexDirection: 'row', justifyContent: 'space-between' },
   heading: { marginTop: 14, marginBottom: 4, lineHeight: 27.5 },
   sentence: { lineHeight: 21, marginBottom: 14 },
-  fields: { gap: 22 },
   formError: { marginTop: 16, lineHeight: 19 },
   button: { marginTop: 20 },
-  // marginTop auto keeps the link at the bottom of a tall screen; the padding keeps it off the button.
-  switch: {
-    marginTop: 'auto',
-    paddingTop: 28,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'baseline',
-    columnGap: 4,
-  },
 });

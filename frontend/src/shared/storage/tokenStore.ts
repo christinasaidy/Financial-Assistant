@@ -19,5 +19,7 @@ export function secureValue(key: string): SecureValue {
   };
 }
 
-/** The key the signed-in session is kept under. */
+/** The keys the signed-in session is kept under. */
 export const SESSION_KEY = 'fatourati.session';
+export const ACCESS_TOKEN_KEY = 'fatourati.access-token';
+export const REFRESH_TOKEN_KEY = 'fatourati.refresh-token';

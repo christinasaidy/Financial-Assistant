@@ -17,8 +17,8 @@ Expo Go (D004). The design is in [design/DESIGN.md](design/DESIGN.md), with its 
    hotspot it is on, starts Expo there and prints the link to open in Expo Go (`exp://<address>:8081`). Nothing
    to edit when the network changes: the app finds the backend on that same laptop, port 8000. The iPhone and
    the laptop must be on the same network (the iPhone's own hotspot works: connect the laptop to it).
-   `.env` is optional; set `EXPO_PUBLIC_API_URL` only for a backend somewhere else (then restart with
-   `npm run phone -- --clear`).
+   Signing in needs the `EXPO_PUBLIC_ENTRA_*` values in `.env` (copy `.env.example`). Set `EXPO_PUBLIC_API_URL`
+   only for a backend somewhere else. After editing `.env`, restart with `npm run phone -- --clear`.
 
 To check the phone can reach the backend, open `http://<laptop-IP>:8000/docs` in Safari on the iPhone.
 
@@ -55,7 +55,7 @@ data ─────────┘   (data implements the application's interfa
 | Layer | Holds | May import |
 |---|---|---|
 | `domain/` | Plain types and rules (`User`, `Gender`, `Session`, `AuthError`). | Only domain code. No React, no Expo, no packages. |
-| `application/` | The use cases (`AuthService`) and the interfaces they need (`AuthRepository`, `TokenStore`: the "ports"). | Domain, and UI-free shared code (`shared/format`). No packages. |
+| `application/` | The use cases (`AuthService`) and the interfaces they need (`IdentityProvider`, `AuthRepository`, `TokenStore`: the "ports"). | Domain, and UI-free shared code (`shared/format`). No packages. |
 | `data/` | The implementations of those interfaces against the outside world (backend over HTTP, Keychain). Maps API shapes (snake_case DTOs) to domain types. | Domain, its own application code, `shared/api`, `shared/storage`, `shared/format`, packages. |
 | `ui/` | Screens, components and hooks for the feature. | Anything except `data/`. Gets services through providers/hooks (built by the container). |
 
@@ -81,8 +81,7 @@ frontend/
   app/                         Expo Router routes only
     _layout.tsx                fonts, splash, SessionProvider, status bar, who sees which routes
     index.tsx                  launch route: LaunchScreen while the session is checked, then redirects
-    (auth)/sign-in.tsx         sign in (features/auth/ui/SignInScreen)
-    (auth)/sign-up.tsx         create account (features/auth/ui/SignUpScreen)
+    (auth)/sign-in.tsx         sign in or create an account, on Microsoft's page (features/auth/ui/SignInScreen)
     (tabs)/_layout.tsx         the five tabs with Fatourati's tab bar
     (tabs)/index.tsx           Home (features/home/ui/HomeScreen)
     (tabs)/budgets.tsx         Budgets (features/budgets/ui/BudgetsScreen)
@@ -101,7 +100,7 @@ frontend/
                                Wordmark, Icon + LineIcon, Button, Chip, TextField, SegmentedChoice, TextLink, TabBar,
                                PlaceholderScreen; art/ = the five tab icons, converted
       api/httpClient.ts        fetch wrapper: base URL, JSON, bearer token, ApiError, NetworkError
-      storage/tokenStore.ts    one value in the Keychain (expo-secure-store): the session
+      storage/tokenStore.ts    secure values (expo-secure-store); auth keeps three: session, access token, refresh token
       format/                  money.ts (D034), dates.ts (dd/mm/yyyy, 24 h)
     features/
       auth/{domain,application,data,ui}
@@ -111,7 +110,7 @@ frontend/
       assistant/{domain,application,data,ui} the Assistant: Standard (Sonnet) and Arabizi Beta (Qwen)
       receipts/{domain,application,data,ui}  the Receipts tab, a receipt's page, Change category, Split items
       scan/{domain,application,data,ui}      the scan flow: camera, reading, review, filed
-      settings/ui              Settings: the account and sign out
+      settings/ui              Settings: the account, sign out and delete account
   tests/                       mirrors src/; plus architecture.test.ts and routes.test.tsx
   assets/                      icons (the five kept), paper/crease.jpg (fonts come from @expo-google-fonts)
   scripts/convert-svgs.mjs     SVG → react-native-svg data
@@ -156,10 +155,11 @@ Signed-out routes go in `app/(auth)/`, signed-in ones in `app/(tabs)/` or a new 
 - **Paper**: `PaperSheet` (crease on top of the content, torn edge, shadow; pass `on` with the colour behind so
   the teeth are creased too).
 - **Session**: `useSession()` from `@/features/auth/ui/SessionProvider` gives
-  `{ status, user, signIn, signUp, signOut }`. The routes follow `status` by themselves: no manual navigation
+  `{ status, user, signIn, signOut, deleteAccount }`. The routes follow `status` by themselves: no manual navigation
   after signing in or out.
-- **HTTP**: services never call `fetch`; their data layer uses the `HttpClient` the container gives it. A 401 on
-  a signed-in request signs the user out everywhere.
+- **HTTP**: services never call `fetch`; their data layer uses the `HttpClient` the container gives it. On a 401 a
+  signed-in request refreshes the token and tries once more; if that is refused too, the user is signed out
+  everywhere. No connection or a 503 never signs anyone out.
 
 ## Open questions
 

@@ -1,28 +1,69 @@
 import { SecureTokenStore } from '@/features/auth/data/secureTokenStore';
-import { secureValue } from '@/shared/storage/tokenStore';
+import type { SecureValue } from '@/shared/storage/tokenStore';
 
-import { christina } from './fakes';
+import { session } from './fakes';
 
-describe('SecureTokenStore (on the mocked expo-secure-store)', () => {
-  it('saves, loads and clears the session', async () => {
-    const store = new SecureTokenStore(secureValue('test.session'));
-    const session = { accessToken: 'jwt', expiresAt: 1_800_000_000_000, user: christina };
+function memory(initial: string | null = null) {
+  let stored = initial;
+  const value: SecureValue = {
+    read: async () => stored,
+    write: async (next) => {
+      stored = next;
+    },
+    remove: async () => {
+      stored = null;
+    },
+  };
+  return { value, stored: () => stored };
+}
 
-    await store.save(session);
-    expect(await store.load()).toEqual(session);
+function store(initial: { session?: string; accessToken?: string } = {}) {
+  const values = { session: memory(initial.session), accessToken: memory(initial.accessToken), refreshToken: memory() };
+  const tokens = new SecureTokenStore({
+    session: values.session.value,
+    accessToken: values.accessToken.value,
+    refreshToken: values.refreshToken.value,
+  });
+  return { tokens, values };
+}
 
-    await store.clear();
-    expect(await store.load()).toBeNull();
+describe('SecureTokenStore', () => {
+  it('saves each token as its own value and reads the session back', async () => {
+    const { tokens, values } = store();
+    const saved = session({ accessToken: 'the-access', refreshToken: 'the-refresh' });
+    await tokens.save(saved);
+    expect(values.accessToken.stored()).toBe('the-access');
+    expect(values.refreshToken.stored()).toBe('the-refresh');
+    expect(values.session.stored()).not.toMatch(/the-access|the-refresh/);
+    await expect(tokens.load()).resolves.toEqual(saved);
   });
 
-  it('treats an unreadable value as no session', async () => {
-    const value = secureValue('test.broken');
-    const store = new SecureTokenStore(value);
+  it('removes an old refresh token when there is none now', async () => {
+    const { tokens, values } = store();
+    await tokens.save(session());
+    await tokens.save(session({ refreshToken: null }));
+    expect(values.refreshToken.stored()).toBeNull();
+  });
 
-    await value.write('not json');
-    expect(await store.load()).toBeNull();
+  it('leaves nothing behind when cleared while a save is still writing', async () => {
+    const { tokens, values } = store();
+    await Promise.all([tokens.save(session()), tokens.clear()]);
+    expect([values.session.stored(), values.accessToken.stored(), values.refreshToken.stored()]).toEqual([null, null, null]);
+  });
 
-    await value.write(JSON.stringify({ accessToken: 'jwt' }));
-    expect(await store.load()).toBeNull();
+  it('clears all of it', async () => {
+    const { tokens, values } = store();
+    await tokens.save(session());
+    await tokens.clear();
+    expect([values.session.stored(), values.accessToken.stored(), values.refreshToken.stored()]).toEqual([null, null, null]);
+  });
+
+  it.each([
+    ['nothing', {}],
+    ['half a value', { session: '{', accessToken: 'a' }],
+    ['the old password session', { session: JSON.stringify({ accessToken: 'jwt', expiresAt: 1, user: { id: 1 } }) }],
+    ['no user', { session: JSON.stringify({ expiresAt: 1 }), accessToken: 'a' }],
+  ])('counts %s as no session', async (_name, initial) => {
+    await expect(store(initial).tokens.load()).resolves.toBeNull();
   });
 });

@@ -806,6 +806,34 @@ considered, so the reasoning can be explained later.
   shown only when nothing was printed.
 - **Consequences:** None for saved data; display only.
 
+## D054: Signing in happens on Microsoft's page
+
+- **Status:** Accepted, 2026-11-28. Replaces the forms of D040 and the sign-up questions of D041 and D044.
+  D055 changes its Settings name line and its sign-out on iPhone.
+- **Context:** Accounts moved to Microsoft Entra External ID (docs/auth-migration-plan.md), whose own page asks
+  for email, password and the profile, and handles password reset.
+- **Options considered:** one button; one button with a hint line; two buttons (Sign in, Create an account).
+- **Decision (Christina):**
+  - The sign-in screen keeps the slips, the SIGN IN label, the heading and "Welcome back. Your receipts are where
+    you left them.", with **one cobalt button, "Continue"**. No fields, no create-account screen or link.
+  - Settings shows **first name and surname** as the name line.
+  - Sign out also **opens Microsoft's sign-out page**, which the person closes.
+- **Consequences:** Microsoft's pages have their own look. GenderChoice and the form checks are removed.
+  Closing the sign-in page says nothing.
+
+## D055: Settings shows the profile and can delete the account
+
+- **Status:** Accepted, 2026-11-29. Replaces D054's name line on Settings and its sign-out page on iPhone.
+- **Context:** Christina asked for the name, family name and gender on Settings, and a delete account button.
+  iPhone signs in in a private browser session, so Microsoft's sign-out page had no session to end there.
+- **Decision (Christina asked for the above; the details were chosen while building it):**
+  - Settings shows a labelled row each for **First name, Family name, Gender and Email**. What the account lacks is
+    left out.
+  - **Delete account** asks first. It deletes the Fatourati data (receipts and their files, budgets, chats), then
+    signs out. It does **not** delete the Microsoft sign-in, and the question says so.
+  - Sign out opens Microsoft's sign-out page **on Android only**.
+- **Consequences:** Signing in again after deleting starts a new, empty account.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

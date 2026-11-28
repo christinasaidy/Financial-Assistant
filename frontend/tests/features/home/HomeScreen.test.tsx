@@ -12,7 +12,7 @@ import { HomeScreen } from '@/features/home/ui/HomeScreen';
 import { colors } from '@/shared/theme';
 import { RouterTabBar, ScanHintProvider, appTabs } from '@/shared/ui';
 
-import { christina, FakeAuthRepository, FakeTokenStore } from '../auth/fakes';
+import { christina, FakeAuthRepository, FakeIdentityProvider, FakeTokenStore, session } from '../auth/fakes';
 import { abouRami, emptyMonth, FakeHomeRepository, november, septemberReceipt, spinneys, zaatar } from './fakes';
 
 jest.setTimeout(30_000);
@@ -25,9 +25,9 @@ function signedIn(firstName: string | null = 'Christina') {
   const repository = new FakeAuthRepository();
   const tokens = new FakeTokenStore();
   const user = { ...christina, firstName };
-  repository.validTokens.set('jwt', user);
-  tokens.saved = { accessToken: 'jwt', expiresAt: Date.now() + 3_600_000, user };
-  return new AuthService(repository, tokens);
+  repository.user = user;
+  tokens.saved = session({ user });
+  return new AuthService(new FakeIdentityProvider(), repository, tokens);
 }
 
 async function renderHome(home: FakeHomeRepository, auth = signedIn()) {

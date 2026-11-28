@@ -4,22 +4,37 @@
  */
 import { router as appRouter } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
-import { Text } from 'react-native';
+import { Alert, Text } from 'react-native';
 
 import { AuthService } from '@/features/auth/application/authService';
+import type { Gender, User } from '@/features/auth/domain/types';
 import { SessionProvider } from '@/features/auth/ui/SessionProvider';
 import { SettingsScreen } from '@/features/settings/ui/SettingsScreen';
 
-import { christina, FakeAuthRepository, FakeTokenStore } from '../auth/fakes';
+import { christina, FakeAuthRepository, FakeIdentityProvider, FakeTokenStore, session } from '../auth/fakes';
 
 jest.setTimeout(30_000);
 
-function signedIn() {
-  const repository = new FakeAuthRepository();
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+function signedIn(user: User = christina, repository = new FakeAuthRepository()) {
+  repository.user = user;
   const tokens = new FakeTokenStore();
-  repository.validTokens.set('jwt', christina);
-  tokens.saved = { accessToken: 'jwt', expiresAt: Date.now() + 3_600_000, user: christina };
-  return new AuthService(repository, tokens);
+  tokens.saved = session({ user });
+  return new AuthService(new FakeIdentityProvider(), repository, tokens);
+}
+
+type AlertButton = { text: string; style?: string; onPress?: () => Promise<void> };
+
+/** Presses "Delete account" and hands back what the confirmation offers. */
+async function askToDelete() {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete account' }));
+  const [title, message, buttons] = alert.mock.calls[0] as unknown as [string, string, AlertButton[]];
+  const press = (text: string) => act(async () => buttons.find((button) => button.text === text)?.onPress?.());
+  return { title, message, buttons, press };
 }
 
 async function renderSettings(auth = signedIn()) {
@@ -36,11 +51,69 @@ async function renderSettings(auth = signedIn()) {
 }
 
 describe('Settings', () => {
-  it('shows the account on a creased sheet: name and email', async () => {
+  it('shows the account on a creased sheet: first name, family name, gender and email', async () => {
     await renderSettings();
     expect(screen.getByText('Account')).toBeTruthy();
-    expect(screen.getByText(christina.firstName as string)).toBeTruthy();
+    for (const text of ['First name', 'Christina', 'Family name', 'Saidy', 'Gender', 'Female', 'Email']) {
+      expect(screen.getByText(text)).toBeTruthy();
+    }
     expect(screen.getByTestId('settings-email').props.children).toBe(christina.email);
+  });
+
+  it.each<[Gender, string]>([
+    ['male', 'Male'],
+    ['prefer_not_to_say', 'Prefer not to say'],
+  ])('reads the gender %s as "%s"', async (gender, label) => {
+    await renderSettings(signedIn({ ...christina, gender }));
+    expect(screen.getByText(label)).toBeTruthy();
+  });
+
+  it('leaves out what the account does not have', async () => {
+    await renderSettings(signedIn({ id: 7, email: null, firstName: null, surname: null, gender: null }));
+    for (const label of ['First name', 'Family name', 'Gender', 'Email']) expect(screen.queryByText(label)).toBeNull();
+    expect(screen.queryByTestId('settings-email')).toBeNull();
+  });
+
+  it('asks before deleting the account, saying what goes and what stays', async () => {
+    const repository = new FakeAuthRepository();
+    const { auth } = await renderSettings(signedIn(christina, repository));
+    const { title, message, buttons, press } = await askToDelete();
+
+    expect(title).toBe('Delete your account?');
+    expect(message).toMatch(/receipts, budgets and chats/);
+    expect(message).toMatch(/cannot be undone/);
+    expect(message).toMatch(/Microsoft sign-in is not deleted/);
+    expect(message).toMatch(/new, empty account/);
+    expect(buttons.map(({ text, style }) => [text, style])).toEqual([
+      ['Cancel', 'cancel'],
+      ['Delete', 'destructive'],
+    ]);
+    await press('Cancel');
+    expect(repository.calls).not.toContain('delete');
+    expect(auth.currentUser()).not.toBeNull();
+  });
+
+  it('deletes the account once confirmed, and signs out', async () => {
+    const repository = new FakeAuthRepository();
+    const { auth } = await renderSettings(signedIn(christina, repository));
+    const { press } = await askToDelete();
+    await press('Delete');
+    expect(repository.calls).toContain('delete');
+    expect(auth.currentUser()).toBeNull();
+  });
+
+  it.each([
+    ['network', "Can't reach Fatourati, so your account may not be deleted. Check your connection and try again."],
+    ['unexpected', 'Fatourati could not delete your account. Try again in a moment.'],
+  ] as const)('stays signed in and says so when deleting fails (%s)', async (code, sentence) => {
+    const repository = new FakeAuthRepository();
+    repository.deleteFails = code;
+    const { auth } = await renderSettings(signedIn(christina, repository));
+    const { press } = await askToDelete();
+    await press('Delete');
+    expect(screen.getByText(sentence)).toBeTruthy();
+    expect(auth.currentUser()).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Delete account' })).toBeEnabled();
   });
 
   it('has no appearance setting: the app is light only (D044)', async () => {
@@ -52,7 +125,7 @@ describe('Settings', () => {
   it('signs out', async () => {
     const { auth } = await renderSettings();
     await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
-    await waitFor(() => expect(auth.accessToken()).toBeNull());
+    await waitFor(() => expect(auth.currentUser()).toBeNull());
   });
 
   it('goes back with Back', async () => {
