@@ -39,6 +39,8 @@ LINEAR_SKIP = ("visual", "vision", "lm_head", "embed")  # never adapt these
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--base", default="Qwen/Qwen3.5-4B")
+    parser.add_argument("--revision", help="the base model's commit on the Hub; leave out for the newest. The one "
+                        "loaded is printed and saved, so a later merge or run can name the same one (2026-11-28)")
     parser.add_argument("--data", type=Path, required=True, help="the folder with train.jsonl and validation.jsonl")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--epochs", type=float, default=2)
@@ -53,7 +55,7 @@ def main() -> int:
     random.seed(SEED)
     torch.manual_seed(SEED)
 
-    tokenizer = AutoTokenizer.from_pretrained(args.base)
+    tokenizer = AutoTokenizer.from_pretrained(args.base, revision=args.revision)
 
     def prefix(prompt: str) -> str:  # exactly what vLLM sends the model for the app's prompt, thinking off
         return tokenizer.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False,
@@ -81,7 +83,11 @@ def main() -> int:
         splits["train"] = longest_first(splits["train"], args.max_steps * args.batch * args.accumulate)
         print(f"check run: training on the {len(splits['train'])} longest examples", flush=True)
 
-    model = AutoModelForImageTextToText.from_pretrained(args.base, dtype=torch.bfloat16, device_map="cuda")
+    model = AutoModelForImageTextToText.from_pretrained(args.base, revision=args.revision, dtype=torch.bfloat16,
+                                                        device_map="cuda")  # fmt: skip
+    # The commit actually loaded: the chat template and weights of this exact base are what the adapter fits.
+    revision = getattr(model.config, "_commit_hash", None) or args.revision
+    print("base revision:", revision, flush=True)
     model.config.use_cache = False
     targets = sorted({name.rsplit(".", 1)[-1] for name, module in model.named_modules()
                       if isinstance(module, torch.nn.Linear) and not any(s in name for s in LINEAR_SKIP)})
@@ -131,9 +137,9 @@ def main() -> int:
     merged.config.use_cache = True
     merged.save_pretrained(args.out, safe_serialization=True)
     tokenizer.save_pretrained(args.out)
-    AutoProcessor.from_pretrained(args.base).save_pretrained(args.out)
+    AutoProcessor.from_pretrained(args.base, revision=args.revision).save_pretrained(args.out)
     (args.out / "training.json").write_text(json.dumps({
-        "base": args.base, "epochs": args.epochs, "lr": args.lr, "rank": args.rank, "batch": args.batch,
+        "base": args.base, "base_revision": revision, "epochs": args.epochs, "lr": args.lr, "rank": args.rank, "batch": args.batch,
         "accumulate": args.accumulate, "max_steps": args.max_steps, "seed": SEED, "train": len(splits["train"]),
         "validation": len(splits["validation"]), "longest_tokens": longest, "log": trainer.state.log_history,
     }, indent=2))  # fmt: skip
