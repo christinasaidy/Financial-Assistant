@@ -1,0 +1,67 @@
+<!doctype html>
+<!--
+  DEV ONLY: Entra sign-in "return to app" page for Expo Go on Android.
+  Chrome blocks the exp:// redirect when it isn't triggered by a tap, so Entra
+  redirects here and the user taps the button to go back to Expo Go.
+  The app puts its return URL in `state` as "<random>.<base64url(returnUrl)>".
+  This page only sees the one-time code, which is useless without the app's PKCE verifier.
+  Remove this redirect URI from the app registration before production.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Return to Fatourati</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 48px 16px; text-align: center; background: #fff; color: #111; }
+    a.button { display: inline-block; margin-top: 16px; padding: 14px 28px; border-radius: 8px; background: #111; color: #fff; text-decoration: none; font-size: 18px; }
+    p.error { color: #b00020; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #111; color: #eee; }
+      a.button { background: #eee; color: #111; }
+      p.error { color: #ff8a80; }
+    }
+  </style>
+</head>
+<body>
+  <p id="message">Signed in.</p>
+  <a id="return" class="button" hidden>Return to Fatourati</a>
+  <script>
+    (function () {
+      var ALLOWED = /^(exp|exps|fatourati):\/\//;
+      var query = location.search || (location.hash ? '?' + location.hash.slice(1) : '');
+      var params = new URLSearchParams(query);
+      var message = document.getElementById('message');
+      var link = document.getElementById('return');
+
+      function decodeReturnUrl(state) {
+        var dot = state ? state.indexOf('.') : -1;
+        if (dot < 0) return null;
+        try {
+          var b64 = state.slice(dot + 1).replace(/-/g, '+').replace(/_/g, '/');
+          return atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+        } catch (e) {
+          return null;
+        }
+      }
+
+      var returnUrl = decodeReturnUrl(params.get('state'));
+      if (!returnUrl || !ALLOWED.test(returnUrl)) {
+        message.textContent = 'This page only works when opened from the Fatourati sign-in.';
+        message.className = 'error';
+        return;
+      }
+
+      if (params.get('error')) {
+        message.textContent = 'Sign-in did not finish: ' + (params.get('error_description') || params.get('error'));
+        message.className = 'error';
+      }
+      // Forward every parameter (code, state, or error) so the app checks state and handles errors itself.
+      link.href = returnUrl + query;
+      link.hidden = false;
+    })();
+  </script>
+</body>
+</html>
