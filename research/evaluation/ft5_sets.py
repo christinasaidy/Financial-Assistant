@@ -62,6 +62,7 @@ class TestUser:
     speaker: str  # woman, man or not given: how the user's own questions are worded
     rename: dict[str, str] = field(default_factory=dict)  # catalogue shop -> held-out name (names set only)
     base: str | None = None  # the user this one renames
+    extra: tuple = ()  # receipts the user is given on top of the generated ones (the held-out test, 2026-11-28)
 
 
 @dataclass(frozen=True)
@@ -116,9 +117,30 @@ def load_users(path: Path = USERS_FILE) -> dict[str, TestUser]:
             raise SetError(f"{key}: test users are numbered 900-999, not {number}")
         if entry["speaker"] not in GENDERS:
             raise SetError(f"{key}: unknown speaker {entry['speaker']}")
-        users[key] = TestUser(key, number, date.fromisoformat(entry["today"]), entry["speaker"],
-                              dict(entry.get("rename", {})), base)  # fmt: skip
+        today = date.fromisoformat(entry["today"])
+        users[key] = TestUser(key, number, today, entry["speaker"], dict(entry.get("rename", {})), base,
+                              tuple(_extra_receipt(item, today, key) for item in entry.get("extra", ())))  # fmt: skip
     return users
+
+
+def _extra_receipt(item: dict, today: date, key: str):
+    """A receipt written into the users file: {"days_ago", "shop", "category", "lines": [{"item", "price", ...}]}.
+    A test whose situations name a shop, a thing and a day needs a user who has exactly those receipts."""
+    from datetime import timedelta
+    from decimal import Decimal
+
+    from research.dataset.users import PlannedLine, PlannedReceipt
+
+    if not item.get("lines") or int(item["days_ago"]) < 0:
+        raise SetError(f"{key}: an extra receipt needs lines and a day that has come")
+    lines = []
+    for line in item["lines"]:
+        quantity, price = Decimal(str(line.get("quantity", 1))), Decimal(str(line["price"]))
+        size = line.get("size_amount")
+        lines.append(PlannedLine(line["item"], line.get("brand"), Decimal(str(size)) if size is not None else None,
+                                 line.get("size_unit"), quantity, price, quantity * price, line.get("category")))
+    return PlannedReceipt(today - timedelta(days=int(item["days_ago"])), item["shop"], item.get("currency", "USD"),
+                          sum((line.line_total for line in lines), Decimal(0)), item["category"], tuple(lines))
 
 
 def make_test_user(user: TestUser, catalogue):
@@ -126,6 +148,10 @@ def make_test_user(user: TestUser, catalogue):
     from research.dataset.users import make_user
 
     planned = make_user(catalogue, user.number, user.today)
+    if user.extra:
+        receipts = tuple(sorted(planned.receipts + user.extra, key=lambda r: r.day))
+        planned = replace(planned, receipts=receipts, shops=tuple(sorted({r.shop for r in receipts})),
+                          items=tuple(sorted({line.item for r in receipts for line in r.lines})))
     if not user.rename:
         return planned
     unknown = set(user.rename) - set(planned.shops)

@@ -212,16 +212,23 @@ def own_reply(outcome: QuestionOutcome) -> str | None:
     return f"{outcome.reply.form.value.upper()}: {outcome.reply.text}"
 
 
-def run_sets(settings, model, sets: Sequence[str], answer_step: AnswerStep | None = None, free_running: bool = True
-             ) -> dict:  # fmt: skip
+def run_sets(settings, model, sets: Sequence[str], answer_step: AnswerStep | None = None, free_running: bool = True,
+             held_out: Path | None = None) -> dict:  # fmt: skip
     from research.dataset.catalogue import BATCH3_EXTENSION, BATCH4_EXTENSION, load_catalogue
 
     catalogue = load_catalogue(extension=(BATCH3_EXTENSION, BATCH4_EXTENSION))
+    if held_out is not None:  # the held-out test: its own users, questions and chats, in one file outside the repo
+        return _run(settings, model, load_users(held_out), load_chats(held_out), [], load_behaviours(held_out), [],
+                    catalogue, answer_step, free_running)
     users = load_users()
     chats = load_chats() if "chats" in sets else []
     names = load_names(users=users) if "names" in sets else []
     behaviours = load_behaviours() if "behaviours" in sets else []
     items = load_answers() if "answers" in sets else []
+    return _run(settings, model, users, chats, names, behaviours, items, catalogue, answer_step, free_running)
+
+
+def _run(settings, model, users, chats, names, behaviours, items, catalogue, answer_step, free_running) -> dict:
     by_user: dict[str, list] = defaultdict(list)
     for chat in chats:
         by_user[chat.user].append(chat)
@@ -412,6 +419,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--thinking", choices=["on", "off"], default="off",
                         help="the model's thinking; off (default), as the fine-tune was trained (pre-flight, 2026-11-24)")
     parser.add_argument("--yes", action="store_true", help="confirm a real model run (on the pod, with her OK)")
+    parser.add_argument("--held-out", type=Path, help="run the held-out test in this file (kept outside the repo) "
+                                                      "instead of the sets")
     args = parser.parse_args(argv)
 
     real = args.model != "expected"
@@ -423,7 +432,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     model = _pod_model(args, settings) if real else ExpectedFt5Model()
     step = AppAnswerStep() if real else ExpectedAnswerStep()
     started = datetime.now(UTC)
-    found = run_sets(settings, model, args.sets, step, free_running=not args.check_gold)
+    found = run_sets(settings, model, args.sets, step, free_running=not args.check_gold, held_out=args.held_out)
     if args.check_gold:
         problems = gold_problems(found)
         print("\n".join(problems) or "Every gold returns rows and every expect_empty gold returns none.")
@@ -434,7 +443,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     text, passed = summary(found, args.model, training_questions(mix) if mix.exists() else ())
     print(text)
     RESULTS_DIR.mkdir(exist_ok=True)
-    path = RESULTS_DIR / f"ft5-{started.strftime('%Y%m%d-%H%M%S')}-{args.model}.json"
+    name = "held-out" if args.held_out else "ft5"
+    path = RESULTS_DIR / f"{name}-{started.strftime('%Y%m%d-%H%M%S')}-{args.model}.json"
     run = {"started": started.isoformat(timespec="seconds"), "model": args.model, "sets": args.sets,
            "thinking": args.thinking if real else None, "base_url": args.base_url if real else None}
     results = results_json(found, run)

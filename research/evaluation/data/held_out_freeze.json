@@ -1,0 +1,8 @@
+{
+ "about": "The held-out test (part A: her own lines for 14 situations) lives outside the repo, in Desktop/fyp_blind/held_out.json. This is its hash on the day it was frozen, before fine-tune 6 was trained, so the write-up can show it was not changed afterwards.",
+ "frozen": "2026-11-28",
+ "file": "held_out.json",
+ "sha256": "84eb539cdc5e0bc25952111eed256f1f56c428766dc74e240a50d4c6e24b11f4",
+ "questions": 39,
+ "chat_turns": 2
+}
