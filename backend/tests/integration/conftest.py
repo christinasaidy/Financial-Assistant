@@ -67,7 +67,7 @@ def forget_usage_by_email(engine, email: str) -> None:
 def _create_user(engine) -> int:
     with engine.begin() as conn:
         return conn.execute(
-            text("INSERT INTO users (email, password_hash) VALUES (:e, 'x') RETURNING id"),
+            text("INSERT INTO users (email) VALUES (:e) RETURNING id"),
             {"e": f"{uuid.uuid4()}@test.local"},
         ).scalar_one()
 

@@ -72,7 +72,7 @@ def test_an_account_may_have_an_empty_profile_and_be_filled_later(engine, email)
 
 
 def test_an_account_made_before_entra_still_reads(engine, make_user):
-    user_id = make_user()  # inserted with only an email and a password hash, like the rows made before 0008
+    user_id = make_user()  # inserted with only an email, as empty as the rows made before 0008
     user = SqlUserRepository(engine).get_by_id(user_id)
     assert (user.first_name, user.surname, user.gender) == (None, None, None)
 
@@ -86,6 +86,15 @@ def test_the_database_refuses_a_blank_or_long_name_and_an_unknown_gender(engine,
     with pytest.raises(DBAPIError) as err, engine.begin() as conn:
         conn.execute(insert, {"e": email, "first": first_name, "surname": surname, "gender": gender})
     assert sqlstate(err) == CHECK_VIOLATION
+
+
+def test_the_database_holds_no_password(engine):
+    with engine.connect() as conn:
+        columns = conn.execute(text(
+            "SELECT column_name FROM information_schema.columns"
+            " WHERE table_schema = 'public' AND table_name = 'users'"
+        )).scalars().all()  # fmt: skip
+    assert "password_hash" not in columns and "entra_oid" in columns
 
 
 def test_full_flow_through_the_real_app(engine, email):
@@ -105,8 +114,8 @@ def test_full_flow_through_the_real_app(engine, email):
     assert me(given_name="Christina", gender="female") == created
     assert me(given_name="Chris", gender="female") == created | {"first_name": "Chris"}
     with engine.connect() as conn:
-        rows = conn.execute(text("SELECT id, password_hash FROM users WHERE entra_oid = :o"), {"o": oid}).all()
-    assert rows == [(created["id"], None)]
+        rows = conn.execute(text("SELECT id FROM users WHERE entra_oid = :o"), {"o": oid}).all()
+    assert rows == [(created["id"],)]
 
 
 def test_user_scope_sets_the_rls_user_and_does_not_leak(engine, make_user):
