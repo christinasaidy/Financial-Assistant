@@ -14,9 +14,11 @@ class Settings(BaseSettings):
     # Used only to run AI-generated SQL: the read-only `ai_readonly` role.
     readonly_database_url: str | None = None
 
-    # Signing key for access tokens (at least 32 characters). Required to run the API.
-    jwt_secret: str | None = None
-    jwt_expire_minutes: int = 60
+    # Microsoft Entra External ID, which signs users in. All four are required to run the API; none is a secret.
+    entra_tenant_id: str | None = None
+    entra_api_client_id: str | None = None  # the fatourati-api registration: the audience of accepted tokens
+    entra_app_client_id: str | None = None  # the mobile app `fatourati`: the only caller accepted (`azp`)
+    entra_authority: str | None = None  # https://<tenant name>.ciamlogin.com/<tenant id>/v2.0
 
     # Where uploaded receipt files are kept (relative to the folder the API runs from).
     upload_dir: str = "uploads"

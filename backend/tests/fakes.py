@@ -13,14 +13,14 @@ from app.application.assistant.dtos import (
     TurnRequest,
     WorkflowAnswer,
 )
-from app.application.auth.interfaces import StoredCredentials
+from app.application.auth.interfaces import VerifiedIdentity
 from app.application.receipts.interfaces import StoredFile
 from app.domain.assistant.conversation import AnswerDetails, AnswerKind, Attempt, Step
 from app.domain.assistant.usage import TurnUsage
 from app.domain.receipts.errors import ExtractionFailed
 from app.domain.receipts.extraction import ExtractedReceipt
-from app.domain.users.errors import EmailAlreadyRegistered
-from app.domain.users.user import Gender, User
+from app.domain.users.errors import InvalidToken
+from app.domain.users.user import User, UserProfile
 
 
 class FakeReceiptExtractor:
@@ -101,42 +101,50 @@ class InMemoryFileStorage:
         return [StoredFile(path, datetime.now(UTC)) for path in self.files.get(user_id, [])]
 
 
-class FakeHasher:
-    """Fast and obviously not secure: only for tests."""
+class FakeTokenVerifier:
+    """Knows only the tokens a test puts in `tokens`."""
 
-    def hash(self, password: str) -> str:
-        return f"hashed::{password}"
+    def __init__(self) -> None:
+        self.tokens: dict[str, VerifiedIdentity] = {}
 
-    def verify(self, password: str, password_hash: str) -> bool:
-        return password_hash == f"hashed::{password}"
+    def verify(self, token: str) -> VerifiedIdentity:
+        if token not in self.tokens:
+            raise InvalidToken
+        return self.tokens[token]
 
 
 class InMemoryUserRepository:
     def __init__(self) -> None:
-        self._rows: dict[int, tuple[User, str]] = {}  # id -> (user, password_hash)
+        self._rows: dict[int, tuple[str, User]] = {}  # id -> (oid, user)
         self._next_id = 1
+        self.writes = 0
 
-    def add(self, email: str, password_hash: str, first_name: str, gender: Gender) -> User:
-        if any(user.email == email for user, _ in self._rows.values()):
-            raise EmailAlreadyRegistered("Email is already registered")
-        user = User(id=self._next_id, email=email, first_name=first_name, gender=gender)
+    def find_by_oid(self, oid: str) -> User | None:
+        return next((user for stored, user in self._rows.values() if stored == oid), None)
+
+    def add(self, oid: str, profile: UserProfile) -> User:
+        if existing := self.find_by_oid(oid):
+            return existing
+        user = _user(self._next_id, profile)
         self._next_id += 1
-        self._rows[user.id] = (user, password_hash)
+        self.writes += 1
+        self._rows[user.id] = (oid, user)
         return user
 
-    def get_credentials_by_email(self, email: str) -> StoredCredentials | None:
-        for user, password_hash in self._rows.values():
-            if user.email == email:
-                return StoredCredentials(user, password_hash)
-        return None
+    def update_profile(self, user_id: int, profile: UserProfile) -> None:
+        self.writes += 1
+        self._rows[user_id] = (self._rows[user_id][0], _user(user_id, profile))
 
     def get_by_id(self, user_id: int) -> User | None:
-        if user_id not in self._rows:
-            return None
-        return self._rows[user_id][0]
+        row = self._rows.get(user_id)
+        return row[1] if row else None
 
     def delete(self, user_id: int) -> bool:
         return self._rows.pop(user_id, None) is not None
+
+
+def _user(user_id: int, profile: UserProfile) -> User:
+    return User(user_id, profile.email, profile.first_name, profile.gender, profile.surname)
 
 
 class FakeStandardAssistant:

@@ -9,6 +9,17 @@ from sqlalchemy.exc import OperationalError
 
 from app.infrastructure.config import Settings
 from app.infrastructure.database.connection import user_scoped_connection
+from tests import tokens
+
+
+@pytest.fixture(autouse=True)
+def _local_identity_provider(monkeypatch):
+    """The app built from settings accepts tokens signed by the test key instead of Microsoft's, offline."""
+    monkeypatch.setenv("ENTRA_TENANT_ID", tokens.TENANT_ID)
+    monkeypatch.setenv("ENTRA_API_CLIENT_ID", tokens.API_CLIENT_ID)
+    monkeypatch.setenv("ENTRA_APP_CLIENT_ID", tokens.APP_CLIENT_ID)
+    monkeypatch.setenv("ENTRA_AUTHORITY", tokens.AUTHORITY)
+    monkeypatch.setattr("app.main.EntraTokenVerifier", lambda *args: tokens.verifier())
 
 
 @pytest.fixture(scope="session")

@@ -16,6 +16,7 @@ from app.infrastructure.database.connection import user_scoped_connection
 from app.infrastructure.database.receipt_repository import SqlReceiptRepository
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.fakes import FakeReceiptExtractor
 
 # Lines add up to 6.00 but the total says 6.60, as on a real receipt with tax.
@@ -46,8 +47,6 @@ def extractor():
 @pytest.fixture
 def container(engine, extractor, tmp_path):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
     return build_container(settings, extractor=extractor, storage=LocalFileStorage(tmp_path))
 
 
@@ -64,9 +63,7 @@ def sign_in(client, engine):
     def _sign_in() -> tuple[dict[str, str], int]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        body = {"email": email, "password": "correct-horse"}
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
-        result = client.post("/auth/login", json=body).json()
+        result = sign_up(client, email)
         return {"Authorization": f"Bearer {result['access_token']}"}, result["user"]["id"]
 
     yield _sign_in
@@ -364,13 +361,19 @@ def test_each_failed_extraction_attempt_is_logged(client, alice, extractor, capl
     assert "The receipt could not be read" in caplog.text
 
 
-def test_a_token_for_a_deleted_account_is_refused(client, sign_in, engine):
+def test_a_token_for_a_deleted_account_reaches_none_of_its_data(client, sign_in, engine):
+    """Entra still knows the person, so the token now starts a new, empty account."""
     headers, user_id = sign_in()
-    assert client.get("/receipts", headers=headers).status_code == 200
+    assert upload(client, headers).status_code in (201, 202)
+    email = client.get("/auth/me", headers=headers).json()["email"]
 
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
 
-    assert client.get("/receipts", headers=headers).status_code == 401
-    assert upload(client, headers).status_code == 401
-    assert client.get("/categories", headers=headers).status_code == 401
+    me = client.get("/auth/me", headers=headers)
+    try:
+        assert me.status_code == 200 and me.json()["id"] != user_id
+        assert client.get("/receipts", headers=headers).json() == []
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})

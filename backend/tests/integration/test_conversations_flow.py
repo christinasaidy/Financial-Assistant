@@ -15,6 +15,7 @@ from app.infrastructure.config import Settings
 from app.infrastructure.database.connection import user_scoped_connection
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.fakes import FakeReceiptExtractor
 
 QUESTION = "How much did I spend on groceries this month?"
@@ -24,8 +25,6 @@ SQL = "SELECT SUM(amount_usd) FROM category_spending WHERE category = 'Groceries
 @pytest.fixture
 def container(engine, tmp_path):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
     return build_container(settings, extractor=FakeReceiptExtractor(), storage=LocalFileStorage(tmp_path))
 
 
@@ -41,9 +40,7 @@ def sign_in(client, engine):
     def _sign_in() -> tuple[dict[str, str], int]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        body = {"email": email, "password": "correct-horse"}
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
-        result = client.post("/auth/login", json=body).json()
+        result = sign_up(client, email)
         return {"Authorization": f"Bearer {result['access_token']}"}, result["user"]["id"]
 
     yield _sign_in

@@ -1,63 +1,49 @@
 import logging
 
-from app.application.auth.dtos import LoginRequest, LoginResponse, RegisterRequest, UserResponse
-from app.application.auth.interfaces import PasswordHasher, TokenService, UserRepository
+from app.application.auth.dtos import UserResponse
+from app.application.auth.interfaces import TokenVerifier, UserRepository, VerifiedIdentity
 from app.application.receipts.interfaces import FileStorage
-from app.domain.users.errors import InvalidCredentials, InvalidEmail, InvalidToken
-from app.domain.users.user import User, normalize_email, normalize_first_name, parse_gender, validate_password
+from app.domain.users.errors import InvalidToken
+from app.domain.users.user import User, UserProfile, profile_from_claims
 
 logger = logging.getLogger(__name__)
 
 
 class AuthService:
-    """Everything to do with accounts and signing in."""
+    """Who is calling, and their account. Signing up, signing in and passwords belong to the identity provider."""
 
-    def __init__(self, users: UserRepository, hasher: PasswordHasher, tokens: TokenService, files: FileStorage) -> None:
+    def __init__(self, users: UserRepository, tokens: TokenVerifier, files: FileStorage) -> None:
         self._users = users
-        self._hasher = hasher
         self._tokens = tokens
         self._files = files  # the receipt images, so a deleted account leaves none behind
-        # Checked when the email is unknown, so unknown and known emails take similar time.
-        self._decoy_hash = hasher.hash("decoy-password-never-matches")
-
-    def register(self, request: RegisterRequest) -> UserResponse:
-        email = normalize_email(request.email)
-        validate_password(request.password)
-        first_name = normalize_first_name(request.first_name)
-        gender = parse_gender(request.gender)
-        user = self._users.add(email, self._hasher.hash(request.password), first_name, gender)
-        return _response(user)
-
-    def login(self, request: LoginRequest) -> LoginResponse:
-        try:
-            email = normalize_email(request.email)
-        except InvalidEmail:
-            raise InvalidCredentials from None
-
-        stored = self._users.get_credentials_by_email(email)
-        password_hash = stored.password_hash if stored else self._decoy_hash
-        password_ok = self._hasher.verify(request.password, password_hash)
-        if stored is None or not password_ok:
-            raise InvalidCredentials
-
-        token = self._tokens.issue(stored.user.id)
-        return LoginResponse(
-            access_token=token.token,
-            expires_in=token.expires_in,
-            user=_response(stored.user),
-        )
 
     def authenticate(self, token: str) -> int:
         """The user id a bearer token belongs to. Raises InvalidToken if it cannot be trusted."""
-        user_id = self._tokens.verify(token)
-        # A token outlives its account by up to an hour, so check the account is still there.
-        if self._users.get_by_id(user_id) is None:
-            raise InvalidToken("Account no longer exists")
-        return user_id
+        return self.provision(self._tokens.verify(token))
+
+    def provision(self, identity: VerifiedIdentity) -> int:
+        """The user id of a trusted identity: created on its first request, its profile kept up to date after.
+        Also used by the research scripts for their throwaway users."""
+        profile = profile_from_claims(identity.email, identity.given_name, identity.family_name, identity.gender)
+        user = self._users.find_by_oid(identity.oid)
+        if user is None:
+            return self._users.add(identity.oid, profile).id
+        stored = UserProfile(user.email, user.first_name, user.surname, user.gender)
+        # A claim the token does not carry never erases what is stored.
+        updated = UserProfile(
+            profile.email or stored.email,
+            profile.first_name or stored.first_name,
+            profile.surname or stored.surname,
+            profile.gender or stored.gender,
+        )
+        if updated != stored:
+            self._users.update_profile(user.id, updated)
+        return user.id
 
     def delete_account(self, user_id: int) -> None:
-        """Delete the account, everything it owns and its receipt files. No endpoint calls this yet (to come with the
-        app's settings screen, with the password asked again); the research evaluation uses it for its throwaway user.
+        """Delete the account, everything it owns and its receipt files: DELETE /auth/me (Settings in the app), and
+        the research evaluation for its throwaway user. The person's Entra account is not deleted: until it is, signing
+        in again starts a new, empty account here.
 
         Rows first, files second, as for a single receipt: a failed delete never loses an image, and a file that
         cannot be removed now is logged and left for the orphan clean-up (no receipt points at it any more)."""
@@ -79,4 +65,6 @@ class AuthService:
 
 
 def _response(user: User) -> UserResponse:
-    return UserResponse(id=user.id, email=user.email, first_name=user.first_name, gender=user.gender)
+    return UserResponse(
+        id=user.id, email=user.email, first_name=user.first_name, surname=user.surname, gender=user.gender
+    )

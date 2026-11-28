@@ -22,6 +22,7 @@ from app.infrastructure.config import Settings
 from app.infrastructure.database.connection import user_scoped_connection
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.fakes import FakeAssistantModel, FakeReceiptExtractor, FakeStandardAssistant, ScriptedChatModel, says
 from tests.integration.conftest import forget_usage_by_email
 
@@ -33,8 +34,8 @@ RESERVE = Decimal("0.50")
 def make_client(engine, tmp_path):
     def _make(standard=None, model=None, **limits):
         settings = Settings(**limits)
-        if not settings.jwt_secret or not settings.readonly_database_url:
-            pytest.skip("JWT_SECRET and READONLY_DATABASE_URL are needed")
+        if not settings.readonly_database_url:
+            pytest.skip("READONLY_DATABASE_URL is needed")
         container = build_container(settings, extractor=FakeReceiptExtractor(), storage=LocalFileStorage(tmp_path),
                                     today=lambda: TODAY, assistant_model=FakeAssistantModel(sql=["REPLY: hi"] * 50),
                                     standard_assistant=standard, standard_model=model)  # fmt: skip
@@ -50,9 +51,7 @@ def sign_in(engine):
     def _sign_in(client) -> tuple[dict[str, str], int]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        body = {"email": email, "password": "correct-horse"}
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
-        result = client.post("/auth/login", json=body).json()
+        result = sign_up(client, email)
         return {"Authorization": f"Bearer {result['access_token']}"}, result["user"]["id"]
 
     yield _sign_in
