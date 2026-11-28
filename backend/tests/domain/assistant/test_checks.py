@@ -496,3 +496,22 @@ def test_bel_lebnene_names_a_currency():
     from app.domain.assistant.checks import names_a_currency
 
     assert names_a_currency("w bel lebnene?") and names_a_currency("bel lebneni please")
+
+
+@pytest.mark.parametrize("question", [
+    "w l ablo?", "w li ablo?", "tab b oct?", "w bi august?", "mn sept la hala2", "w b dec?", "w jan?", "w bi kanun el awal?",
+    "w tishreen el tene?", "w bi azar?", "w nissan?", "w hzairan?", "w tamuz?", "w eyloul?", "w bi aab?", "w techrin el awal?",
+])  # fmt: skip
+def test_the_month_before_and_the_months_as_people_write_them_name_a_period(question):
+    """ "w l ablo?" named no period (2026-11-28, her own test line): a right answer for the month before was sent back
+    as "keep the period". The months too, as her chats write them: English names, short forms, her Arabic spellings."""
+    from app.domain.assistant.checks import names_a_period
+
+    assert names_a_period(question)
+
+
+@pytest.mark.parametrize("question", ["w Bou Khalil?", "w el laban?", "tab w kam mara?", "w 3and Spinneys?"])
+def test_a_follow_up_that_names_no_period_still_names_none(question):
+    from app.domain.assistant.checks import names_a_period
+
+    assert not names_a_period(question)

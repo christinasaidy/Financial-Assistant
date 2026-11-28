@@ -575,6 +575,12 @@ _PERIOD_WORDS = frozenset({
     "saturday", "sunday", "tanayn", "taleta", "erba", "khamis", "jema", "sabet", "ahad", "madi", "madye", "jeye",
     "chaher", "chahr", "chhor", "chbat", "jemten", "jemeten", "jematen", "shahrain", "shahren", "shahrein",
     "sentain", "senten", "yomen", "yomain", "jmea", "jemaat", "asabia",
+    # 2026-11-28. "w l ablo?" (and the one before?) named no period for this list, so a right answer for the month
+    # before was sent back: found by her own test line. And the months as people write them (her chats: English
+    # names and short forms far more than Arabic ones) with the Arabic spellings she approved.
+    "ablo", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "kanun", "kanoon",
+    "kenoun", "shbet", "shebat", "shoubat", "chbet", "azar", "adhar", "nissan", "nisen", "nissen", "iyar", "ayyer",
+    "hzairan", "hzeiran", "tamuz", "tammuz", "tamoz", "aab", "eyloul", "ailoul", "eylul", "tishreen", "techrin",
 })  # fmt: skip
 _ALL_TIME = ("kel shi", "kelshi", "men awal ma", "mn awal ma", "awal ma sajal", "all time", "ever", "since i started",
              "kel el waet", "kel el wat", "all my receipts", "kel fwatire", "since the beginning",
