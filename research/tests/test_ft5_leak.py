@@ -42,3 +42,28 @@ def test_the_training_mix_holds_no_test_question_but_for_spelling():
     found = near_copies(question_texts(), training)
     assert not found, "Test questions with a spelling-only copy in the mix:\n" + "\n".join(found)
     assert not PARAPHRASED_TEST_COPIES & {normal(q) for q in training}
+
+
+def test_short_test_lines_that_are_in_training_word_for_word_are_listed():
+    from research.evaluation.ft5_leak import short_copies
+
+    training = ["w ekhte?", "W Khayye", "aday sarafet hal shaher 3al akel?"]
+    tests = ["w ekhte?", "w khayye?", "w jarna?", "aday sarafet hal shaher 3al akel?", "w ekhte?"]
+    # Under 4 words and the same but for case and end punctuation; the long one is the leak check's own job.
+    assert short_copies(tests, training) == ["w ekhte?", "w khayye?"]
+
+
+def test_a_run_reports_its_short_copied_turns_apart():
+    from types import SimpleNamespace
+
+    from research.evaluation.ft5_run import short_copy_line
+
+    def report(identity, question, correct):
+        return SimpleNamespace(question=SimpleNamespace(id=identity, question=question),
+                               score=SimpleNamespace(correct=correct))  # fmt: skip
+
+    found = {"chats": [report("C33.4", "w khayye?", True), report("C01.1", "how much did I spend this month?", True)],
+             "names": [], "behaviours": [report("B09", "w ekhte?", False)]}  # fmt: skip
+    line = short_copy_line(found, ["w khayye?", "w ekhte?"])
+    assert line.endswith("1/2 right (C33.4, B09)")
+    assert short_copy_line(found, ["something else entirely"]) is None

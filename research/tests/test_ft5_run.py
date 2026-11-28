@@ -51,7 +51,26 @@ def test_a_pod_run_serves_the_fine_tune_as_trained_thinking_off_and_capped_by_de
     with pytest.raises(_Built) as found:
         ft5_run.main(["--model", "ft5", "--base-url", "http://localhost:8000/v1", "--yes"])
     model = found.value.args[0]
-    assert (model._thinking, model._max_tokens) == (False, 512)
+    assert (model._thinking, model._max_tokens) == (False, 768)
+
+
+def test_a_question_goes_out_with_the_test_user_s_own_gender():
+    from types import SimpleNamespace
+
+    seen = []
+
+    class Assistant:
+        def run_question(self, user_id, question, history, gender):
+            seen.append(gender)
+            raise _Built
+
+    run = SimpleNamespace(user=SimpleNamespace(speaker="woman", today=TODAY), user_id=1, names=NAMES,
+                          evaluation=SimpleNamespace(assistant=Assistant()), expected=lambda question: None)  # fmt: skip
+    question = load_behaviours()[0]
+    with pytest.raises(_Built):
+        ft5_run._ask(run, question, object(), ())
+    assert seen == [Gender.WOMAN]
+    assert "The user is a woman." in ft5_run._prompt_of(run, question, ()).splitlines()
 
 
 def test_any_think_tag_in_a_run_s_saved_outputs_is_found():

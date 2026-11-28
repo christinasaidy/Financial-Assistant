@@ -35,6 +35,7 @@ from app.infrastructure.sql.sql_guard import SqlGlotGuard
 from research.evaluation import ft5_scoring as scoring
 from research.evaluation.expected_model import _REPLIES
 from research.evaluation.ft5_sets import (
+    GENDERS,
     AnswerItem,
     Chat,
     Ft5Question,
@@ -255,7 +256,8 @@ def _ask(run: UserRun, question: Ft5Question, model, history: Sequence[Exchange]
     if isinstance(model, ExpectedFt5Model) and register:
         model.add(prompt_key(_prompt_of(run, question, history)), question)
     expected = run.expected(question)
-    outcome = run.evaluation.assistant.run_question(run.user_id, question.question, tuple(history))
+    outcome = run.evaluation.assistant.run_question(run.user_id, question.question, tuple(history),
+                                                    _gender_of(run))
     return Report(question, outcome, scoring.score_question(question, outcome, expected), expected, tuple(history))
 
 
@@ -270,10 +272,16 @@ def _chat(run: UserRun, chat: Chat, model, gold: bool) -> list[Report]:
     return reports
 
 
+def _gender_of(run: UserRun) -> Gender:
+    """The test user's own gender, as the app sends the one given at sign-up. Until 2026-11-28 every question went
+    out as "not given", so the woman's and man's prompt lines (79% of training) were never tested."""
+    return GENDERS[run.user.speaker]
+
+
 def _prompt_of(run: UserRun, question: Ft5Question, history: Sequence[Exchange]) -> str:
     from app.domain.assistant.prompt import build_prompt
 
-    return build_prompt(question.question, run.names, run.user.today, tuple(history), gender=Gender.NOT_GIVEN)
+    return build_prompt(question.question, run.names, run.user.today, tuple(history), gender=_gender_of(run))
 
 
 def _answer(run: UserRun, item: AnswerItem, step: AnswerStep) -> AnswerReport:
@@ -319,7 +327,21 @@ def _nothing(result: QueryResult) -> bool:
 # --- the summary ---
 
 
-def summary(found: dict, label: str) -> tuple[str, bool]:
+def short_copy_line(found: dict, training: Sequence[str]) -> str | None:
+    """How the model did on the test turns that are short lines also in training, word for word: they are counted in
+    the scores above but prove little, so the report shows them apart. None when there are none."""
+    from research.evaluation.ft5_leak import normal, short_copies
+
+    reports = [r for key in ("chats", "names", "behaviours") for r in found[key]]
+    copied = {normal(q) for q in short_copies((r.question.question for r in reports), training)}
+    hit = [r for r in reports if normal(r.question.question) in copied]
+    if not hit:
+        return None
+    return (f"Short lines that are word for word in training (they prove little): "
+            f"{sum(r.score.correct for r in hit)}/{len(hit)} right ({', '.join(r.question.id for r in hit)})")
+
+
+def summary(found: dict, label: str, training: Sequence[str] = ()) -> tuple[str, bool]:
     lines, passed = [f"Model: {label}"], True
     sections = (
         ("Chats (gold history)", "chats", scoring.chats_verdict),
@@ -349,6 +371,8 @@ def summary(found: dict, label: str) -> tuple[str, bool]:
             if not r.score.correct:
                 lines.append(f"  wrong {r.item.id}: missing {list(r.score.missing)} gender {list(r.score.wrong_gender)}"
                              f" language_ok {r.score.language_ok} numbers {r.score.numbers_first_try}")  # fmt: skip
+    if training and (short := short_copy_line(found, training)):
+        lines += ["", short]
     return "\n".join(lines), passed
 
 
@@ -404,7 +428,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         problems = gold_problems(found)
         print("\n".join(problems) or "Every gold returns rows and every expect_empty gold returns none.")
         return 1 if problems else 0
-    text, passed = summary(found, args.model)
+    from research.evaluation.ft5_leak import DATASET_DATA, training_questions
+
+    mix = DATASET_DATA / "mix"  # the training mix, when this machine has it: short test lines copied in it
+    text, passed = summary(found, args.model, training_questions(mix) if mix.exists() else ())
     print(text)
     RESULTS_DIR.mkdir(exist_ok=True)
     path = RESULTS_DIR / f"ft5-{started.strftime('%Y%m%d-%H%M%S')}-{args.model}.json"
@@ -430,7 +457,9 @@ def thinking_outputs(value) -> list[str]:
     return []
 
 
-POD_MAX_TOKENS = 512  # a reply stuck repeating itself stops here, not at the 60 s timeout (pre-flight, 2026-11-24)
+# A reply stuck repeating itself stops here, not at the 60 s timeout (pre-flight, 2026-11-24). 768, not 512, since
+# 2026-11-28: 14 gold queries in the fine-tune 6 mix are longer than 1,800 characters and could be cut off at 512.
+POD_MAX_TOKENS = 768
 
 
 def _pod_model(args, settings):

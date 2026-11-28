@@ -43,6 +43,14 @@ def near_copies(test_questions: Iterable[str], training: Iterable[str]) -> list[
     return [q for q in dict.fromkeys(test_questions) if len(normal(q).split()) >= SHORTEST and skeleton(q) in seen]
 
 
+def short_copies(test_questions: Iterable[str], training: Iterable[str]) -> list[str]:
+    """The test questions too short for the leak check (under 4 words) that are word for word in training ("w
+    ekhte?", "w khayye?"). They are approved training lines and stay, so the tests that ask them prove little: a run
+    scores them apart (found by fine-tune 5's failure analysis; scored apart since 2026-11-28)."""
+    seen = {normal(q) for q in training}
+    return [q for q in dict.fromkeys(test_questions) if len(normal(q).split()) < SHORTEST and normal(q) in seen]
+
+
 def runs(text: str, size: int = RUN) -> set[tuple[str, ...]]:
     words = normal(text).split()
     return {tuple(words[i : i + size]) for i in range(len(words) - size + 1)}
