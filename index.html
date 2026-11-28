@@ -28,6 +28,8 @@
 <body>
   <p id="message">Signed in.</p>
   <a id="return" class="button" hidden>Return to Fatourati</a>
+  <p><a id="backup" hidden>Didn't work? Try this link</a></p>
+  <p id="debug" style="font-size: 12px; opacity: 0.7; word-break: break-all;"></p>
   <script>
     (function () {
       var ALLOWED = /^(exp|exps|fatourati):\/\//;
@@ -59,8 +61,20 @@
         message.className = 'error';
       }
       // Forward every parameter (code, state, or error) so the app checks state and handles errors itself.
-      link.href = returnUrl + query;
+      var target = returnUrl + query;
+      var scheme = returnUrl.slice(0, returnUrl.indexOf(':'));
+      // Chrome on Android opens other apps most reliably through its intent:// syntax.
+      // In Expo Go the app is host.exp.exponent; a dev build is matched by its scheme alone.
+      var intentUrl = 'intent://' + target.slice(scheme.length + 3) + '#Intent;scheme=' + scheme +
+        (scheme === 'exp' || scheme === 'exps' ? ';package=host.exp.exponent' : '') + ';end';
+      var isAndroid = /Android/i.test(navigator.userAgent);
+      link.href = isAndroid ? intentUrl : target;
       link.hidden = false;
+
+      var backup = document.getElementById('backup');
+      backup.href = isAndroid ? target : intentUrl;
+      backup.hidden = false;
+      document.getElementById('debug').textContent = 'Opens: ' + returnUrl;
     })();
   </script>
 </body>
