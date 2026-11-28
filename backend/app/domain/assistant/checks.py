@@ -364,6 +364,9 @@ _ENGLISH = frozenset({
     "how", "much", "what", "did", "i", "my", "the", "on", "in", "at", "spend", "spent", "many", "times", "this",
     "last", "month", "week", "year", "was", "is", "of", "for", "and", "from", "to", "do", "does", "show", "me",
     "buy", "bought", "list", "pay", "paid", "when", "where", "which", "go", "went", "get", "got", "with", "there",
+    # 2026-11-28: "thanks a lot" read as Arabizi, because "a" is also how "aa" / "3a" folds.
+    "thanks", "thank", "you", "hello", "hey", "please", "lot", "can", "are", "that", "it", "not", "have", "tell",
+    "give", "any", "all",
 })  # fmt: skip
 _ARABIZI = frozenset({
     "aday", "ade", "adesh", "adeysh", "shu", "sho", "chou", "kam", "w", "el", "hal", "bel", "bl", "aal", "aand",
@@ -379,6 +382,19 @@ _ARABIZI = frozenset({
     "fik", "fike", "tshil", "tshile", "fatourit", "fetoura", "fetourit", "tzidle", "tzid", "hotele", "hotle", "sajel",
     "sajjel", "3adelle", "dfa3le", "7jezle", "hjezle", "zakerne", "b3atle", "eb3atle", "7awelle", "7awele",
     "tetloble", "totlobli",
+    # 2026-11-28, everyday words: the list above only knew receipt words, so "tamem merci", "Eh", "bas Panadol" and
+    # "enta robot?" read as English and the app's own messages came out in English. Every word is in at least 15
+    # Arabizi training questions and in no English one, and is no shop, item or category name. Measured on the
+    # fine-tune 6 mix's distinct questions, with the English words added above: Arabizi read as English 163 -> 48 of
+    # 7,406 (training) and 40 -> 11 of 1,092 (validation, not used to pick the words); English read as Arabizi
+    # 10 -> 4 of 4,088 and 1 -> 0 of 671; 1,602 public Lebanese tweets read as English 419 -> 329. Left out on purpose: "helo" (it folds to "Hello"), and words that are also
+    # English ("he", "ha", "ab", "tab", "min", "zed", "kent").
+    "merci", "bas", "bs", "eh", "khalas", "ktir", "kifak", "kifik", "aya", "enta", "ente", "yala", "hek", "shi",
+    "arkhas", "aw", "wala", "tayeb", "ahsan", "kel", "aghla", "lezem", "khaberne", "masroufe", "masrouf", "masarife",
+    "masari", "aktar", "wen", "wayn", "wain", "shtarayt", "shtrit", "aref", "msh", "mish", "mesh", "shefle", "sar",
+    "eshtri", "hala2", "rehet", "ro7t", "nhar", "fwatire", "ma7al", "madi", "shouf", "shuf", "jebto", "yom", "tene",
+    "7abe", "jib", "ruh", "wa7ad", "marat", "aymta", "emta", "mat3am", "ghrad", "kamen", "yali", "sarle", "azde",
+    "eno", "bayn", "sert", "tamem", "yeslamo", "yislamo", "marhaba", "hon", "tnayn",
 })  # fmt: skip
 
 
@@ -545,7 +561,7 @@ def _plain_word(word: str) -> str:
 _JOINING = frozenset({"w", "wel", "wl", "and", "ok", "okay", "tayeb", "tayb", "tyb", "tab", "bas", "also", "plus",
                       "kamen", "maa", "aw", "or", "baden"})  # fmt: skip
 _JOINING_PHRASES = ("what about", "how about")
-_BACK = frozenset({"honik", "hunik", "hnik", "there", "heda", "hayda", "hedek", "haydak", "it", "them", "that",
+_BACK = frozenset({"honik", "hunik", "hnik", "hawnik", "there", "heda", "hayda", "hedek", "haydak", "it", "them", "that",
                    "those", "same", "nafs", "kamen", "also", "3endon", "aendon", "fiya", "fiyon"})  # fmt: skip
 _PERIOD_WORDS = frozenset({
     "today", "lyom", "elyom", "yom", "yesterday", "yday", "mbereh", "mberih", "mberha", "embereh", "week", "weeks",

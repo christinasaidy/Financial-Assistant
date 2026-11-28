@@ -41,7 +41,10 @@ ADDED_WORDS = {"beer": ("beera",), "chewing gum": ("3elak",), "cereal": ("cornfl
                "whole chicken": ("frarij",),  # her plural of farouj (ft6 answers review, 2026-11-26)
                "dog food": ("akel el kaleb", "akel el kleb")}  # her wording (ft6 answers review, 2026-11-26)
 ADDED_CATEGORY_WORDS = {"Rent": ("ijar", "ajar"),
-                        "Dining": ("akel barat el bayt", "akel barrat el bayt")}  # her eating out (ra2em review, 2026-11-27)
+                        "Dining": ("akel barat el bayt", "akel barrat el bayt",  # her eating out (ra2em review, 2026-11-27)
+                                   # English (2026-11-28): "How much did I spend on eating out last month?" was sent
+                                   # back, because no word of it named Dining (found by the ft6 cards' app run).
+                                   "eating out", "eat out", "ate out")}
 # Her fixes of 2026-11-25 to rows of her list (word_table_review.md, edited in place): the row's spellings as her list
 # has them -> as she corrected them; () = the row is taken out. Every one of these rows names no item and its
 # category was a guess, so none is used by the app now (guessed rows are left out); they are kept here so her
