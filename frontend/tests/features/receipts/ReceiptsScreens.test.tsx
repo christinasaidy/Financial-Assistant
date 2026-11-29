@@ -59,15 +59,59 @@ describe('the Receipts tab (screen 13)', () => {
     expect(screen.getByText('Kiosk')).toBeTruthy();
   });
 
-  it('searches shops and categories', async () => {
-    await renderReceipts();
+  async function openSearch() {
+    const rendered = await renderReceipts();
     await waitFor(() => expect(screen.getByTestId('receipts-roll')).toBeTruthy());
     await fireEvent.press(screen.getByRole('button', { name: 'Search receipts' }));
-    await fireEvent.changeText(screen.getByLabelText('Search shops and categories'), 'spinn');
-    expect(screen.getByText('Spinneys Achrafieh')).toBeTruthy();
-    expect(screen.queryByText('Bolt')).toBeNull();
-    await fireEvent.changeText(screen.getByLabelText('Search shops and categories'), 'nothing here');
-    expect(screen.getByText('No receipts match “nothing here”.')).toBeTruthy();
+    return rendered;
+  }
+
+  const type = (text: string) => fireEvent.changeText(screen.getByLabelText('Search shops, items and categories'), text);
+
+  it('searches items in every month, showing what matched and what it adds up to (D054)', async () => {
+    const { repository } = await openSearch();
+    await type('labneh');
+    await waitFor(() => expect(screen.getByTestId('found-31')).toBeTruthy());
+    expect(screen.queryByTestId('receipts-roll')).toBeNull(); // the month is replaced by the results
+    expect(screen.getByText('Labneh · 6.20')).toBeTruthy();
+    expect(screen.getByTestId('search-total').props.children).toBe('1 receipt · $6.20');
+    expect(repository.calls).toContain('search labneh');
+
+    await type('medco'); // an October receipt, under its own month
+    await waitFor(() => expect(screen.getByText('Medco station')).toBeTruthy());
+    expect(screen.getByText('October 2026')).toBeTruthy();
+  });
+
+  it('sends one search once typing pauses, not one per letter', async () => {
+    const { repository } = await openSearch();
+    await type('l');
+    await type('la');
+    await type('lab');
+    await waitFor(() => expect(screen.getByTestId('found-31')).toBeTruthy());
+    expect(repository.calls.filter((call) => call.startsWith('search'))).toEqual(['search lab']);
+  });
+
+  it('offers a close name when nothing matches, and goes back to the month when cleared', async () => {
+    const { repository } = await openSearch();
+    repository.suggestions = { lebneh: 'labneh' };
+    await type('lebneh');
+    await waitFor(() => expect(screen.getByText('No receipts match “lebneh”.')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('search-suggestion'));
+    await waitFor(() => expect(screen.getByTestId('found-31')).toBeTruthy());
+    expect(screen.getByLabelText('Search shops, items and categories').props.value).toBe('labneh');
+
+    await type('');
+    await waitFor(() => expect(screen.getByTestId('receipts-roll')).toBeTruthy());
+  });
+
+  it('says when search cannot reach the server, with Try again', async () => {
+    const { repository } = await openSearch();
+    repository.offline = true;
+    await type('labneh');
+    await waitFor(() => expect(screen.getByText("Can't reach Fatourati. Check your connection and try again.")).toBeTruthy());
+    repository.offline = false;
+    await fireEvent.press(screen.getByRole('link', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByTestId('found-31')).toBeTruthy());
   });
 
   it('goes to older receipts, and back with the month switcher', async () => {

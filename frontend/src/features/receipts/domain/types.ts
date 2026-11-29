@@ -55,6 +55,27 @@ export type ListedReceipt = {
   lbpPerUsd: string;
 };
 
+/** A receipt the search found (GET /receipts/search), ready to show. */
+export type FoundReceipt = ListedReceipt & {
+  /** The items that matched; empty when the shop or category matched the whole receipt. */
+  matchedLines: ReceiptLine[];
+  /** What it adds to the search's total, in its own currency. */
+  amount: string;
+};
+
+/** What a search found in every month (D054). */
+export type ReceiptSearchResult = {
+  query: string;
+  /** Every match; at most the newest 100 are in `receipts`. */
+  count: number;
+  /** Every match added up in dollars: the matching items, or whole receipts for a shop or category. */
+  spentUsd: string;
+  /** With no match: a similar name the user has ("terea" for "terrea"). */
+  suggestion: string | null;
+  /** Newest first. */
+  receipts: FoundReceipt[];
+};
+
 /** A month of receipts for the Receipts tab. */
 export type ReceiptMonth = {
   /** The first day of the month, local. */

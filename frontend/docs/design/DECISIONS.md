@@ -806,6 +806,31 @@ considered, so the reasoning can be explained later.
   shown only when nothing was printed.
 - **Consequences:** None for saved data; display only.
 
+## D054: Search looks through every month and every item
+
+- **Status:** Accepted, 2026-11-29. Christina chose all four options below (the design has no search results
+  screen, DESIGN.md §6). Replaces D050's simple search, which matched shops and categories in the month shown.
+- **Options considered:** this month first with a "Search every month →" link; the usual row only; the whole
+  receipts' totals or a count only above the results; showing a close name's results straight away, or exact
+  matches only.
+- **Decision:**
+  - **Scope:** typing replaces the month's roll with matches from every month (`GET /receipts/search`), newest
+    first, under a cap heading per month ("NOVEMBER 2026"). The chips and month switcher hide while searching;
+    clearing the field brings the month back. The search is sent once typing pauses (300 ms).
+  - **What matches:** every word typed, ignoring case, in the shop, the category or an item (its printed name,
+    generic name, brand or own category). Words found in the shop or category narrow the receipts and the rest
+    pick the items, so "spinneys labneh" is the labneh bought at Spinneys.
+  - **Rows:** the usual receipt row, with the matching items under the subline in ink ("Labneh · 6.20"), at most
+    two, then "+ 3 more items".
+  - **Total line:** the quoted query in caps on the left, "3 receipts · $18.60" on the right: the matching items
+    added up (whole receipts for a shop or category), in dollars at each receipt's own rate.
+  - **Nothing found:** "No receipts match “terrea”." and, when the user has a similar name, a cobalt link
+    "Did you mean terea? →" that searches it. Nothing is shown until it is tapped.
+  - The newest 100 matches are listed ("Showing the newest 100. Type more to narrow it down."); the count and
+    total cover them all.
+- **Consequences:** The search rules live in the backend (`backend/app/domain/receipts/search.py`), so the
+  assistant or another screen can reuse them. A row with matching items gets 10 px of padding above and below.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

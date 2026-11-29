@@ -5,7 +5,7 @@
 import { formatTime, monthName, parseApiDate, shortMonthName } from '@/shared/format/dates';
 import { formatApproxUsd, formatCell, formatLimitCell, formatMoney, formatUsd } from '@/shared/format/money';
 
-import type { BudgetLine, ListedReceipt, Receipt, ReceiptsError } from '../domain';
+import { itemName, type BudgetLine, type FoundReceipt, type ListedReceipt, type Receipt, type ReceiptsError } from '../domain';
 
 /** "November 2026". */
 export function monthTitle(month: Date): string {
@@ -16,6 +16,20 @@ export function monthTitle(month: Date): string {
 export function totalOrShown(total: string, shown: number | null): string {
   if (shown === null) return `Total ${formatUsd(total)}`;
   return shown === 1 ? '1 receipt shown' : `${shown} receipts shown`;
+}
+
+/** Above the search results (D054): "3 receipts · $18.60", the matching items or receipts added up. */
+export function searchTotal(count: number, spentUsd: string): string {
+  return `${count === 1 ? '1 receipt' : `${count} receipts`} · ${formatUsd(spentUsd)}`;
+}
+
+/** The items a search matched, under the receipt's row: "Labneh · 6.20", at most two, then "+ 3 more items". */
+export const MATCHES_SHOWN = 2;
+
+export function matchLines(found: Pick<FoundReceipt, 'matchedLines' | 'currency'>): string[] {
+  const shown = found.matchedLines.slice(0, MATCHES_SHOWN).map((line) => `${itemName(line)} · ${formatCell(line.lineTotal, found.currency)}`);
+  const more = found.matchedLines.length - MATCHES_SHOWN;
+  return more > 0 ? [...shown, more === 1 ? '+ 1 more item' : `+ ${more} more items`] : shown;
 }
 
 /** The date block: "18" over "Nov". */
