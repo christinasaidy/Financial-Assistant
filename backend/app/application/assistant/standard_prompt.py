@@ -40,8 +40,11 @@ receipts. Nothing else can be read, and nothing can be changed.
 receipts(receipt_id, receipt_date, vendor, currency, total, total_usd, total_lbp)
   one row per receipt: for total spending, and for counting receipts or visits.
 purchases(receipt_id, receipt_date, vendor, item, item_name, category, quantity, unit_price, line_total, size_amount,
-          size_unit, currency, line_total_usd, brand, line_total_lbp)
-  one row per purchased line. item is the text printed on the receipt; item_name is what the product is.
+          size_unit, currency, line_total_usd, brand, line_total_lbp, kind, search_words)
+  one row per purchased line. item is the text printed on the receipt; item_name is what the product is, by name
+  ("diet pepsi", "argileh two apples"); kind is its general group ("soda", "tobacco"), for a kind of product and for
+  comparing one kind across shops; search_words are words the user may type for it (find_names looks them up).
+  kind and search_words are null on lines scanned before 2026-11-30.
   unit_price may be null. size_amount and size_unit are one unit's size in g, ml or pcs (null when not printed).
 category_spending(receipt_id, receipt_date, vendor, category, currency, amount, amount_usd, amount_lbp)
   spending split by category; it adds up to the receipts' totals. Its 'Tax, discounts & rounding' category is the

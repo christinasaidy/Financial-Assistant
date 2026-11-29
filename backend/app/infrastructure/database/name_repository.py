@@ -38,6 +38,9 @@ _BRANDS = """
 """
 
 
+_KINDS = _BRANDS.replace("ri.brand", "ri.kind")
+
+
 class SqlNameRepository:
     """The user's vendor, item and category names over all their confirmed receipts (the Standard mode's lookups)."""
 
@@ -65,6 +68,25 @@ class SqlNameRepository:
 
     def brands(self, limit: int) -> list[KnownName]:
         return self._newest_first(_BRANDS, limit)
+
+    def kinds(self, limit: int) -> list[KnownName]:
+        return self._newest_first(_KINDS, limit)
+
+    def items_with_search_word(self, word: str) -> list[KnownName]:
+        rows = self._conn.execute(
+            text(
+                """
+                SELECT ri.normalized_name AS name, count(DISTINCT r.id) AS receipts, max(r.receipt_date) AS last_used
+                FROM receipt_items ri JOIN receipts r ON r.id = ri.receipt_id AND r.status = 'confirmed'
+                WHERE ri.normalized_name IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM unnest(ri.search_words) w WHERE lower(w) = lower(:word))
+                GROUP BY ri.normalized_name
+                ORDER BY last_used DESC NULLS LAST, name
+                """
+            ),
+            {"word": word},
+        ).all()
+        return [KnownName(row.name, row.receipts, row.last_used) for row in rows]
 
     def _newest_first(self, names_sql: str, limit: int) -> list[KnownName]:
         rows = self._conn.execute(

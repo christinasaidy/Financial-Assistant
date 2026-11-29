@@ -9,8 +9,8 @@ refused), it reuses the services the screens use, and its output is bounded. The
   ALL the user's confirmed receipts, not the 100 newest vendors the Beta prompt lists (a model-written name is never
   trusted: only a name found in the user's own data is let through).
 - find_names: the user's exact spelling of a vendor, item or category, or similar names to ask about.
-  An item that is not one of the user's item names is looked up among their brands too (2026-11-27): "terea"
-  is saved as the item tobacco with the brand terea.
+  An item that is not one of the user's item names is looked up among their brands (2026-11-27), their kinds and
+  their items' search words (2026-11-30): "tobacco" is a kind, "argeele" a search word of the item argileh.
 - get_receipt: one receipt and its lines.
 - get_spending_summary: a month's totals by currency and category (SpendingService, as the Home screen shows them).
 - get_budgets: a month's budgets and how much of each is used (BudgetService, as the Budgets screen shows them).
@@ -117,8 +117,10 @@ SPECS = (
         "find_names",
         "Find the user's exact spelling of a shop (vendor), item or category among all their confirmed receipts. "
         "Returns status found (with the exact name), ambiguous, suggestions (similar names to ask the user about; "
-        "never treat one as found) or not_found. An item that is no item name but one of the user's brands returns "
-        "status brand (with the exact brand), and similar brands come as brand_suggestions.",
+        "never treat one as found) or not_found. An item that is no item name returns, when it is one of the user's "
+        "brands, status brand; when it is a kind of product they bought (soda, tobacco), status kind; when it is a "
+        "word they may type for an item (argeele), status search_word with those items. Similar brands come as "
+        "brand_suggestions.",
         _schema(
             {
                 "kind": {"type": "string", "enum": [kind.value for kind in NameKind]},
@@ -349,22 +351,37 @@ class StandardTools:
         name = args["name"].strip()
         if not name or len(name) > MAX_NAME_LENGTH:
             return _error(f"The name must be 1 to {MAX_NAME_LENGTH} characters", sources_listed=None)
+        item = kind is NameKind.ITEM
         with self._uow(user_id) as work:
             known = work.names.inventory(kind, INVENTORY_LIMIT + 1)
-            brands = work.names.brands(INVENTORY_LIMIT + 1) if kind is NameKind.ITEM else []
-        partial = len(known) > INVENTORY_LIMIT or len(brands) > INVENTORY_LIMIT
+            brands = work.names.brands(INVENTORY_LIMIT + 1) if item else []
+            kinds = work.names.kinds(INVENTORY_LIMIT + 1) if item else []
+            typed_for = work.names.items_with_search_word(name) if item else []
+        partial = any(len(names) > INVENTORY_LIMIT for names in (known, brands, kinds))
         match = match_name(name, known[:INVENTORY_LIMIT])
         brand = None
-        if match.status not in (MatchStatus.FOUND, MatchStatus.AMBIGUOUS) and brands:
-            brand = match_name(name, brands[:INVENTORY_LIMIT])
-        if brand is not None and brand.status in (MatchStatus.FOUND, MatchStatus.AMBIGUOUS):
-            payload = {"status": "brand", "names": [_known(entry) for entry in brand.names],
-                       "note": "No item has this name, but it is a brand the user bought: filter purchases on "
-                       "brand = '<name>' (item_name says what the product is)"}  # fmt: skip
-            if partial:
-                payload["partial"] = f"Only the {INVENTORY_LIMIT} most recently used names were searched"
-            record = {"status": "brand", "names": len(brand.names), "partial": partial}
-            return ToolOutcome(_json(payload), False, (), (), None, record)
+        if match.status not in (MatchStatus.FOUND, MatchStatus.AMBIGUOUS):
+            # Not an item name: maybe a brand, a kind of product, or a word the user types for an item.
+            brand = match_name(name, brands[:INVENTORY_LIMIT]) if brands else None
+            exact = (MatchStatus.FOUND, MatchStatus.AMBIGUOUS)
+            kind_match = match_name(name, kinds[:INVENTORY_LIMIT]) if kinds else None
+            other = None
+            if brand is not None and brand.status in exact:
+                other = ("brand", brand.names, "No item has this name, but it is a brand the user bought: filter "
+                         "purchases on brand = '<name>' (item_name says what the product is)")  # fmt: skip
+            elif kind_match is not None and kind_match.status in exact:
+                other = ("kind", kind_match.names, "No item has this name, but it is a kind of product the user "
+                         "bought: filter purchases on kind = '<name>' (item_name says which product)")  # fmt: skip
+            elif typed_for:
+                other = ("search_word", tuple(typed_for), "No item has this name, but it is a word the user may type "
+                         "for these items: filter purchases on item_name IN these exact names")  # fmt: skip
+            if other is not None:
+                status_name, names, note = other
+                payload = {"status": status_name, "names": [_known(entry) for entry in names], "note": note}
+                if partial:
+                    payload["partial"] = f"Only the {INVENTORY_LIMIT} most recently used names were searched"
+                record = {"status": status_name, "names": len(names), "partial": partial}
+                return ToolOutcome(_json(payload), False, (), (), None, record)
         status = match.status
         payload: dict = {"names": [_known(entry) for entry in match.names]}
         if brand is not None and brand.status is MatchStatus.SUGGESTIONS:
@@ -412,6 +429,7 @@ class StandardTools:
                 {
                     "item": line.description,
                     "item_name": line.normalized_name,
+                    "kind": line.kind,
                     "brand": line.brand,
                     "quantity": _json_value(line.quantity),
                     "unit_price": _json_value(line.unit_price),

@@ -27,8 +27,9 @@ def normalize_product_name(raw: str | None) -> str | None:
 
 
 # --- Stable item names (feature/better-item-names, approved by the user 2026-10-16) ---
-# The name is the generic product type ("milk", "spaghetti", "manakish"); brand, size and small/large are not
-# part of it. The vision model is told so; the code below enforces what it can and makes matching stable.
+# Since 2026-11-30 (Christina's decision) the name is specific ("diet pepsi", "argileh two apples"), the generic
+# group is the line's `kind` ("soda", "tobacco"), and `search_words` are what a user may type for it. Size and
+# small/large are still not part of a name. The code below enforces what it can and makes matching stable.
 
 MAX_NAME_WORDS = 3  # only names this short are offered to the model for reuse
 _SIZE_WORDS = frozenset({"small", "medium", "large", "big"})
@@ -68,6 +69,28 @@ def names_for_prompt(names: Sequence[str], limit: int) -> list[str]:
 def normalize_brand(raw: str | None) -> str | None:
     """Brands are compared ignoring case and spacing, like names."""
     return normalize_product_name(raw)
+
+
+def normalize_kind(raw: str | None) -> str | None:
+    """A kind ("soda") is compared like a name."""
+    return clean_extracted_name(raw)
+
+
+MAX_SEARCH_WORDS = 10  # as the database allows (migration 0013)
+MAX_SEARCH_WORD_LENGTH = 40
+# Latin letters and digits (Arabizi writes sounds with 2, 3, 5, 7, 8, 9), with inner spaces, hyphens, apostrophes.
+_SEARCH_WORD = re.compile(r"[a-z0-9](?:[a-z0-9' -]*[a-z0-9])?")
+
+
+def normalize_search_words(raw: Sequence[str] | None) -> tuple[str, ...]:
+    """The words a user may type for an item: lower case, each once, in Latin letters only (anything else, such as
+    Arabic letters, is dropped: the printed text already has it), at most MAX_SEARCH_WORDS."""
+    words: list[str] = []
+    for word in raw or ():
+        cleaned = " ".join(str(word).lower().split())
+        if _SEARCH_WORD.fullmatch(cleaned) and len(cleaned) <= MAX_SEARCH_WORD_LENGTH and cleaned not in words:
+            words.append(cleaned)
+    return tuple(words[:MAX_SEARCH_WORDS])
 
 
 def normalize_size(amount: Decimal | None, unit: str | None) -> tuple[Decimal | None, str | None]:

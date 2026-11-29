@@ -27,6 +27,8 @@ class ReceiptLine:
     category_id: int | None = None
     brand: str | None = None  # the maker as printed, lower case Latin letters ("barilla"); optional
     id: int | None = None
+    kind: str | None = None  # the general group ("soda", "tobacco"), since 2026-11-30; optional
+    search_words: tuple[str, ...] = ()  # what a user may type for it, in Latin letters ("argeele"); optional
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,9 @@ def validate_line(line: ReceiptLine) -> None:
     validate_text(line.description, "Description")
     validate_text(line.normalized_name, "Item name")
     validate_text(line.brand, "Brand")
+    validate_text(line.kind, "Kind")
+    for word in line.search_words:
+        validate_text(word, "Search word")
     if not line.description.strip():
         raise InvalidReceipt("Every line needs a description")
     _check_places(line.quantity, QUANTITY_PLACES, "Quantity")

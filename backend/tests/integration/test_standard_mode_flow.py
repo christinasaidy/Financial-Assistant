@@ -367,3 +367,65 @@ def test_an_empty_result_says_nothing_matched_rather_than_zero(tools, make_clien
     _, body = call(tools, user_id, "query_receipts", {"sql": "SELECT receipt_id FROM receipts WHERE vendor = "
                                                              "'Spinneys' AND receipt_date < '2020-01-01'"})  # fmt: skip
     assert (body["row_count"], body["note"]) == (0, "No confirmed receipt matched")
+
+
+# --- specific names, kinds and search words (2026-11-30): Christina's two receipts ---
+
+ARGILEH_PRINTED = "\u062a\u0641\u0627\u062d\u062a\u064a\u0646 \u0627\u0631\u063a\u064a\u0644\u0629"
+
+
+def her_two_receipts(client, headers):
+    """New Foodies (TEREA Oasis, USD) and Atyab Farooj (printed in Arabic, LBP), as the new reader saves them."""
+    terea = ("TEREA Oasis", "3.02", {"normalized_name": "terea", "kind": "tobacco", "brand": "terea",
+                                     "search_words": ["terea", "iqos", "heets"]})  # fmt: skip
+    argileh = (ARGILEH_PRINTED, "900000", {"normalized_name": "argileh two apples", "kind": "tobacco",
+                                           "search_words": ["argileh", "argile", "argeele", "hookah", "shisha"]})  # fmt: skip
+    perrier = ("\u0628\u064a\u0631\u064a\u064a\u0647", "270000", {"normalized_name": "perrier", "kind": "sparkling water",
+                                                                 "brand": "perrier", "search_words": ["perrier"]})  # fmt: skip
+    pepsi = ("\u0628\u064a\u0628\u0633\u064a \u062f\u0627\u064a\u062a", "113000",
+             {"normalized_name": "diet pepsi", "kind": "soda", "brand": "pepsi", "search_words": ["pepsi", "diet pepsi"]})  # fmt: skip
+    foodies = add(client, headers, "3.02", vendor="New Foodies", lines=[terea])
+    atyab = add(client, headers, "1283000", vendor="Atyab Farooj", currency="LBP", lines=[argileh, perrier, pepsi])
+    return foodies, atyab
+
+
+def test_argeele_finds_the_argileh_and_tobacco_is_a_kind(tools, make_client, sign_in):
+    client, _ = make_client(ScriptedChatModel())
+    headers, user_id = sign_in(client)
+    her_two_receipts(client, headers)
+
+    found = lambda name: call(tools, user_id, "find_names", {"kind": "item", "name": name})[1]  # noqa: E731
+    argeele = found("argeele")  # how she types it: nothing in the printed Arabic or the name spells it
+    assert (argeele["status"], [n["name"] for n in argeele["names"]]) == ("search_word", ["argileh two apples"])
+    assert "item_name IN" in argeele["note"]
+    tobacco = found("tobacco")
+    assert (tobacco["status"], [n["name"] for n in tobacco["names"]]) == ("kind", ["tobacco"])
+    assert found("sparkling water")["status"] == "kind"  # Perrier is no longer just "water"
+    assert (found("diet pepsi")["status"], found("Terea")["status"]) == ("found", "found")  # specific names
+
+    _, body = call(tools, user_id, "query_receipts", {"sql": "SELECT currency, SUM(line_total) FROM purchases "
+                                                             "WHERE kind = 'tobacco' GROUP BY currency ORDER BY currency"})  # fmt: skip
+    assert body["rows"] == [["LBP", "900000.00"], ["USD", "3.02"]]  # the argileh and the Terea, as one kind
+    _, body = call(tools, user_id, "query_receipts", {"sql": "SELECT SUM(line_total) FROM purchases "
+                                                             "WHERE item_name IN ('argileh two apples')"})  # fmt: skip
+    assert body["rows"] == [["900000.00"]]  # the argileh on its own
+
+
+def test_the_receipts_search_finds_argeele_and_a_save_keeps_the_new_fields(tools, make_client, sign_in):
+    client, _ = make_client(ScriptedChatModel())
+    headers, _ = sign_in(client)
+    _, atyab = her_two_receipts(client, headers)
+
+    found = client.get("/receipts/search", params={"q": "argeele"}, headers=headers).json()
+    assert [hit["id"] for hit in found["receipts"]] == [atyab]
+    assert [line["description"] for line in found["receipts"][0]["matched_lines"]] == [ARGILEH_PRINTED]
+
+    saved = client.get(f"/receipts/{atyab}", headers=headers).json()
+    body = {key: saved[key] for key in ("vendor_name", "receipt_date", "currency", "total", "primary_category_id")}
+    lines = [{key: value for key, value in line.items() if key != "id"} for line in saved["lines"]]
+    again = client.post(f"/receipts/{atyab}/confirm", json=body | {"lines": lines}, headers=headers).json()
+    assert [(line["kind"], line["search_words"]) for line in again["lines"]] == [
+        ("tobacco", ["argileh", "argile", "argeele", "hookah", "shisha"]),
+        ("sparkling water", ["perrier"]),
+        ("soda", ["pepsi", "diet pepsi"]),
+    ]

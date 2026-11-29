@@ -28,6 +28,9 @@ export type LineDto = {
   size_unit: string | null;
   category_id: number | null;
   brand: string | null;
+  /** Sent by backends since 2026-11-30. */
+  kind?: string | null;
+  search_words?: string[];
 };
 
 export type ReceiptDto = ReceiptSummaryDto & { lines: LineDto[]; lines_total: string; flags: string[] };
@@ -75,6 +78,8 @@ export function toLine(dto: LineDto): ReceiptLine {
     sizeUnit: dto.size_unit,
     categoryId: dto.category_id,
     brand: dto.brand,
+    kind: dto.kind ?? null,
+    searchWords: dto.search_words ?? [],
   };
 }
 
@@ -110,6 +115,8 @@ export function toConfirmBody(payload: ConfirmPayload) {
       size_unit: line.sizeUnit,
       category_id: line.categoryId,
       brand: line.brand,
+      kind: line.kind,
+      search_words: line.searchWords,
     })),
   };
 }

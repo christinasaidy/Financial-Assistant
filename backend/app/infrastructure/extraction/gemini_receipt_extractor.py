@@ -28,15 +28,15 @@ Rules:
 - total: the final amount paid, as a plain number.
 - lines: one entry per purchased product. Do not include tax, discount, subtotal or payment lines.
   - description: the text exactly as printed on the receipt, in its original language.
-  - normalized_name: what the product IS, as a generic English name of 1 to 3 lowercase words, always the
-    same for the same product. Never include the brand, the size or count, small/large, the fat level or the
-    flavour: "PRESIDENT FULL CREAM MILK 2L" -> "milk", "Strawberry Crepe" -> "crepe", "Large Water" -> "water",
-    "Green Tea" -> "tea". Keep the product type, not the broad family: "penne", not "pasta"; "latte", not
-    "coffee". Translate Arabic and French names into English: "خبز عربي" -> "bread", "FROMAGE RAPE" -> "cheese".
-    Lebanese foods with no English word use exactly these spellings: "manakish" (whatever the topping),
-    "labneh", "laban", "zaatar", "halloumi", "kaak".
-    If the product is the same as one of the user's existing item names listed below, return that name
-    exactly as listed. Leave it null if the line is unclear.
+  - name: what the product is, specific enough to tell it apart, at most 3 lowercase English words. Keep the
+    brand when people call it by the brand ("diet pepsi", "terea") and the flavour ("argileh two apples"). No
+    sizes, counts or prices. Lebanese things keep their own names: manakish, labneh, laban, zaatar, halloumi,
+    kaak, argileh. The same product always gets the same name: if it is one of the user's existing item names
+    listed below, return that name exactly as listed. Translate Arabic and French names into English:
+    "خبز عربي" -> "bread", "FROMAGE RAPE" -> "grated cheese". Leave it null if the line is unclear.
+  - kind: the general group in 1-2 words: soda, tobacco (an argileh too), sparkling water, chicken sandwich.
+  - search_words: 3 to 6 words in Latin letters a Lebanese user might type: English, French and Arabizi
+    spellings (argileh, argile, argeele, nargileh, shisha).
   - brand: the maker's brand as printed, in lowercase Latin letters (transliterate Arabic), e.g. "barilla",
     "almarai". A shop's own brand counts. Null when no brand is printed; never guess one. Ingredients are not
     brands: "Nutella Waffle" has no brand.
@@ -66,7 +66,9 @@ RESPONSE_SCHEMA = {
                 "type": "OBJECT",
                 "properties": {
                     "description": {"type": "STRING"},
-                    "normalized_name": _NULLABLE_STRING,
+                    "name": _NULLABLE_STRING,
+                    "kind": _NULLABLE_STRING,
+                    "search_words": {"type": "ARRAY", "items": {"type": "STRING"}, "nullable": True},
                     "size_amount": _NULLABLE_NUMBER,
                     "size_unit": _NULLABLE_STRING,
                     "quantity": {"type": "NUMBER"},

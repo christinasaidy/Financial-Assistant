@@ -110,6 +110,12 @@ class NameRepository(Protocol):
     def brands(self, limit: int) -> list[KnownName]:
         """Every brand on the user's items (lower case), most recently used first, at most `limit`."""
 
+    def kinds(self, limit: int) -> list[KnownName]:
+        """Every kind on the user's items ("soda", "tobacco"), most recently used first, at most `limit`."""
+
+    def items_with_search_word(self, word: str) -> list[KnownName]:
+        """The item names whose search words include `word` (ignoring case), most recently used first."""
+
 
 class MemoryRepository(Protocol):
     def list_all(self) -> list[Memory]:

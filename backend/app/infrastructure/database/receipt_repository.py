@@ -29,7 +29,7 @@ _LINE_COLUMNS = """
     li.id AS line_id, li.description AS line_description, li.line_total, li.quantity AS line_quantity,
     li.unit_price AS line_unit_price, li.normalized_name AS line_normalized_name,
     li.size_amount AS line_size_amount, li.size_unit AS line_size_unit, li.category_id AS line_category_id,
-    li.brand AS line_brand
+    li.brand AS line_brand, li.kind AS line_kind, li.search_words AS line_search_words
 """
 # A line's name key in SQL, the same as `normalization.name_key`: its words sorted, joined by one space. Stored
 # names are already lower case with single spaces. COLLATE "C" sorts by code point, as Python's sorted() does
@@ -38,6 +38,7 @@ _NAME_KEY = (
     "array_to_string(ARRAY(SELECT word FROM unnest(string_to_array(ri.normalized_name, ' ')) AS word "
     "ORDER BY word COLLATE \"C\"), ' ')"
 )
+_KIND_KEY = _NAME_KEY.replace("ri.normalized_name", "ri.kind")  # the same key, for a line's kind
 _SELECT_RECEIPT = f"SELECT {_RECEIPT_COLUMNS} FROM receipts r LEFT JOIN vendors v ON v.id = r.vendor_id"
 # Each receipt once per line, or once with NULL line columns if it has no lines. See `_with_lines`.
 _SELECT_RECEIPT_WITH_LINES = (
@@ -122,6 +123,8 @@ class SqlReceiptRepository:
                         size_unit=row.line_size_unit,
                         category_id=row.line_category_id,
                         brand=row.line_brand,
+                        kind=row.line_kind,
+                        search_words=tuple(row.line_search_words or ()),
                     )
                 )
         return [_to_receipt(row, tuple(lines)) for row, lines in receipts.values()]
@@ -243,12 +246,19 @@ class SqlReceiptRepository:
         rows = self._conn.execute(
             text(
                 f"""
-                SELECT {_NAME_KEY} AS key, ri.category_id
-                FROM receipt_items ri
-                JOIN receipts r ON r.id = ri.receipt_id
-                WHERE r.status = 'confirmed' AND ri.category_id IS NOT NULL AND ri.normalized_name IS NOT NULL
-                  AND {_NAME_KEY} = ANY(:keys)
-                ORDER BY ri.id
+                SELECT key, category_id FROM (
+                    SELECT {_NAME_KEY} AS key, ri.category_id, ri.id
+                    FROM receipt_items ri
+                    JOIN receipts r ON r.id = ri.receipt_id
+                    WHERE r.status = 'confirmed' AND ri.category_id IS NOT NULL AND ri.normalized_name IS NOT NULL
+                    UNION ALL
+                    SELECT {_KIND_KEY}, ri.category_id, ri.id
+                    FROM receipt_items ri
+                    JOIN receipts r ON r.id = ri.receipt_id
+                    WHERE r.status = 'confirmed' AND ri.category_id IS NOT NULL AND ri.kind IS NOT NULL
+                ) known
+                WHERE key = ANY(:keys)
+                ORDER BY id
                 """
             ),
             {"keys": list(name_keys)},
@@ -291,6 +301,9 @@ class SqlReceiptRepository:
                         x.description ILIKE ANY(CAST(:patterns AS text[]))
                         OR x.normalized_name ILIKE ANY(CAST(:patterns AS text[]))
                         OR x.brand ILIKE ANY(CAST(:patterns AS text[]))
+                        OR x.kind ILIKE ANY(CAST(:patterns AS text[]))
+                        OR EXISTS (SELECT 1 FROM unnest(x.search_words) word
+                                   WHERE word ILIKE ANY(CAST(:patterns AS text[])))
                         OR x.category_id = ANY(CAST(:categories AS bigint[])))))""",
             "r.receipt_date DESC, r.id DESC",
             {"patterns": patterns, "categories": list(category_ids)},
@@ -308,6 +321,10 @@ class SqlReceiptRepository:
                  WHERE ri.normalized_name IS NOT NULL LIMIT :limit)
                 UNION
                 (SELECT DISTINCT ri.brand FROM receipt_items ri {confirmed} WHERE ri.brand IS NOT NULL LIMIT :limit)
+                UNION
+                (SELECT DISTINCT ri.kind FROM receipt_items ri {confirmed} WHERE ri.kind IS NOT NULL LIMIT :limit)
+                UNION
+                (SELECT DISTINCT word FROM receipt_items ri {confirmed}, unnest(ri.search_words) word LIMIT :limit)
                 """
             ),
             {"limit": limit},
@@ -322,9 +339,11 @@ class SqlReceiptRepository:
             text(
                 """
                 INSERT INTO receipt_items (receipt_id, user_id, category_id, description, normalized_name, brand,
-                                           size_amount, size_unit, quantity, unit_price, line_total)
+                                           size_amount, size_unit, quantity, unit_price, line_total, kind,
+                                           search_words)
                 VALUES (:receipt_id, app_user_id(), :category_id, :description, :normalized_name, :brand,
-                        :size_amount, :size_unit, :quantity, :unit_price, :line_total)
+                        :size_amount, :size_unit, :quantity, :unit_price, :line_total, :kind,
+                        CAST(:search_words AS text[]))
                 """
             ),
             [
@@ -339,6 +358,8 @@ class SqlReceiptRepository:
                     "quantity": line.quantity,
                     "unit_price": line.unit_price,
                     "line_total": line.line_total,
+                    "kind": line.kind,
+                    "search_words": list(line.search_words) or None,  # NULL, not an empty array (migration 0013)
                 }
                 for line in lines
             ],

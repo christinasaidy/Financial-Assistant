@@ -19,6 +19,8 @@ class LineIn(BaseModel):
     size_unit: str | None = None
     category_id: int | None = None
     brand: str | None = None
+    kind: str | None = None
+    search_words: list[str] = []
 
 
 class ConfirmBody(BaseModel):
@@ -38,7 +40,7 @@ class ConfirmBody(BaseModel):
             currency=self.currency,
             total=self.total,
             primary_category_id=self.primary_category_id,
-            lines=[ReceiptLine(**line.model_dump()) for line in self.lines],
+            lines=[ReceiptLine(**(line.model_dump() | {"search_words": tuple(line.search_words)})) for line in self.lines],
             lbp_per_usd=self.lbp_per_usd,
         )
 
@@ -54,6 +56,8 @@ class LineOut(BaseModel):
     size_unit: str | None
     category_id: int | None
     brand: str | None
+    kind: str | None
+    search_words: list[str]
 
 
 class ReceiptSummaryOut(BaseModel):

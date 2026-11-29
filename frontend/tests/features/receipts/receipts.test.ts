@@ -167,8 +167,13 @@ describe('a receipt’s items', () => {
       size_unit: 'kg',
       category_id: null,
       brand: null,
+      kind: null,
+      search_words: [],
     });
     expect(body).not.toHaveProperty('lbp_per_usd');
+    // The kind and search words come back as they were read, so a correction never erases them (2026-11-30).
+    const argileh = { ...spinneys.lines[0]!, kind: 'tobacco', searchWords: ['argileh', 'argeele'] };
+    expect(toConfirmBody({ ...withCategory(spinneys, 2), lines: [argileh] }).lines[0]).toMatchObject({ kind: 'tobacco', search_words: ['argileh', 'argeele'] });
   });
 });
 

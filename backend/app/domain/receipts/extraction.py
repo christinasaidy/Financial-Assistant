@@ -11,6 +11,8 @@ from app.domain.receipts.normalization import (
     match_known_name,
     name_key,
     normalize_brand,
+    normalize_kind,
+    normalize_search_words,
     normalize_size,
 )
 from app.domain.receipts.receipt import ReceiptLine
@@ -28,6 +30,8 @@ class ExtractedLine:
     size_unit: str | None = None
     category: str | None = None  # a category name suggested by the model
     brand: str | None = None
+    kind: str | None = None
+    search_words: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -81,14 +85,18 @@ def to_draft_lines(
 
     The name loses size words, and if it has the same words as one of the user's `known_names` (most recently
     used first) it takes that spelling, so the same product keeps one name. `category_history` is keyed by
-    `name_key`: category memory is the category the user most often confirmed for the same words, in any order.
-    Only when there is no history does the model's own suggestion apply.
+    `name_key`: category memory is the category the user most often confirmed for the same words, in any order,
+    first for the same name, else for the same kind (a new soda goes where the user put other sodas). Only when
+    there is no history does the model's own suggestion apply.
     """
     lines = []
     for line in extracted.lines:
         name = match_known_name(clean_extracted_name(line.normalized_name), known_names)
+        kind = normalize_kind(line.kind)
         size_amount, size_unit = _stored_size(line.size_amount, line.size_unit)
         category_id = suggest_category(category_history.get(name_key(name), ())) if name else None
+        if category_id is None and kind:
+            category_id = suggest_category(category_history.get(name_key(kind), ()))
         if category_id is None and line.category:
             category_id = category_ids_by_name.get(line.category.strip().lower())
         lines.append(
@@ -99,6 +107,8 @@ def to_draft_lines(
                 unit_price=line.unit_price,
                 normalized_name=name,
                 brand=normalize_brand(line.brand),
+                kind=kind,
+                search_words=normalize_search_words(line.search_words),
                 size_amount=size_amount,
                 size_unit=size_unit,
                 category_id=category_id,

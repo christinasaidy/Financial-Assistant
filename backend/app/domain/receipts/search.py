@@ -3,7 +3,7 @@
 A receipt matches when every word typed is found, ignoring case, in its shop, its category or its items:
 - A word found in the shop or the receipt's category narrows the receipts ("spinneys").
 - The other words pick the items: an item matches when each of them is in its printed name, its generic name,
-  its brand or its own category ("labneh", "terea", "rim water").
+  its brand, its kind, one of its search words or its own category ("labneh", "terea", "rim water", "argeele").
 - When every word is in the shop or category, the whole receipt matches; otherwise only its matching items do,
   and a receipt with none of them does not match. So "spinneys labneh" is the labneh bought at Spinneys.
 
@@ -95,4 +95,4 @@ def _text(*parts: str | None) -> str:
 
 def _line_text(line: ReceiptLine, category_names: Mapping[int, str]) -> str:
     category = category_names.get(line.category_id) if line.category_id is not None else None
-    return _text(line.description, line.normalized_name, line.brand, category)
+    return _text(line.description, line.normalized_name, line.brand, line.kind, *line.search_words, category)
