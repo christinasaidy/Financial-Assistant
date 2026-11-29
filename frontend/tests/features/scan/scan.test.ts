@@ -1,6 +1,6 @@
 import { ScanError, ScanService } from '@/features/scan/application/scanService';
 import { ApiScanUploader, UPLOAD_TIMEOUT_MS } from '@/features/scan/data/apiScanUploader';
-import { addsUp, checkDraft, checksFor, convertDraft, draftFrom, filedNumbers, parseDate, payloadFrom, readingState } from '@/features/scan/domain';
+import { addsUp, checkDraft, checksFor, convertDraft, draftFrom, editLine, filedNumbers, lineProblem, parseDate, payloadFrom, readingState, removeLine } from '@/features/scan/domain';
 import { readingRows, saveLabel } from '@/features/scan/ui/scanText';
 import { createHttpClient } from '@/shared/api/httpClient';
 
@@ -61,6 +61,42 @@ describe('Review’s checks (D051)', () => {
     expect(draftFrom(readSpinneys(), NOV_26).total).toBe('38.40'); // dollars keep their cents
   });
 
+  it('corrects an item: a name for an unnamed one becomes its generic name, a corrected name keeps it (D055)', () => {
+    const draft = draftFrom(readSpinneys(), NOV_26);
+    const named = editLine(draft, 3, { description: 'Olive Oil 1L' });
+    expect(named.lines[3]).toMatchObject({ description: 'Olive Oil 1L', normalizedName: 'olive oil 1l' });
+    expect(checksFor({ ...readSpinneys(), lines: named.lines }).lines).toEqual([]); // no more CHECK THIS
+    const fixed = editLine(draft, 0, { description: 'LABNEH 1 KG' });
+    expect(fixed.lines[0]).toMatchObject({ description: 'LABNEH 1 KG', normalizedName: 'labneh' });
+    const cheaper = editLine(draft, 0, { lineTotal: '5.20' });
+    expect(addsUp(cheaper)).toBe(false);
+    expect(addsUp({ ...cheaper, total: '37.40' })).toBe(true);
+    const removed = removeLine(draft, 8);
+    expect(removed.lines).toHaveLength(8);
+    expect(addsUp({ ...removed, total: '37.50' })).toBe(true);
+    expect(draft.lines).toHaveLength(9); // the draft itself is never changed
+  });
+
+  it('checks each item as the backend does, before saving', () => {
+    const named = (description: string, lineTotal: string) => line(description, lineTotal);
+    expect(lineProblem(named('Labneh', '6.20'), 'USD')).toBeNull();
+    expect(lineProblem(named('Labneh', '1,200'), 'USD')).toBeNull();
+    expect(lineProblem(named('Free bag', '0'), 'USD')).toBeNull();
+    expect(lineProblem(named(' ', '6.20'), 'USD')).toBe('Enter the item’s name.');
+    expect(lineProblem(named('Labneh', ''), 'USD')).toBe('Enter the item’s amount, like 6.20.');
+    expect(lineProblem(named('Labneh', '6.2a'), 'USD')).toBe('Enter the item’s amount, like 6.20.');
+    expect(lineProblem(named('Labneh', '-1'), 'USD')).toBe('Enter the item’s amount, like 6.20.');
+    expect(lineProblem(named('Labneh', '6.205'), 'USD')).toBe('Use at most two decimals.');
+    expect(lineProblem(named('Falafel', '450000.5'), 'LBP')).toBe('Pounds have no decimals.');
+    expect(lineProblem(named('Falafel', '450000.00'), 'LBP')).toBeNull();
+
+    const draft = draftFrom(readSpinneys(), NOV_26);
+    expect(checkDraft(editLine(draft, 5, { lineTotal: 'x' })).item).toEqual({ index: 5, message: 'Enter the item’s amount, like 6.20.' });
+    const commas = { ...editLine(draft, 0, { lineTotal: '1,206.20' }), total: '1,238.40' };
+    expect(addsUp(commas)).toBe(true); // "1,206.20" is 1206.20, not 1
+    expect(payloadFrom(commas).lines[0]?.lineTotal).toBe('1206.20');
+  });
+
   it('says whether the items add up to the total', () => {
     const draft = draftFrom(readSpinneys(), NOV_26);
     expect(addsUp(draft)).toBe(true);
@@ -78,7 +114,7 @@ describe('Review’s checks (D051)', () => {
       category: 'Choose a category.',
     });
     expect(checkDraft({ ...draft, currency: 'LBP', total: '450000.5' }).total).toBe('Pounds have no decimals.');
-    expect(checkDraft({ ...draft, currency: 'LBP', total: '450000.00' })).toEqual({}); // zeros are not decimals
+    expect(checkDraft({ ...draft, currency: 'LBP', total: '450000.00', lines: [] })).toEqual({}); // zeros are not decimals
     expect(payloadFrom({ ...draft, shopName: ' Spinneys ', total: '1,234.50' })).toMatchObject({ shopName: 'Spinneys', receiptDate: '2026-11-18', total: '1234.50' });
   });
 
