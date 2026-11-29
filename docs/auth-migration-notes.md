@@ -157,15 +157,18 @@ In development, the Expo terminal prints `Microsoft refused: ...` with Microsoft
       A database that still has accounts from before Entra (they cannot sign in) can remove them, with all their
       data, by running `DELETE FROM users WHERE entra_oid IS NULL;`.
 
-### Must fix before production: deleting an account
+### Deleting an account
 
-**Not being fixed now (decided 2026-11-29).** Delete account in Settings removes the Fatourati data only. The person's
-account in our Entra tenant (email, password, name) stays, and signing in again starts a new, empty account. Fine for
-development with test accounts, **not for production**: Apple and Google Play require the account itself to be deleted.
+**Done 2026-11-29 (on the user's request, while the cost is still being checked).** Delete account in Settings removes
+the Fatourati data, then deletes the person's account in our Entra tenant (email, password, name) through Microsoft
+Graph, when `ENTRA_DELETION_CLIENT_ID` and `ENTRA_DELETION_CLIENT_SECRET` are set in `backend/.env`. With either empty,
+only the Fatourati data goes and the backend logs a warning at start. Apple and Google Play require the account itself
+to be deleted.
 
-- [ ] The backend deletes the Entra user through Microsoft Graph. **Waiting until we decide to go to production**,
-      because it may cost money and needs extra setup (below).
-- [ ] Decide: delete permanently at once, or keep Microsoft's 30-day hold.
+- [x] The backend deletes the Entra user through Microsoft Graph (migration `0016`; below).
+- [ ] **Check the cost** in Azure Cost Management a day after the first deletions (it updates after about a day).
+      If the M2M add-on is billed, empty the two settings to switch it off.
+- [x] Keep Microsoft's 30-day hold (no permanent deletion, no `User.DeleteRestore.All`).
       Tested 2026-11-29: with the user deleted in the admin center (in Deleted users, not removed permanently), the
       same email could sign up again in the app straight away. The 30-day hold does not block re-registering. A new
       sign-up is a new Entra user with a new `oid`, so it gets a new, empty Fatourati account. Restoring the old
@@ -175,40 +178,55 @@ development with test accounts, **not for production**: Apple and Google Play re
 
 #### Deleting the Entra account through Microsoft Graph
 
-**Why we wait: it may cost money.** The backend has to sign in as itself, without a user (the "client credentials"
-flow). Microsoft says that in External ID this needs the **M2M Premium add-on**, charged per token request
+**Cost: not confirmed free.** The backend signs in as itself, without a user (the "client credentials" flow).
+Microsoft says that in External ID this needs the **M2M Premium add-on**, charged per transaction
 ([pricing](https://learn.microsoft.com/en-us/entra/external-id/external-identities-pricing)). As of 2026-11-29 we could
-not confirm whether that applies to Microsoft Graph calls or only to our own APIs, nor its price. The project's
-budget is $0, so this is only done for production, after checking the cost.
+not confirm whether that applies to Microsoft Graph calls or only to our own APIs, nor its price. The test below
+showed Microsoft does not block it; whether it bills it is checked in Cost Management.
 
 **What it does:** `DELETE https://graph.microsoft.com/v1.0/users/{oid}` (answers 204; a 404 means it is already gone).
 The user then sits in Entra's deleted items for 30 days. Removing them at once is a second call,
-`DELETE https://graph.microsoft.com/v1.0/directory/deletedItems/{oid}`, which cannot be undone.
+`DELETE https://graph.microsoft.com/v1.0/directory/deletedItems/{oid}`, which cannot be undone (not used).
 
-**Setup needed** (in the Entra admin center, in our external tenant):
+**Setup** (in the Entra admin center, in our external tenant):
 
-1. **Check the cost first.** Look up the M2M add-on's current price at <https://aka.ms/ExternalIDPricing> and whether
-   it covers Graph calls. If unsure, do steps 2 to 5 and see whether step 6 is refused.
-2. **New app registration** for this only: Entra ID > App registrations > New registration, name
-   `fatourati-account-deletion`, single tenant, no redirect URI. Note its Application (client) ID.
-3. **Permission:** API permissions > Add a permission > Microsoft Graph > **Application permissions** >
-   `User.ReadWrite.All`. For deleting permanently at once, also `User.DeleteRestore.All`.
-4. **Admin consent:** on the same page, **Grant admin consent**. Every permission must show "Granted".
-5. **A credential:** Certificates & secrets. A **certificate** is safer; a client secret is simpler (copy its value at
-   once, it is shown only once, and note when it expires). Put it in `backend/.env` only, never in the app or in git.
-6. **Test getting a token** before writing the feature: a short script asks for a token for
-   `https://graph.microsoft.com/.default` with the client ID and the secret or certificate. If it is refused because of
-   the add-on, stop and decide about the cost. (Which address hands out these tokens in an external tenant,
-   `login.microsoftonline.com` or `ciamlogin.com`, was not confirmed in Microsoft's docs: try both.)
-7. **Backend settings:** add the new client ID and the secret (or the certificate's path) to `backend/.env` and
-   `backend/.env.example` (placeholder only).
+1. **App registration** `fatourati-account-deletion`: Entra ID > App registrations > New registration, single tenant,
+   no redirect URI. Note its Application (client) ID.
+2. **Permission:** API permissions > Add a permission > Microsoft Graph > **Application permissions** >
+   `User.ReadWrite.All`. Remove `User.Read.All` if it is still there from the test (ReadWrite includes it).
+3. **Admin consent:** on the same page, **Grant admin consent**. Every permission must show "Granted".
+4. **A client secret:** Certificates & secrets. Copy its value at once (it is shown only once) and note when it
+   expires: deletions start failing (and queue up) after that, until a new secret is set.
+5. **Backend settings:** `ENTRA_DELETION_CLIENT_ID` and `ENTRA_DELETION_CLIENT_SECRET` in `backend/.env` only, never
+   in the app or in git. Restart the backend.
 
-**Then in the code:**
+Token test (2026-11-29, with `User.Read.All` and a client secret): **both** `login.microsoftonline.com` and
+`ciamlogin.com` issued a token without any add-on being switched on, and `GET /users` worked. The backend uses
+`login.microsoftonline.com`.
 
-- A small Graph client in `backend/app/infrastructure/` that gets the token and sends the delete.
-- `DELETE /auth/me` deletes the Fatourati data and records the deletion first, then calls Graph. If Graph fails, the
-  record stays marked "still to delete in Entra" and is tried again later, so nothing is left half-deleted.
-- Settings' confirmation text then says the Microsoft sign-in is deleted too.
+**In the code:**
+
+- `backend/app/infrastructure/security/graph_sign_in_accounts.py` gets the token (kept until it nearly expires) and
+  sends the delete. Only Microsoft's error code is logged, never the response body.
+- `DELETE /auth/me` deletes the Fatourati data and records the deletion with `sign_in_pending = true` (migration
+  `0016`) in one transaction, and answers. **After** answering (a FastAPI background task) it calls Graph and clears
+  the flag. If Graph fails, the flag stays. Waiting sign-ins are retried, up to 5, newest first, with the next account
+  deletion by anyone **and when the backend starts** (in a thread, so starting never waits).
+- Which failures stop a round: Microsoft unreachable, throttling (429), its own errors (5xx), or our token refused
+  (401, or no token: an expired secret) stop it, as no other deletion would work either. Any other answer (a 403 for
+  one user, say) leaves that sign-in waiting and goes on to the next, so one bad entry never blocks the ones behind it.
+- A 404 from Graph counts as deleted only if the user is in deleted items. Otherwise it asks again after 2, 5 and 8
+  seconds, then leaves it waiting. Seen 2026-11-29: a user created a second before was not found by Graph yet. An
+  answer other than 200 or 404 from deleted items is a failure, never "not there".
+- Still unknown to Graph **an hour** after the account was deleted here: counted as deleted (and logged). It was
+  removed some other way (permanently, or past the 30 days), and would otherwise wait and be retried forever.
+- Tests never call Microsoft: `tests/conftest.py` empties `ENTRA_DELETION_CLIENT_SECRET` for every test.
+- A waiting sign-in whose person has signed in again (an account with that `oid` exists) is skipped: it is theirs
+  again. Rows from before `0016`, and the research scripts' throwaway users, are never queued.
+- `GET /auth/me` says `deletes_sign_in`: whether this backend deletes the Microsoft sign-in. Settings' confirmation
+  text follows it (D060), so switching the feature off (emptying a setting) keeps the text true without an app
+  update.
+- Run `alembic upgrade head` (migration `0016`).
 
 #### Refusing a deleted person's token (done 2026-11-29)
 
@@ -219,13 +237,13 @@ person who just deleted their account (valid for up to about an hour) would brin
   The app may add and update rows but not delete them.
 - `DELETE /auth/me` records the `oid` in the same transaction that deletes the data.
 - `AuthService.provision` refuses (401) a token for that `oid` **issued before the deletion** (its `iat`).
-- A token issued **after** it, from signing in again, starts a new, empty account. That is on purpose: the Entra
-  account still exists (Graph deletion waits for production), so refusing every token would lock the person out
-  for good.
-- Deleting the Entra account as well (planned, above) ends the person's other sessions.
+- A token issued **after** it, from signing in again, starts a new, empty account. That can only happen while the
+  Entra account still exists (Graph not configured, or its deletion waiting for a retry); refusing every token
+  would then lock the person out for good.
+- Deleting the Entra account as well (above) stops new sign-ins. Tokens already issued stay valid until they
+  expire (up to about an hour), but are refused here because they predate the deletion.
 - Run `alembic upgrade head` (migration `0015`).
 - [ ] Google Play also needs a web link where people can request deletion.
-- [ ] Change the confirmation text in Settings, which says the Microsoft sign-in is not deleted.
 
 Sources: [Apple](https://developer.apple.com/support/offering-account-deletion-in-your-app/),
 [Google Play](https://support.google.com/googleplay/android-developer/answer/13327111),

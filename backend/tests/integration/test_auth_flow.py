@@ -87,6 +87,26 @@ def test_deleting_records_when_the_oid_was_deleted(engine, email):
     assert not repo.delete(second.id)  # already gone: nothing new is recorded
 
 
+def test_sign_ins_still_to_delete(engine, email):
+    """Only deletions that asked for it, newest first, never one whose person has an account again."""
+    repo = SqlUserRepository(engine)
+    kept, older, newer, back = (str(uuid.uuid4()) for _ in range(4))
+    repo.delete(repo.add(kept, UserProfile(email, None, None, None)).id)  # Graph not configured
+    repo.delete(repo.add(older, UserProfile(email, None, None, None)).id, delete_sign_in=True)
+    repo.delete(repo.add(newer, UserProfile(email, None, None, None)).id, delete_sign_in=True)
+    repo.delete(repo.add(back, UserProfile(email, None, None, None)).id, delete_sign_in=True)
+    returned = repo.add(back, UserProfile(email, None, None, None))  # signed in again: the sign-in is theirs
+    try:
+        found = [each for each in repo.sign_ins_to_delete(1000) if each.oid in (kept, older, newer, back)]
+        assert [each.oid for each in found] == [newer, older]
+        assert found[0].deleted_at >= found[1].deleted_at  # when each was deleted, to give up on a gone one
+        repo.mark_sign_in_deleted(newer)
+        assert newer not in [each.oid for each in repo.sign_ins_to_delete(1000)]
+    finally:
+        repo.delete(returned.id)
+        repo.mark_sign_in_deleted(older)
+
+
 def test_the_app_cannot_erase_a_deletion_record(engine):
     """Removing it would let an old token bring the account back."""
     with pytest.raises(DBAPIError) as caught, engine.begin() as conn:
@@ -133,6 +153,7 @@ def test_full_flow_through_the_real_app(engine, email):
     created = me(given_name=" Christina ", gender="female")
     assert created == {
         "id": created["id"], "email": email, "first_name": "Christina", "surname": "Haddad", "gender": "female",
+        "deletes_sign_in": False,  # the tests never configure Graph (tests/conftest.py)
     }  # fmt: skip
     assert me(given_name="Christina", gender="female") == created
     assert me(given_name="Chris", gender="female") == created | {"first_name": "Chris"}

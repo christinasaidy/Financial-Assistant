@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     entra_api_client_id: str | None = None  # the fatourati-api registration: the audience of accepted tokens
     entra_app_client_id: str | None = None  # the mobile app `fatourati`: the only caller accepted (`azp`)
     entra_authority: str | None = None  # https://<tenant name>.ciamlogin.com/<tenant id>/v2.0
+    # The fatourati-account-deletion registration, which deletes a person's Microsoft sign-in with their account
+    # (Microsoft Graph). Both set: on. Either empty: deleting an account keeps the sign-in. The secret is a secret.
+    entra_deletion_client_id: str | None = None
+    entra_deletion_client_secret: str | None = None
 
     # Where uploaded receipt files are kept (relative to the folder the API runs from).
     upload_dir: str = "uploads"

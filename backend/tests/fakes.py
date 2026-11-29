@@ -13,7 +13,7 @@ from app.application.assistant.dtos import (
     TurnRequest,
     WorkflowAnswer,
 )
-from app.application.auth.interfaces import VerifiedIdentity
+from app.application.auth.interfaces import VerifiedIdentity, WaitingSignIn
 from app.application.receipts.interfaces import StoredFile
 from app.domain.assistant.conversation import AnswerDetails, AnswerKind, Attempt, Step
 from app.domain.assistant.usage import TurnUsage
@@ -117,6 +117,7 @@ class InMemoryUserRepository:
     def __init__(self) -> None:
         self._rows: dict[int, tuple[str, User]] = {}  # id -> (oid, user)
         self.deleted: dict[str, datetime] = {}  # oid -> when its account was deleted
+        self.sign_ins_pending: set[str] = set()  # oids whose Microsoft sign-in is still to delete
         self._next_id = 1
         self.writes = 0
 
@@ -143,11 +144,47 @@ class InMemoryUserRepository:
     def deleted_at(self, oid: str) -> datetime | None:
         return self.deleted.get(oid)
 
-    def delete(self, user_id: int) -> bool:
+    def delete(self, user_id: int, delete_sign_in: bool = False) -> bool:
         row = self._rows.pop(user_id, None)
         if row:
             self.deleted[row[0]] = datetime.now(UTC)
+            if delete_sign_in:
+                self.sign_ins_pending.add(row[0])
+            else:
+                self.sign_ins_pending.discard(row[0])
         return row is not None
+
+    def sign_ins_to_delete(self, limit: int) -> list[WaitingSignIn]:
+        waiting = [
+            WaitingSignIn(oid, self.deleted[oid]) for oid in self.sign_ins_pending if self.find_by_oid(oid) is None
+        ]
+        return sorted(waiting, key=lambda each: each.deleted_at, reverse=True)[:limit]
+
+    def mark_sign_in_deleted(self, oid: str) -> None:
+        self.sign_ins_pending.discard(oid)
+
+
+class FakeSignInAccounts:
+    """Records the Microsoft sign-ins deleted and every one asked for; `fail` makes every deletion raise it, an oid
+    in `failing` raises for that one only, and an oid in `unknown` is not known to Microsoft (yet)."""
+
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+        self.asked: list[str] = []
+        self.fail: Exception | None = None
+        self.failing: set[str] = set()
+        self.unknown: set[str] = set()
+
+    def delete(self, oid: str) -> bool:
+        self.asked.append(oid)
+        if self.fail:
+            raise self.fail
+        if oid in self.failing:
+            raise RuntimeError(f"Graph will not delete {oid}")
+        if oid in self.unknown:
+            return False
+        self.deleted.append(oid)
+        return True
 
 
 def _user(user_id: int, profile: UserProfile) -> User:

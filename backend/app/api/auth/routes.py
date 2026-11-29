@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 
 from app.api.auth.schemas import UserOut
 from app.api.container import Container
@@ -16,7 +16,13 @@ def me(
 
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
-def delete_me(user_id: int = Depends(get_current_user_id), container: Container = Depends(get_container)) -> None:
+def delete_me(
+    background: BackgroundTasks,
+    user_id: int = Depends(get_current_user_id),
+    container: Container = Depends(get_container),
+) -> None:
     """Delete the caller's account here, with everything it owns, and refuse tokens issued before now. Their
-    Microsoft sign-in stays."""
+    Microsoft sign-in, when that is configured, is deleted after the answer, so waiting for Microsoft never delays
+    it (retried with the next deletion if it fails)."""
     container.auth.delete_account(user_id)
+    background.add_task(container.auth.delete_waiting_sign_ins)

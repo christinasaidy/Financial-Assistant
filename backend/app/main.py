@@ -40,6 +40,7 @@ from app.infrastructure.language_model.anthropic_chat_model import AnthropicChat
 from app.infrastructure.language_model.openai_compatible_assistant_model import OpenAiCompatibleAssistantModel
 from app.infrastructure.language_model.unavailable_assistant_model import UnavailableAssistantModel
 from app.infrastructure.security.entra_token_verifier import EntraTokenVerifier
+from app.infrastructure.security.graph_sign_in_accounts import GraphSignInAccounts
 from app.infrastructure.skills.arabizi_pack import ArabiziPackUnavailable, load_arabizi_pack
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
@@ -157,8 +158,19 @@ def build_container(
                                               skills=(PRICE_COMPARISONS, BUDGETS, pack.skill),
                                               arabizi_words=pack.words, pricing=_pricing(settings))  # fmt: skip
 
+    sign_ins = None
+    tenant, client, secret = (settings.entra_tenant_id, settings.entra_deletion_client_id,
+                              settings.entra_deletion_client_secret)  # fmt: skip
+    if tenant and client and secret:
+        sign_ins = GraphSignInAccounts(tenant, client, secret)
+        closers.append(sign_ins.close)
+    else:
+        missing = [name for name, value in (("ENTRA_TENANT_ID", tenant), ("ENTRA_DELETION_CLIENT_ID", client),
+                                            ("ENTRA_DELETION_CLIENT_SECRET", secret)) if not value]  # fmt: skip
+        logger.warning("%s not set: deleting an account keeps the person's Microsoft sign-in", " and ".join(missing))
+
     return Container(
-        auth=AuthService(users=SqlUserRepository(engine), tokens=token_verifier, files=storage),
+        auth=AuthService(users=SqlUserRepository(engine), tokens=token_verifier, files=storage, sign_ins=sign_ins),
         receipts=receipts,
         categories=CategoryService(uow),
         spending=spending,

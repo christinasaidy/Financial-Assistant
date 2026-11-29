@@ -3,11 +3,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.application.auth.auth_service import AuthService
-from app.application.auth.interfaces import VerifiedIdentity
+from app.application.auth.auth_service import UNKNOWN_SIGN_IN_COUNTS_AS_GONE_AFTER, AuthService
+from app.application.auth.interfaces import SignInsUnavailable, VerifiedIdentity
 from app.domain.users.errors import InvalidToken
 from app.domain.users.user import Gender
-from tests.fakes import FakeTokenVerifier, InMemoryFileStorage, InMemoryUserRepository
+from tests.fakes import FakeSignInAccounts, FakeTokenVerifier, InMemoryFileStorage, InMemoryUserRepository
 
 
 @pytest.fixture
@@ -97,7 +97,8 @@ def test_a_token_from_before_the_deletion_cannot_bring_the_account_back(auth, ve
 
 
 def test_signing_in_again_after_the_deletion_starts_a_new_empty_account(auth, verifier):
-    """Entra still knows the person (deleting them there too waits for production), so a new sign-in works."""
+    """Without deleting the Microsoft sign-in (not configured), Entra still knows the person, so a new sign-in
+    works."""
     verifier.tokens["old"] = identity("oid-1")
     first = auth.authenticate("old")
     auth.delete_account(first)
@@ -159,3 +160,137 @@ def test_a_file_that_cannot_be_removed_is_left_for_the_clean_up(auth, users, fil
     assert users.get_by_id(alice) is None  # the account is deleted anyway
     assert files.files[alice] == [stuck]
     assert "left for the orphan clean-up" in caplog.text
+
+
+# --- Deleting the Microsoft sign-in too (2026-11-29) ---
+
+
+@pytest.fixture
+def sign_ins():
+    return FakeSignInAccounts()
+
+
+@pytest.fixture
+def auth_deleting_sign_ins(users, verifier, files, sign_ins):
+    return AuthService(users, verifier, files, sign_ins)
+
+
+def waiting(users):
+    return [each.oid for each in users.sign_ins_to_delete(10)]
+
+
+def test_deleting_an_account_deletes_its_microsoft_sign_in(auth_deleting_sign_ins, sign_ins, users):
+    auth = auth_deleting_sign_ins
+    alice = auth.provision(identity("oid-alice"))
+    auth.provision(identity("oid-bob"))
+    auth.delete_account(alice)
+    assert sign_ins.deleted == []  # after the response, not during it
+    auth.delete_waiting_sign_ins()
+    assert sign_ins.deleted == ["oid-alice"]
+    assert waiting(users) == []
+
+
+def test_without_sign_in_deletion_nothing_is_marked_to_delete(auth, users):
+    """The research scripts and an app without the Graph settings keep the sign-in, and never queue it."""
+    auth.delete_account(auth.provision(identity("oid-1")))
+    auth.delete_waiting_sign_ins()
+    assert waiting(users) == []
+
+
+def test_the_account_says_whether_deleting_it_deletes_the_microsoft_sign_in(auth, auth_deleting_sign_ins):
+    """So Settings can warn with the right text (D060)."""
+    assert auth.get_current_user(auth.provision(identity())).deletes_sign_in is False
+    assert auth_deleting_sign_ins.get_current_user(auth_deleting_sign_ins.provision(identity())).deletes_sign_in
+
+
+def test_microsoft_unavailable_still_deletes_the_account_and_is_retried(auth_deleting_sign_ins, sign_ins, users,
+                                                                        caplog):  # fmt: skip
+    auth = auth_deleting_sign_ins
+    sign_ins.fail = SignInsUnavailable("Microsoft is down")
+    alice = auth.provision(identity("oid-alice"))
+    auth.delete_account(alice)
+    auth.delete_waiting_sign_ins()  # does not raise
+
+    assert users.get_by_id(alice) is None
+    assert waiting(users) == ["oid-alice"]
+    assert "tried again with the next deletion" in caplog.text
+
+    sign_ins.fail = None
+    auth.delete_account(auth.provision(identity("oid-bob")))
+    auth.delete_waiting_sign_ins()
+    assert sorted(sign_ins.deleted) == ["oid-alice", "oid-bob"]
+    assert waiting(users) == []
+
+
+def test_microsoft_unavailable_stops_the_round(auth_deleting_sign_ins, sign_ins, users):
+    """None of them could be deleted: one request never waits for every queued sign-in."""
+    auth = auth_deleting_sign_ins
+    sign_ins.fail = SignInsUnavailable("down")
+    for oid in ("oid-1", "oid-2", "oid-3"):
+        auth.delete_account(auth.provision(identity(oid)))
+    auth.delete_waiting_sign_ins()
+    assert len(sign_ins.asked) == 1  # the newest; the others are not tried
+    assert len(waiting(users)) == 3
+
+
+def test_a_sign_in_graph_will_not_delete_does_not_block_the_others(auth_deleting_sign_ins, sign_ins, users, caplog):
+    """A refusal for one user only (an admin, say) stays waiting, and the older ones behind it are still deleted."""
+    auth = auth_deleting_sign_ins
+    sign_ins.fail = SignInsUnavailable("down")
+    for oid in ("oid-old", "oid-refused"):
+        auth.delete_account(auth.provision(identity(oid)))
+        auth.delete_waiting_sign_ins()
+    sign_ins.fail = None
+    sign_ins.failing.add("oid-refused")
+    auth.delete_account(auth.provision(identity("oid-new")))
+    now = datetime.now(UTC)  # newest first, whatever the clock's resolution
+    for minutes, oid in enumerate(("oid-new", "oid-refused", "oid-old")):
+        users.deleted[oid] = now - timedelta(minutes=minutes)
+    auth.delete_waiting_sign_ins()
+
+    assert sign_ins.asked[-3:] == ["oid-new", "oid-refused", "oid-old"]
+    assert sign_ins.deleted == ["oid-new", "oid-old"]
+    assert waiting(users) == ["oid-refused"]
+    assert "Could not delete a Microsoft sign-in" in caplog.text
+
+
+def test_a_person_who_signed_in_again_keeps_their_sign_in(auth_deleting_sign_ins, sign_ins, users, verifier):
+    """A failed deletion left the sign-in, and the person came back with it: it is theirs again, not deleted."""
+    auth = auth_deleting_sign_ins
+    sign_ins.fail = SignInsUnavailable("down")
+    auth.delete_account(auth.provision(identity("oid-alice")))
+    auth.delete_waiting_sign_ins()
+    verifier.tokens["again"] = identity("oid-alice", issued_at=datetime.now(UTC) + timedelta(seconds=1))
+    auth.authenticate("again")
+
+    sign_ins.fail = None
+    auth.delete_account(auth.provision(identity("oid-bob")))
+    auth.delete_waiting_sign_ins()
+    assert sign_ins.deleted == ["oid-bob"]
+
+
+def test_a_sign_in_microsoft_does_not_know_yet_stays_waiting_without_stopping_the_others(auth_deleting_sign_ins,
+                                                                                       sign_ins, users):  # fmt: skip
+    """Seen 2026-11-29: a sign-up a second old was not found. It is not counted as deleted."""
+    auth = auth_deleting_sign_ins
+    auth.delete_account(auth.provision(identity("oid-old")))
+    sign_ins.fail = SignInsUnavailable("down")
+    auth.delete_waiting_sign_ins()  # oid-old waits
+    sign_ins.fail = None
+    sign_ins.unknown.add("oid-new")
+    auth.delete_account(auth.provision(identity("oid-new")))
+    auth.delete_waiting_sign_ins()
+    assert sign_ins.deleted == ["oid-old"]
+    assert waiting(users) == ["oid-new"]
+
+
+def test_a_sign_in_microsoft_still_does_not_know_long_after_is_counted_as_gone(auth_deleting_sign_ins, sign_ins,
+                                                                             users, caplog):  # fmt: skip
+    """Removed some other way (for good, or past Microsoft's 30 days): it must not wait, and be retried, forever."""
+    auth = auth_deleting_sign_ins
+    sign_ins.unknown.add("oid-gone")
+    auth.delete_account(auth.provision(identity("oid-gone")))
+    users.deleted["oid-gone"] = datetime.now(UTC) - UNKNOWN_SIGN_IN_COUNTS_AS_GONE_AFTER - timedelta(minutes=1)
+    auth.delete_waiting_sign_ins()
+    assert waiting(users) == []
+    assert "counted as deleted" in caplog.text

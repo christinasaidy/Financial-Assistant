@@ -2,6 +2,7 @@ from datetime import datetime
 
 from sqlalchemy import Engine, text
 
+from app.application.auth.interfaces import WaitingSignIn
 from app.domain.users.user import Gender, User, UserProfile
 
 _COLUMNS = "id, email, first_name, surname, gender"
@@ -55,20 +56,41 @@ class SqlUserRepository:
                 text("SELECT deleted_at FROM deleted_accounts WHERE entra_oid = :oid"), {"oid": oid}
             ).scalar_one_or_none()
 
-    def delete(self, user_id: int) -> bool:
+    def delete(self, user_id: int, delete_sign_in: bool = False) -> bool:
         with self._engine.begin() as conn:
             # Recorded first, in the same transaction: a deletion is never left unrecorded. Accounts from before Entra
             # have no oid, and nothing to record.
             conn.execute(
                 text(
-                    "INSERT INTO deleted_accounts (entra_oid)"
-                    " SELECT entra_oid FROM users WHERE id = :id AND entra_oid IS NOT NULL"
-                    " ON CONFLICT (entra_oid) DO UPDATE SET deleted_at = now()"
+                    "INSERT INTO deleted_accounts (entra_oid, sign_in_pending)"
+                    " SELECT entra_oid, :pending FROM users WHERE id = :id AND entra_oid IS NOT NULL"
+                    " ON CONFLICT (entra_oid) DO UPDATE"
+                    " SET deleted_at = now(), sign_in_pending = EXCLUDED.sign_in_pending"
                 ),
-                {"id": user_id},
+                {"id": user_id, "pending": delete_sign_in},
             )
             deleted = conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id}).rowcount
         return deleted == 1
+
+    def sign_ins_to_delete(self, limit: int) -> list[WaitingSignIn]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT d.entra_oid, d.deleted_at FROM deleted_accounts d"
+                    " WHERE d.sign_in_pending"
+                    # Signed in again since (an earlier deletion failed): that person uses the sign-in now.
+                    " AND NOT EXISTS (SELECT 1 FROM users u WHERE u.entra_oid = d.entra_oid)"
+                    " ORDER BY d.deleted_at DESC LIMIT :limit"
+                ),
+                {"limit": limit},
+            )
+            return [WaitingSignIn(str(oid), deleted_at) for oid, deleted_at in rows]
+
+    def mark_sign_in_deleted(self, oid: str) -> None:
+        with self._engine.begin() as conn:
+            conn.execute(
+                text("UPDATE deleted_accounts SET sign_in_pending = false WHERE entra_oid = :oid"), {"oid": oid}
+            )
 
 
 def _values(profile: UserProfile) -> dict[str, str | None]:
