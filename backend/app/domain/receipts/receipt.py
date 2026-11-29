@@ -43,6 +43,7 @@ class Receipt:
     lines: tuple[ReceiptLine, ...] = ()
     # LBP per USD saved when the receipt was confirmed, so it is converted at the rate of its own time.
     lbp_per_usd: Decimal | None = None
+    failure: str | None = None  # why a `failed` receipt failed, when known (flags.NOT_A_RECEIPT)
 
     @property
     def lines_total(self) -> Decimal:

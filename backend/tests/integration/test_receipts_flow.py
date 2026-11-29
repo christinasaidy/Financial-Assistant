@@ -219,6 +219,24 @@ def test_failed_extraction_is_retried_once_then_entered_by_hand(client, alice, e
     assert response.json()["status"] == "confirmed"
 
 
+def test_an_image_that_is_not_a_receipt_fails_at_once_saying_so_and_can_be_filled_in_by_hand(client, alice, extractor):
+    extractor.result = ExtractedReceipt(is_receipt=False)
+    receipt_id = upload(client, alice).json()["id"]
+    assert extractor.calls == 1  # an answer, not an error: never asked again
+    failed = client.get(f"/receipts/{receipt_id}", headers=alice).json()
+    assert (failed["status"], failed["vendor_name"], failed["lines"]) == ("failed", None, [])
+    assert "not_a_receipt" in failed["flags"]
+
+    confirmed = client.post(f"/receipts/{receipt_id}/confirm", json=confirm_body(), headers=alice).json()
+    assert confirmed["status"] == "confirmed" and "not_a_receipt" not in confirmed["flags"]
+
+
+def test_an_unreadable_receipt_is_not_called_a_non_receipt(client, alice, extractor):
+    extractor.result = None
+    receipt_id = upload(client, alice).json()["id"]
+    assert "not_a_receipt" not in client.get(f"/receipts/{receipt_id}", headers=alice).json()["flags"]
+
+
 def test_manual_entry_creates_a_confirmed_receipt_without_a_file(client, alice):
     response = client.post("/receipts/manual", json=confirm_body(currency="LBP", total="450000", lines=[]), headers=alice)
     assert response.status_code == 201

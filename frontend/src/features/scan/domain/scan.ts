@@ -29,6 +29,8 @@ export const FLAGS = {
   missingTotal: 'missing_total',
   totalMismatch: 'total_mismatch',
   lineWithoutName: 'line_without_name',
+  /** On a failed receipt: the reader said the photo is not a receipt. */
+  notAReceipt: 'not_a_receipt',
 } as const;
 
 /** What Review marks CHECK THIS (D051): the fields a flag is about, and the items the reader could not name. */

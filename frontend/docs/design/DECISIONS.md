@@ -806,6 +806,19 @@ considered, so the reasoning can be explained later.
   shown only when nothing was printed.
 - **Consequences:** None for saved data; display only.
 
+## D056: A photo that is not a receipt says so
+
+- **Status:** Accepted, 2026-11-29. Tried on the real reader: a blank page and a chat screenshot came back empty
+  (Review opened blank), and a Budgets screenshot came back as a made-up $320.90 receipt that could be saved.
+- **Decision:** The reader also answers whether the image is a receipt. If not, the receipt fails at once (not
+  retried) and Reading shows "This doesn’t look like a receipt. Retake it with the whole receipt inside the
+  corners, or fill it in by hand." with **Retake** and **Fill it in by hand**, the same buttons as an
+  unreadable photo, so a real receipt the reader misjudges can still be saved.
+- **Checked:** 7 of 7 right on the real reader: the four non-receipts were refused, and Christina's three
+  receipts (Atyab Farooj, New Foodies twice) still read with their shops, totals and items.
+- **Consequences:** The backend flags such a receipt `not_a_receipt`; the reason is kept in its
+  `raw_extraction` (no migration).
+
 ## Open (not decided)
 
 From Christina, to discuss later:

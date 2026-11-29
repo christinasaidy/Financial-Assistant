@@ -27,6 +27,7 @@ class _Line(BaseModel):
 class _Receipt(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
+    is_receipt: bool = True  # an answer without it (an older or other model) is read as a receipt
     vendor_name: str | None = None
     receipt_date: date | None = None
     currency: Literal["USD", "LBP"] | None = None
@@ -82,6 +83,8 @@ def parse_extraction(data: object) -> ExtractedReceipt:
             f"The model's output did not match the receipt schema: {where}: {first['msg']} "
             f"({exc.error_count()} problem(s))"
         ) from exc
+    if not receipt.is_receipt:
+        return ExtractedReceipt(is_receipt=False)  # whatever else it said about the image is not a receipt
     return ExtractedReceipt(
         vendor_name=(receipt.vendor_name or "").strip() or None,
         receipt_date=receipt.receipt_date,

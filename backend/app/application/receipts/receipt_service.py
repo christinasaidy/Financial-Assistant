@@ -12,6 +12,7 @@ from app.domain.notifications.notification import receipt_failed_notification, r
 from app.domain.receipts.errors import DuplicateReceipt, ExtractionFailed, InvalidReceipt, ReceiptNotFound
 from app.domain.receipts.extraction import ExtractedReceipt, rounded_for_storage, to_draft_lines
 from app.domain.receipts.files import content_type_for, extension_for, file_hash, validate_size
+from app.domain.receipts.flags import NOT_A_RECEIPT
 from app.domain.receipts.normalization import (
     MAX_NAME_WORDS,
     clean_extracted_name,
@@ -103,6 +104,11 @@ class ReceiptService:
         )
         if extracted is None:
             self._mark_failed(user_id, receipt_id, claim.attempt)
+            return
+        if not extracted.is_receipt:
+            # An answer, not an error, so it is not retried: the user retakes it or fills it in by hand.
+            logger.info("Receipt %s is not a receipt, the reader says", receipt_id)
+            self._mark_failed(user_id, receipt_id, claim.attempt, NOT_A_RECEIPT)
             return
 
         # From here the receipt is `processing`. Any error building or saving the draft is caught and the receipt is
@@ -274,9 +280,9 @@ class ReceiptService:
             logger.exception("Could not remove the receipt file %s; it is left for the orphan clean-up", path)
             return False
 
-    def _mark_failed(self, user_id: int, receipt_id: int, attempt: int) -> None:
+    def _mark_failed(self, user_id: int, receipt_id: int, attempt: int, reason: str | None = None) -> None:
         with self._uow(user_id) as work:
-            if not work.receipts.fail_processing(receipt_id, attempt):
+            if not work.receipts.fail_processing(receipt_id, attempt, reason):
                 return  # no longer this attempt's receipt: never mark a confirmed or deleted receipt failed
             receipt = work.receipts.get(receipt_id)
             assert receipt is not None

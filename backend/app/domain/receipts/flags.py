@@ -11,6 +11,8 @@ LINE_WITHOUT_NAME = "line_without_name"
 # A receipt records a purchase that already happened, so a later date is almost always a mistake: most often
 # day and month swapped (Lebanese receipts are day first), a misread year, or a typo (agreed 2026-10-16).
 FUTURE_DATE = "future_date"
+# The reader said the image is not a receipt (2026-11-29): the receipt is `failed`, to retake or fill in by hand.
+NOT_A_RECEIPT = "not_a_receipt"
 
 
 def review_flags(receipt: Receipt, today: date | None = None) -> list[str]:
@@ -18,6 +20,8 @@ def review_flags(receipt: Receipt, today: date | None = None) -> list[str]:
     real receipts have tax, discounts and rounding, so lines often don't add up to the total,
     and a future date can be deliberate. Without `today` the future-date check is skipped."""
     flags: list[str] = []
+    if receipt.failure == NOT_A_RECEIPT:
+        flags.append(NOT_A_RECEIPT)
     if not receipt.vendor_name:
         flags.append(MISSING_VENDOR)
     if receipt.receipt_date is None:

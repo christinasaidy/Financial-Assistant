@@ -18,6 +18,9 @@ PROMPT = """You read shop receipts from Lebanon. They may be in Arabic, French o
 Return the receipt as JSON that follows the schema.
 
 Rules:
+- is_receipt: true for a receipt, bill or invoice of a purchase: on paper, or a photo or screenshot of one.
+  false for anything else: an app or website screen, a menu, a price tag, a bank statement, a chat, or a
+  photo with no receipt in it. When false, leave every other field null and lines empty.
 - vendor_name: the shop's name as a short display name (e.g. "Spinneys"), not the branch or address.
 - receipt_date: the purchase date as YYYY-MM-DD. Lebanese receipts write the day first (DD/MM/YYYY):
   10/05/2026 is 10 May 2026, not 5 October.
@@ -52,6 +55,7 @@ _NULLABLE_NUMBER = {"type": "NUMBER", "nullable": True}
 RESPONSE_SCHEMA = {
     "type": "OBJECT",
     "properties": {
+        "is_receipt": {"type": "BOOLEAN"},
         "vendor_name": _NULLABLE_STRING,
         "receipt_date": _NULLABLE_STRING,
         "currency": {"type": "STRING", "enum": ["USD", "LBP"], "nullable": True},
@@ -75,7 +79,7 @@ RESPONSE_SCHEMA = {
             },
         },
     },
-    "required": ["lines"],
+    "required": ["is_receipt", "lines"],
 }
 
 

@@ -82,6 +82,17 @@ describe('reading (screen 10)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Fill it in by hand' })).toBeTruthy(), { timeout: 8000 });
     expect(screen.getByRole('button', { name: 'Retake' })).toBeTruthy();
   });
+
+  it('says when the photo is not a receipt, still offering Retake and filling it in by hand (2026-11-29)', async () => {
+    const repository = new FakeScanRepository();
+    repository.failReading = true;
+    repository.read = readSpinneys({ shopName: null, total: null, lines: [], flags: ['not_a_receipt'] });
+    const { router } = await renderScan('/scan/reading?uri=file%3A%2F%2F%2Fr.jpg', repository);
+    await waitFor(() => expect(screen.getByText(/doesn’t look like a receipt/)).toBeTruthy(), { timeout: 8000 });
+    expect(screen.getByRole('button', { name: 'Retake' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Fill it in by hand' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/scan/review'));
+  });
 });
 
 describe('review (screen 11)', () => {

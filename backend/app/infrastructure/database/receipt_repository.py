@@ -22,7 +22,8 @@ _RECEIPT_COLUMNS = """
     r.id, r.status,
     CASE WHEN r.status = 'confirmed' THEN v.name
          ELSE COALESCE(v.name, r.raw_extraction ->> 'vendor_name') END AS vendor_name,
-    r.receipt_date, r.currency, r.total, r.primary_category_id, r.file_path, r.created_at, r.exchange_rate_used
+    r.receipt_date, r.currency, r.total, r.primary_category_id, r.file_path, r.created_at, r.exchange_rate_used,
+    CASE WHEN r.status = 'failed' THEN r.raw_extraction ->> 'failure' END AS failure
 """
 _LINE_COLUMNS = """
     li.id AS line_id, li.description AS line_description, li.line_total, li.quantity AS line_quantity,
@@ -179,14 +180,17 @@ class SqlReceiptRepository:
         self._replace_lines(receipt_id, lines)
         return True
 
-    def fail_processing(self, receipt_id: int, attempt: int) -> bool:
+    def fail_processing(self, receipt_id: int, attempt: int, reason: str | None = None) -> bool:
+        # The reason is kept in raw_extraction, which a failed read has nothing else in (no migration needed).
         return bool(
             self._conn.execute(
                 text(
-                    "UPDATE receipts SET status = 'failed', updated_at = now() "
+                    "UPDATE receipts SET status = 'failed', updated_at = now(), raw_extraction = CASE "
+                    "WHEN CAST(:reason AS text) IS NULL THEN raw_extraction "
+                    "ELSE jsonb_build_object('failure', CAST(:reason AS text)) END "
                     "WHERE id = :id AND status = 'processing' AND processing_attempt = :attempt"
                 ),
-                {"id": receipt_id, "attempt": attempt},
+                {"id": receipt_id, "attempt": attempt, "reason": reason},
             ).rowcount
         )
 
@@ -320,4 +324,5 @@ def _to_receipt(row, lines: tuple[ReceiptLine, ...]) -> Receipt:
         created_at=row.created_at,
         lines=lines,
         lbp_per_usd=row.exchange_rate_used,
+        failure=row.failure,
     )
