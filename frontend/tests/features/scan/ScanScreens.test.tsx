@@ -138,8 +138,20 @@ describe('review (screen 11)', () => {
     expect(screen.getByTestId('converted-note')).toBeTruthy();
     await fireEvent.press(screen.getByRole('radio', { name: 'LBP' }));
     // Back to pounds: the printed amount exactly, not a converted round trip (129,775).
-    expect(screen.getByLabelText('Total').props.value).toBe('130000.00');
+    expect(screen.getByLabelText('Total').props.value).toBe('130000');
     expect(screen.queryByTestId('converted-note')).toBeNull();
+  });
+
+  it('saves a pound receipt after switching to dollars and back (2026-11-29)', async () => {
+    const repository = new FakeScanRepository();
+    repository.read = readSpinneys({ currency: 'LBP', total: '130000.00', lines: [], lbpPerUsd: '89500.00' });
+    const { router } = await openReview(repository);
+    await fireEvent.press(screen.getByRole('radio', { name: 'USD' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'LBP' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to November invoice' }));
+    expect(screen.queryByText('Pounds have no decimals.')).toBeNull();
+    await waitFor(() => expect(router.getPathname()).toBe('/scan/filed'));
+    expect(repository.saved).toMatchObject({ currency: 'LBP', total: '130000' });
   });
 
   it('saves to the month’s invoice and opens Filed', async () => {
