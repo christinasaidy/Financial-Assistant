@@ -46,8 +46,8 @@ class ReceiptRepository(Protocol):
         under this attempt. False (and nothing written) if not: it was deleted, finished another way, or claimed
         again by a later attempt."""
 
-    def fail_processing(self, receipt_id: int, attempt: int) -> bool:
-        """Move the receipt to failed, under the same condition as save_extraction."""
+    def fail_processing(self, receipt_id: int, attempt: int, reason: str | None = None) -> bool:
+        """Move the receipt to failed, under the same condition as save_extraction, keeping why when known."""
 
     def save_confirmed(
         self,

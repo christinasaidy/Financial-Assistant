@@ -166,6 +166,10 @@ describe('ScanService', () => {
     const failing = new FakeScanRepository();
     failing.failReading = true;
     await expect(new ScanService(failing).waitUntilRead(100, { sleep: instant })).rejects.toEqual(new ScanError('failed', 'Fatourati could not read this photo.'));
+    const notReceipt = new FakeScanRepository();
+    notReceipt.failReading = true;
+    notReceipt.read = readSpinneys({ shopName: null, total: null, lines: [], flags: ['not_a_receipt', 'missing_vendor'] });
+    await expect(new ScanService(notReceipt).waitUntilRead(100, { sleep: instant })).rejects.toMatchObject({ code: 'not_receipt' });
     const slow = new FakeScanRepository();
     slow.readAfter = 1000;
     await expect(new ScanService(slow).waitUntilRead(100, { sleep: instant, intervalMs: 1000, timeoutMs: 5000 })).rejects.toMatchObject({ code: 'timeout' });

@@ -32,6 +32,7 @@ class ExtractedLine:
 
 @dataclass(frozen=True)
 class ExtractedReceipt:
+    is_receipt: bool = True  # False: the image is not a receipt (2026-11-29); every other field is empty
     vendor_name: str | None = None
     receipt_date: date | None = None
     currency: str | None = None

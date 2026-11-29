@@ -11,6 +11,7 @@ export function scanErrorSentence(error: unknown): string {
   const code = typeof error === 'object' && error && 'code' in error ? (error as { code: string }).code : null;
   const message = error instanceof Error ? error.message : '';
   if (code === 'network') return "Can't reach Fatourati. Check your connection and try again.";
+  if (code === 'not_receipt') return 'This doesn’t look like a receipt. Retake it with the whole receipt inside the corners, or fill it in by hand.';
   if (code === 'failed') return 'Fatourati could not read this photo. Retake it with the whole receipt inside the corners, or fill it in by hand.';
   if (code === 'timeout') return 'Reading this receipt is taking too long. Try again in a moment.';
   if (code === 'refused' && message) return message;
