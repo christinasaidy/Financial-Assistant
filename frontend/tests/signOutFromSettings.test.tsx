@@ -10,7 +10,6 @@ import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-li
 const mockProvider = {
   signIn: jest.fn(async () => ({ accessToken: 'jwt', refreshToken: 'r', expiresInSeconds: 3600 })),
   refresh: jest.fn(),
-  signOut: jest.fn(async () => undefined),
 };
 jest.mock('@/features/auth/data/entraIdentityProvider', () => ({ EntraIdentityProvider: jest.fn(() => mockProvider) }));
 
@@ -43,7 +42,9 @@ it('opens settings from the account button, signs out there, and signs in again'
   await waitFor(() => expect(router.getPathname()).toBe('/sign-in'), { timeout: 5_000 });
 
   const signInOnce = async () => {
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'christina@example.com');
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'Zaatar-w-Zeit-1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(screen.getByTestId('home-settings')).toBeTruthy(), { timeout: 5_000 });
   };
   await signInOnce();
@@ -52,7 +53,6 @@ it('opens settings from the account button, signs out there, and signs in again'
   await waitFor(() => expect(router.getPathname()).toBe('/settings'));
   await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
   await waitFor(() => expect(router.getPathname()).toBe('/sign-in'), { timeout: 5_000 });
-  expect(mockProvider.signOut).toHaveBeenCalledTimes(1);
 
   await signInOnce();
   expect(mockProvider.signIn).toHaveBeenCalledTimes(2);

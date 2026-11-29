@@ -17,7 +17,8 @@ Expo Go (D004). The design is in [design/DESIGN.md](design/DESIGN.md), with its 
    hotspot it is on, starts Expo there and prints the link to open in Expo Go (`exp://<address>:8081`). Nothing
    to edit when the network changes: the app finds the backend on that same laptop, port 8000. The iPhone and
    the laptop must be on the same network (the iPhone's own hotspot works: connect the laptop to it).
-   Signing in needs the `EXPO_PUBLIC_ENTRA_*` values in `.env` (copy `.env.example`). Set `EXPO_PUBLIC_API_URL`
+   Signing in needs the `EXPO_PUBLIC_ENTRA_*` values in `.env` (copy `.env.example`), and native authentication
+   switched on in the Entra admin center ([docs/auth-migration-notes.md](../docs/auth-migration-notes.md)). Set `EXPO_PUBLIC_API_URL`
    only for a backend somewhere else. After editing `.env`, restart with `npm run phone -- --clear`.
 
 To check the phone can reach the backend, open `http://<laptop-IP>:8000/docs` in Safari on the iPhone.
@@ -81,7 +82,8 @@ frontend/
   app/                         Expo Router routes only
     _layout.tsx                fonts, splash, SessionProvider, status bar, who sees which routes
     index.tsx                  launch route: LaunchScreen while the session is checked, then redirects
-    (auth)/sign-in.tsx         sign in or create an account, on Microsoft's page (features/auth/ui/SignInScreen)
+    (auth)/sign-in.tsx         sign in with email or Google (features/auth/ui/SignInScreen)
+    (auth)/sign-up.tsx         create account and the emailed code (features/auth/ui/SignUpScreen)
     (tabs)/_layout.tsx         the five tabs with Fatourati's tab bar
     (tabs)/index.tsx           Home (features/home/ui/HomeScreen)
     (tabs)/budgets.tsx         Budgets (features/budgets/ui/BudgetsScreen)
@@ -155,7 +157,7 @@ Signed-out routes go in `app/(auth)/`, signed-in ones in `app/(tabs)/` or a new 
 - **Paper**: `PaperSheet` (crease on top of the content, torn edge, shadow; pass `on` with the colour behind so
   the teeth are creased too).
 - **Session**: `useSession()` from `@/features/auth/ui/SessionProvider` gives
-  `{ status, user, signIn, signOut, deleteAccount }`. The routes follow `status` by themselves: no manual navigation
+  `{ status, user, signIn, signInWithGoogle, startSignUp, resendSignUpCode, completeSignUp, signOut, deleteAccount }`. The routes follow `status` by themselves: no manual navigation
   after signing in or out.
 - **HTTP**: services never call `fetch`; their data layer uses the `HttpClient` the container gives it. On a 401 a
   signed-in request refreshes the token and tries once more; if that is refused too, the user is signed out

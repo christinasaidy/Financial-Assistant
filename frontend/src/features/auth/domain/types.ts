@@ -5,7 +5,7 @@ export const genders = ['female', 'male', 'prefer_not_to_say'] as const;
 /** "Prefer not to say" is a real answer, not a missing one (D041). */
 export type Gender = (typeof genders)[number];
 
-/** The profile comes from Microsoft's sign-up (D054); anything it did not give is null. */
+/** The profile is what sign-up gave Microsoft Entra (D056); anything an account lacks is null. */
 export type User = {
   id: number;
   email: string | null;
@@ -29,6 +29,29 @@ export type Session = {
   /** Milliseconds since 1970 (Date.now()). */
   expiresAt: number;
   user: User;
+};
+
+export type SignUpDetails = {
+  email: string;
+  password: string;
+  firstName: string;
+  surname: string;
+  gender: Gender;
+};
+
+/** A sign-up or a password reset waiting for the code that was emailed. */
+export type PendingCode = {
+  /** Microsoft's handle for it; opaque, and replaced when a new code is sent. */
+  continuationToken: string;
+  email: string;
+  /** How many characters the code has. */
+  codeLength: number;
+};
+
+/** A password reset whose code was right: a new password can be set, for a few minutes. */
+export type VerifiedReset = {
+  continuationToken: string;
+  email: string;
 };
 
 export function isGender(value: unknown): value is Gender {

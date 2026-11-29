@@ -1,5 +1,5 @@
 import { AuthError } from '../domain/errors';
-import type { Session, Tokens, User } from '../domain/types';
+import type { PendingCode, Session, SignUpDetails, Tokens, User, VerifiedReset } from '../domain/types';
 import type { AuthRepository, IdentityProvider, TokenStore } from './interfaces';
 
 export type SessionListener = (user: User | null) => void;
@@ -8,7 +8,7 @@ export type SessionListener = (user: User | null) => void;
 export const REFRESH_EARLY_MS = 60_000;
 
 /**
- * The auth use cases: sign in, sign out, delete the account, keep the access token fresh, and pick the session up
+ * The auth use cases: sign in, create an account, reset a password, sign out, delete the account, keep the access token fresh, and pick the session up
  * again when the app starts. It depends only on the interfaces it is given, so it runs the same against Microsoft,
  * the backend and the Keychain, or against fakes in a test.
  *
@@ -34,21 +34,68 @@ export class AuthService {
     this.now = now;
   }
 
-  /** Microsoft's page (sign in or create an account), then the account from the backend. */
-  async signIn(): Promise<User> {
-    const tokens = await this.provider.signIn();
-    const user = await this.repository.currentUser(tokens.accessToken);
-    await this.start({ ...this.fromTokens(tokens), user });
-    return user;
+  /** Signs in with Microsoft, then reads the account from the backend. */
+  async signIn(email: string, password: string): Promise<User> {
+    return this.open(await this.provider.signIn(email.trim().toLowerCase(), password));
   }
 
-  /** Forgets the tokens first, so the app is signed out even if the browser step fails or is closed. */
-  async signOut(): Promise<void> {
+  /** Google, in the browser: signs in, creating the account the first time. */
+  async signInWithGoogle(): Promise<User> {
+    return this.open(await this.provider.signInWithGoogle());
+  }
+
+  /** The first half of creating an account: a code is emailed. */
+  startSignUp(details: SignUpDetails): Promise<PendingCode> {
+    return this.provider.startSignUp({
+      ...details,
+      email: details.email.trim().toLowerCase(),
+      firstName: details.firstName.trim(),
+      surname: details.surname.trim(),
+    });
+  }
+
+  resendSignUpCode(pending: PendingCode): Promise<PendingCode> {
+    return this.provider.resendCode(pending);
+  }
+
+  /** The second half: the code creates the account and signs in. */
+  async completeSignUp(pending: PendingCode, code: string): Promise<User> {
+    const tokens = await this.provider.finishSignUp(pending, code.trim());
     try {
-      await this.end();
-    } finally {
-      await this.provider.signOut().catch(() => undefined);
+      return await this.open(tokens);
+    } catch {
+      // The account exists now, so asking to create it again would be refused.
+      throw new AuthError('account-created', 'The account was created, but signing in failed');
     }
+  }
+
+  /** Forgotten password, step 1: a code is emailed. */
+  startPasswordReset(email: string): Promise<PendingCode> {
+    return this.provider.startPasswordReset(email.trim().toLowerCase());
+  }
+
+  resendResetCode(pending: PendingCode): Promise<PendingCode> {
+    return this.provider.resendResetCode(pending);
+  }
+
+  /** Step 2: the code. */
+  verifyResetCode(pending: PendingCode, code: string): Promise<VerifiedReset> {
+    return this.provider.verifyResetCode(pending, code.trim());
+  }
+
+  /** Step 3: the new password, which also signs in. */
+  async completePasswordReset(reset: VerifiedReset, newPassword: string): Promise<User> {
+    const tokens = await this.provider.finishPasswordReset(reset, newPassword);
+    try {
+      return await this.open(tokens);
+    } catch {
+      throw new AuthError('password-changed', 'The password was changed, but signing in failed');
+    }
+  }
+
+  /** The app's own screens leave no browser session behind, so forgetting the tokens is all there is to do. */
+  async signOut(): Promise<void> {
+    await this.end();
   }
 
   /**
@@ -161,6 +208,12 @@ export class AuthService {
 
   private currentSession(): Session | null {
     return this.session;
+  }
+
+  private async open(tokens: Tokens): Promise<User> {
+    const user = await this.repository.currentUser(tokens.accessToken);
+    await this.start({ ...this.fromTokens(tokens), user });
+    return user;
   }
 
   private fromTokens(tokens: Tokens): Omit<Session, 'user'> {

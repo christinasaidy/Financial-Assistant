@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { getContainer } from '@/container';
 
 import type { AuthService } from '../application/authService';
-import type { User } from '../domain/types';
+import type { PendingCode, SignUpDetails, User, VerifiedReset } from '../domain/types';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'signedIn';
 
@@ -12,8 +12,20 @@ export type SessionValue = {
   status: SessionStatus;
   /** The signed-in user; null unless status is 'signedIn'. */
   user: User | null;
-  /** Microsoft's sign-in page. Throws AuthError (code: 'cancelled' | 'network' | ...) when it fails. */
-  signIn: () => Promise<User>;
+  /** Throws AuthError (code: 'invalid-credentials' | 'network' | ...) when it fails, as do the three below. */
+  signIn: (email: string, password: string) => Promise<User>;
+  /** Google, in the browser. Throws AuthError (code: 'cancelled' if the person closes it). */
+  signInWithGoogle: () => Promise<User>;
+  /** Emails a code; nothing is created yet. */
+  startSignUp: (details: SignUpDetails) => Promise<PendingCode>;
+  resendSignUpCode: (pending: PendingCode) => Promise<PendingCode>;
+  /** Creates the account with the emailed code, and signs in. */
+  completeSignUp: (pending: PendingCode, code: string) => Promise<User>;
+  /** Forgotten password: email a code, check it, then set the new password, which signs in. */
+  startPasswordReset: (email: string) => Promise<PendingCode>;
+  resendResetCode: (pending: PendingCode) => Promise<PendingCode>;
+  verifyResetCode: (pending: PendingCode, code: string) => Promise<VerifiedReset>;
+  completePasswordReset: (reset: VerifiedReset, newPassword: string) => Promise<User>;
   signOut: () => Promise<void>;
   /** Deletes the account and signs out. Throws AuthError, still signed in, when it fails. */
   deleteAccount: () => Promise<void>;
@@ -58,7 +70,15 @@ export function SessionProvider({ children, authService }: Props) {
   const value = useMemo<SessionValue>(
     () => ({
       ...state,
-      signIn: () => service.signIn(),
+      signIn: (email, password) => service.signIn(email, password),
+      signInWithGoogle: () => service.signInWithGoogle(),
+      startSignUp: (details) => service.startSignUp(details),
+      resendSignUpCode: (pending) => service.resendSignUpCode(pending),
+      completeSignUp: (pending, code) => service.completeSignUp(pending, code),
+      startPasswordReset: (email) => service.startPasswordReset(email),
+      resendResetCode: (pending) => service.resendResetCode(pending),
+      verifyResetCode: (pending, code) => service.verifyResetCode(pending, code),
+      completePasswordReset: (reset, newPassword) => service.completePasswordReset(reset, newPassword),
       signOut: () => service.signOut(),
       deleteAccount: () => service.deleteAccount(),
     }),

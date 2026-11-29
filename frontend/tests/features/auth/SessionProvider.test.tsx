@@ -20,14 +20,14 @@ describe('SessionProvider', () => {
     const { service, result } = await setup();
     await waitFor(() => expect(result.current.status).toBe('signedOut'));
 
-    await act(() => result.current.signIn());
+    await act(() => result.current.signIn('christina@example.com', 'secret'));
     expect(result.current.status).toBe('signedIn');
     expect(result.current.user?.firstName).toBe('Christina');
 
     await act(() => service.handleUnauthorized('access-1', true));
     expect(result.current).toMatchObject({ status: 'signedOut', user: null });
 
-    await act(() => result.current.signIn());
+    await act(() => result.current.signIn('christina@example.com', 'secret'));
     await act(() => result.current.signOut());
     expect(result.current.status).toBe('signedOut');
   });

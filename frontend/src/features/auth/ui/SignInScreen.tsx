@@ -1,41 +1,93 @@
-import { useRef, useState } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { Link } from 'expo-router';
+import { useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, Pressable, StyleSheet, type TextInput } from 'react-native';
 
-import { messageForError } from './authMessages';
+import { AppText, TextField } from '@/shared/ui';
+
+import { AuthError } from '../domain/errors';
+import { hasProblems, validateSignIn } from '../domain/validation';
+import { messageForError, problemMessages } from './authMessages';
 import { AuthScreenLayout } from './AuthScreenLayout';
 import { useSession } from './SessionProvider';
 import { useSignedOutAgain } from './useSignedOutAgain';
 
+type Errors = { email: string | null; password: string | null };
+const noErrors: Errors = { email: null, password: null };
+
 /**
- * Sign in (design/screens/02-sign-in.png, D054): one button that opens Microsoft's page, where people sign
- * in or create an account. Once signed in, the session moves to the tabs by itself (app/_layout.tsx).
+ * Sign in (design/screens/02-sign-in.png; Continue with Google where the design had Apple, D058), checked by Microsoft Entra.
+ * The fields are checked when SIGN IN is pressed, not while typing; a field's message goes away as soon as it is edited. Once signed in, the session moves to the tabs by
+ * itself (app/_layout.tsx).
  */
 export function SignInScreen() {
-  const { signIn } = useSession();
+  const { signIn, signInWithGoogle } = useSession();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<Errors>(noErrors);
   const [formError, setFormError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** Which button is working. */
+  const [working, setWorking] = useState<'password' | 'google' | null>(null);
   const submitting = useRef(false);
+  const emailInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
 
   function ready() {
     submitting.current = false;
-    setBusy(false);
+    setWorking(null);
   }
 
-  useSignedOutAgain(ready);
+  useSignedOutAgain(() => {
+    ready();
+    setPassword('');
+  });
+
+  function edit(field: keyof Errors, setValue: (value: string) => void) {
+    return (value: string) => {
+      setValue(value);
+      if (errors[field]) setErrors((current) => ({ ...current, [field]: null }));
+      if (formError) setFormError(null);
+    };
+  }
 
   async function submit() {
     if (submitting.current) return;
-    submitting.current = true;
-    setBusy(true);
+    const problems = validateSignIn({ email, password });
+    const found: Errors = {
+      email: problems.email ? problemMessages[problems.email] : null,
+      password: problems.password ? problemMessages[problems.password] : null,
+    };
+    setErrors(found);
     setFormError(null);
+    if (hasProblems(problems)) {
+      (problems.email ? emailInput : passwordInput).current?.focus();
+      AccessibilityInfo.announceForAccessibility((found.email ?? found.password) as string);
+      return;
+    }
+
+    await run('password', () => signIn(email, password));
+  }
+
+  async function google() {
+    if (submitting.current) return;
+    setErrors(noErrors);
+    setFormError(null);
+    await run('google', signInWithGoogle);
+  }
+
+  async function run(which: 'password' | 'google', work: () => Promise<unknown>) {
+    submitting.current = true;
+    setWorking(which);
     try {
-      await signIn();
+      await work();
       // Signed in: this screen is about to be replaced by the tabs, so it stays busy until then.
     } catch (error) {
-      const message = messageForError(error);
-      setFormError(message);
-      if (message) AccessibilityInfo.announceForAccessibility(message);
       ready();
+      // Closing Google's page needs no explanation.
+      if (error instanceof AuthError && error.code === 'cancelled') return;
+      const { field, message } = messageForError(error);
+      if (field === 'email') setErrors({ ...noErrors, email: message });
+      else setFormError(message);
+      AccessibilityInfo.announceForAccessibility(message);
     }
   }
 
@@ -45,9 +97,67 @@ export function SignInScreen() {
       heading="Let’s flatten these out."
       sentence="Welcome back. Your receipts are where you left them."
       formError={formError}
-      submitLabel="Continue"
+      submitLabel="Sign in"
       onSubmit={() => void submit()}
-      busy={busy}
-    />
+      busy={working === 'password'}
+      alternative={{
+        label: 'Continue with Google',
+        onPress: () => void google(),
+        busy: working === 'google',
+        disabled: working === 'password',
+      }}
+      links={[{ question: 'New to Fatourati?', label: 'Create an account', href: '/sign-up' }]}
+    >
+      <TextField
+        ref={emailInput}
+        label="Email"
+        value={email}
+        onChangeText={edit('email', setEmail)}
+        error={errors.email}
+        placeholder="name@example.com"
+        keyboardType="email-address"
+        textContentType="username"
+        autoComplete="email"
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => passwordInput.current?.focus()}
+      />
+      <TextField
+        ref={passwordInput}
+        label="Password"
+        value={password}
+        onChangeText={edit('password', setPassword)}
+        error={errors.password}
+        password
+        labelAction={<ForgotLink />}
+        textContentType="password"
+        autoComplete="current-password"
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        returnKeyType="go"
+        onSubmitEditing={() => void submit()}
+      />
+    </AuthScreenLayout>
   );
 }
+
+/** "Forgot?" beside the password's label, as designed (design/reference/02-sign-in.html). */
+function ForgotLink() {
+  return (
+    <Link href="/forgot-password" asChild>
+      <Pressable accessibilityRole="link" accessibilityLabel="Forgot password?" hitSlop={8} style={styles.forgot}>
+        <AppText size={13} weight={500} color="cobalt">
+          Forgot?
+        </AppText>
+      </Pressable>
+    </Link>
+  );
+}
+
+const styles = StyleSheet.create({
+  forgot: { minHeight: 32, justifyContent: 'center' },
+});
