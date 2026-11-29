@@ -78,16 +78,26 @@ export function parseDate(typed: string): string | null {
   return `${year}-${two(month)}-${two(day)}`;
 }
 
-/** The draft Review starts from: what the backend read, today's date when it read none, dollars by default. */
+/** "130000.00" -> "130000": the backend keeps two decimals on every amount, and pounds have none. */
+function wholePounds(value: string): string {
+  return value.replace(/\.0+$/, '');
+}
+
+/**
+ * The draft Review starts from: what the backend read, today's date when it read none, dollars by default.
+ * Pound amounts lose the backend's ".00", so a pound receipt can be saved as it was read.
+ */
 export function draftFrom(receipt: Receipt, today: Date): Draft {
   const date = receipt.receiptDate ?? `${today.getFullYear()}-${two(today.getMonth() + 1)}-${two(today.getDate())}`;
+  const currency = receipt.currency ?? 'USD';
+  const tidy = (value: string) => (currency === 'LBP' ? wholePounds(value) : value);
   return {
     shopName: receipt.shopName ?? '',
     date: displayDate(date),
-    currency: receipt.currency ?? 'USD',
-    total: receipt.total ?? '',
+    currency,
+    total: tidy(receipt.total ?? ''),
     categoryId: receipt.categoryId,
-    lines: receipt.lines,
+    lines: receipt.lines.map((line) => ({ ...line, lineTotal: tidy(line.lineTotal), unitPrice: line.unitPrice === null ? null : tidy(line.unitPrice) })),
   };
 }
 
@@ -144,7 +154,8 @@ export function checkDraft(draft: Draft): DraftProblems {
   if (!draft.shopName.trim()) problems.store = 'Enter the store.';
   if (parseDate(draft.date) === null) problems.date = 'Enter the date like 18/11/2026.';
   const total = number(draft.total);
-  const decimals = draft.total.replace(/,/g, '').split('.')[1]?.length ?? 0;
+  // Only digits that count: "450000.00" has no decimals, "38.4" has one.
+  const decimals = (draft.total.replace(/,/g, '').split('.')[1] ?? '').replace(/0+$/, '').length;
   if (Number.isNaN(total) || total <= 0) problems.total = 'Enter the total.';
   else if (decimals > (draft.currency === 'USD' ? 2 : 0)) problems.total = draft.currency === 'USD' ? 'Use at most two decimals.' : 'Pounds have no decimals.';
   if (draft.categoryId === null) problems.category = 'Choose a category.';

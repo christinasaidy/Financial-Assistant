@@ -49,6 +49,18 @@ describe('Review’s checks (D051)', () => {
     expect(draftFrom(readSpinneys({ receiptDate: null, currency: null, shopName: null }), NOV_26)).toMatchObject({ shopName: '', date: '26/11/2026', currency: 'USD' });
   });
 
+  it('saves a pound receipt as read, and after switching to dollars and back (2026-11-29)', () => {
+    // The backend sends every amount with two decimals: 130,000 LBP comes as "130000.00".
+    const read = receipt(1, 'New Foodies', '2026-11-27', '130000.00', 'LBP', 1, [line('RIGATONI', '130000.00', { unitPrice: '130000.00' })]);
+    const start = draftFrom(read, NOV_26);
+    expect(start).toMatchObject({ currency: 'LBP', total: '130000' });
+    expect(start.lines[0]).toMatchObject({ lineTotal: '130000', unitPrice: '130000' });
+    expect(checkDraft(start)).toEqual({});
+    expect(checkDraft(convertDraft(start, 'USD', 89500))).toEqual({});
+    expect(checkDraft(draftFrom(read, NOV_26))).toEqual({}); // back to pounds: the printed amounts again
+    expect(draftFrom(readSpinneys(), NOV_26).total).toBe('38.40'); // dollars keep their cents
+  });
+
   it('says whether the items add up to the total', () => {
     const draft = draftFrom(readSpinneys(), NOV_26);
     expect(addsUp(draft)).toBe(true);
@@ -66,6 +78,7 @@ describe('Review’s checks (D051)', () => {
       category: 'Choose a category.',
     });
     expect(checkDraft({ ...draft, currency: 'LBP', total: '450000.5' }).total).toBe('Pounds have no decimals.');
+    expect(checkDraft({ ...draft, currency: 'LBP', total: '450000.00' })).toEqual({}); // zeros are not decimals
     expect(payloadFrom({ ...draft, shopName: ' Spinneys ', total: '1,234.50' })).toMatchObject({ shopName: 'Spinneys', receiptDate: '2026-11-18', total: '1234.50' });
   });
 
