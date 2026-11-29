@@ -1,14 +1,15 @@
 # Auth migration plan: custom email/password → Microsoft Entra External ID
 
-Status: **Phases 0, 1, 2 and 4 done, Phase 3 written** and waiting for a test on both phones. Last updated 2026-11-29.
+Status: **sign-in and sign-up are in the app's own screens** (decision 2, changed 2026-11-29) and waiting for the
+portal switch and a test on both phones. Phases 0 to 2 and 4 done. Last updated 2026-11-29.
 
 ## Why
 
 Fatourati currently runs its own sign-up and sign-in: the FastAPI backend stores argon2 password hashes and issues
 its own HS256 JWTs (60-minute lifetime, no refresh, no password reset). Moving to Microsoft Entra External ID gives:
 
-- Email + password sign-up/sign-in with **password reset** included.
-- **Google** sign-in (and Apple later) without writing provider code.
+- Email + password sign-up/sign-in with email verification and **password reset**.
+- **Google** sign-in (through the browser), and Apple later.
 - Refresh tokens: users are no longer signed out every hour.
 - No passwords stored in our database.
 - Cost: free up to 50,000 monthly active users (we use no paid add-ons such as SMS).
@@ -18,7 +19,7 @@ its own HS256 JWTs (60-minute lifetime, no refresh, no password reset). Moving t
 | # | Decision | Reason |
 |---|---|---|
 | 1 | **Fresh start: existing accounts are not migrated.** | They are test/research data. Microsoft cannot import argon2 hashes; just-in-time migration would need a custom authentication extension, which is not worth it here. |
-| 2 | Sign-in uses **Microsoft's hosted page in the system browser** (authorization code + PKCE) via `expo-auth-session`. | RFC 8252 requires native apps to use an external user-agent and PKCE. There is no MSAL for React Native. Native Authentication (in-app screens) does not support Google. |
+| 2 | **The app's own screens**, on Entra's [Native Authentication API V1](https://learn.microsoft.com/en-us/entra/identity-platform/reference-native-authentication-api), called directly. Changed 2026-11-29; before, Microsoft's hosted page in the system browser. | Wanted for the demo: our design, no browser and no redirect workarounds. Trade-offs: the app handles the password (RFC 8252 and Microsoft prefer the system browser), and Google still needs the browser (`domain_hint=Google`, D058). There is no Microsoft SDK for React Native, and V2 of the API is still in preview. |
 | 3 | The backend API gets **its own app registration** (`fatourati-api`) with scope `access_as_user` and v2 tokens. | Microsoft's guidance for protecting web APIs in external tenants. |
 | 4 | **Keep the integer `users.id`**; add `users.entra_oid`. | Every service, foreign key and row-level-security policy uses the integer id. Mapping `oid` → `id` at the edge leaves all 29 protected routes unchanged. |
 | 5 | Users are identified by **`tid` + `oid`**, never by email. | Microsoft: email is mutable and not safe for authorization; `sub` differs per app. |
@@ -36,7 +37,8 @@ its own HS256 JWTs (60-minute lifetime, no refresh, no password reset). Moving t
 | Token issuer (`iss`) | `https://<tenant id>.ciamlogin.com/<tenant id>/v2.0` (host is the tenant ID, not the subdomain; confirm against a real token in Phase 0) |
 | Mobile app registration `fatourati` (client ID) | `<app client id>` |
 | API registration `fatourati-api` (client ID) | `<api client id>` (scope `api://<api client id>/access_as_user`) |
-| Redirect URIs (Mobile and desktop platform) | `fatourati://auth`; dev only: `exp://<laptop LAN IP>:8081/--/auth` (iPhone) and `https://<github-user>.github.io/Financial-Assistant/` (Android return page) |
+| Native authentication (on `fatourati`) | public client flows and native authentication enabled |
+| Redirect URIs, for Google only | `fatourati://auth`; dev only: `exp://<laptop LAN IP>:8081/--/auth` (iPhone) and `https://<github-user>.github.io/Financial-Assistant/` (Android return page) |
 | User flow | `signupsignin`: email + password; given name, surname, gender (Age and Display Name hidden) |
 | Custom attributes | stored on `b2c-extensions-app` as `extension_<extensions app id>_<Name>` |
 
@@ -46,7 +48,8 @@ Real values are kept in the ignored `.env` files, not here. No client secret is 
 
 | Requirement | Source | How |
 |---|---|---|
-| System browser + auth code + PKCE; no embedded webview | [RFC 8252](https://datatracker.ietf.org/doc/html/rfc8252), [Microsoft libraries](https://learn.microsoft.com/en-us/entra/identity-platform/reference-v2-libraries) | `expo-auth-session` with PKCE S256 set explicitly (the discovery document does not advertise it) |
+| System browser for native apps | [RFC 8252](https://datatracker.ietf.org/doc/html/rfc8252) | Met for Google (PKCE S256). **Not met for email and password, by choice** (decision 2). |
+| Native authentication: `redirect` in every challenge type; continuation tokens carried between steps | [API reference](https://learn.microsoft.com/en-us/entra/identity-platform/reference-native-authentication-api) | `EntraIdentityProvider`; a `redirect` answer is reported as an error, there is no web fallback |
 | Use `ciamlogin.com`, not `login.microsoftonline.com` | [Supported features](https://learn.microsoft.com/en-us/entra/external-id/customers/concept-supported-features-customers) | Authority above |
 | Separate API registration, Application ID URI `api://<id>`, delegated scope, admin consent, `requestedAccessTokenVersion: 2` | [App registration security](https://learn.microsoft.com/en-us/entra/identity-platform/security-best-practices-for-app-registration), [Known issues](https://learn.microsoft.com/en-us/entra/external-id/customers/troubleshooting-known-issues) | Phase 1 |
 | Never send ID tokens or Graph tokens to the API | [ID tokens](https://learn.microsoft.com/en-us/entra/identity-platform/id-tokens), [Access tokens](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens) | The app sends only the access token for `api://…/access_as_user` |
@@ -55,9 +58,9 @@ Real values are kept in the ignored `.env` files, not here. No client secret is 
 | With claims mapping, fetch keys with `?appid=<api client id>` | [Claims customization](https://learn.microsoft.com/en-us/entra/identity-platform/jwt-claims-customization) | Verifier config |
 | Key users on `tid` + `oid` | [Claims validation](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation) | `users.entra_oid` |
 | Request `offline_access`; refresh tokens rotate and must be stored like credentials | [Refresh tokens](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens) | Stored in `expo-secure-store`; old one replaced on each refresh |
-| Sign-out: clear local tokens and call the logout endpoint (not needed on iPhone: private browser session) | [OIDC protocol](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc) | Phase 3 |
+| Sign-out: clear local tokens | | No browser session exists, so there is none to end |
 | Public client: no secrets, implicit flow off, no wildcard redirect URIs, minimal owners, app instance property lock | [App registration security](https://learn.microsoft.com/en-us/entra/identity-platform/security-best-practices-for-app-registration) | Phase 1 checklist |
-| Dev redirect URIs kept away from production | [Redirect URI rules](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url) | `exp://` URIs only on the dev setup; a production registration gets `fatourati://auth` only |
+| Unused redirect URIs removed | [Redirect URI rules](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url) | To do in the portal |
 
 ## Phases
 
@@ -117,6 +120,11 @@ Done (2026-11-28).
 
 ### Phase 3: Frontend
 
+**Replaced on 2026-11-29 by the app's own screens (decision 2, D056).** `EntraIdentityProvider` now calls the Native
+Authentication API: initiate → challenge → token to sign in; start → challenge (emails a code) → continue → token to
+sign up; `resetpassword/v1.0` start → challenge → continue → submit → poll_completion → token to reset a password;
+the refresh token grant to refresh. The list below and the Phase 0 notes on redirects are history.
+
 - Add `expo-auth-session`, `expo-web-browser`, `expo-crypto` (all supported in Expo Go, so D004 still holds).
 - `application/` (no packages allowed): port `IdentityProvider { signIn(); refresh(refreshToken); signOut() }`; `AuthService` gains silent refresh before expiry.
 - `data/`: `EntraIdentityProvider` with PKCE S256, scopes `openid profile offline_access api://<api id>/access_as_user`.
@@ -137,7 +145,6 @@ Done (2026-11-28).
 
 ### Later
 
-- Google: already configured in the user flow; add a "Continue with Google" button that passes `domain_hint=google`.
 - Apple: needs the Apple Developer Program ($99/year).
 - Account deletion: the app deletes the Fatourati data (`DELETE /auth/me`, D055). **Must fix before production:** the
   Entra account must be deleted too (checklist in [auth-migration-notes.md](auth-migration-notes.md)).
@@ -146,8 +153,7 @@ Done (2026-11-28).
 
 | Risk | Mitigation |
 |---|---|
-| OAuth redirect fails in Expo Go | Happened on Android; solved for development with the return page and `hostUri` workaround (Phase 0 result). Fallback if it breaks again: Android dev build (free). |
+| Native authentication behaves differently from its documentation | Tests use a fake Microsoft; only the phone test proves it. Fallback: the hosted page, in git history (commit `e7305a5`). |
 | Mapped claims missing from the access token | Phase 0 checks it. Fallback: backend reads the profile from Microsoft Graph. |
-| The LAN IP changes, so the `exp://` redirect stops matching | Re-check with `ipconfig` and add the new URI in the portal. |
 | Same person signs up with email and later with Google → two accounts | Microsoft documents no automatic linking. Accept for now and test it when Google is added. |
 | Rate limits (20 requests/s per IP on trial tenants) | Fine for development and demos. |

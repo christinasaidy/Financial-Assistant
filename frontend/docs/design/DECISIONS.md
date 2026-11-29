@@ -808,8 +808,7 @@ considered, so the reasoning can be explained later.
 
 ## D054: Signing in happens on Microsoft's page
 
-- **Status:** Accepted, 2026-11-28. Replaces the forms of D040 and the sign-up questions of D041 and D044.
-  D055 changes its Settings name line and its sign-out on iPhone.
+- **Status:** Replaced by D056 (2026-11-29), which brings the forms back. Was accepted 2026-11-28.
 - **Context:** Accounts moved to Microsoft Entra External ID (docs/auth-migration-plan.md), whose own page asks
   for email, password and the profile, and handles password reset.
 - **Options considered:** one button; one button with a hint line; two buttons (Sign in, Create an account).
@@ -823,7 +822,7 @@ considered, so the reasoning can be explained later.
 
 ## D055: Settings shows the profile and can delete the account
 
-- **Status:** Accepted, 2026-11-29. Replaces D054's name line on Settings and its sign-out page on iPhone.
+- **Status:** Accepted, 2026-11-29. Replaces D054's name line on Settings. D056 removes its sign-out page.
 - **Context:** Christina asked for the name, family name and gender on Settings, and a delete account button.
   iPhone signs in in a private browser session, so Microsoft's sign-out page had no session to end there.
 - **Decision (Christina asked for the above; the details were chosen while building it):**
@@ -833,6 +832,80 @@ considered, so the reasoning can be explained later.
     signs out. It does **not** delete the Microsoft sign-in, and the question says so.
   - Sign out opens Microsoft's sign-out page **on Android only**.
 - **Consequences:** Signing in again after deleting starts a new, empty account.
+
+## D056: Sign in and create account in the app, with Microsoft Entra behind them
+
+- **Status:** Accepted, 2026-11-29. Replaces D054, and D055's sign-out page.
+- **Context:** Christina wants the app's own screens, as before Entra, not Microsoft's web page, mainly for the
+  demo. Accounts and passwords stay in Entra.
+- **Options considered:** Microsoft's hosted page (D054); the app's own screens on Entra's Native Authentication
+  API; our own accounts again.
+- **Decision (Christina asked for the old screens on Entra; the details were chosen while building it):**
+  - Sign in: email and password, as in D040.
+  - Create account: the old form plus **Family name** (Entra's sign-up collects it), then a second step on the same
+    screen for the **code Entra emails**, with "Send a new code" and "Change your details".
+  - The password hint asks for a mix of characters, because Entra refuses weak passwords.
+  - **Confirm password** under the password, on create account and on reset (Christina, 2026-11-29), as Microsoft's
+    page had it.
+  - No Apple. "Forgot password?" was added by D057, Google by D058.
+  - Sign out forgets the tokens; there is no browser session to end.
+- **Consequences:**
+  - The app handles the password and sends it to Entra. Microsoft and RFC 8252 recommend the system browser
+    instead; this is a deliberate choice for this project.
+  - Google cannot sign in on these screens; it opens a browser (D058).
+  - Native authentication has to be switched on for the app registration.
+
+## D057: Forgot password
+
+- **Status:** Accepted, 2026-11-29.
+- **Context:** D056 left the app without a password reset; Christina asked for it.
+- **Decision (Christina asked for the reset; the details were chosen while building it):**
+  - **"Forgot?"** beside the Password label on Sign in, as in the design.
+  - One screen in the sign-in frame, three steps: email; the code Entra emails ("Send a new code"); the new
+    password. Then the person is signed in.
+  - The reset does not tell which emails have an account (changed 2026-11-29 after the security review; first it
+    said "No account uses this email"). Every email goes on to the code step, which says "If an account uses …, we
+    sent it a code"; for an unknown email nothing is sent and no code is accepted. Create account still says when an
+    email is taken, as Entra does.
+  - If Microsoft never confirms the change, the screen says so and points to Sign in, without claiming either way.
+- **Consequences:** Email one-time passcode must be enabled for all users in the tenant.
+
+## D058: Continue with Google, in the browser
+
+- **Status:** Accepted, 2026-11-29.
+- **Context:** Christina set up Google sign-in and asked for a button. Entra's native authentication does not offer
+  Google, and Google does not allow signing in on another app's own screens.
+- **Decision (Christina asked for the button; the details were chosen while building it):**
+  - An outlined **"Continue with Google"** under Sign in, where the design had Apple.
+  - It opens the system browser (authorization code + PKCE) with `domain_hint=Google`, which goes straight to
+    Google. Closing it says nothing.
+  - Sign out forgets the tokens and opens no sign-out page.
+- **Consequences:**
+  - The browser code, its packages and the Expo Go workarounds with the return page are back, for Google only.
+  - A first Google sign-in may show Microsoft's page asking for the details Google does not give (gender).
+  - The same person with email and with Google may get two separate accounts.
+  - Apple's App Store asks for a further sign-in choice when Google is offered (not relevant to the demo).
+
+## D059: The Android return page looks like the app
+
+- **Status:** Accepted, 2026-11-29.
+- **Context:** The return page that sends Expo Go on Android back to the app after Google sign-in (D058,
+  `deploy/auth-return/index.html`) was a plain black-and-white page. Christina asked for it to look like the usual
+  "signed in, return to the app" pages and to match Fatourati.
+- **Options considered:** a creased sign-in slip in the invoice style (Account / Next step / Status rows), or the
+  usual plain layout of such pages. Error icon: cobalt, an ink outline, or red.
+- **Decision (Christina chose the standard layout and text and a red error icon; the rest follows DESIGN.md):**
+  - Grey background, the "Fatourati فاتورتي" wordmark, then the layout of the Scan "Filed" screen: a 56px icon
+    circle, a 26/600 heading, one sentence, a full-width cobalt button, a backup link and a note under a dashed rule.
+  - Signed in: cobalt check, "You're signed in", "Return to Fatourati to continue.", **Open Fatourati**, "App didn't
+    open? Try again", "You can close this tab after returning to the app."
+  - Failed: red `#B3261E` "!", "Sign-in failed", "Return to Fatourati and try again.", the same button (the app
+    shows the error itself).
+  - Opened directly: red "!", "Something went wrong", "This page can only be opened during sign-in. Return to
+    Fatourati and try again.", no button.
+  - No slip, and the return address is not shown on the page. Light only (D044).
+- **Consequences:** Red is no longer only for over-budget: it is also the error icon on this page. The page loads
+  Geist and Noto Naskh Arabic from Google Fonts and falls back to the system font without them.
 
 ## Open (not decided)
 
