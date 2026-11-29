@@ -11,6 +11,7 @@ export type UserDto = {
   first_name?: string | null;
   surname?: string | null;
   gender?: string | null;
+  deletes_sign_in?: boolean;
 };
 
 export function toUser(dto: UserDto): User {
@@ -20,6 +21,7 @@ export function toUser(dto: UserDto): User {
     firstName: dto.first_name ?? null,
     surname: dto.surname ?? null,
     gender: isGender(dto.gender) ? dto.gender : null,
+    deletesSignIn: dto.deletes_sign_in === true,
   };
 }
 

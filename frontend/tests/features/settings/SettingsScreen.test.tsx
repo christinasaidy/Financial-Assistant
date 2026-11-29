@@ -76,14 +76,14 @@ describe('Settings', () => {
 
   it('asks before deleting the account, saying what goes and what stays', async () => {
     const repository = new FakeAuthRepository();
-    const { auth } = await renderSettings(signedIn(christina, repository));
+    const { auth } = await renderSettings(signedIn({ ...christina, deletesSignIn: true }, repository));
     const { title, message, buttons, press } = await askToDelete();
 
     expect(title).toBe('Delete your account?');
     expect(message).toMatch(/receipts, budgets and chats/);
-    expect(message).toMatch(/cannot be undone/);
-    expect(message).toMatch(/Microsoft sign-in is not deleted/);
-    expect(message).toMatch(/new, empty account/);
+    expect(message).toMatch(/permanently deletes your account/);
+    expect(message).toMatch(/won't be able to sign in with this account again/);
+    expect(message).toMatch(/can't be undone/);
     expect(buttons.map(({ text, style }) => [text, style])).toEqual([
       ['Cancel', 'cancel'],
       ['Delete', 'destructive'],
@@ -91,6 +91,20 @@ describe('Settings', () => {
     await press('Cancel');
     expect(repository.calls).not.toContain('delete');
     expect(auth.currentUser()).not.toBeNull();
+  });
+
+  it.each([
+    ['the backend does not delete the Microsoft sign-in', false],
+    ['it is not known whether the backend deletes it', undefined],
+  ])('says the Microsoft sign-in is kept when %s', async (_, deletesSignIn) => {
+    await renderSettings(signedIn({ ...christina, deletesSignIn }));
+    const { message } = await askToDelete();
+
+    expect(message).toMatch(/receipts, budgets and chats/);
+    expect(message).toMatch(/Microsoft sign-in is kept/);
+    expect(message).toMatch(/new, empty account/);
+    expect(message).not.toMatch(/won't be able to sign in/);
+    expect(message).toMatch(/can't be undone/);
   });
 
   it('deletes the account once confirmed, and signs out', async () => {

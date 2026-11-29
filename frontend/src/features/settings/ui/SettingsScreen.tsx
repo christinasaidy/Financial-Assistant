@@ -15,9 +15,20 @@ const genderLabels: Record<Gender, string> = {
   prefer_not_to_say: 'Prefer not to say',
 };
 
-const DELETE_WARNING =
-  'This deletes your Fatourati data, including receipts, budgets and chats. It cannot be undone.\n\n' +
-  'Your Microsoft sign-in is not deleted: signing in again starts a new, empty account.';
+/**
+ * What deleting says it deletes (D060). The backend tells whether it deletes the Microsoft sign-in too: when it is
+ * not set up to, signing in again works, and starts a new, empty account.
+ */
+const DELETE_WARNING = {
+  withSignIn:
+    'This permanently deletes your account and all your data, including receipts, budgets and chats. ' +
+    "You'll be signed out and won't be able to sign in with this account again.\n\n" +
+    "This can't be undone.",
+  withoutSignIn:
+    'This permanently deletes your Fatourati data, including receipts, budgets and chats, and signs you out. ' +
+    'Your Microsoft sign-in is kept: signing in with it again starts a new, empty account.\n\n' +
+    "This can't be undone.",
+};
 
 /**
  * Settings (D044, D045), opened from the account button on Home. Not in the design, so it is built from its parts: the
@@ -40,7 +51,8 @@ export function SettingsScreen() {
   ];
 
   function confirmDelete() {
-    Alert.alert('Delete your account?', DELETE_WARNING, [
+    const warning = user?.deletesSignIn ? DELETE_WARNING.withSignIn : DELETE_WARNING.withoutSignIn;
+    Alert.alert('Delete your account?', warning, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',

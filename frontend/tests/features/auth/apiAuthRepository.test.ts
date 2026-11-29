@@ -19,7 +19,13 @@ describe('ApiAuthRepository', () => {
       firstName: 'Sam',
       surname: 'Haddad',
       gender: 'male',
+      deletesSignIn: false,
     });
+  });
+
+  it('reads whether deleting the account also deletes the Microsoft sign-in', async () => {
+    const body = { id: 7, deletes_sign_in: true };
+    await expect(repository({ status: 200, body }).repository.currentUser('jwt')).resolves.toMatchObject({ deletesSignIn: true });
   });
 
   it('reads an account with an empty profile', async () => {
@@ -30,6 +36,7 @@ describe('ApiAuthRepository', () => {
       firstName: null,
       surname: null,
       gender: null,
+      deletesSignIn: false,
     });
   });
 

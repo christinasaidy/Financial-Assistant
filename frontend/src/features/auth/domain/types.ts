@@ -12,6 +12,8 @@ export type User = {
   firstName: string | null;
   surname: string | null;
   gender: Gender | null;
+  /** Deleting the account also deletes the Microsoft sign-in (the backend is set up to), so Settings can say so (D060). */
+  deletesSignIn?: boolean;
 };
 
 /** What the identity provider hands out. The access token is opaque to the app: never decoded. */

@@ -1,7 +1,7 @@
 import { SecureTokenStore } from '@/features/auth/data/secureTokenStore';
 import type { SecureValue } from '@/shared/storage/tokenStore';
 
-import { session } from './fakes';
+import { christina, session } from './fakes';
 
 function memory(initial: string | null = null) {
   let stored = initial;
@@ -30,7 +30,8 @@ function store(initial: { session?: string; accessToken?: string } = {}) {
 describe('SecureTokenStore', () => {
   it('saves each token as its own value and reads the session back', async () => {
     const { tokens, values } = store();
-    const saved = session({ accessToken: 'the-access', refreshToken: 'the-refresh' });
+    // With every user field set, so each one is checked to come back (deletesSignIn: D060).
+    const saved = session({ accessToken: 'the-access', refreshToken: 'the-refresh', user: { ...christina, deletesSignIn: true } });
     await tokens.save(saved);
     expect(values.accessToken.stored()).toBe('the-access');
     expect(values.refreshToken.stored()).toBe('the-refresh');

@@ -907,6 +907,29 @@ considered, so the reasoning can be explained later.
 - **Consequences:** Red is no longer only for over-budget: it is also the error icon on this page. The page loads
   Geist and Noto Naskh Arabic from Google Fonts and falls back to the system font without them.
 
+## D060: Delete account deletes the Microsoft sign-in too
+
+- **Status:** Accepted, 2026-11-29. Changes D055's delete question.
+- **Context:** The backend now also deletes the person's account in Entra through Microsoft Graph
+  (docs/auth-migration-notes.md), so D055's text ("Your Microsoft sign-in is not deleted") became wrong. Christina
+  asked for the standard wording of high-quality apps for this question.
+- **Options considered:** say what is deleted and that the same email can sign up again; a short paragraph only;
+  a line for Google sign-in.
+- **Decision:** the usual destructive-confirmation pattern. The title stays "Delete your account?". The body says
+  it is permanent, names what goes and what happens next, and ends on its own line with "This can't be undone.":
+  "This permanently deletes your account and all your data, including receipts, budgets and chats. You'll be
+  signed out and won't be able to sign in with this account again." The buttons stay **Cancel** and a red
+  **Delete**.
+- **Consequences:** Signing up again with the same email works (tested 2026-11-29) and starts a new account. If
+  Microsoft cannot be reached, the backend retries the sign-in deletion later, so for a short time signing in may
+  still work.
+- **Amended 2026-11-30:** the text follows the backend. `GET /auth/me` says whether deleting also deletes the
+  Microsoft sign-in (`deletes_sign_in`). When it does not (the Graph settings empty, for example because it is
+  billed), or the app does not know yet, Settings says instead: "This permanently deletes your Fatourati data,
+  including receipts, budgets and chats, and signs you out. Your Microsoft sign-in is kept: signing in with it again
+  starts a new, empty account." followed by "This can't be undone.". The app never promises a deletion the backend
+  will not do.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

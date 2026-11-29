@@ -39,7 +39,7 @@ export interface IdentityProvider {
 export interface AuthRepository {
   /** The account the token belongs to. Throws AuthError('session-expired') if the token is rejected. */
   currentUser(accessToken: string): Promise<User>;
-  /** Deletes the signed-in account and everything it owns. The Microsoft sign-in stays. */
+  /** Deletes the signed-in account and everything it owns. The backend also deletes the Microsoft sign-in (D060). */
   deleteAccount(): Promise<void>;
 }
 

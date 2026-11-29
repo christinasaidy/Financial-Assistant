@@ -60,13 +60,20 @@ function parseSession(raw: unknown, accessToken: string, refreshToken: string | 
   if (!raw || typeof raw !== 'object') return null;
   const { expiresAt, user } = raw as Record<string, unknown>;
   if (typeof expiresAt !== 'number' || !user || typeof user !== 'object') return null;
-  const { id, email, firstName, surname, gender } = user as Record<string, unknown>;
+  const { id, email, firstName, surname, gender, deletesSignIn } = user as Record<string, unknown>;
   if (typeof id !== 'number') return null;
   const text = (value: unknown) => (typeof value === 'string' ? value : null);
   return {
     accessToken,
     refreshToken,
     expiresAt,
-    user: { id, email: text(email), firstName: text(firstName), surname: text(surname), gender: isGender(gender) ? gender : null },
+    user: {
+      id,
+      email: text(email),
+      firstName: text(firstName),
+      surname: text(surname),
+      gender: isGender(gender) ? gender : null,
+      deletesSignIn: deletesSignIn === true,
+    },
   };
 }
