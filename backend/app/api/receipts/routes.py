@@ -1,10 +1,11 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, UploadFile, status
 
 from app.api.container import Container
 from app.api.dependencies import get_container, get_current_user_id
-from app.api.receipts.schemas import ConfirmBody, ReceiptOut, ReceiptSummaryOut
+from app.api.receipts.schemas import ConfirmBody, ReceiptOut, ReceiptSearchOut, ReceiptSummaryOut
 from app.application.receipts.dtos import UploadReceiptRequest
 from app.domain.receipts.files import MAX_FILE_BYTES
+from app.domain.receipts.search import MAX_QUERY_LENGTH
 
 router = APIRouter(prefix="/receipts", tags=["receipts"])
 
@@ -40,6 +41,17 @@ def list_receipts(
     user_id: int = Depends(get_current_user_id), container: Container = Depends(get_container)
 ) -> list[ReceiptSummaryOut]:
     return [ReceiptSummaryOut.from_receipt(receipt) for receipt in container.receipts.list_all(user_id)]
+
+
+# Before /{receipt_id}, so "search" is never read as a receipt id.
+@router.get("/search", response_model=ReceiptSearchOut)
+def search(
+    q: str = Query(min_length=1, max_length=MAX_QUERY_LENGTH),
+    user_id: int = Depends(get_current_user_id),
+    container: Container = Depends(get_container),
+) -> ReceiptSearchOut:
+    """The confirmed receipts matching `q` in every month: shop, category and items. See `domain.receipts.search`."""
+    return ReceiptSearchOut.from_search(container.receipts.search(user_id, q))
 
 
 @router.get("/{receipt_id}", response_model=ReceiptOut)

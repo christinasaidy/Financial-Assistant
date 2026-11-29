@@ -85,6 +85,14 @@ class ReceiptRepository(Protocol):
         """The user's distinct item names of at most `max_words` words on confirmed receipts, most recently used
         first, at most `limit`. The word limit is applied before `limit`, so long names never crowd out short ones."""
 
+    def search_confirmed(self, words: Sequence[str], category_ids: Sequence[int]) -> list[Receipt]:
+        """Confirmed receipts, with their lines, whose shop or any item (printed name, generic name, brand) contains
+        any of `words` ignoring case, or that use one of `category_ids`; newest first. Only a first sift: the
+        search's own rules (`domain.receipts.search`) decide what matches."""
+
+    def search_names(self, limit: int) -> list[str]:
+        """The user's distinct shop names, item names and brands on confirmed receipts, at most `limit` of each."""
+
 
 class VendorRepository(Protocol):
     def find_by_name(self, name: str) -> int | None: ...

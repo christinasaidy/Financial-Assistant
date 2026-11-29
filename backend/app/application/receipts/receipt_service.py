@@ -5,7 +5,13 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from app.application.notifications.budget_alerts import BudgetAlerts
-from app.application.receipts.dtos import ConfirmReceiptRequest, ReceiptView, UploadReceiptRequest, to_view
+from app.application.receipts.dtos import (
+    ConfirmReceiptRequest,
+    ReceiptSearch,
+    ReceiptView,
+    UploadReceiptRequest,
+    to_view,
+)
 from app.application.receipts.interfaces import FileStorage, ReceiptExtractor
 from app.application.shared.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.domain.notifications.notification import receipt_failed_notification, receipt_ready_notification
@@ -21,6 +27,7 @@ from app.domain.receipts.normalization import (
     normalize_product_name,
 )
 from app.domain.receipts.receipt import Receipt, validate_confirmation, validate_draft
+from app.domain.receipts.search import find, search_words, suggestion, total_usd
 from app.domain.receipts.status import ReceiptStatus, can_transition, transition
 from app.domain.shared.exchange_rate import validate_rate
 
@@ -34,6 +41,8 @@ _CLAIMABLE = tuple(status for status in ReceiptStatus if can_transition(status, 
 # How many of the user's item names the model is given to reuse (decision approved 2026-10-16; a judgment that keeps
 # the prompt short, not measured).
 KNOWN_NAMES_LIMIT = 200
+MAX_SEARCH_RESULTS = 100  # matches shown; the count and the total cover them all
+SEARCH_NAME_LIMIT = 5_000  # of each kind of name looked through for a suggestion
 
 
 class ReceiptService:
@@ -164,6 +173,24 @@ class ReceiptService:
         if receipt is None:
             raise ReceiptNotFound
         return to_view(receipt, self._today())
+
+    def search(self, user_id: int, query: str) -> ReceiptSearch:
+        """The confirmed receipts matching `query` in every month, newest first (see `domain.receipts.search`)."""
+        words = search_words(query)
+        if not words:
+            return ReceiptSearch(query.strip(), (), 0, Decimal(0), None)
+        with self._uow(user_id) as work:
+            names = {category.id: category.name for category in work.categories.list_all()}
+            matching = [id_ for id_, name in names.items() if any(word in name.casefold() for word in words)]
+            hits = find(work.receipts.search_confirmed(words, matching), words, names)
+            known = [] if hits else [*work.receipts.search_names(SEARCH_NAME_LIMIT), *names.values()]
+        return ReceiptSearch(
+            query=query.strip(),
+            hits=hits[:MAX_SEARCH_RESULTS],
+            count=len(hits),
+            spent_usd=total_usd(hits, self._default_lbp_per_usd),
+            suggestion=suggestion(query, known) if not hits else None,
+        )
 
     def list_all(self, user_id: int) -> list[Receipt]:
         """The user's receipts, newest first, without their lines."""

@@ -276,6 +276,40 @@ class SqlReceiptRepository:
             ).scalars()
         )
 
+    def search_confirmed(self, words: Sequence[str], category_ids: Sequence[int]) -> list[Receipt]:
+        patterns = [f"%{_escape_like(word)}%" for word in words]
+        return self._with_lines(
+            """r.status = 'confirmed' AND (
+                v.name ILIKE ANY(CAST(:patterns AS text[]))
+                OR r.primary_category_id = ANY(CAST(:categories AS bigint[]))
+                OR EXISTS (
+                    SELECT 1 FROM receipt_items x WHERE x.receipt_id = r.id AND (
+                        x.description ILIKE ANY(CAST(:patterns AS text[]))
+                        OR x.normalized_name ILIKE ANY(CAST(:patterns AS text[]))
+                        OR x.brand ILIKE ANY(CAST(:patterns AS text[]))
+                        OR x.category_id = ANY(CAST(:categories AS bigint[])))))""",
+            "r.receipt_date DESC, r.id DESC",
+            {"patterns": patterns, "categories": list(category_ids)},
+        )
+
+    def search_names(self, limit: int) -> list[str]:
+        confirmed = "JOIN receipts r ON r.id = ri.receipt_id AND r.status = 'confirmed'"
+        rows = self._conn.execute(
+            text(
+                f"""
+                (SELECT DISTINCT v.name FROM vendors v
+                 JOIN receipts r ON r.vendor_id = v.id AND r.status = 'confirmed' LIMIT :limit)
+                UNION
+                (SELECT DISTINCT ri.normalized_name FROM receipt_items ri {confirmed}
+                 WHERE ri.normalized_name IS NOT NULL LIMIT :limit)
+                UNION
+                (SELECT DISTINCT ri.brand FROM receipt_items ri {confirmed} WHERE ri.brand IS NOT NULL LIMIT :limit)
+                """
+            ),
+            {"limit": limit},
+        ).scalars()
+        return [name for name in rows if name]
+
     def _replace_lines(self, receipt_id: int, lines: Sequence[ReceiptLine]) -> None:
         self._conn.execute(text("DELETE FROM receipt_items WHERE receipt_id = :id"), {"id": receipt_id})
         if not lines:
@@ -321,3 +355,8 @@ def _to_receipt(row, lines: tuple[ReceiptLine, ...]) -> Receipt:
         lines=lines,
         lbp_per_usd=row.exchange_rate_used,
     )
+
+
+def _escape_like(word: str) -> str:
+    """A word matched literally inside ILIKE: its %, _ and backslashes lose their pattern meaning."""
+    return word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

@@ -374,3 +374,71 @@ def test_a_token_for_a_deleted_account_is_refused(client, sign_in, engine):
     assert client.get("/receipts", headers=headers).status_code == 401
     assert upload(client, headers).status_code == 401
     assert client.get("/categories", headers=headers).status_code == 401
+
+
+# --- search across every month (2026-11-29) ---
+
+
+def add_receipt(client, headers, vendor, day, total, lines, currency="USD", rate=None):
+    body = confirm_body(vendor_name=vendor, receipt_date=day, currency=currency, total=total, lines=lines)
+    if rate:
+        body["lbp_per_usd"] = rate
+    response = client.post("/receipts/manual", json=body, headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def search(client, headers, query):
+    response = client.get("/receipts/search", params={"q": query}, headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_search_finds_items_by_brand_and_name_in_every_month(client, alice):
+    terea = {"description": "TEREA Oasis", "normalized_name": "tobacco", "brand": "terea", "line_total": "3.02"}
+    water = {"description": "* RIM Sparklin Water 0.33 L", "normalized_name": "water", "brand": "rim",
+             "line_total": "0.55"}  # fmt: skip
+    november = add_receipt(client, alice, "New Foodies", "2026-11-27", "3.57", [terea, water])
+    september = add_receipt(client, alice, "New Foodies", "2026-09-02", "3.02", [terea])
+    add_receipt(client, alice, "Spinneys", "2026-11-20", "6.20",
+                [{"description": "LABNEH 1KG", "normalized_name": "labneh", "line_total": "6.20"}])  # fmt: skip
+
+    found = search(client, alice, "Terea")
+    assert [hit["id"] for hit in found["receipts"]] == [november, september]  # newest first, across months
+    assert found["count"] == 2 and found["spent_usd"] == "6.04" and found["suggestion"] is None
+    first = found["receipts"][0]
+    assert first["item_count"] == 2 and first["amount"] == "3.02"
+    assert [line["description"] for line in first["matched_lines"]] == ["TEREA Oasis"]
+
+    shop = search(client, alice, "new foodies")  # a shop: whole receipts
+    assert shop["count"] == 2 and shop["spent_usd"] == "6.59" and shop["receipts"][0]["matched_lines"] == []
+
+
+def test_search_converts_pounds_at_each_receipts_rate_and_offers_a_close_name(client, alice):
+    add_receipt(client, alice, "Barbar Hamra", "2026-10-12", "450000",
+                [{"description": "FALAFEL SANDWICH", "normalized_name": "falafel", "line_total": "450000"}],
+                currency="LBP", rate="90000")  # fmt: skip
+
+    assert search(client, alice, "falafel")["spent_usd"] == "5.00"
+    missed = search(client, alice, "falafell")
+    assert missed["count"] == 0 and missed["receipts"] == [] and missed["suggestion"] == "falafel"
+    assert search(client, alice, "100%_off")["count"] == 0  # % and _ are plain characters, not patterns
+
+
+def test_search_sees_only_the_users_own_confirmed_receipts(client, sign_in, alice):
+    bob, _ = sign_in()
+    add_receipt(client, bob, "Bob's Garage", "2026-11-01", "40.00",
+                [{"description": "OIL CHANGE", "normalized_name": "oil change", "line_total": "40.00"}])  # fmt: skip
+    upload(client, alice)  # a draft read as Spinneys / LABAN AYRAN, never confirmed
+
+    assert search(client, alice, "garage")["count"] == 0
+    assert search(client, alice, "garage")["suggestion"] is None  # not even offered as a name
+    assert search(client, alice, "laban")["count"] == 0
+    assert search(client, bob, "garage")["count"] == 1
+
+
+def test_search_needs_a_query_and_a_signed_in_user(client, alice):
+    assert client.get("/receipts/search", params={"q": ""}, headers=alice).status_code == 422
+    assert client.get("/receipts/search", params={"q": "x" * 101}, headers=alice).status_code == 422
+    assert client.get("/receipts/search", params={"q": "terea"}).status_code == 401
+    assert client.get("/receipts/search", headers=alice).status_code == 422
