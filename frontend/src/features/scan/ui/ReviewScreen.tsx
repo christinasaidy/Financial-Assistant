@@ -15,14 +15,17 @@ import {
   convertDraft,
   checksFor,
   draftFrom,
+  editLine,
   FIRST_ITEMS,
   linesTotal,
   parseDate,
+  removeLine,
   type Category,
   type Checks,
   type Draft,
   type DraftProblems,
   type Receipt,
+  type ReceiptLine,
 } from '../domain';
 import { useScanService } from './ReadingScreen';
 import { cell, money, newReceiptLabel, saveLabel, scanErrorSentence } from './scanText';
@@ -31,10 +34,14 @@ type Props = { service?: ScanService; today?: () => Date };
 
 type Loaded = { receipt: Receipt; categories: Category[]; invoiceNumber: number; lbpPerUsd: string };
 
+/** The amounts last read or typed, and in which currency: switching back to it restores them exactly (D052). */
+type Amounts = Pick<Draft, 'currency' | 'total' | 'lines'>;
+
 /**
  * Review (design/screens/11-scan-review.png): "Check the details", Back and Retake; the creased sheet with the
  * store, the date and USD / LBP to edit, the items (four, then "+ N more"), the total and whether the items add
  * up; CHECK THIS where the backend flagged something (D051); the category chips; "Save to November invoice".
+ * Tapping an item opens it to correct its name or amount, or remove it (D055).
  */
 export function ReviewScreen({ service, today = () => new Date() }: Props) {
   const scan = useScanService(service);
@@ -47,6 +54,8 @@ export function ReviewScreen({ service, today = () => new Date() }: Props) {
   const [problems, setProblems] = useState<DraftProblems>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [allItems, setAllItems] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [amounts, setAmounts] = useState<Amounts | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -56,7 +65,9 @@ export function ReviewScreen({ service, today = () => new Date() }: Props) {
       .then((result) => {
         if (!active) return;
         setLoaded(result);
-        setDraft(draftFrom(result.receipt, today()));
+        const start = draftFrom(result.receipt, today());
+        setDraft(start);
+        setAmounts({ currency: start.currency, total: start.total, lines: start.lines });
       })
       .catch((error: unknown) => active && setLoadError(scanErrorSentence(error)));
     return () => {
@@ -72,6 +83,10 @@ export function ReviewScreen({ service, today = () => new Date() }: Props) {
   };
 
   const change = (patch: Partial<Draft>) => {
+    // Typed amounts (not a conversion) become what switching back to this currency restores.
+    if (draft && !('currency' in patch) && ('lines' in patch || 'total' in patch)) {
+      setAmounts({ currency: draft.currency, total: patch.total ?? draft.total, lines: patch.lines ?? draft.lines });
+    }
     setDraft((current) => (current ? { ...current, ...patch } : current));
     setFailure(null);
     setProblems((current) => {
@@ -80,6 +95,7 @@ export function ReviewScreen({ service, today = () => new Date() }: Props) {
       if ('date' in patch) delete next.date;
       if ('total' in patch || 'currency' in patch) delete next.total;
       if ('categoryId' in patch) delete next.category;
+      if ('lines' in patch || 'currency' in patch) delete next.item;
       return next;
     });
   };
@@ -88,6 +104,11 @@ export function ReviewScreen({ service, today = () => new Date() }: Props) {
     if (!draft || busy) return;
     const found = checkDraft(draft);
     setProblems(found);
+    if (found.item) {
+      // Open the item to fix, showing every item if it is one of the hidden ones.
+      setEditing(found.item.index);
+      if (found.item.index >= FIRST_ITEMS) setAllItems(true);
+    }
     if (Object.keys(found).length > 0) return;
     setBusy(true);
     try {
@@ -129,20 +150,26 @@ export function ReviewScreen({ service, today = () => new Date() }: Props) {
         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 30 }]} keyboardShouldPersistTaps="handled">
           <ReceiptSheet
             draft={draft}
-            checks={checksFor(loaded.receipt)}
+            checks={checksFor({ ...loaded.receipt, lines: draft.lines })}
             problems={problems}
             invoiceNumber={loaded.invoiceNumber}
             lbpPerUsd={loaded.lbpPerUsd}
             readCurrency={loaded.receipt.currency}
             onCurrency={(currency) => {
               if (draft.currency === currency) return;
-              // Back to the currency it was read in: the printed amounts exactly, not a converted round trip.
-              const printed = draftFrom(loaded.receipt, today());
-              if (currency === printed.currency) change({ currency, total: printed.total, lines: printed.lines });
+              // Back to the currency last read or typed in: those amounts exactly, not a converted round trip.
+              if (amounts && currency === amounts.currency) change({ ...amounts });
               else change(convertDraft(draft, currency, Number.parseFloat(loaded.lbpPerUsd) || 0));
             }}
             allItems={allItems}
             onAllItems={() => setAllItems(true)}
+            editing={editing}
+            onEditing={setEditing}
+            onLine={(index, patch) => change({ lines: editLine(draft, index, patch).lines })}
+            onRemove={(index) => {
+              setEditing(null);
+              change({ lines: removeLine(draft, index).lines });
+            }}
             onChange={change}
           />
 
@@ -231,10 +258,21 @@ type SheetProps = {
   invoiceNumber: number;
   allItems: boolean;
   onAllItems: () => void;
+  /** The item open for editing (its index), if any (D055). */
+  editing: number | null;
+  onEditing: (index: number | null) => void;
+  onLine: (index: number, patch: Pick<Partial<ReceiptLine>, 'description' | 'lineTotal'>) => void;
+  onRemove: (index: number) => void;
   onChange: (patch: Partial<Draft>) => void;
 };
 
-function ReceiptSheet({ draft, onCurrency, readCurrency, lbpPerUsd, checks, problems, invoiceNumber, allItems, onAllItems, onChange }: SheetProps) {
+/** An amount as a table cell, or as typed while it is not a number yet. */
+function lineCell(lineTotal: string, currency: 'USD' | 'LBP'): string {
+  return /^\d[\d,]*(\.\d+)?$/.test(lineTotal.trim()) ? cell(lineTotal.replace(/,/g, ''), currency) : lineTotal.trim() || '—';
+}
+
+function ReceiptSheet(props: SheetProps) {
+  const { draft, onCurrency, readCurrency, lbpPerUsd, checks, problems, invoiceNumber, allItems, onAllItems, editing, onEditing, onLine, onRemove, onChange } = props;
   const shown = allItems ? draft.lines : draft.lines.slice(0, FIRST_ITEMS);
   const hidden = draft.lines.slice(shown.length);
   const fits = addsUp(draft);
@@ -295,23 +333,61 @@ function ReceiptSheet({ draft, onCurrency, readCurrency, lbpPerUsd, checks, prob
           </View>
           {shown.map((line, index) => {
             const check = checks.lines.includes(index);
+            const open = editing === index;
+            const problem = problems.item?.index === index ? problems.item.message : undefined;
             return (
-              <View key={line.id ?? index} style={[styles.tr, styles.bodyRow, check ? styles.checkedRow : null]} testID={`review-line-${index}`}>
-                <View style={styles.itemCell}>
-                  <AppText size={14.5}>{itemName(line)}</AppText>
-                  {check ? <CheckThis /> : null}
-                </View>
-                <View style={[styles.numberCell, styles.qty]}>
-                  <AppText font="mono" size={13} color="inkSoft">
-                    {quantityLabel(line)}
-                  </AppText>
-                </View>
-                <View style={[styles.numberCell, styles.amount]}>
-                  <AppText font="mono" size={14}>
-                    {cell(line.lineTotal, draft.currency)}
-                  </AppText>
-                  {check ? <DashedLine color="cobalt" width={1.5} /> : null}
-                </View>
+              <View key={line.id ?? `new-${index}`}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${itemName(line)}, ${lineCell(line.lineTotal, draft.currency)}`}
+                  accessibilityHint={open ? 'Closes the item' : 'Opens the item to correct it'}
+                  accessibilityState={{ expanded: open }}
+                  onPress={() => onEditing(open ? null : index)}
+                  style={[styles.tr, styles.bodyRow, check || problem ? styles.checkedRow : null]}
+                  testID={`review-line-${index}`}
+                >
+                  <View style={styles.itemCell}>
+                    <AppText size={14.5}>{itemName(line)}</AppText>
+                    {check ? <CheckThis /> : null}
+                  </View>
+                  <View style={[styles.numberCell, styles.qty]}>
+                    <AppText font="mono" size={13} color="inkSoft">
+                      {quantityLabel(line)}
+                    </AppText>
+                  </View>
+                  <View style={[styles.numberCell, styles.amount]}>
+                    <AppText font="mono" size={14}>
+                      {lineCell(line.lineTotal, draft.currency)}
+                    </AppText>
+                    {check ? <DashedLine color="cobalt" width={1.5} /> : null}
+                  </View>
+                </Pressable>
+                {open ? (
+                  <View style={styles.lineEditor} testID={`line-editor-${index}`}>
+                    <View style={styles.pair}>
+                      <View style={styles.flex}>
+                        <Field label="Item name" check={false} value={line.description} onChangeText={(description) => onLine(index, { description })} />
+                      </View>
+                      <View style={styles.amountField}>
+                        <Field
+                          label="Amount"
+                          mono
+                          check={false}
+                          value={line.lineTotal}
+                          onChangeText={(lineTotal) => onLine(index, { lineTotal })}
+                          keyboardType="decimal-pad"
+                          placeholder={draft.currency === 'USD' ? '0.00' : '0'}
+                        />
+                      </View>
+                    </View>
+                    {problem ? <ErrorLine text={problem} /> : null}
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${itemName(line)}`} onPress={() => onRemove(index)} style={styles.remove} testID={`remove-line-${index}`}>
+                      <AppText weight={500} size={13.5} color="redText">
+                        Remove item
+                      </AppText>
+                    </Pressable>
+                  </View>
+                ) : null}
               </View>
             );
           })}
@@ -426,6 +502,9 @@ const styles = StyleSheet.create({
   numberCell: { justifyContent: 'center', alignItems: 'flex-end', borderLeftWidth: 1, borderLeftColor: colors.ruleSoft, paddingRight: 2 },
   qty: { width: 58 },
   amount: { width: 70 },
+  lineEditor: { gap: 4, paddingTop: 10, paddingBottom: 4 },
+  amountField: { width: 110 },
+  remove: { minHeight: touchTarget, justifyContent: 'center', alignSelf: 'flex-start' },
   more: { minHeight: 36, borderTopWidth: 1, borderTopColor: colors.ruleSoft, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 2 },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 9 },
   totalInput: { flexDirection: 'row', alignItems: 'center' },

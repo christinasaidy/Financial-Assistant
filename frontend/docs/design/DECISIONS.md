@@ -831,6 +831,24 @@ considered, so the reasoning can be explained later.
 - **Consequences:** The search rules live in the backend (`backend/app/domain/receipts/search.py`), so the
   assistant or another screen can reuse them. A row with matching items gets 10 px of padding above and below.
 
+## D055: Review's items can be corrected
+
+- **Status:** Accepted, 2026-11-29. Christina tapped "Tap to edit" expecting to fix items; in the design it is
+  only a hint (Store, Date and Total are edited in place) and items could not be edited. She chose to make
+  items editable over making the hint focus the Store field or leaving it as designed. Not in the design: built
+  from the sheet's own parts, as her chosen preview showed.
+- **Decision:**
+  - Tapping an item row opens it under the row: an **Item name** field and an **Amount** field (mono, 110 wide),
+    the same cap-label fields as Store and Date, then **Remove item** in red text. Tapping the row again closes
+    it; one item is open at a time. "Tap to edit" stays a plain hint, as designed.
+  - A name typed for an item the reader could not name also becomes its generic name, so CHECK THIS clears and
+    the assistant can find it; correcting a name keeps the generic one ("TEREA" stays "tobacco").
+  - Saving checks each item as the backend does: a name, and an amount from 0 up with at most two decimals
+    (none for pounds). The first item with a problem opens with the message under it.
+  - The USD / LBP switch keeps corrections: switching back restores the amounts last read *or typed* in that
+    currency (D052 restored only the amounts as read).
+- **Consequences:** Amounts typed with thousands commas ("1,200") are read as 1200 everywhere on Review.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

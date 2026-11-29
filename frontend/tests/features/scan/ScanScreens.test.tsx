@@ -154,6 +154,59 @@ describe('review (screen 11)', () => {
     expect(repository.saved).toMatchObject({ currency: 'LBP', total: '130000' });
   });
 
+  it('opens an item to correct its name and amount, and saves the change (D055)', async () => {
+    const { router, repository } = await openReview();
+    await fireEvent.press(screen.getByTestId('review-line-0'));
+    expect(screen.getByTestId('line-editor-0')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Item name'), 'Labneh Taanayel 1KG');
+    await fireEvent.changeText(screen.getByLabelText('Amount'), '5.20');
+    expect(within(screen.getByTestId('review-line-0')).getByText('5.20')).toBeTruthy();
+    expect(screen.getByTestId('mismatch')).toBeTruthy(); // the items no longer add up to 38.40
+    await fireEvent.changeText(screen.getByLabelText('Total'), '37.40');
+    expect(screen.queryByTestId('mismatch')).toBeNull();
+    await fireEvent.press(screen.getByTestId('review-line-0')); // tapping it again closes it
+    expect(screen.queryByTestId('line-editor-0')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to November invoice' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/scan/filed'));
+    expect(repository.saved?.total).toBe('37.40');
+    expect(repository.saved?.lines[0]).toMatchObject({ description: 'Labneh Taanayel 1KG', lineTotal: '5.20', normalizedName: 'labneh' });
+  });
+
+  it('names an unnamed item, clearing CHECK THIS, and removes an item', async () => {
+    await openReview();
+    await fireEvent.press(screen.getByTestId('review-line-3'));
+    await fireEvent.changeText(screen.getByLabelText('Item name'), 'Olive oil 1L');
+    expect(within(screen.getByTestId('review-line-3')).queryByText('Check this')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('review-line-0'));
+    expect(screen.queryByTestId('line-editor-3')).toBeNull(); // one item open at a time
+    await fireEvent.press(screen.getByTestId('remove-line-0'));
+    expect(within(screen.getByTestId('review-sheet')).queryByText('Labneh')).toBeNull();
+    expect(screen.getByTestId('mismatch')).toBeTruthy();
+  });
+
+  it('keeps corrected items through the USD / LBP switch', async () => {
+    await openReview();
+    await fireEvent.press(screen.getByTestId('review-line-0'));
+    await fireEvent.changeText(screen.getByLabelText('Amount'), '5.20');
+    await fireEvent.press(screen.getByRole('radio', { name: 'LBP' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'USD' }));
+    expect(within(screen.getByTestId('review-line-0')).getByText('5.20')).toBeTruthy(); // not the 6.20 read
+  });
+
+  it('opens the item to fix when saving finds a problem in it', async () => {
+    const { repository } = await openReview();
+    await fireEvent.press(screen.getByTestId('more-items'));
+    await fireEvent.press(screen.getByTestId('review-line-6'));
+    await fireEvent.changeText(screen.getByLabelText('Item name'), '');
+    await fireEvent.press(screen.getByTestId('review-line-6'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to November invoice' }));
+    expect(screen.getByTestId('line-editor-6')).toBeTruthy();
+    expect(screen.getByText('Enter the item’s name.')).toBeTruthy();
+    expect(repository.saved).toBeNull();
+  });
+
   it('saves to the month’s invoice and opens Filed', async () => {
     const { router, repository } = await openReview();
     await fireEvent.press(screen.getByRole('button', { name: 'Save to November invoice' }));

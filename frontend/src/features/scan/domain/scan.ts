@@ -108,7 +108,7 @@ function number(value: string): number {
 
 /** The items added up: "38.40". */
 export function linesTotal(lines: readonly ReceiptLine[]): number {
-  return lines.reduce((sum, line) => sum + (Number.parseFloat(line.lineTotal) || 0), 0);
+  return lines.reduce((sum, line) => sum + (number(line.lineTotal) || 0), 0); // "1,200" is 1200
 }
 
 /** "✓ Items add up to the total", or a warning (D051); nothing to say for a receipt saved without items. */
@@ -146,20 +146,74 @@ export function convertDraft(draft: Draft, to: Currency, lbpPerUsd: number): Dra
   return { ...draft, currency: to, lines, total };
 }
 
-export type DraftProblems = { store?: string; date?: string; total?: string; category?: string };
+export type DraftProblems = {
+  store?: string;
+  date?: string;
+  total?: string;
+  category?: string;
+  /** The first item to fix (its index) and what is wrong with it. */
+  item?: { index: number; message: string };
+};
 
-/** What must be fixed before saving: a store, a real date, a positive total, a category. */
+/** Digits after the point that count: "450000.00" has none, "38.4" has one. */
+function decimalsOf(value: string): number {
+  return (value.replace(/,/g, '').split('.')[1] ?? '').replace(/0+$/, '').length;
+}
+
+function tooPrecise(value: string, currency: Currency): string | null {
+  if (decimalsOf(value) <= (currency === 'USD' ? 2 : 0)) return null;
+  return currency === 'USD' ? 'Use at most two decimals.' : 'Pounds have no decimals.';
+}
+
+/** An item's problem, as the backend checks it: a name, and an amount from 0 up ("6.20", "1,200"). */
+export function lineProblem(line: ReceiptLine, currency: Currency): string | null {
+  if (!line.description.trim()) return 'Enter the item’s name.';
+  if (!/^\d[\d,]*(\.\d+)?$/.test(line.lineTotal.trim())) return 'Enter the item’s amount, like 6.20.';
+  return tooPrecise(line.lineTotal, currency);
+}
+
+/** What must be fixed before saving: a store, a real date, a positive total, a category, and each item. */
 export function checkDraft(draft: Draft): DraftProblems {
   const problems: DraftProblems = {};
   if (!draft.shopName.trim()) problems.store = 'Enter the store.';
   if (parseDate(draft.date) === null) problems.date = 'Enter the date like 18/11/2026.';
   const total = number(draft.total);
-  // Only digits that count: "450000.00" has no decimals, "38.4" has one.
-  const decimals = (draft.total.replace(/,/g, '').split('.')[1] ?? '').replace(/0+$/, '').length;
   if (Number.isNaN(total) || total <= 0) problems.total = 'Enter the total.';
-  else if (decimals > (draft.currency === 'USD' ? 2 : 0)) problems.total = draft.currency === 'USD' ? 'Use at most two decimals.' : 'Pounds have no decimals.';
+  else {
+    const precise = tooPrecise(draft.total, draft.currency);
+    if (precise) problems.total = precise;
+  }
   if (draft.categoryId === null) problems.category = 'Choose a category.';
+  for (const [index, line] of draft.lines.entries()) {
+    const message = lineProblem(line, draft.currency);
+    if (message) {
+      problems.item = { index, message };
+      break;
+    }
+  }
   return problems;
+}
+
+/**
+ * One item changed on Review (D055). A name typed for an item the reader could not name also becomes its generic
+ * name, so the assistant can find it; correcting a name keeps the generic one ("TEREA" stays "tobacco").
+ */
+export function editLine(draft: Draft, index: number, patch: Pick<Partial<ReceiptLine>, 'description' | 'lineTotal'>): Draft {
+  return {
+    ...draft,
+    lines: draft.lines.map((line, at) => {
+      if (at !== index) return line;
+      const next = { ...line, ...patch };
+      if (patch.description !== undefined && line.normalizedName === null && patch.description.trim()) {
+        next.normalizedName = patch.description.trim().toLowerCase();
+      }
+      return next;
+    }),
+  };
+}
+
+export function removeLine(draft: Draft, index: number): Draft {
+  return { ...draft, lines: draft.lines.filter((_, at) => at !== index) };
 }
 
 /** The checked draft as the backend saves it. */
@@ -170,7 +224,7 @@ export function payloadFrom(draft: Draft): ConfirmPayload {
     currency: draft.currency,
     total: draft.total.replace(/,/g, '').trim(),
     categoryId: draft.categoryId,
-    lines: draft.lines,
+    lines: draft.lines.map((line) => ({ ...line, description: line.description.trim(), lineTotal: line.lineTotal.replace(/,/g, '').trim() })),
   };
 }
 
