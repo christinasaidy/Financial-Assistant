@@ -17,5 +17,6 @@ def me(
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def delete_me(user_id: int = Depends(get_current_user_id), container: Container = Depends(get_container)) -> None:
-    """Delete the caller's account here, with everything it owns. Their Microsoft sign-in stays."""
+    """Delete the caller's account here, with everything it owns, and refuse tokens issued before now. Their
+    Microsoft sign-in stays."""
     container.auth.delete_account(user_id)

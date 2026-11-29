@@ -116,6 +116,7 @@ class FakeTokenVerifier:
 class InMemoryUserRepository:
     def __init__(self) -> None:
         self._rows: dict[int, tuple[str, User]] = {}  # id -> (oid, user)
+        self.deleted: dict[str, datetime] = {}  # oid -> when its account was deleted
         self._next_id = 1
         self.writes = 0
 
@@ -139,8 +140,14 @@ class InMemoryUserRepository:
         row = self._rows.get(user_id)
         return row[1] if row else None
 
+    def deleted_at(self, oid: str) -> datetime | None:
+        return self.deleted.get(oid)
+
     def delete(self, user_id: int) -> bool:
-        return self._rows.pop(user_id, None) is not None
+        row = self._rows.pop(user_id, None)
+        if row:
+            self.deleted[row[0]] = datetime.now(UTC)
+        return row is not None
 
 
 def _user(user_id: int, profile: UserProfile) -> User:

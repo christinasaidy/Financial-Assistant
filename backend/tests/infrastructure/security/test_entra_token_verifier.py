@@ -4,6 +4,7 @@ import hmac
 import json
 import time
 import uuid
+from datetime import UTC, datetime
 
 import jwt
 import pytest
@@ -27,9 +28,10 @@ def encoded(data: dict) -> str:
 
 
 def test_a_good_access_token_gives_the_identity():
-    assert tokens.verifier().verify(tokens.token(OID)) == VerifiedIdentity(
+    issued = int(time.time()) - 30
+    assert tokens.verifier().verify(tokens.token(OID, iat=issued)) == VerifiedIdentity(
         oid=OID, tid=tokens.TENANT_ID, email="sam@test.local", given_name="Sam", family_name="Haddad",
-        gender="male",
+        gender="male", issued_at=datetime.fromtimestamp(issued, UTC),
     )  # fmt: skip
 
 

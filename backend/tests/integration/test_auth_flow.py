@@ -1,10 +1,12 @@
 """Auth against the real database: the SQL repository and the full API wiring from app.main."""
 
+import time
 import uuid
 from datetime import date
 from decimal import Decimal
 
 import pytest
+import jwt
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -69,6 +71,27 @@ def test_an_account_may_have_an_empty_profile_and_be_filled_later(engine, email)
         assert filled.gender is Gender.PREFER_NOT_TO_SAY
     finally:
         repo.delete(user.id)
+
+
+def test_deleting_records_when_the_oid_was_deleted(engine, email):
+    repo = SqlUserRepository(engine)
+    oid = str(uuid.uuid4())
+    assert repo.deleted_at(oid) is None
+    first = repo.add(oid, UserProfile(email, "Rami", None, None))
+    assert repo.delete(first.id)
+    once = repo.deleted_at(oid)
+    assert once is not None
+    second = repo.add(oid, UserProfile(email, "Rami", None, None))  # signed in again later
+    assert repo.delete(second.id)
+    assert repo.deleted_at(oid) > once
+    assert not repo.delete(second.id)  # already gone: nothing new is recorded
+
+
+def test_the_app_cannot_erase_a_deletion_record(engine):
+    """Removing it would let an old token bring the account back."""
+    with pytest.raises(DBAPIError) as caught, engine.begin() as conn:
+        conn.execute(text("DELETE FROM deleted_accounts"))
+    assert sqlstate(caught) == "42501"  # insufficient privilege
 
 
 def test_an_account_made_before_entra_still_reads(engine, make_user):
@@ -167,6 +190,17 @@ def test_deleting_an_account_removes_its_rows_and_files_and_nothing_of_others(en
         assert client.get("/auth/me", headers=bob_headers).status_code == 200
         with pytest.raises(InvalidToken):
             container.auth.delete_account(alice)
+
+        # Alice's token is still valid for an hour, but it cannot bring her account back.
+        assert client.get("/auth/me", headers=alice_headers).status_code == 401
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT count(*) FROM users WHERE email = :e"), {"e": emails[0]}).scalar() == 0
+        # Signing in again later (Entra still has her) starts a new, empty account.
+        oid = jwt.decode(alice_headers["Authorization"].removeprefix("Bearer "), options={"verify_signature": False})["oid"]
+        later = tokens.token(oid, email=emails[0], iat=int(time.time()) + 2)
+        again = client.get("/auth/me", headers={"Authorization": f"Bearer {later}"})
+        assert again.status_code == 200, again.text
+        assert again.json()["id"] != alice
     finally:
         with engine.begin() as conn:
             for address in emails:

@@ -1,6 +1,7 @@
 """Interfaces the application layer needs. Infrastructure implements them."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 from app.domain.users.user import User, UserProfile
@@ -16,6 +17,8 @@ class VerifiedIdentity:
     given_name: str | None
     family_name: str | None
     gender: str | None
+    # When Microsoft issued the token (`iat`), to refuse one from before its account was deleted.
+    issued_at: datetime | None = None
 
 
 class TokenVerifier(Protocol):
@@ -34,5 +37,9 @@ class UserRepository(Protocol):
 
     def get_by_id(self, user_id: int) -> User | None: ...
 
+    def deleted_at(self, oid: str) -> datetime | None:
+        """When the account of this oid was last deleted; None if it never was."""
+
     def delete(self, user_id: int) -> bool:
-        """Delete the user and every row they own (the database cascades it). False if there is no such user."""
+        """Delete the user and every row they own (the database cascades it), and record when the account of their
+        oid was deleted, in the same transaction. False if there is no such user."""

@@ -7,6 +7,7 @@ https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation
 import logging
 import time
 import uuid
+from datetime import UTC, datetime
 
 import jwt
 
@@ -132,6 +133,7 @@ class EntraTokenVerifier:
             value = claims.get(name)
             return value if isinstance(value, str) else None
 
+        issued = claims.get("iat")
         return VerifiedIdentity(
             oid=oid,
             tid=self._tenant_id,
@@ -139,6 +141,7 @@ class EntraTokenVerifier:
             given_name=text("given_name"),
             family_name=text("family_name"),
             gender=text("gender"),
+            issued_at=datetime.fromtimestamp(issued, UTC) if isinstance(issued, int | float) else None,
         )
 
 

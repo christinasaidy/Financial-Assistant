@@ -1,3 +1,5 @@
+import time
+import uuid
 from unittest.mock import Mock
 
 import jwt
@@ -61,15 +63,20 @@ def delete_me(client, token):
 
 
 def test_delete_me_deletes_only_the_account_of_the_token(client):
-    mine, other = tokens.token(), tokens.token()
+    oid = str(uuid.uuid4())
+    mine, other = tokens.token(oid), tokens.token()
     mine_id, other_id = me(client, mine).json()["id"], me(client, other).json()["id"]
 
     response = delete_me(client, mine)
     assert response.status_code == 204 and response.content == b""
 
     assert me(client, other).json()["id"] == other_id
-    # Microsoft still knows the person, so signing in again starts a new account.
-    assert me(client, mine).json()["id"] not in (mine_id, other_id)
+    # The token from before the deletion cannot bring the account back...
+    assert me(client, mine).status_code == 401
+    # ...but Microsoft still knows the person, so signing in again later starts a new account.
+    again = me(client, tokens.token(oid, iat=int(time.time()) + 2))
+    assert again.status_code == 200
+    assert again.json()["id"] not in (mine_id, other_id)
 
 
 def test_delete_me_requires_a_valid_token(client):

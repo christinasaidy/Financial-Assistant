@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from sqlalchemy import Engine, text
 
 from app.domain.users.user import Gender, User, UserProfile
@@ -47,8 +49,24 @@ class SqlUserRepository:
             row = conn.execute(text(f"SELECT {_COLUMNS} FROM users WHERE id = :id"), {"id": user_id}).one_or_none()
         return _to_user(row) if row else None
 
+    def deleted_at(self, oid: str) -> datetime | None:
+        with self._engine.connect() as conn:
+            return conn.execute(
+                text("SELECT deleted_at FROM deleted_accounts WHERE entra_oid = :oid"), {"oid": oid}
+            ).scalar_one_or_none()
+
     def delete(self, user_id: int) -> bool:
         with self._engine.begin() as conn:
+            # Recorded first, in the same transaction: a deletion is never left unrecorded. Accounts from before Entra
+            # have no oid, and nothing to record.
+            conn.execute(
+                text(
+                    "INSERT INTO deleted_accounts (entra_oid)"
+                    " SELECT entra_oid FROM users WHERE id = :id AND entra_oid IS NOT NULL"
+                    " ON CONFLICT (entra_oid) DO UPDATE SET deleted_at = now()"
+                ),
+                {"id": user_id},
+            )
             deleted = conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id}).rowcount
         return deleted == 1
 

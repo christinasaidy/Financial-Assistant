@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -29,8 +30,9 @@ def auth(users, verifier, files):
     return AuthService(users, verifier, files)
 
 
-def identity(oid=None, email="sam@b.com", given_name="Sam", family_name="Haddad", gender="male"):
-    return VerifiedIdentity(oid or str(uuid.uuid4()), "tenant", email, given_name, family_name, gender)
+def identity(oid=None, email="sam@b.com", given_name="Sam", family_name="Haddad", gender="male", issued_at=None):
+    issued_at = issued_at or datetime.now(UTC) - timedelta(minutes=5)
+    return VerifiedIdentity(oid or str(uuid.uuid4()), "tenant", email, given_name, family_name, gender, issued_at)
 
 
 def profile_of(auth, user_id):
@@ -84,12 +86,41 @@ def test_current_user_lookup_of_an_account_that_is_gone(auth, users):
         auth.get_current_user(user_id)
 
 
-def test_a_token_that_outlives_its_deleted_account_starts_an_empty_new_one(auth, verifier):
-    """Entra still knows the person. Deleting them there too is a later task."""
-    verifier.tokens["t"] = identity()
-    first = auth.authenticate("t")
+def test_a_token_from_before_the_deletion_cannot_bring_the_account_back(auth, verifier, users):
+    """It is still valid for up to an hour, and would otherwise start an empty account."""
+    verifier.tokens["t"] = identity("oid-1")
+    auth.delete_account(auth.authenticate("t"))
+    writes = users.writes
+    with pytest.raises(InvalidToken, match="before its account was deleted"):
+        auth.authenticate("t")
+    assert users.writes == writes and users.find_by_oid("oid-1") is None
+
+
+def test_signing_in_again_after_the_deletion_starts_a_new_empty_account(auth, verifier):
+    """Entra still knows the person (deleting them there too waits for production), so a new sign-in works."""
+    verifier.tokens["old"] = identity("oid-1")
+    first = auth.authenticate("old")
     auth.delete_account(first)
-    assert auth.authenticate("t") != first
+    verifier.tokens["new"] = identity("oid-1", issued_at=datetime.now(UTC) + timedelta(seconds=1))
+    assert auth.authenticate("new") != first
+
+
+def test_a_token_without_its_issue_time_counts_as_old_only_for_a_deleted_account(auth, verifier):
+    verifier.tokens["deleted"] = identity("oid-1")
+    auth.delete_account(auth.authenticate("deleted"))
+    verifier.tokens["no time"] = VerifiedIdentity("oid-1", "tenant", None, None, None, None)
+    with pytest.raises(InvalidToken):
+        auth.authenticate("no time")
+    verifier.tokens["never deleted"] = VerifiedIdentity("oid-2", "tenant", None, None, None, None)
+    assert auth.authenticate("never deleted")
+
+
+def test_an_existing_account_is_not_checked_against_deletions(auth, verifier, users):
+    """Only creating an account looks at them; an account that exists is the one the token belongs to."""
+    verifier.tokens["t"] = identity("oid-1")
+    user_id = auth.authenticate("t")
+    users.deleted["oid-1"] = datetime.now(UTC)  # an older account of the same person, deleted
+    assert auth.authenticate("t") == user_id
 
 
 # --- Deleting an account (approved by the user on 2026-11-05) ---

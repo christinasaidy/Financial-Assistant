@@ -27,6 +27,7 @@ class AuthService:
         profile = profile_from_claims(identity.email, identity.given_name, identity.family_name, identity.gender)
         user = self._users.find_by_oid(identity.oid)
         if user is None:
+            self._refuse_if_deleted_since(identity)
             return self._users.add(identity.oid, profile).id
         stored = UserProfile(user.email, user.first_name, user.surname, user.gender)
         # A claim the token does not carry never erases what is stored.
@@ -40,10 +41,24 @@ class AuthService:
             self._users.update_profile(user.id, updated)
         return user.id
 
+    def _refuse_if_deleted_since(self, identity: VerifiedIdentity) -> None:
+        """A token issued before its account was deleted must not create the account again: it is the deleted
+        session, still valid for up to about an hour. A token issued later comes from signing in again, and starts a
+        new, empty account (the person's Entra account is not deleted yet). A token without its issue time counts as
+        old.
+
+        Deleting the Entra account as well (planned) ends the person's other sessions (docs/auth-migration-notes.md)."""
+        deleted_at = self._users.deleted_at(identity.oid)
+        if deleted_at is None:
+            return
+        if identity.issued_at is None or identity.issued_at <= deleted_at:
+            logger.warning("Refused a token issued before its account was deleted")
+            raise InvalidToken("Token was issued before its account was deleted")
+
     def delete_account(self, user_id: int) -> None:
         """Delete the account, everything it owns and its receipt files: DELETE /auth/me (Settings in the app), and
-        the research evaluation for its throwaway user. The person's Entra account is not deleted: until it is, signing
-        in again starts a new, empty account here.
+        the research evaluation for its throwaway user. Tokens issued before now are refused from then on. The person's
+        Entra account is not deleted: until it is, signing in again starts a new, empty account here.
 
         Rows first, files second, as for a single receipt: a failed delete never loses an image, and a file that
         cannot be removed now is logged and left for the orphan clean-up (no receipt points at it any more)."""
