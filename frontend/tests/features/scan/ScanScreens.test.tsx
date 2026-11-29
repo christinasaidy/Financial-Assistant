@@ -82,6 +82,17 @@ describe('reading (screen 10)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Fill it in by hand' })).toBeTruthy(), { timeout: 8000 });
     expect(screen.getByRole('button', { name: 'Retake' })).toBeTruthy();
   });
+
+  it('says when the photo is not a receipt, still offering Retake and filling it in by hand (2026-11-29)', async () => {
+    const repository = new FakeScanRepository();
+    repository.failReading = true;
+    repository.read = readSpinneys({ shopName: null, total: null, lines: [], flags: ['not_a_receipt'] });
+    const { router } = await renderScan('/scan/reading?uri=file%3A%2F%2F%2Fr.jpg', repository);
+    await waitFor(() => expect(screen.getByText(/doesn’t look like a receipt/)).toBeTruthy(), { timeout: 8000 });
+    expect(screen.getByRole('button', { name: 'Retake' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Fill it in by hand' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/scan/review'));
+  });
 });
 
 describe('review (screen 11)', () => {
@@ -138,8 +149,73 @@ describe('review (screen 11)', () => {
     expect(screen.getByTestId('converted-note')).toBeTruthy();
     await fireEvent.press(screen.getByRole('radio', { name: 'LBP' }));
     // Back to pounds: the printed amount exactly, not a converted round trip (129,775).
-    expect(screen.getByLabelText('Total').props.value).toBe('130000.00');
+    expect(screen.getByLabelText('Total').props.value).toBe('130000');
     expect(screen.queryByTestId('converted-note')).toBeNull();
+  });
+
+  it('saves a pound receipt after switching to dollars and back (2026-11-29)', async () => {
+    const repository = new FakeScanRepository();
+    repository.read = readSpinneys({ currency: 'LBP', total: '130000.00', lines: [], lbpPerUsd: '89500.00' });
+    const { router } = await openReview(repository);
+    await fireEvent.press(screen.getByRole('radio', { name: 'USD' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'LBP' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to November invoice' }));
+    expect(screen.queryByText('Pounds have no decimals.')).toBeNull();
+    await waitFor(() => expect(router.getPathname()).toBe('/scan/filed'));
+    expect(repository.saved).toMatchObject({ currency: 'LBP', total: '130000' });
+  });
+
+  it('opens an item to correct its name and amount, and saves the change (D055)', async () => {
+    const { router, repository } = await openReview();
+    await fireEvent.press(screen.getByTestId('review-line-0'));
+    expect(screen.getByTestId('line-editor-0')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Item name'), 'Labneh Taanayel 1KG');
+    await fireEvent.changeText(screen.getByLabelText('Amount'), '5.20');
+    expect(within(screen.getByTestId('review-line-0')).getByText('5.20')).toBeTruthy();
+    expect(screen.getByTestId('mismatch')).toBeTruthy(); // the items no longer add up to 38.40
+    await fireEvent.changeText(screen.getByLabelText('Total'), '37.40');
+    expect(screen.queryByTestId('mismatch')).toBeNull();
+    await fireEvent.press(screen.getByTestId('review-line-0')); // tapping it again closes it
+    expect(screen.queryByTestId('line-editor-0')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to November invoice' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/scan/filed'));
+    expect(repository.saved?.total).toBe('37.40');
+    expect(repository.saved?.lines[0]).toMatchObject({ description: 'Labneh Taanayel 1KG', lineTotal: '5.20', normalizedName: 'labneh' });
+  });
+
+  it('names an unnamed item, clearing CHECK THIS, and removes an item', async () => {
+    await openReview();
+    await fireEvent.press(screen.getByTestId('review-line-3'));
+    await fireEvent.changeText(screen.getByLabelText('Item name'), 'Olive oil 1L');
+    expect(within(screen.getByTestId('review-line-3')).queryByText('Check this')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('review-line-0'));
+    expect(screen.queryByTestId('line-editor-3')).toBeNull(); // one item open at a time
+    await fireEvent.press(screen.getByTestId('remove-line-0'));
+    expect(within(screen.getByTestId('review-sheet')).queryByText('Labneh')).toBeNull();
+    expect(screen.getByTestId('mismatch')).toBeTruthy();
+  });
+
+  it('keeps corrected items through the USD / LBP switch', async () => {
+    await openReview();
+    await fireEvent.press(screen.getByTestId('review-line-0'));
+    await fireEvent.changeText(screen.getByLabelText('Amount'), '5.20');
+    await fireEvent.press(screen.getByRole('radio', { name: 'LBP' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'USD' }));
+    expect(within(screen.getByTestId('review-line-0')).getByText('5.20')).toBeTruthy(); // not the 6.20 read
+  });
+
+  it('opens the item to fix when saving finds a problem in it', async () => {
+    const { repository } = await openReview();
+    await fireEvent.press(screen.getByTestId('more-items'));
+    await fireEvent.press(screen.getByTestId('review-line-6'));
+    await fireEvent.changeText(screen.getByLabelText('Item name'), '');
+    await fireEvent.press(screen.getByTestId('review-line-6'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to November invoice' }));
+    expect(screen.getByTestId('line-editor-6')).toBeTruthy();
+    expect(screen.getByText('Enter the item’s name.')).toBeTruthy();
+    expect(repository.saved).toBeNull();
   });
 
   it('saves to the month’s invoice and opens Filed', async () => {

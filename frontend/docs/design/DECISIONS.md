@@ -806,6 +806,62 @@ considered, so the reasoning can be explained later.
   shown only when nothing was printed.
 - **Consequences:** None for saved data; display only.
 
+## D054: Search looks through every month and every item
+
+- **Status:** Accepted, 2026-11-29. Christina chose all four options below (the design has no search results
+  screen, DESIGN.md §6). Replaces D050's simple search, which matched shops and categories in the month shown.
+- **Options considered:** this month first with a "Search every month →" link; the usual row only; the whole
+  receipts' totals or a count only above the results; showing a close name's results straight away, or exact
+  matches only.
+- **Decision:**
+  - **Scope:** typing replaces the month's roll with matches from every month (`GET /receipts/search`), newest
+    first, under a cap heading per month ("NOVEMBER 2026"). The chips and month switcher hide while searching;
+    clearing the field brings the month back. The search is sent once typing pauses (300 ms).
+  - **What matches:** every word typed, ignoring case, in the shop, the category or an item (its printed name,
+    generic name, brand or own category). Words found in the shop or category narrow the receipts and the rest
+    pick the items, so "spinneys labneh" is the labneh bought at Spinneys.
+  - **Rows:** the usual receipt row, with the matching items under the subline in ink ("Labneh · 6.20"), at most
+    two, then "+ 3 more items".
+  - **Total line:** the quoted query in caps on the left, "3 receipts · $18.60" on the right: the matching items
+    added up (whole receipts for a shop or category), in dollars at each receipt's own rate.
+  - **Nothing found:** "No receipts match “terrea”." and, when the user has a similar name, a cobalt link
+    "Did you mean terea? →" that searches it. Nothing is shown until it is tapped.
+  - The newest 100 matches are listed ("Showing the newest 100. Type more to narrow it down."); the count and
+    total cover them all.
+- **Consequences:** The search rules live in the backend (`backend/app/domain/receipts/search.py`), so the
+  assistant or another screen can reuse them. A row with matching items gets 10 px of padding above and below.
+
+## D055: Review's items can be corrected
+
+- **Status:** Accepted, 2026-11-29. Christina tapped "Tap to edit" expecting to fix items; in the design it is
+  only a hint (Store, Date and Total are edited in place) and items could not be edited. She chose to make
+  items editable over making the hint focus the Store field or leaving it as designed. Not in the design: built
+  from the sheet's own parts, as her chosen preview showed.
+- **Decision:**
+  - Tapping an item row opens it under the row: an **Item name** field and an **Amount** field (mono, 110 wide),
+    the same cap-label fields as Store and Date, then **Remove item** in red text. Tapping the row again closes
+    it; one item is open at a time. "Tap to edit" stays a plain hint, as designed.
+  - A name typed for an item the reader could not name also becomes its generic name, so CHECK THIS clears and
+    the assistant can find it; correcting a name keeps the generic one ("TEREA" stays "tobacco").
+  - Saving checks each item as the backend does: a name, and an amount from 0 up with at most two decimals
+    (none for pounds). The first item with a problem opens with the message under it.
+  - The USD / LBP switch keeps corrections: switching back restores the amounts last read *or typed* in that
+    currency (D052 restored only the amounts as read).
+- **Consequences:** Amounts typed with thousands commas ("1,200") are read as 1200 everywhere on Review.
+
+## D056: A photo that is not a receipt says so
+
+- **Status:** Accepted, 2026-11-29. Tried on the real reader: a blank page and a chat screenshot came back empty
+  (Review opened blank), and a Budgets screenshot came back as a made-up $320.90 receipt that could be saved.
+- **Decision:** The reader also answers whether the image is a receipt. If not, the receipt fails at once (not
+  retried) and Reading shows "This doesn’t look like a receipt. Retake it with the whole receipt inside the
+  corners, or fill it in by hand." with **Retake** and **Fill it in by hand**, the same buttons as an
+  unreadable photo, so a real receipt the reader misjudges can still be saved.
+- **Checked:** 7 of 7 right on the real reader: the four non-receipts were refused, and Christina's three
+  receipts (Atyab Farooj, New Foodies twice) still read with their shops, totals and items.
+- **Consequences:** The backend flags such a receipt `not_a_receipt`; the reason is kept in its
+  `raw_extraction` (no migration).
+
 ## Open (not decided)
 
 From Christina, to discuss later:

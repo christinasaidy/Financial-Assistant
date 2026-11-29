@@ -99,3 +99,17 @@ def test_arabic_and_accented_text_from_the_model_is_kept_exactly():
     result = parse_extraction(answer)
     assert result.vendor_name == "زعتر و زيت"
     assert result.lines[0].description == "Pâté\tمنقوشة"
+
+
+def test_an_image_that_is_not_a_receipt_keeps_nothing_it_read():
+    # Read from a budgets screenshot before is_receipt existed: a made-up $320.90 "receipt" (2026-11-29).
+    answer = {"is_receipt": False, "currency": "USD", "total": "320.90",
+              "lines": [{"description": "Groceries", "line_total": "186.40"}]}  # fmt: skip
+    receipt = parse_extraction(answer)
+    assert receipt.is_receipt is False
+    assert (receipt.vendor_name, receipt.currency, receipt.total, receipt.lines) == (None, None, None, ())
+
+
+def test_an_answer_without_is_receipt_is_read_as_a_receipt():
+    assert parse_extraction(VALID).is_receipt is True
+    assert parse_extraction(VALID | {"is_receipt": True}).is_receipt is True

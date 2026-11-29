@@ -10,6 +10,7 @@ import {
   type Receipt,
   type ReceiptMonth,
   type ReceiptPage,
+  type ReceiptSearchResult,
 } from '../domain';
 import type { ReceiptsRepository } from './interfaces';
 
@@ -59,6 +60,42 @@ export class ReceiptsService {
         }),
       );
       return { month: first, total, receipts, hasOlder: hasOlderThan(all, first) };
+    } catch (error) {
+      throw asReceiptsError(error);
+    }
+  }
+
+  /** The confirmed receipts matching `query` in every month, newest first, each with its category name (D054). */
+  async search(query: string): Promise<ReceiptSearchResult> {
+    try {
+      const [page, categories] = await Promise.all([this.repository.search(query.trim()), this.repository.categories()]);
+      const names = new Map(categories.map((category) => [category.id, category.name]));
+      return {
+        query: page.query,
+        count: page.count,
+        spentUsd: page.spentUsd,
+        suggestion: page.suggestion,
+        receipts: page.hits.flatMap((hit) =>
+          // Confirmed receipts always have a date, a currency, a total and a rate; one without is left out.
+          hit.receiptDate && hit.currency && hit.total
+            ? [
+                {
+                  id: hit.id,
+                  shopName: hit.shopName,
+                  receiptDate: hit.receiptDate,
+                  currency: hit.currency,
+                  total: hit.total,
+                  categoryId: hit.categoryId,
+                  category: hit.categoryId === null ? null : (names.get(hit.categoryId) ?? null),
+                  itemCount: hit.itemCount,
+                  lbpPerUsd: hit.lbpPerUsd ?? '',
+                  matchedLines: hit.matchedLines,
+                  amount: hit.amount,
+                },
+              ]
+            : [],
+        ),
+      };
     } catch (error) {
       throw asReceiptsError(error);
     }

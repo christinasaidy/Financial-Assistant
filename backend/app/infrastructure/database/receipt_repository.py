@@ -22,7 +22,8 @@ _RECEIPT_COLUMNS = """
     r.id, r.status,
     CASE WHEN r.status = 'confirmed' THEN v.name
          ELSE COALESCE(v.name, r.raw_extraction ->> 'vendor_name') END AS vendor_name,
-    r.receipt_date, r.currency, r.total, r.primary_category_id, r.file_path, r.created_at, r.exchange_rate_used
+    r.receipt_date, r.currency, r.total, r.primary_category_id, r.file_path, r.created_at, r.exchange_rate_used,
+    CASE WHEN r.status = 'failed' THEN r.raw_extraction ->> 'failure' END AS failure
 """
 _LINE_COLUMNS = """
     li.id AS line_id, li.description AS line_description, li.line_total, li.quantity AS line_quantity,
@@ -179,14 +180,17 @@ class SqlReceiptRepository:
         self._replace_lines(receipt_id, lines)
         return True
 
-    def fail_processing(self, receipt_id: int, attempt: int) -> bool:
+    def fail_processing(self, receipt_id: int, attempt: int, reason: str | None = None) -> bool:
+        # The reason is kept in raw_extraction, which a failed read has nothing else in (no migration needed).
         return bool(
             self._conn.execute(
                 text(
-                    "UPDATE receipts SET status = 'failed', updated_at = now() "
+                    "UPDATE receipts SET status = 'failed', updated_at = now(), raw_extraction = CASE "
+                    "WHEN CAST(:reason AS text) IS NULL THEN raw_extraction "
+                    "ELSE jsonb_build_object('failure', CAST(:reason AS text)) END "
                     "WHERE id = :id AND status = 'processing' AND processing_attempt = :attempt"
                 ),
-                {"id": receipt_id, "attempt": attempt},
+                {"id": receipt_id, "attempt": attempt, "reason": reason},
             ).rowcount
         )
 
@@ -276,6 +280,40 @@ class SqlReceiptRepository:
             ).scalars()
         )
 
+    def search_confirmed(self, words: Sequence[str], category_ids: Sequence[int]) -> list[Receipt]:
+        patterns = [f"%{_escape_like(word)}%" for word in words]
+        return self._with_lines(
+            """r.status = 'confirmed' AND (
+                v.name ILIKE ANY(CAST(:patterns AS text[]))
+                OR r.primary_category_id = ANY(CAST(:categories AS bigint[]))
+                OR EXISTS (
+                    SELECT 1 FROM receipt_items x WHERE x.receipt_id = r.id AND (
+                        x.description ILIKE ANY(CAST(:patterns AS text[]))
+                        OR x.normalized_name ILIKE ANY(CAST(:patterns AS text[]))
+                        OR x.brand ILIKE ANY(CAST(:patterns AS text[]))
+                        OR x.category_id = ANY(CAST(:categories AS bigint[])))))""",
+            "r.receipt_date DESC, r.id DESC",
+            {"patterns": patterns, "categories": list(category_ids)},
+        )
+
+    def search_names(self, limit: int) -> list[str]:
+        confirmed = "JOIN receipts r ON r.id = ri.receipt_id AND r.status = 'confirmed'"
+        rows = self._conn.execute(
+            text(
+                f"""
+                (SELECT DISTINCT v.name FROM vendors v
+                 JOIN receipts r ON r.vendor_id = v.id AND r.status = 'confirmed' LIMIT :limit)
+                UNION
+                (SELECT DISTINCT ri.normalized_name FROM receipt_items ri {confirmed}
+                 WHERE ri.normalized_name IS NOT NULL LIMIT :limit)
+                UNION
+                (SELECT DISTINCT ri.brand FROM receipt_items ri {confirmed} WHERE ri.brand IS NOT NULL LIMIT :limit)
+                """
+            ),
+            {"limit": limit},
+        ).scalars()
+        return [name for name in rows if name]
+
     def _replace_lines(self, receipt_id: int, lines: Sequence[ReceiptLine]) -> None:
         self._conn.execute(text("DELETE FROM receipt_items WHERE receipt_id = :id"), {"id": receipt_id})
         if not lines:
@@ -320,4 +358,10 @@ def _to_receipt(row, lines: tuple[ReceiptLine, ...]) -> Receipt:
         created_at=row.created_at,
         lines=lines,
         lbp_per_usd=row.exchange_rate_used,
+        failure=row.failure,
     )
+
+
+def _escape_like(word: str) -> str:
+    """A word matched literally inside ILIKE: its %, _ and backslashes lose their pattern meaning."""
+    return word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

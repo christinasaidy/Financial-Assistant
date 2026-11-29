@@ -8,9 +8,9 @@ import { colors, fonts, radius, touchTarget } from '@/shared/theme';
 import { AppText, Chip, DoubleRule, LineIcon, PaperSheet, ReceiptRow, TextLink, type LineIconName } from '@/shared/ui';
 
 import type { ReceiptsService } from '../application/receiptsService';
-import { filterReceipts, filtersFor, groupReceipts, sameFilter, type Filter, type ReceiptMonth } from '../domain';
-import { dayBlock, errorSentence, listAmount, listApprox, listSubline, monthTitle, totalOrShown } from './receiptsText';
-import { useReceiptMonth, useReceiptsService } from './useReceipts';
+import { filterReceipts, filtersFor, groupByMonth, groupReceipts, sameFilter, type Filter, type ReceiptMonth } from '../domain';
+import { dayBlock, errorSentence, listAmount, listApprox, listSubline, matchLines, monthTitle, searchTotal, totalOrShown } from './receiptsText';
+import { useReceiptMonth, useReceiptSearch, useReceiptsService } from './useReceipts';
 
 type Props = {
   service?: ReceiptsService;
@@ -29,10 +29,12 @@ const ROLL_SHADOW = {
 /**
  * The Receipts tab (design/screens/13-receipts.png): title with search and month buttons, the month and its
  * total, filter chips, and one long creased roll of receipts grouped by week, ending with the month before.
- * Search and the month switcher are simple versions built from the design's parts (D050).
+ * The month switcher is a simple version built from the design's parts (D050). Typing in search replaces the
+ * month with matches from every month (D054).
  */
 export function ReceiptsScreen({ service, today = () => new Date() }: Props) {
-  const receipts = useReceiptMonth(useReceiptsService(service), today);
+  const receiptsService = useReceiptsService(service);
+  const receipts = useReceiptMonth(receiptsService, today);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<Filter>({ key: 'all' });
@@ -40,6 +42,8 @@ export function ReceiptsScreen({ service, today = () => new Date() }: Props) {
   const [switching, setSwitching] = useState(false);
   const now = today();
   const current = receipts.month.getFullYear() === now.getFullYear() && receipts.month.getMonth() === now.getMonth();
+  const searching = search !== null && search.trim() !== '';
+  const open = (id: number) => router.navigate({ pathname: '/receipt/[id]', params: { id: String(id) } });
 
   const changeMonth = (by: number) => {
     setFilter({ key: 'all' });
@@ -65,10 +69,10 @@ export function ReceiptsScreen({ service, today = () => new Date() }: Props) {
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder="Search shops and categories"
+              placeholder="Search shops, items and categories"
               placeholderTextColor={colors.placeholder}
               selectionColor={colors.cobalt}
-              accessibilityLabel="Search shops and categories"
+              accessibilityLabel="Search shops, items and categories"
               autoFocus
               returnKeyType="search"
               style={styles.searchInput}
@@ -76,7 +80,7 @@ export function ReceiptsScreen({ service, today = () => new Date() }: Props) {
           </View>
         ) : null}
 
-        {switching ? (
+        {switching && !searching ? (
           <View style={styles.switcher}>
             <IconButton icon="chevronLeft" label="Previous month" onPress={() => changeMonth(-1)} size={18} />
             <AppText font="mono" weight={500} size={13}>
@@ -86,8 +90,9 @@ export function ReceiptsScreen({ service, today = () => new Date() }: Props) {
           </View>
         ) : null}
 
-        {receipts.state.status === 'loading' ? <ActivityIndicator style={styles.message} color={colors.inkMuted} accessibilityLabel="Loading" /> : null}
-        {receipts.state.status === 'failed' ? (
+        {searching ? <SearchResults service={receiptsService} query={search} onSuggest={setSearch} onOpen={open} /> : null}
+        {searching ? null : receipts.state.status === 'loading' ? <ActivityIndicator style={styles.message} color={colors.inkMuted} accessibilityLabel="Loading" /> : null}
+        {!searching && receipts.state.status === 'failed' ? (
           <View style={styles.message}>
             <AppText size={14} color="inkMuted">
               {errorSentence(receipts.state.error, 'load')}
@@ -95,16 +100,8 @@ export function ReceiptsScreen({ service, today = () => new Date() }: Props) {
             <TextLink label="Try again" onPress={receipts.retry} />
           </View>
         ) : null}
-        {receipts.state.status === 'loaded' ? (
-          <MonthRoll
-            data={receipts.state.data}
-            filter={filter}
-            onFilter={setFilter}
-            search={search ?? ''}
-            today={now}
-            onOpen={(id) => router.navigate({ pathname: '/receipt/[id]', params: { id: String(id) } })}
-            onOlder={() => changeMonth(-1)}
-          />
+        {!searching && receipts.state.status === 'loaded' ? (
+          <MonthRoll data={receipts.state.data} filter={filter} onFilter={setFilter} today={now} onOpen={open} onOlder={() => changeMonth(-1)} />
         ) : null}
       </ScrollView>
     </View>
@@ -144,24 +141,19 @@ type RollProps = {
   data: ReceiptMonth;
   filter: Filter;
   onFilter: (filter: Filter) => void;
-  search: string;
   today: Date;
   onOpen: (id: number) => void;
   onOlder: () => void;
 };
 
-function MonthRoll({ data, filter, onFilter, search, today, onOpen, onOlder }: RollProps) {
+function MonthRoll({ data, filter, onFilter, today, onOpen, onOlder }: RollProps) {
   const filters = filtersFor(data.receipts);
-  const shown = filterReceipts(data.receipts, filter, search);
-  const narrowed = filter.key !== 'all' || search.trim() !== '';
+  const shown = filterReceipts(data.receipts, filter);
+  const narrowed = filter.key !== 'all';
   const groups = groupReceipts(shown, monthName(data.month), today);
   const before = new Date(data.month.getFullYear(), data.month.getMonth() - 1, 1);
   const empty =
-    data.receipts.length === 0
-      ? `No receipts in ${monthName(data.month)} yet. Tap Scan to add one.`
-      : search.trim()
-        ? `No receipts match “${search.trim()}”.`
-        : 'No receipts in this category yet.';
+    data.receipts.length === 0 ? `No receipts in ${monthName(data.month)} yet. Tap Scan to add one.` : 'No receipts in this category yet.';
 
   return (
     <>
@@ -241,6 +233,95 @@ function MonthRoll({ data, filter, onFilter, search, today, onOpen, onOlder }: R
   );
 }
 
+type SearchProps = {
+  service: ReceiptsService;
+  query: string;
+  /** Searches for the offered name instead. */
+  onSuggest: (name: string) => void;
+  onOpen: (id: number) => void;
+};
+
+/**
+ * Search results (D054): what was typed and what the matches add up to, then the same roll as the month with a
+ * heading per month and, under each row, the items that matched. With nothing found, a close name is offered.
+ */
+function SearchResults({ service, query, onSuggest, onOpen }: SearchProps) {
+  const { state, retry } = useReceiptSearch(service, query);
+  const typed = query.trim();
+  const result = state.status === 'loaded' ? state.data : null;
+
+  return (
+    <>
+      <View style={styles.totalRow}>
+        <AppText cap color="ink" numberOfLines={1} style={styles.searchTitle}>
+          {`“${typed}”`}
+        </AppText>
+        {result && result.count > 0 ? (
+          <AppText font="mono" size={13} color="inkSoft" testID="search-total">
+            {searchTotal(result.count, result.spentUsd)}
+          </AppText>
+        ) : null}
+      </View>
+      <View style={styles.chipsSpace} />
+
+      <PaperSheet tear={null} shadow={ROLL_SHADOW} outerStyle={styles.rollPlace} style={styles.roll} testID="search-roll">
+        {state.status === 'loading' ? <ActivityIndicator style={styles.empty} color={colors.inkMuted} accessibilityLabel="Searching" /> : null}
+        {state.status === 'failed' ? (
+          <View style={[styles.empty, styles.gap]}>
+            <AppText size={15} color="inkSoft">
+              {errorSentence(state.error, 'load')}
+            </AppText>
+            <TextLink label="Try again" onPress={retry} />
+          </View>
+        ) : null}
+        {result && result.count === 0 ? (
+          <View style={[styles.empty, styles.gap]}>
+            <AppText size={15} color="inkSoft">
+              {`No receipts match “${typed}”.`}
+            </AppText>
+            {result.suggestion ? (
+              <TextLink label={`Did you mean ${result.suggestion}? →`} onPress={() => onSuggest(result.suggestion ?? '')} testID="search-suggestion" />
+            ) : null}
+          </View>
+        ) : null}
+        {result
+          ? groupByMonth(result.receipts).map((group) => (
+              <View key={group.month.toISOString()}>
+                <AppText cap style={styles.groupTitle}>
+                  {monthTitle(group.month)}
+                </AppText>
+                {group.receipts.map((receipt) => {
+                  const { day, month } = dayBlock(receipt.receiptDate);
+                  return (
+                    <ReceiptRow
+                      key={receipt.id}
+                      on="paper"
+                      day={day}
+                      month={month}
+                      name={receipt.shopName ?? 'Receipt'}
+                      sub={listSubline(receipt)}
+                      amount={listAmount(receipt)}
+                      approx={listApprox(receipt)}
+                      matches={matchLines(receipt)}
+                      onPress={() => onOpen(receipt.id)}
+                      testID={`found-${receipt.id}`}
+                    />
+                  );
+                })}
+              </View>
+            ))
+          : null}
+        {result && result.count > result.receipts.length ? (
+          <AppText size={13} color="inkSoft" style={styles.empty}>
+            {`Showing the newest ${result.receipts.length}. Type more to narrow it down.`}
+          </AppText>
+        ) : null}
+        <View style={styles.rollEnd} />
+      </PaperSheet>
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   scroll: { flexGrow: 1, paddingBottom: 14 },
@@ -272,6 +353,8 @@ const styles = StyleSheet.create({
   roll: { flexGrow: 1, paddingTop: 4, paddingHorizontal: 16 },
   groupTitle: { paddingTop: 16, paddingBottom: 10 },
   empty: { paddingVertical: 20 },
+  gap: { gap: 8 },
+  searchTitle: { flexShrink: 1, marginRight: 12 },
   older: { marginTop: 6 },
   olderRow: { minHeight: 52, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rollEnd: { height: 16 },

@@ -57,6 +57,20 @@ export function groupReceipts(receipts: readonly ListedReceipt[], monthName: str
   return groups;
 }
 
+/** Search results under one heading per month, newest first (D054). `month` is the first day, local. */
+export type MonthGroup<T> = { month: Date; receipts: T[] };
+
+export function groupByMonth<T extends { receiptDate: string }>(receipts: readonly T[]): MonthGroup<T>[] {
+  const groups: MonthGroup<T>[] = [];
+  for (const receipt of receipts) {
+    const [year, month] = receipt.receiptDate.split('-').map(Number);
+    const last = groups[groups.length - 1];
+    if (last && last.month.getFullYear() === year && last.month.getMonth() === month! - 1) last.receipts.push(receipt);
+    else groups.push({ month: new Date(year!, month! - 1, 1), receipts: [receipt] });
+  }
+  return groups;
+}
+
 /** A filter chip: All, a category, or Other (receipts with no category). */
 export type Filter = { key: 'all' } | { key: 'category'; id: number; name: string } | { key: 'other' };
 
