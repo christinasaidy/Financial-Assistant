@@ -1014,6 +1014,42 @@ considered, so the reasoning can be explained later.
 - **Consequences:** The backend serves `GET /receipts/{id}/photo` to the receipt's owner only, and receipts carry
   `has_photo`. Photos stay on the laptop's disk (`backend/uploads`); moving them to a cloud bucket is parked.
 
+## D065: Subscriptions, entered by hand, with a reminder and a question on the day
+
+- **Status:** Accepted, 2026-12-01. Christina wanted to enter subscriptions by hand and be told "your X is due in
+  2 days". She compared mockups (the "Subscriptions options" canvas): next payments on Home (A), a Due row inside
+  the invoice (B), or a slip on Budgets (C), and on the payment day either asking or adding it automatically with
+  Undo. She chose A and asking, a new Subscriptions category, and a reminder set per subscription.
+- **Decision:**
+  - **Home, "Coming up" (A):** between the invoice and Recent receipts, a cap heading "Coming up" with "See all",
+    then the next two payments as rows like the recent receipts: the date block (day over month), the name over
+    "Tomorrow · every month" / "In 2 days · every month" (cobalt when due within the reminder), the amount right
+    (pounds with "≈ $" under). Shown only when a subscription exists.
+  - **Subscriptions page** (from See all or a row): Back, SUBSCRIPTIONS, the black +. One creased sheet:
+    "SUBSCRIPTIONS · N" (cobalt) / "EVERY MONTH", "$59.91 a month" (mono 40) with the dollars + pounds line under
+    it, a ruled NEXT / NAME / AMOUNT table (rows due soon tinted cobalt), a double rule and "TOTAL A MONTH". A
+    weekly or yearly subscription counts as its monthly share. Cobalt "Add a subscription" at the bottom; tapping a
+    row edits it.
+  - **Add / edit** is a sheet like the budget form (D046), on clean paper: NEW SUBSCRIPTION / Cancel, "Add something
+    you pay for regularly.", NAME, AMOUNT with USD / LBP, REPEATS (Every week / Every month / Every year), NEXT
+    PAYMENT (dd/mm/yyyy), CATEGORY (chips; **Subscriptions**, a new default category, chosen first), REMIND ME
+    (On the day / 1 day before / **2 days before**, the default / Don't remind me), Save subscription. Edit adds an
+    outlined Remove subscription that asks first.
+  - **The reminder:** a phone notification at the chosen time before: "Your Netflix is due in 2 days" / "$9.99 on
+    Wednesday, 2 December." It also appears on a new **Notifications page**, opened by the bell (until now the
+    bell did nothing), with the budget and receipt-read notices the backend already makes: TODAY / EARLIER groups
+    on one paper roll, a cap label per kind (DUE IN 2 DAYS cobalt, OVER BUDGET red, RECEIPT READ), the time right,
+    a cobalt dot on unread ones, and on the bell.
+  - **On the payment day, ask:** "Did Netflix renew today?" with "$9.99 · every month · Subscriptions", outlined
+    **Not this time** and cobalt **Yes, add it**, and "Yes adds $9.99 to your December invoice. Changed price? Tap
+    the amount first." Yes saves the payment like a receipt (shop = the name, the category, the amount and date),
+    so totals, budgets and the assistant count it; Not this time adds nothing. Either way the next payment date
+    moves on.
+- **Open:** the app has no icon yet; the phone notification uses a placeholder until it does. The assistant does
+  not know subscriptions as such in this version (its prompt is being fine-tuned); it sees the payments as receipts.
+- **Consequences:** New backend parts (subscriptions, their payments and the day-of question, a Subscriptions
+  default category, notifications listed for the bell) and phone notifications scheduled by the app.
+
 ## Open (not decided)
 
 From Christina, to discuss later:
