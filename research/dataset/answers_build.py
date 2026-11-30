@@ -15,6 +15,7 @@ import random
 import re
 import tempfile
 from collections import Counter, defaultdict
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -28,6 +29,7 @@ from research.dataset import answers, batch3, batch4, batch5, batch5_build, buil
 from research.dataset.catalogue import load_catalogue
 from research.dataset.fixes import fixed_reply
 from research.dataset.rerender import read_prompt
+from research.dataset.user_brands import brands_of
 from research.dataset.users import gender_of, make_user, remove_user, seed_user
 
 SOURCES = ("train.jsonl", "batch2/train.jsonl", "batch2/extras_train.jsonl", "batch3/train.jsonl",
@@ -158,7 +160,7 @@ def build_answers(out_dir: Path = OUT_DIR) -> dict:
                 for split, c in by_user[number]:
                     if len(made[split][c["kind"]]) >= c["quota"]:
                         continue
-                    prepared = rules.prepare(guard.check(c["sql"]), c["names"], c["today"])
+                    prepared = rules.prepare(guard.check(c["sql"]), replace(c["names"], brands=list(brands_of(number))), c["today"])
                     result = services.assistant.run_query(user_id, prepared)
                     receipt_ids = services.assistant._sources(user_id, result.sql)  # as the app finds them
                     example = answer_example(c, result, receipt_ids, catalogue,
@@ -280,7 +282,7 @@ def prepare_jobs(jobs_file: Path = JOBS_FILE) -> dict:
                 for split, c in by_user[number]:
                     if per_kind[(split, c["kind"])] >= c["quota"] or (number, c["question"]) in pilot:
                         continue
-                    prepared = rules.prepare(guard.check(c["sql"]), c["names"], c["today"])
+                    prepared = rules.prepare(guard.check(c["sql"]), replace(c["names"], brands=list(brands_of(number))), c["today"])
                     result = services.assistant.run_query(user_id, prepared)
                     if app_answers.is_empty_result(result.rows) or result.truncated:
                         continue

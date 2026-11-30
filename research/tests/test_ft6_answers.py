@@ -217,6 +217,19 @@ def test_a_follow_up_never_copies_an_earlier_turns_shop_or_period():
     assert fa.answer_problems(week, _answer("fa-followup-091").replace("El jem3a li mar2it", "Hal shaher"))
 
 
+def test_a_result_over_this_month_and_the_one_before_may_name_both_months():
+    """Her rise answers (2026-11-29): "$33.41 hal shaher w $10.84 el shaher el madi" on a query over both months."""
+    both = {"period": ["2027-09-01", "2027-11-01"], "today": "2027-10-15"}
+    assert not fa.period_problems(both, "Aktar shi zed 3al Transport: $33.41 hal shaher w $10.84 el shaher el madi.")
+    assert not fa.period_problems(both, "Shopping went up the most: $208.30 this month against $16.15 last month.")
+    assert fa.period_problems(both, "Hal sene zed masroufak 3al Transport.")  # another period is still refused
+    last = {"period": ["2027-09-01", "2027-10-01"], "today": "2027-10-15"}  # last month only
+    assert not fa.period_problems(last, "El shaher el madi sarafet $10.84.")
+    assert fa.period_problems(last, "Hal shaher sarafet $10.84.")
+    this = {"period": ["2027-10-01", "2027-11-01"], "today": "2027-10-15"}  # this month only
+    assert fa.period_problems(this, "El shaher el madi sarafet $10.84.")
+
+
 @needs_jobs
 def test_mn_shahrein_alone_names_the_month():
     job = _job("fa-thin-117")  # today 21 March 2025: January

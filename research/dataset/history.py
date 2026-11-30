@@ -279,10 +279,20 @@ def add_history(rows: list[dict], split: str) -> tuple[list[dict], dict]:
     candidates = sorted((t for t in turns if can_be_given(t, rows[t.index])), key=lambda t: (t.spec, t.index))
     rng.shuffle(candidates)
     candidates.sort(key=lambda t: t.group != "arabizi")  # Arabizi first (stable: still shuffled within)
-    given = 0
-    for turn in candidates:
+    # Each language ends with the same share of its lines having history (pre-spend check, 2026-11-29: Arabizi was
+    # taken first until the count was reached, and with the cards' Arabizi lines it had history on 42.5% against
+    # English 34.2%; the plan's mark is 5 points). A language short of questions leaves its part to the other.
+    totals = Counter(t.group for t in turns)
+    have = Counter(t.group for t in turns if read_prompt(out[t.index]["messages"][0]["content"]).history)
+    share = (sum(have.values()) + wanted) / max(1, len(turns))
+    quota = {group: max(0, round(share * totals[group]) - have[group]) for group in totals}
+    given, given_to, done = 0, Counter(), set()
+    for turn in [(t, True) for t in candidates] + [(t, False) for t in candidates]:
+        turn, in_quota = turn
         if given == wanted:
             break
+        if turn.index in done or (in_quota and given_to[turn.group] >= quota[turn.group]):
+            continue
         if allowed[turn.spec] == 0 or (turn.group == "arabizi" and arabizi_left[turn.spec] <= 1):
             continue
         pool = [t for t in pools[rows[turn.index]["labels"]["user"]] if t.spec != turn.spec]
@@ -302,6 +312,8 @@ def add_history(rows: list[dict], split: str) -> tuple[list[dict], dict]:
         allowed[turn.spec] -= 1
         arabizi_left[turn.spec] -= turn.group == "arabizi"
         given += 1
+        given_to[turn.group] += 1
+        done.add(turn.index)
 
     report = history_report(out)
     low, high = INDEPENDENT_RANGE

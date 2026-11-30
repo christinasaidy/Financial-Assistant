@@ -418,6 +418,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--check-gold", action="store_true", help="only check that every gold tests something")
     parser.add_argument("--thinking", choices=["on", "off"], default="off",
                         help="the model's thinking; off (default), as the fine-tune was trained (pre-flight, 2026-11-24)")
+    parser.add_argument("--prompt", choices=["current", "ft5"], default="current",
+                        help="current (default): the app's prompt, as fine-tune 6 is trained on it; ft5: fine-tune 5's "
+                             "prompt, without the brands line and with the earlier brand rule (ft5_prompt.py)")
     parser.add_argument("--yes", action="store_true", help="confirm a real model run (on the pod, with her OK)")
     parser.add_argument("--held-out", type=Path, help="run the held-out test in this file (kept outside the repo) "
                                                       "instead of the sets")
@@ -446,7 +449,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     name = "held-out" if args.held_out else "ft5"
     path = RESULTS_DIR / f"{name}-{started.strftime('%Y%m%d-%H%M%S')}-{args.model}.json"
     run = {"started": started.isoformat(timespec="seconds"), "model": args.model, "sets": args.sets,
-           "thinking": args.thinking if real else None, "base_url": args.base_url if real else None}
+           "thinking": args.thinking if real else None, "base_url": args.base_url if real else None,
+           "prompt": args.prompt if real else None}
     results = results_json(found, run)
     path.write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")
     print(f"\nFull results: {path}")
@@ -476,10 +480,15 @@ def _pod_model(args, settings):
     """The fine-tune served on this machine or the pod (check_model_host has passed). A pod server needs no paid key."""
     from app.infrastructure.language_model.openai_compatible_assistant_model import OpenAiCompatibleAssistantModel
 
-    return OpenAiCompatibleAssistantModel(args.base_url, settings.assistant_api_key or "none", args.model, args.model,
-                                          timeout=settings.assistant_timeout_seconds,
-                                          thinking={"on": True, "off": False}.get(args.thinking),
-                                          max_tokens=POD_MAX_TOKENS)  # fmt: skip
+    model = OpenAiCompatibleAssistantModel(args.base_url, settings.assistant_api_key or "none", args.model, args.model,
+                                           timeout=settings.assistant_timeout_seconds,
+                                           thinking={"on": True, "off": False}.get(args.thinking),
+                                           max_tokens=POD_MAX_TOKENS)  # fmt: skip
+    if getattr(args, "prompt", "current") == "ft5":  # fine-tune 5 is sent the prompt it was trained on (ft5_prompt.py)
+        from research.evaluation.ft5_prompt import Ft5PromptModel  # noqa: PLC0415
+
+        return Ft5PromptModel(model)
+    return model
 
 
 if __name__ == "__main__":

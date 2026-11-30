@@ -5,6 +5,7 @@ from dataclasses import replace
 
 import pytest
 from app.domain.assistant.prompt import VIEW_CATEGORIES, UserNames
+from research.dataset.user_brands import ordered_brands
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
 
@@ -145,7 +146,7 @@ def test_selected_sql_and_followup_bases_pass_guard_and_rules(data, train, valid
     for number, specs in (train.specs | validation.specs).items():
         user = data[number - 1]
         names = UserNames(user.items, user.shops, list(user.catalogue.default_categories)
-                          + list(user.user.private_categories) + list(VIEW_CATEGORIES))
+                          + list(user.user.private_categories) + list(VIEW_CATEGORIES), ordered_brands(user.user.receipts))
         for spec in specs:
             if spec.kind == "sql":
                 rules.prepare(guard.check(spec.target), names, user.today)

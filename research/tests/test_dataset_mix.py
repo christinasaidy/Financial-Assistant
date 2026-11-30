@@ -6,6 +6,8 @@ from datetime import date
 
 import pytest
 
+from research.dataset.fixes import spelled
+
 from app.domain.assistant.prompt import Gender, UserNames, build_prompt
 from research.dataset import history, mix
 from research.dataset.genders import PERIOD_QUESTIONS, UnformedReply
@@ -94,6 +96,10 @@ def empty_batch5(data):
         (data / "ft6" / f"repairs_{split}.jsonl").write_text("", encoding="utf-8")
         (data / "ft6" / f"chats2_{split}.jsonl").write_text("", encoding="utf-8")
         (data / "ft6" / f"kinds_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"cards_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"judgement_{split}.jsonl").write_text("", encoding="utf-8")  # the judgement lines (2026-11-30)
+        (data / "ft6" / f"followups_{split}.jsonl").write_text("", encoding="utf-8")  # the follow-ups (2026-11-30)
+        (data / "ft6" / f"cards_answers_{split}.jsonl").write_text("", encoding="utf-8")  # the cards' answers (2026-11-29)
 
 
 _specs = iter(range(10**6))
@@ -129,8 +135,10 @@ def test_the_mix_takes_every_batch_and_refuses_a_failing_one(tmp_path):
         path.write_text(json.dumps(rows[0]) + "\n", encoding="utf-8")
     counts = mix.build_mix(data, data / "mix", swap_shops=False)  # the shop swap has its own tests (2026-11-22)
     assert counts["train"] == len(rows) and counts["validation"] == 5
+    # Changed requirement (2026-11-28): the mix also writes the older batches' questions with the chats' spellings,
+    # short forms and months (fixes.spelled -> chat_forms), so a line is its rebuilt form with that spread.
     assert sorted((data / "mix" / "train.jsonl").read_text(encoding="utf-8").splitlines()) == sorted(
-        json.dumps(rerender(r), ensure_ascii=False) for r in rows)
+        json.dumps(spelled(rerender(r)), ensure_ascii=False) for r in rows)
     (data / "batch3" / "train.jsonl").write_text("", encoding="utf-8")  # lose batch 3's clarify questions
     with pytest.raises(mix.CoverageError):
         mix.build_mix(data, data / "mix")
@@ -369,7 +377,7 @@ def test_part5_words_go_through_the_mix_like_any_question(tmp_path):
     (data / "batch5" / "words_train.jsonl").write_text("".join(json.dumps(r) + "\n" for r in words), encoding="utf-8")
     mix.build_mix(data, data / "mix", swap_shops=False)  # the shop swap has its own tests (2026-11-22)
     built = (data / "mix" / "train.jsonl").read_text(encoding="utf-8")
-    assert all(json.dumps(rerender(r), ensure_ascii=False) in built for r in words)
+    assert all(json.dumps(spelled(rerender(r)), ensure_ascii=False) in built for r in words)  # with the spread (2026-11-28)
 
 
 def test_part2_small_talk_replaces_the_stored_small_talk(tmp_path):  # approved 2026-11-20

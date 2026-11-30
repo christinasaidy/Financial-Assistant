@@ -94,7 +94,25 @@ QUESTION_WORDS = ((re.compile(r"(?<!\w)man2ish(?!\w)", re.IGNORECASE), "mana2ish
                   (re.compile(r"(?<!\w)ijar(?!\w)", re.IGNORECASE), "ajar"),
                   (re.compile(r"(?<!\w)hiye(?= aktar (?:\d+|tlet|arba3|khames|khamst|tnen|tnayn) categories(?!\w))",
                               re.IGNORECASE), "hine"),
-                  (re.compile(r"(?<!\w)defe3t(?!\w)", re.IGNORECASE), "defe3"))
+                  (re.compile(r"(?<!\w)defe3t(?!\w)", re.IGNORECASE), "defe3"),
+                  # forms she ruled wrong that were still in stored questions, found by the test she asked for over
+                  # the whole mix (test_dataset_chat_forms, 2026-11-28): "kam 3elbe X" is "kam 3elbet X"; never
+                  # "taba3 el gazoz" (soda); "fershet sean" is "fershet snan"; "shu was" is "shu ken"
+                  (re.compile(r"(?<!\w)(kam) 3elbe (?!(?:jebt|jebet|jibt|shtrit|shtarayt|3am|aam)(?!\w))(?=\w)",
+                              re.IGNORECASE), r"\1 3elbet "),
+                  (re.compile(r"(?<!\w)taba3 el gazoz(?!\w)", re.IGNORECASE), "taba3 el soda"),
+                  (re.compile(r"(?<!\w)fershet sean(?!\w)", re.IGNORECASE), "fershet snan"),
+                  (re.compile(r"(?<!\w)shu was(?!\w)", re.IGNORECASE), "shu ken"))
+# Rulings that came after a line was reviewed: applied to every question, her fine-tune 6 lines too.
+LATE_WORDS = ((re.compile(r"(?<!\w)e7jezle(?!\w)", re.IGNORECASE), "7jezle"),)  # book: 7jezle / hjezle, never e7jezle
+# Never hers in any wording, and no approved rewording: the line is left out of the mix.
+RULED_OUT = re.compile(r"(?<!\w)(?:bekhlas|men jaybte|mn jaybte|sa7abit)(?!\w)", re.IGNORECASE)
+
+
+def late_rulings(text: str) -> str:
+    for word, fixed in LATE_WORDS:
+        text = word.sub(lambda m, fixed=fixed: fixed.capitalize() if m.group(0)[0].isupper() else fixed, text)
+    return text
 QUESTION_RULES = (batch1_cleanup.sarfet, batch1_cleanup.kam_money, batch1_cleanup.rejected_word, batch1_cleanup.dual,
                   batch1_cleanup.period)  # batch 1's order
 
@@ -211,7 +229,9 @@ def money_went_on(question: str) -> str:
 #   aktar"), the rest are spelled "absat".
 REWORDED = {"fik tshra7le abssat? ma fhemet li 2elto": "fik teshrahle btari2a ashal? ma fhemet li 2elto",
             "ma fhemet, baddi shar7 abssat la ekher jaweb": "ma fhemet, shra7le ekher jaweb bi tari2a simple aktar",
-            "fik teshra7le abssat? ma fhemet el jawab": "ma fhemet el jawab, fik teshra7le bi tari2a tenye?"}
+            "fik teshra7le abssat? ma fhemet el jawab": "ma fhemet el jawab, fik teshra7le bi tari2a tenye?",
+            # "kif fiye save" is wrong (her, 2026-11-29, reports/ft6_final_batch_review.md part 5): b4-49-22, one copy
+            "my salary 3am yekhtefe, kif fiye save?": "my salary 3am yekhtefe, kif fiye wafer?"}
 _ABSSAT = re.compile(r"(?<!\w)(a)bssat(?!\w)", re.IGNORECASE)
 
 
@@ -221,7 +241,7 @@ def fixed_question(question: str) -> str:
         question = rule(question)
     for word, fixed in QUESTION_WORDS:
         question = word.sub(fixed, question)
-    question = money_went_on(question)
+    question = late_rulings(money_went_on(question))
     return hay_el_jem3a(numbers_in_words(her_spellings(single_letters(question))))
 
 
@@ -565,7 +585,13 @@ def by_category_words(question: str) -> str:
 
 
 def spelled_question(question: str, names=()) -> str:
-    return spread_shops_word(spread_letters(by_category_words(question), names=names), names)
+    from research.dataset.chat_forms import (  # noqa: PLC0415
+        chat_spellings, month_spread, numbered, texted, with_emoji)
+
+    # the older batches' questions also take the chats' spellings, short forms and months (2026-11-28); her
+    # fine-tune 6 lines never come through here (spelled: only the double-letter spread for them)
+    spread = spread_shops_word(spread_letters(by_category_words(question), names=names), names)
+    return with_emoji(numbered(texted(chat_spellings(month_spread(spread), names), names), names))
 
 
 # - "aal / 3al <shop>" in a question (her rulings of 2026-11-16 and 2026-11-25): before a named shop "3and / aand",
@@ -598,6 +624,12 @@ def question_place_words(question: str, vendors=()) -> str:
     return re.sub(rf"(?i)(?<!\w)(3al|aal)\s+(el\s+)?({shops})(?!\w)", one, question)
 
 
+# Spec prefixes of reviewed lines whose text is never rewritten, in any stage (rerender's reply spread, the capital, the
+# dropped accents, the double-letter spread): the judgement lines and the follow-ups after a not-found question, her
+# review of 2026-11-30 ("letter for letter", ft6_judgement.py, ft6_followups.py).
+LETTER_FOR_LETTER = ("ft6-jd-", "ft6-ch-jd-", "ft6-fu-", "ft6-ch-fu-")
+
+
 def spelled(row: dict) -> dict:
     """The finished row (a question with its earlier turns, or an answer example) with the spelling spread. Her
     fine-tune 6 lines (spec "ft6-") and earlier turns taken from them (labels history_specs) get only the double-letter
@@ -610,6 +642,8 @@ def spelled(row: dict) -> dict:
 
     labels = row["labels"]
     if labels.get("repair"):  # a second attempt (ft6_repairs): its wrong first reply is quoted in the prompt as it was
+        return row
+    if str(labels.get("spec", "")).startswith(LETTER_FOR_LETTER):
         return row
     hers = str(labels.get("spec", "")).startswith("ft6-")
     prompt, reply = row["messages"][0]["content"], row["messages"][1]["content"]

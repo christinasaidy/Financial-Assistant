@@ -110,6 +110,44 @@ def read_drafts(path: Path = DRAFTS) -> list[Draft]:
 
 # --- users ---
 
+# One big receipt for one training user (her decision, 2026-11-29: no user had a receipt over 349 USD, so "daf3ati
+# over 500$" and "fwatir over 200$ hay el jem3a" had no answer). A shop and items the user already has, on the user's
+# own today, so no name list changes and every stored line of the user keeps its prompt.
+# Terea for three users who already buy tobacco sticks (2026-11-29): the brand had 5 lines over 3 users, none recent.
+EXTRA_RECEIPTS = {25: ("Virgin Megastore", (("headphones", "549.00"), ("keyboard", "71.00"))),
+                  3: ("Coral", (("tobacco sticks", "5.25", "terea"), ("tobacco sticks", "5.25", "terea"))),
+                  46: ("IQOS Boutique", (("tobacco sticks", "5.35", "terea"),)),
+                  48: ("IQOS Boutique", (("tobacco sticks", "5.20", "terea"), ("tobacco sticks", "5.20", "terea"))),
+                  # a man with no mouthwash and no Listerine, one unbranded mouthwash (the catalogue has no other mouthwash
+                  # brand) 420 days before today, at a pharmacy he has: "ma fi listerine, 2asdak el mouthwash?" is true for
+                  # k3-04-1..3 (2026-11-30). No brand, so no user's brands line moves; old enough that no period is touched.
+                  27: ("Pharmacie Mazloum", (("mouthwash", "3.50"),), 420)}
+
+
+def _with_extra(user):
+    from dataclasses import replace  # noqa: PLC0415
+    from decimal import Decimal  # noqa: PLC0415
+
+    from research.dataset.users import PlannedLine, PlannedReceipt  # noqa: PLC0415
+
+    if user.number not in EXTRA_RECEIPTS:
+        return user
+    shop, items, *back = EXTRA_RECEIPTS[user.number]  # back: days before today, 0 when absent
+    like = next(receipt for receipt in user.receipts if receipt.shop == shop)
+    def line(item, price, brand=None):
+        known = next((old for receipt in user.receipts for old in receipt.lines if old.item == item), None)
+        if brand is None or known is None:
+            return PlannedLine(item, None, None, None, Decimal(1), Decimal(price), Decimal(price), None)
+        return replace(known, brand=brand, quantity=Decimal(1), unit_price=Decimal(price), line_total=Decimal(price))
+
+    lines = tuple(line(*entry) for entry in items)
+    from datetime import timedelta  # noqa: PLC0415
+
+    extra = PlannedReceipt(user.today - timedelta(days=back[0] if back else 0), shop, "USD", sum((line.line_total for line in lines), Decimal(0)), like.category,
+                           lines)
+    return replace(user, receipts=(*user.receipts, extra))
+
+
 
 @cache
 def user_data(number: int) -> UserData:
@@ -117,12 +155,14 @@ def user_data(number: int) -> UserData:
         catalogue = build.load_catalogue()
         from research.dataset.users import make_user  # noqa: PLC0415
 
-        return UserData(make_user(catalogue, number), catalogue)
+        return UserData(_with_extra(make_user(catalogue, number)), catalogue)
     if number in batch3.TRAIN + batch3.VALIDATION:
-        return batch3.batch3_user(number, batch3.load_batch3_catalogue())
-    if number in batch4.TRAIN + batch4.VALIDATION:
-        return batch4.batch4_user(number, batch4.load_batch4_catalogue())
-    raise DraftError(f"user {number} is not a batch 1-4 user")
+        data = batch3.batch3_user(number, batch3.load_batch3_catalogue())
+    elif number in batch4.TRAIN + batch4.VALIDATION:
+        data = batch4.batch4_user(number, batch4.load_batch4_catalogue())
+    else:
+        raise DraftError(f"user {number} is not a batch 1-4 user")
+    return UserData(_with_extra(data.user), data.catalogue) if number in EXTRA_RECEIPTS else data
 
 
 # --- periods (prompt.py's date rules) ---
@@ -231,6 +271,33 @@ def b_shop(a, p, s, d):
 
 def b_item(a, p, s, d):
     return t.money("purchases", "line_total", _item_filter(a, d), _shop(s, d) if s else "", p)
+
+
+def _brand(a: str) -> str:
+    return f"brand = {t.quoted(a)}"
+
+
+def b_brandtotal(a, p, s, d):
+    """ "aday sarafet 3al terea (oasis)": a brand that is the product, by its brand alone (2026-11-29). The item name
+    a scan gives it is not known ("tobacco" on her receipt), and the flavour is not saved in the brand."""
+    return t.money("purchases", "line_total", _brand(a), p)
+
+
+def b_brandpieces(a, p, s, d):
+    return f"SELECT SUM(quantity) AS quantity_bought FROM purchases{_w(_brand(a), p)}"
+
+
+def b_brandtimes(a, p, s, d):
+    return f"SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases{_w(_brand(a), p)}"
+
+
+def b_brandtimesspent(a, p, s, d):
+    return ("SELECT currency, COUNT(DISTINCT receipt_id) AS times, SUM(line_total) AS total_spent, SUM(line_total_usd) "
+            f"AS total_spent_usd FROM purchases{_w(_brand(a), p)} GROUP BY currency")
+
+
+def b_brandlast(a, p, s, d):
+    return f"SELECT MAX(receipt_date) AS last_time FROM purchases{_w(_brand(a))}"
 
 
 def b_cat(a, p, s, d):
@@ -485,6 +552,8 @@ def b_dates(a, p, s, d):
 
 BUILDERS = {name[2:]: value for name, value in globals().items() if name.startswith("b_") and callable(value)}
 WHAT = {  # one phrase per builder for her review file (no SQL)
+    "brandtotal": "spent on the brand {a}", "brandpieces": "how many of the brand {a}", "brandtimes": "times the brand {a} was bought",
+    "brandtimesspent": "times and money on the brand {a}", "brandlast": "when the brand {a} was last bought",
     "total": "total spent", "shop": "total at {a}", "item": "spent on {a}", "cat": "spent on the category {a}",
     "bycat": "spending by category", "topcats": "top {a} categories", "cats2": "each of {a}",
     "share": "share of {a} in all spending", "receipts": "number of receipts", "catreceipts": "number of {a} receipts",
@@ -521,7 +590,18 @@ def _gendered_forms():
     from research.dataset.genders import Forms  # noqa: PLC0415
 
     # Her a10 follow-up (2026-11-26): "hedek el shaher" with no month named earlier -> "aya shaher azdak / azdik".
-    return (Forms("CLARIFY: aya shaher azdak?", "CLARIFY: aya shaher azdik?", "CLARIFY: aya shaher bel zabt?"),)
+    return (
+        Forms("CLARIFY: aya shaher azdak?", "CLARIFY: aya shaher azdik?", "CLARIFY: aya shaher bel zabt?"),
+        # the last cards (2026-11-29): her three forms of the reply to an insult, and "did you mean" in the chats
+        # where the user answers yes or no
+        Forms("REPLY: Sorry, ma 2deret se3dak! Fi shi tene fiye se3dak fi?",
+              "REPLY: Sorry, ma 2deret se3dik! Fi shi tene fiye se3dik fi?",
+              "REPLY: Sorry, ma 2deret se3ed! Fi shi tene fiye se3ed fi?"),
+        Forms("CLARIFY: ma la2ayt fatoura bi Shahid, 2asdak Netflix?", "CLARIFY: ma la2ayt fatoura bi Shahid, 2asdik Netflix?",
+              "CLARIFY: ma la2ayt fatoura bi Shahid, ya3ne Netflix?"),
+        Forms("CLARIFY: ma la2ayt fatoura bi Uber, 2asdak Bolt?", "CLARIFY: ma la2ayt fatoura bi Uber, 2asdik Bolt?",
+              "CLARIFY: ma la2ayt fatoura bi Uber, ya3ne Bolt?"),
+    )
 
 
 def for_user(reply: str, user: int) -> str:
@@ -672,8 +752,14 @@ def _has(text: str, word: str) -> bool:
     return re.search(rf"(?<![a-z0-9]){re.escape(word)}(?![a-z0-9])", text.lower()) is not None
 
 
+# "jem3at" in a question: "its fine not too much tho ... wouldnt mind a few examples of it" (her, 2026-11-29,
+# reports/ft6_new_shapes_review.md; her weeks lines in ft6_final_batch_review.md part 5 have one). Replies keep jema3.
+QUESTION_ALLOWED = frozenset({"jem3at"})
+
+
 def rejected(question: str) -> list[str]:
-    return [word for word in REJECTED if _has(question, word)]
+    """Her rejected spellings in a question (the ft6 parts' check)."""
+    return [word for word in REJECTED if word not in QUESTION_ALLOWED and _has(question, word)]
 
 
 def speaker_problems(draft: Draft) -> list[str]:

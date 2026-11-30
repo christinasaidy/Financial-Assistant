@@ -490,7 +490,10 @@ def test_in_the_mix_each_listed_word_is_single_in_about_half_its_questions():
                 words = re.findall(r"[a-z0-9']+", q.lower())
                 doubled += sum(w in SINGLE_LETTERS for w in words)
                 single += sum(w in SINGLE_LETTERS.values() for w in words)
-    assert 0.4 < single / (single + doubled) < 0.6
+    # Her ruling (2026-11-26): both forms are right and the single one is at least as common. Her own fine-tune 6
+    # lines and cards write the single form more (61% on 2026-11-28), so the upper bound is 0.65; the lower one is
+    # what the ruling asks for.
+    assert 0.4 < single / (single + doubled) < 0.65
 
 
 def test_the_replies_keep_their_double_letters():
@@ -671,11 +674,47 @@ def test_advice_alone_stays_unsupported_and_other_replies_are_untouched():
     assert advice_reply("SELECT 1 FROM receipts", question) == "SELECT 1 FROM receipts"
 
 
+def _unspread(question: str) -> str:
+    """The question with the mix's typing spreads undone (chat_forms: "numbered" writes kh / gh as 5 / 8 or sh as ch in
+    its listed words, "texted" writes you / are / your as u / r / ur, "with_emoji" adds one emoji at the end), so a
+    line is still found after a spread. Nothing else is forgiven: any other change still fails the comparison."""
+    from research.dataset.chat_forms import CH_WORDS, EMOJIS, TEXTED
+
+    from_ch = {form: word for word, forms in CH_WORDS.items() for form in forms}
+    from_texted = {short: word for word, short in TEXTED.items()}
+    for emoji in sorted(set(EMOJIS), key=len, reverse=True):
+        if question.endswith(" " + emoji):
+            question = question[: -len(emoji) - 1]
+            break
+
+    def word(found: re.Match) -> str:
+        text = found.group(0)
+        if text.lower() in from_texted:
+            return from_texted[text.lower()]
+        if text in from_ch:
+            return from_ch[text]
+        if re.search(r"[a-z]", text, re.IGNORECASE):  # 5 / 8 inside a word, never a number on its own
+            return text.replace("5", "kh").replace("8", "gh")
+        return text
+
+    return re.sub(r"(?<![\w'-])[A-Za-z0-9']+(?![\w'-])", word, question)
+
+
+def test_unspread_undoes_the_spreads_and_nothing_else():
+    assert _unspread("wayn 3am ye5tefe ma3ashe? w kif bwafir?") == "wayn 3am yekhtefe ma3ashe? w kif bwafir?"
+    assert _unspread("chu 8ale hal shaher \U0001F62D") == "shu ghale hal shaher"
+    assert _unspread("r u sure") == "are you sure"
+    advice = {_unspread(question) for question in ANSWERABLE_ADVICE}
+    assert _unspread("wayn 3am ye5tefe ma3ashe? w kif bwafir?") in advice
+    assert _unspread("wayn 3am ye5tefe ma3ashe w kif bwafir?") not in advice  # a dropped "?" still fails
+
+
 def test_in_the_mix_the_two_lines_are_answered_and_no_refused_line_asks_where_the_money_goes():
     import json as _json
 
     from research.dataset.build import DATA_DIR
 
+    advice = {_unspread(question) for question in ANSWERABLE_ADVICE}
     found = 0
     for split in ("train", "validation"):
         for line in (DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
@@ -684,11 +723,11 @@ def test_in_the_mix_the_two_lines_are_answered_and_no_refused_line_asks_where_th
                 continue
             parts = read_prompt(row["messages"][0]["content"])
             question = parts.question[0].lower() + parts.question[1:]  # the capital stage
-            if question in ANSWERABLE_ADVICE:
+            if _unspread(question) in advice:  # the spelling spreads (chat_forms) undone
                 found += 1
                 assert row["messages"][1]["content"] == ALL_SPENDING_BY_CATEGORY
             for earlier in parts.history:
-                if earlier.question[0].lower() + earlier.question[1:] in ANSWERABLE_ADVICE:
+                if _unspread(earlier.question[0].lower() + earlier.question[1:]) in advice:
                     assert earlier.reply == ALL_SPENDING_BY_CATEGORY
     assert found >= 2
 
@@ -720,9 +759,15 @@ def test_in_the_mix_no_count_over_category_spending_keeps_the_old_bills_clause()
             row = _json.loads(line)
             if row["labels"]["kind"] == "answer":
                 continue
-            assert "category <> 'Utilities'" not in row["messages"][0]["content"].split("The user's items:")[1]
+            # the prompt too (earlier turns), but only a COUNT keeps the old clause wrongly: an earlier turn that adds up
+            # money "without utilities" (ft6-cd-qx4, her card) keeps it, as the reply below does (2026-11-30)
+            for earlier in read_prompt(row["messages"][0]["content"]).history:
+                assert not ("FROM category_spending" in earlier.reply and "category <> 'Utilities'" in earlier.reply
+                            and "COUNT(" in earlier.reply), earlier.reply
             reply = row["messages"][1]["content"]
-            assert not ("FROM category_spending" in reply and "category <> 'Utilities'" in reply)
+            # only a COUNT keeps the old clause wrongly (a bill's rounding row counted as a visit): money without the
+            # bills keeps its rounding, it was paid (the unit test above)
+            assert not ("FROM category_spending" in reply and "category <> 'Utilities'" in reply and "COUNT(" in reply)
             new += NOT_BILLS in reply
     assert new > 150
 
@@ -771,17 +816,30 @@ def test_about_60_percent_of_fawatirak_replies_say_fwatirak_whatever_was_stored(
     assert reply_spellings("SELECT 'fawatirak'", "q") == "SELECT 'fawatirak'"
 
 
-def test_in_the_mix_no_prompt_keeps_jem3at_3alla2at_or_li_fetou():
+def test_in_the_mix_no_prompt_keeps_3alla2at_or_li_fetou_and_jem3at_stays_rare():
+    """3alla2at and fetou are wrong everywhere. jem3at was too until 2026-11-29, when she wrote on it: "its fine not too
+    much tho ... jme3 is most common, jema3 is common, jem3at not sure if it is used, wouldn't mind a few examples of it
+    just to be on the safe side": so a few prompts may have it (in the user's own questions, never in the prompt's rules),
+    at most 5 in the train mix and never more than jme3 or jema3."""
     import json as _json
     import re as _re
 
     from research.dataset.build import DATA_DIR
 
-    bad = _re.compile(r"(?<!\w)(jem3at|3alla2at|fetou)(?!\w)", _re.IGNORECASE)
+    bad = _re.compile(r"(?<!\w)(3alla2at|fetou)(?!\w)", _re.IGNORECASE)
+    weeks = {w: _re.compile(rf"(?<![\w'-]){w}(?![\w'-])", _re.IGNORECASE) for w in ("jem3at", "jme3", "jema3")}
     for split in ("train", "validation"):
+        counted = {w: 0 for w in weeks}
         for line in (DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
             row = _json.loads(line)
-            assert not bad.search(row["messages"][0]["content"]), row["labels"].get("spec")
+            prompt = row["messages"][0]["content"]
+            assert not bad.search(prompt), row["labels"].get("spec")
+            rules, _, asked = prompt.partition("Today: 20")  # the date line starts the part with the user's names and questions
+            assert not weeks["jem3at"].search(rules), row["labels"].get("spec")  # never in the prompt's rule text
+            for w, pattern in weeks.items():
+                counted[w] += bool(pattern.search(asked))
+        assert counted["jem3at"] <= 5 if split == "train" else counted["jem3at"] == 0, (split, counted)
+        assert counted["jem3at"] <= min(counted["jme3"], counted["jema3"]), (split, counted)
 
 
 def test_a_written_chat_keeps_its_own_good_history_when_only_added_turns_were_impossible():
@@ -888,3 +946,135 @@ def test_half_the_abssat_questions_take_her_other_forms_and_the_rest_say_absat(s
     assert len(hers) == 1 and hers[0] in fixed
     assert "abssat" not in fixed.lower()
     assert fixes.fixed_question(fixed) == fixed
+
+
+# --- the user's brands in the prompt (2026-11-30) ---
+
+
+def test_a_prompt_reads_back_with_or_without_the_brands_line():
+    with_brands = UserNames(["laban"], ["Spinneys"], ["Groceries"], ["terea", "almarai"])
+    parts = read_prompt(build_prompt("hi", with_brands, TODAY, gender=Gender.MAN))
+    assert list(parts.names.brands) == ["terea", "almarai"] and list(parts.names.items) == ["laban"]
+    assert list(read_prompt(build_prompt("hi", NAMES, TODAY, gender=Gender.MAN)).names.brands) == []  # (none yet)
+    old = without_batch5_lines(build_prompt("hi", with_brands, TODAY, gender=Gender.MAN))
+    assert "The user's brands" not in old and "using a brand exactly as listed" not in old
+    assert list(read_prompt(old).names.brands) == [] and read_prompt(old).question == "hi"
+
+
+def test_a_stored_prompt_without_the_line_is_rebuilt_with_the_users_own_brands(monkeypatch):
+    from research.dataset import rerender as module
+
+    asked = []
+    monkeypatch.setattr(module, "brands_of", lambda number: asked.append(number) or ("terea", "almarai"))
+    new = rerender(old_example(WOMAN, "aday sarafet 3al terea?", "SELECT 1 FROM purchases WHERE brand = 'terea'"))
+    prompt = new["messages"][0]["content"]
+    assert asked == [WOMAN]
+    assert 'The user\'s brands: "terea", "almarai"' in prompt.split("\n")
+    assert prompt.split("\n").index('The user\'s brands: "terea", "almarai"') == prompt.split("\n").index(
+        'The user\'s items: "sushi", "yoga mat"') + 1
+    assert "only when the user names a brand, using a brand exactly as listed below." in prompt
+    assert list(read_prompt(prompt).names.brands) == ["terea", "almarai"]
+    again = rerender({**new, "messages": [{"role": "user", "content": prompt}, new["messages"][1]]})
+    assert again["messages"][0]["content"] == prompt  # a prompt that already has the line is rebuilt the same
+
+
+def test_a_user_with_no_brands_gets_none_yet_in_the_rebuilt_prompt(monkeypatch):
+    from research.dataset import rerender as module
+
+    monkeypatch.setattr(module, "brands_of", lambda number: ())
+    new = rerender(old_example(MAN, "aday sarafet 3al sushi?", "SELECT 1"))
+    assert "The user's brands: (none yet)" in new["messages"][0]["content"]
+
+
+def test_the_brands_are_the_users_receipts_brands_newest_first_then_by_name():
+    from types import SimpleNamespace as N
+
+    from research.dataset.user_brands import ordered_brands
+
+    def receipt(day, *brands):
+        return N(day=date(2026, 5, day), lines=[N(brand=b) for b in brands])
+
+    receipts = [receipt(1, "Rim", "almarai", None), receipt(9, "terea", "Almarai"), receipt(9, "barilla"),
+                receipt(5, "rim  Water", "pril")]  # fmt: skip
+    assert ordered_brands(receipts) == ("almarai", "barilla", "terea", "pril", "rim water", "rim")
+
+
+def test_a_users_brands_come_from_their_catalogue_receipts_and_the_short_users_too():
+    from research.dataset.user_brands import brands_of
+
+    assert "terea" in brands_of(46) and all(b == b.lower() and b == " ".join(b.split()) for b in brands_of(46))
+    assert len(brands_of(46)) == len(set(brands_of(46)))
+    assert brands_of(61) == () and len(brands_of(60)) <= len(brands_of(46))  # user 61 has no receipts
+    with pytest.raises(Exception):
+        brands_of(900)  # not a training user
+
+
+def _mix_rows(split):
+    return [json.loads(line) for line in (mix.DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def test_in_the_mix_every_prompt_lists_its_users_brands_and_every_brand_filter_uses_a_listed_one():
+    """The built mix (meant for after the final build). Counted over every row, not sampled."""
+    from research.dataset.user_brands import brands_of
+
+    brand_filter = re.compile(r"brand\s*(?:=|<>|!=|NOT IN|IN)\s*(\((?:\s*'(?:[^']|'')*'\s*,?)+\)|'(?:[^']|'')*')")
+    seen = 0
+    for split in ("train", "validation"):
+        for row in _mix_rows(split):
+            prompt = row["messages"][0]["content"]
+            if row["labels"]["kind"] == "answer" or "The user's items: " not in prompt:
+                continue
+            seen += 1
+            lines = prompt.split("\n")
+            at = next(i for i, line in enumerate(lines) if line.startswith("The user's items: "))
+            listed = list(brands_of(row["labels"]["user"]))
+            assert lines[at + 1] == "The user's brands: " + (", ".join(f'"{b}"' for b in listed) or "(none yet)"), row["labels"].get("spec")
+            assert "only when the user names a brand, using a brand exactly as listed below.\n" in prompt
+            gold = row["messages"][1]["content"]
+            for m in brand_filter.finditer(gold if gold.startswith(("SELECT", "WITH")) else ""):
+                for name in re.findall(r"'((?:[^']|'')*)'", m.group(1)):
+                    assert name.replace("''", "'") in listed, (name, row["labels"].get("spec"))
+    assert seen > 1000
+
+
+def test_a_stored_second_attempt_gets_the_brands_line_and_rule_and_nothing_else(monkeypatch):
+    from app.domain.assistant.prompt import repair_prompt
+    from research.dataset import rerender as module
+    from research.dataset.rerender import CHANGED_RULES, _BRANDS_LINE, with_brands
+
+    monkeypatch.setattr(module, "brands_of", lambda number: ("terea", "almarai"))
+    today = build_prompt("aday sarafet 3al terea?", UserNames(["sushi"], ["O&C"], ["Dining"], ["terea", "almarai"]), TODAY,
+                         gender=Gender.WOMAN)
+    stored = _BRANDS_LINE.sub("", today).replace(CHANGED_RULES[-1][1], CHANGED_RULES[-1][0])  # as written before
+    assert stored != today and "The user's brands" not in stored
+    row = {"messages": [{"role": "user", "content": repair_prompt(stored, "SELECT 2", "bad")},
+                        {"role": "assistant", "content": "SELECT 1"}], "labels": {"user": WOMAN, "spec": "rp-x"}}
+    new = with_brands(row)
+    assert new["messages"][0]["content"] == repair_prompt(today, "SELECT 2", "bad")
+    assert new["messages"][1] == row["messages"][1] and row["messages"][0]["content"] != new["messages"][0]["content"]
+    assert with_brands(new) == new  # nothing more is added the second time
+    answer = {"messages": [{"role": "user", "content": "Write the answer to the user's question..."},
+                           {"role": "assistant", "content": "x"}], "labels": {"user": WOMAN}}
+    assert with_brands(answer) is answer
+
+
+def test_the_mix_gives_the_stored_second_attempts_the_brands_too():
+    import inspect
+
+    assert "with_brands(json.loads(line)) for source in REPAIR_SOURCES" in inspect.getsource(mix.build_mix)
+
+
+def test_the_judgement_lines_and_follow_ups_keep_every_letter_while_other_lines_get_the_fwatirak_spread():
+    """2026-11-30: reviewed lines whose spec starts with LETTER_FOR_LETTER are not respelled (fwatirak / fawatirak)."""
+    from research.dataset.rerender import LETTER_FOR_LETTER
+
+    def reply_of(spec: str, question: str) -> str:
+        row = old_example(MAN, question, "CLARIFY: Ma la2ayt sushi bi fwatirak, sajalto bi esem tene?")
+        row["labels"]["spec"] = spec
+        return rerender(row)["messages"][1]["content"]
+
+    asked = [f"aday sarafet 3al sushi {n} hal shaher?" for n in range(40)]
+    for spec in ("ft6-jd-a01", "ft6-ch-jd-h03", "ft6-fu-k1_01", "ft6-ch-fu-k2_02"):
+        assert spec.startswith(LETTER_FOR_LETTER)
+        assert {reply_of(spec, q) for q in asked} == {"CLARIFY: Ma la2ayt sushi bi fwatirak, sajalto bi esem tene?"}
+    assert len({reply_of("ft6-b2-x", q) for q in asked}) == 2  # the other lines are spread, about 60 / 40

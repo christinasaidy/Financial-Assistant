@@ -9,13 +9,16 @@ from its parts without those swaps and without the two batch-5 lines, is not its
 """
 
 import copy
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from datetime import date
 
-from app.domain.assistant.prompt import GENDER_LINES, INSTRUCTIONS, Exchange, UserNames, build_prompt
+from app.domain.assistant.prompt import GENDER_LINES, INSTRUCTIONS, Exchange, UserNames, _quoted, build_prompt
 
-from research.dataset.fixes import advice_reply, fixed_question, fixed_reply, pharmacy_reply, reply_spellings
-from research.dataset.genders import for_gender, question_for_gender
+from research.dataset.fixes import LETTER_FOR_LETTER, late_rulings, advice_reply, fixed_question, fixed_reply, pharmacy_reply, reply_spellings
+from research.dataset.genders import for_gender, question_for_gender, reviewed_form
+from research.dataset.brand_filter import fix_turns
+from research.dataset.user_brands import brands_of
 from research.dataset.users import gender_of
 
 NEW_RULE = ("\n- In a chat, what the new question says replaces the earlier item, shop, period or measure; what it "
@@ -70,7 +73,9 @@ CHANGED_RULES = ((
     '  when the question also asks for advice ("w kif bwafir?"), answer the part the receipts can answer; if that\n'
     '  part names no period, CLARIFY the period.\n',
     '  when the question also asks for advice ("w kif bwafir?", "lezem khafef?"), answer the part the receipts can\n'
-    '  answer as if it were asked alone (with no period, the same as without the advice).\n')
+    '  answer as if it were asked alone (with no period, the same as without the advice).\n'), (  # the user's brands are listed (2026-11-30)
+    "- Filter on brand = '<brand>' only when the user names a brand.",
+    "- Filter on brand = '<brand>' only when the user names a brand, using a brand exactly as listed below.")
 )  # fmt: skip
 
 
@@ -117,7 +122,8 @@ class PromptParts:
 
 
 def read_prompt(prompt: str) -> PromptParts:
-    """The parts a prompt was built from (with or without the gender line)."""
+    """The parts a prompt was built from (with or without the gender line, and with or without the brands line that
+    prompts stored before 2026-11-30 do not have: then `brands` is empty)."""
     if _TODAY not in prompt:
         raise UnreadablePrompt("no Today line")
     lines = prompt.split(_TODAY, 1)[1].split("\n")
@@ -125,7 +131,9 @@ def read_prompt(prompt: str) -> PromptParts:
         today = date.fromisoformat(lines.pop(0).split(" ", 1)[0])
         if lines[0] in GENDER_LINES.values():
             lines.pop(0)
-        names = UserNames(*(_names(lines.pop(0), label) for label in ("items", "vendors", "categories")))
+        items = _names(lines.pop(0), "items")
+        brands = _names(lines.pop(0), "brands") if lines[0].startswith("The user's brands: ") else []
+        names = UserNames(items, _names(lines.pop(0), "vendors"), _names(lines.pop(0), "categories"), brands)
         if lines.pop(0) != "":
             raise UnreadablePrompt("no blank line after the names")
         history = []
@@ -157,8 +165,12 @@ def _names(line: str, label: str) -> list[str]:
     return listed[1:-1].split('", "')
 
 
+_BRANDS_LINE = re.compile(r"\nThe user's brands: [^\n]*(?=\n)")
+
+
 def without_batch5_lines(prompt: str) -> str:
-    """The prompt as batches 1-4 wrote it: no gender line, no new rules, the changed rules as they were."""
+    """The prompt as batches 1-4 wrote it: no gender line, no brands line, no new rules, the changed rules as they were."""
+    prompt = _BRANDS_LINE.sub("", prompt, count=1)
     for line in GENDER_LINES.values():
         prompt = prompt.replace(f"\n{line}\n", "\n", 1)
     for before, now in reversed(CHANGED_RULES):  # newest first: a newer pair may change an older one's text
@@ -173,12 +185,25 @@ def rerender(example: dict) -> dict:
     old_prompt, old_reply = example["messages"][0]["content"], example["messages"][1]["content"]
     parts = read_prompt(old_prompt)
     own = labels.get("spec", "").startswith("ft6-")  # her reviewed chats keep her words in every turn (2026-11-26)
-    history = tuple(Exchange(question_for_gender(e.question if own else fixed_question(e.question), gender), reply_spellings(for_gender(advice_reply(fixed_reply(e.reply, parts.names.vendors), e.question), gender, e.question), e.question))
+    # The judgement lines and the follow-ups after a not-found question (2026-11-30) keep every letter of every turn,
+    # replies included: the fwatirak / fawatirak spread is not applied to them (ft6_judgement.py, ft6_followups.py).
+    spread = (lambda reply, question: reply) if labels.get("spec", "").startswith(LETTER_FOR_LETTER) else reply_spellings
+    # and their sentences are never put in another gender's form: they are pinned to a user the form is written for
+    gendered = (lambda reply, user_gender, question="": reviewed_form(reply, user_gender)) if labels.get(
+        "spec", "").startswith(LETTER_FOR_LETTER) else for_gender  # fmt: skip
+    history = tuple(Exchange(question_for_gender(late_rulings(e.question) if own else fixed_question(e.question), gender), spread(gendered(advice_reply(fixed_reply(e.reply, parts.names.vendors), e.question), gender, e.question), e.question))
                     for e in parts.history)  # fmt: skip
     # Fine-tune 6's lines are her reviewed wording, spellings spread on purpose ("ma7allet" in both readings): the
     # older spelling spread would undo that (7 of batch 1's ma7allet -> ma7alet), so they keep their words (2026-11-26).
-    asked = parts.question if labels.get("spec", "").startswith("ft6-") else fixed_question(parts.question)
-    prompt = build_prompt(question_for_gender(asked, gender), parts.names, parts.today, history,
+    asked = late_rulings(parts.question) if labels.get("spec", "").startswith("ft6-") else fixed_question(parts.question)
+    # The brands are the user's own, from their receipts (user_brands.py), the same for every row of the user.
+    names = replace(parts.names, brands=list(brands_of(labels["user"])))
+    # A question that names a brand the user has is answered on the brand (brand_filter.py, 2026-11-30): the gold of this
+    # turn and the earlier turns' replies get the filter, the questions are untouched.
+    replies, brand_gold = fix_turns(labels["user"], parts.names.vendors, [(e.question, e.reply) for e in history],
+                                    parts.question, old_reply)  # fmt: skip
+    history = tuple(Exchange(e.question, reply, e.shown) for e, reply in zip(history, replies))
+    prompt = build_prompt(question_for_gender(asked, gender), names, parts.today, history,
                           gender=gender)  # fmt: skip
 
     unchanged = build_prompt(parts.question, parts.names, parts.today, parts.history, gender=gender)
@@ -189,13 +214,33 @@ def rerender(example: dict) -> dict:
 
     rebuilt = copy.deepcopy(example)
     rebuilt["messages"][0]["content"] = prompt
-    reply = pharmacy_reply(fixed_reply(old_reply, parts.names.vendors), parts.question, parts.names.vendors,
+    reply = pharmacy_reply(fixed_reply(brand_gold, parts.names.vendors), parts.question, parts.names.vendors,
                            english=labels.get("language") == "english")  # "the pharmacy" with two: ask which (2026-11-22)
     reply = advice_reply(reply, parts.question)  # answerable + advice with no period: ask the period (2026-11-23)
-    rebuilt["messages"][1]["content"] = reply_spellings(for_gender(reply, gender, parts.question), parts.question)
+    rebuilt["messages"][1]["content"] = spread(gendered(reply, gender, parts.question), parts.question)
     if rebuilt["messages"][1]["content"] == "UNSUPPORTED" and labels.get("kind") == "reply":
         rebuilt["labels"]["kind"] = "unsupported"  # how to stop smoking is advice (fixes.advice_reply, 2026-11-26)
     if rebuilt["messages"][1]["content"].startswith("SELECT") and labels.get("kind") in ("clarify", "reply", "unsupported"):
         rebuilt["labels"]["kind"] = "sql"  # a gold that became a query: month by month, answerable + advice (2026-11-27)
+    if rebuilt["messages"][1]["content"].startswith("CLARIFY") and labels.get("kind") == "sql":
+        rebuilt["labels"]["kind"] = "clarify"  # "the pharmacy" with two: the query became a question back (pre-mortem, 2026-11-30)
     rebuilt["labels"]["gender"] = gender.value
+    return rebuilt
+
+
+def with_brands(row: dict) -> dict:
+    """A stored second-attempt row (ft6_repairs: the SQL prompt, the wrong reply and the app's message) with the
+    brands line and the brand rule of today's prompt, since its prompt was written before them (2026-11-30). A row
+    that has no SQL prompt (an answer repair), or has the line already, is returned as it is."""
+    prompt = row["messages"][0]["content"]
+    lines = prompt.split("\n")
+    at = next((i for i, line in enumerate(lines) if line.startswith("The user's items: ")), None)
+    if at is None or lines[at + 1].startswith("The user's brands: "):
+        return row
+    before, now = CHANGED_RULES[-1]
+    if before not in prompt:
+        raise UnreadablePrompt(f"a repair row without the brand rule ({row['labels'].get('spec')})")
+    lines.insert(at + 1, "The user's brands: " + _quoted(brands_of(row["labels"]["user"])))
+    rebuilt = copy.deepcopy(row)
+    rebuilt["messages"][0]["content"] = "\n".join(lines).replace(before, now, 1)
     return rebuilt

@@ -429,11 +429,16 @@ def period_problems(job: dict, text: str) -> list[str]:
         return []
     start = date.fromisoformat(job["period"][0])
     today = date.fromisoformat(job["today"])
+    end = date.fromisoformat(job["period"][1]) if len(job["period"]) > 1 and job["period"][1] else None
+    # this month and the one before side by side (a rise between the two months, 2026-11-29): the answer names both
+    two_months = start == _starts("last_month", today) and (end is None or end > _starts("this_month", today))
     lower = text.lower()
     wrong = []
     for kind, pattern in PERIOD_WORDS.items():
         for found in re.finditer(rf"(?<![a-z0-9])({pattern})(?![a-z0-9])", lower):
             if kind == "yesterday" and re.search(r"(abel|abl|awalt)\s+$", lower[: found.start()]):
+                continue
+            if two_months and kind in ("this_month", "last_month"):
                 continue
             if _starts(kind, today) != start:
                 wrong.append(found.group(1))

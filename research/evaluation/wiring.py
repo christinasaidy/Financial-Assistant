@@ -65,7 +65,10 @@ class Evaluation:
     settings: Settings
 
 
-def build_evaluation(settings: Settings, model: AssistantModel, today: date, storage_dir: Path) -> Evaluation:
+def build_evaluation(settings: Settings, model: AssistantModel, today: date, storage_dir: Path,
+                     table=None) -> Evaluation:
+    """`table`: the word table the answering rules read; None is the app's own. The unseen-item test passes the table
+    that has the 100 new items (item_names._table()), which the app's table leaves out (ft6_unseen.py)."""
     if not settings.readonly_database_url:
         raise RuntimeError("READONLY_DATABASE_URL is not set: the evaluation runs queries as the read-only role")
     engine = create_db_engine(settings.database_url)
@@ -77,7 +80,7 @@ def build_evaluation(settings: Settings, model: AssistantModel, today: date, sto
     return Evaluation(
         assistant=AssistantService(
             uow, SqlGlotGuard(), SqlReadOnlyQueryRunner(create_db_engine(settings.readonly_database_url)),
-            SqlGlotQueryRules(), model, on_day,
+            SqlGlotQueryRules(table), model, on_day,
         ),  # fmt: skip
         receipts=ReceiptService(uow, storage, reader, settings.default_lbp_per_usd, alerts, on_day),
         categories=CategoryService(uow),

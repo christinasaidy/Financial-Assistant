@@ -31,6 +31,10 @@ from research.dataset.users import gender_of
 
 SEED = "fyp-dataset/batch5-shop-names"
 SWAP_SHARE, MOST_ANSWERS, PAD_LEAST, PAD_MOST = 0.3, 3, 20, 100
+# Rows whose shops are never swapped (2026-11-30): the question writes the shop in a spelling the swap cannot read ("zaatar w
+# zet" for Zaatar w Zeit) or only by a kind word ("movies" for the user's cinemas), so a made-up name would be a shop the question
+# never names and the app's own meaning check sends the gold back (audit_fixes.py).
+NOT_SWAPPED = frozenset({"ft6-cd-j17", "ft6-vs25", "ft6-vs28"})
 LOWER_SHARE = 0.25  # questions typing a listed shop in lower case, as on a phone (the words audit, 2026-11-22)
 UNPADDED_SHARE = 0.15  # prompts keeping the user's own (short) shop list, not padded to 20-100 (2026-11-23)
 ASK_BACK_ONLY = ("McDonald's", "Sushi Co", "Maliks", "Dunkin", "Grand Cinemas", "Virgin Megastore", "Feel22",
@@ -166,7 +170,7 @@ class Swapper:
         reply = row["messages"][1]["content"]
         replies = [reply, *(e.reply for e in parts.history)]
         questions = [parts.question, *(e.question for e in parts.history)]
-        named = [s for s in referenced(replies) if SHOPS[s]["kind"] in PRINTED
+        named = [] if row["labels"].get("spec") in NOT_SWAPPED else [s for s in referenced(replies) if SHOPS[s]["kind"] in PRINTED
                  and not any(near_spellings(q, _spellings(s), parts.names.vendors) for q in questions)]  # a spelling the swap cannot replace: not swapped (2026-11-28)
         swap = [s for s in named if s in ASK_BACK_ONLY]
         if rng.random() < SWAP_SHARE:
@@ -210,7 +214,8 @@ class Swapper:
                     question = re.sub(rf"(?<![\w']){re.escape(name)}(?![\w'])", lambda _, n=name.lower(): n, question)
                     lowered.append(name)
         history = tuple(Exchange(in_question(e.question), in_reply(e.reply)) for e in parts.history)
-        names = UserNames(items=parts.names.items, vendors=vendors, categories=parts.names.categories)
+        names = UserNames(items=parts.names.items, vendors=vendors, categories=parts.names.categories,
+                         brands=parts.names.brands)
         prompt = build_prompt(question, names, parts.today, history, gender=gender_of(row["labels"]["user"]))
         new = {**row, "messages": [{**row["messages"][0], "content": prompt}, {**row["messages"][1], "content": in_reply(reply)}],
                "labels": {**row["labels"], "shop_swap": mapping, "padded": padded, "lower_case": lowered}}  # fmt: skip

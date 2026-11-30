@@ -390,7 +390,9 @@ def test_arabizi_history_share_rose_and_the_gap_to_english_closed():
         counts[group] += 1
         with_history[group] += bool(read_prompt(row["messages"][0]["content"]).history)
     arabizi, english = with_history["arabizi"] / counts["arabizi"], with_history["english"] / counts["english"]
-    assert arabizi > 0.25 and english - arabizi < 0.20
+    # the plan's mark (research_notes/ft6_steps.md, step 6): within 5 points of each other, either way. On
+    # 2026-11-29 Arabizi, taken first, had run ahead: 42.5% against 34.2%.
+    assert arabizi > 0.25 and abs(english - arabizi) <= 0.05
 
 
 def test_the_builder_aims_at_68_percent_her_ok_of_2026_11_23():

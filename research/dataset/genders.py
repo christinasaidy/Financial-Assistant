@@ -58,6 +58,10 @@ FORMS = (
           "CLARIFY: ma edert le2e fatoura 3an {x}, ya3ne {y}?"),
     Forms("CLARIFY: aya mahal azdak?", "CLARIFY: aya mahal azdik?", "CLARIFY: aya mahal bel zabt?"),
     Forms("REPLY: eh hon, fiye se3dak?", "REPLY: eh hon, fiye se3dik?", "REPLY: eh hon, shu fiye a3mel?"),
+    # the reply to an insult ("ghabi", "ma btefham shi"): her three forms, 2026-11-29 (reports/ft6_cards_review7.md)
+    Forms("REPLY: Sorry, ma 2deret se3dak! Fi shi tene fiye se3dak fi?",
+          "REPLY: Sorry, ma 2deret se3dik! Fi shi tene fiye se3dik fi?",
+          "REPLY: Sorry, ma 2deret se3ed! Fi shi tene fiye se3ed fi?"),
     # Table C.
     Forms("REPLY: fie jewbak 3an masroufak men fawatirak: adde sarafet, aa shu, wen",  # sarafet: her ruling of 2026-11-23
           "REPLY: fie jewbik 3an masroufik men fawatirik: adde sarafte, aa shu, wen",
@@ -575,6 +579,23 @@ def for_gender(reply: str, gender: Gender, question: str = "") -> str:
             return forms.of(gender).format(**found.groupdict())
     if _MASCULINE.search(reply):
         raise UnformedReply(f"no woman's or neutral form approved for: {reply}")
+    return reply
+
+
+# Words that address a woman (the woman's forms of the table above and of her reviewed lines).
+WOMAN_WORDS = ("fwatirik", "fawatirik", "2asdik", "azdik", "baddik", "se3dik", "jewbik", "masroufik", "masrufik", "elik",
+               "fiki", "ma3ik", "7alik", "shuflik", "sheflik", "sajaltiyon", "kenti", "enti")  # fmt: skip
+_WOMAN = re.compile(r"(?<!\w)(" + "|".join(WOMAN_WORDS) + r")(?!\w)", re.IGNORECASE)
+
+
+def reviewed_form(reply: str, gender: Gender) -> str:
+    """A reviewed line's sentence (the judgement lines and follow-ups, pinned to a user of the gender its form is written
+    for, text final letter for letter): kept as it is when its form is that gender's, never turned into another's. A man's
+    form needs a man, a woman's form a woman, a form that addresses nobody suits all; anything else raises UnformedReply."""
+    if _MASCULINE.search(reply) and gender is not Gender.MAN:
+        raise UnformedReply(f"a man's form for a user whose gender is {gender.value}: {reply}")
+    if _WOMAN.search(reply) and gender is not Gender.WOMAN:
+        raise UnformedReply(f"a woman's form for a user whose gender is {gender.value}: {reply}")
     return reply
 
 

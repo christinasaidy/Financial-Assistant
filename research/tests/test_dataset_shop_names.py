@@ -185,7 +185,8 @@ def test_the_real_mix_is_the_batch_mix_with_only_shops_swapped_and_lists_padded(
             question = question[0].lower() + question[1:]
         for name in labels.pop("lower_case"):
             question = re.sub(rf"(?<![\w']){re.escape(name.lower())}(?![\w'])", lambda _, n=name: n, question)
-        names = UserNames(items=parts.names.items, vendors=vendors, categories=parts.names.categories)
+        names = UserNames(items=parts.names.items, vendors=vendors, categories=parts.names.categories,
+                         brands=parts.names.brands)
         prompt = build_prompt(question, names, parts.today, parts.history, gender=gender_of(labels["user"]))
         restored = {**row, "messages": [{**row["messages"][0], "content": prompt}, row["messages"][1]], "labels": labels}
         assert json.dumps(restored, ensure_ascii=False) in plain

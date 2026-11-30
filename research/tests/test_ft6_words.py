@@ -418,7 +418,9 @@ def test_a_copy_of_a_test_question_is_found_in_each_way():
 
 
 def test_rejected_spellings_are_found_as_whole_words():
-    assert w.rejected("aday sarafet bel jem3at el ekhrin") == ["jem3at"]
+    assert w.rejected("aday sarafet bel 3alla2at el ekhrin") == ["3alla2at"]
+    # "jem3at" is allowed in a question now (her, 2026-11-29: "its fine not too much tho"); replies keep jema3
+    assert w.rejected("aday sarafet bel jem3at el ekhrin") == []
     assert w.rejected("shu jebet li fet") == ["li fet"]
     assert w.rejected("aday sarafet hal jem3a") == []
 
@@ -637,6 +639,9 @@ def test_reviewed_holds_every_line_as_she_approved_it_and_the_dropped_ones_as_nu
     before = w.approved_before(w.RAW_DIR / "review_round3_her_edits.md", w.RAW_DIR / "drafts_round3.txt")
     her_last = {"o11": "tetloble pizza please, w how much did I spend on it last month?",  # her "totloble/tetloble"
                 "o11b": "totloble pizza please, w how much did I spend on it last month?",
+                # her words unchanged; its answer is now the brand (her instruction of 2026-11-29: terea is the
+                # cigarette brand whatever the flavour; on her own receipt only brand = 'terea' finds it)
+                "w08": "badi wa2ef el iqos, adesh def3a 3al terrea hal sene?",
                 **ANSWERS_REVIEW_EDITS}  # fmt: skip
     for draft in DRAFTS:
         assert w.unchanged(draft, before) or her_last.get(draft.id) == draft.question, draft.id

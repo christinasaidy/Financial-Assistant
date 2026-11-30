@@ -594,10 +594,13 @@ def part_rows(columns, rows) -> dict[str, int]:
     return found
 
 
-def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE, chains: bool = False) -> list[dict]:
+def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE, chains: bool = False,
+            gendered: bool = False) -> list[dict]:
+    """`gendered` (the judgement lines, 2026-11-30): the app is run with the user's own gender, as the real app does, so
+    a question back in the man's or woman's form is checked as it is; the default keeps the neutral check (app_reply)."""
     from app.domain.assistant import app_messages  # noqa: PLC0415
 
-    from research.dataset.users import remove_user, seed_user  # noqa: PLC0415
+    from research.dataset.users import gender_of, remove_user, seed_user  # noqa: PLC0415
 
     drafts = read_drafts() if drafts is None else drafts
     settings = build.load_settings()
@@ -619,7 +622,8 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE, chai
                 jobs.append({**asdict(draft), "gold_reply": None, "names": None, "today": data.today.isoformat(),
                              "screen_found": screen_of(draft.question),
                              "outcome": {"passed": False, "problems": [str(exc)]}})  # fmt: skip
-        answers = {d.question: w.app_reply(golds[d.id]) for d in mine if golds[d.id] is not None}
+        said = (lambda gold: gold) if gendered else w.app_reply
+        answers = {d.question: said(golds[d.id]) for d in mine if golds[d.id] is not None}
         with tempfile.TemporaryDirectory() as storage:
             services = build.build_evaluation(settings, w.StandIn(answers), data.today, Path(storage))
             user_id = seed_user(services, data.user)
@@ -627,7 +631,7 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE, chai
                 names = services.assistant.prompt_names(user_id)
                 asked: dict[str, tuple[str, str, str]] = {}  # id -> (question, reply, shown), for a follow-up after it
                 for draft in (d for d in mine if golds[d.id] is not None):
-                    checked = w.app_reply(golds[draft.id])
+                    checked = said(golds[draft.id])
                     earlier = [asked[draft.after]] if draft.after in asked else []
                     if chains and earlier:  # ft6_cards: the turns before the earlier one too, oldest first
                         before = by_id[draft.after].after
@@ -640,7 +644,8 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE, chai
                                      "outcome": {"passed": False, "problems": [f"{draft.after} is not an earlier turn of "
                                                                                 f"this user that passed"]}})  # fmt: skip
                         continue
-                    outcome = services.assistant.run_question(user_id, draft.question, chats.as_exchanges(earlier))
+                    outcome = services.assistant.run_question(user_id, draft.question, chats.as_exchanges(earlier),
+                                                              **({"gender": gender_of(draft.user)} if gendered else {}))
                     found = w._outcome(outcome, draft, checked)
                     if outcome.result is not None:
                         check_ties(found, draft, lambda sql: tie_problem(services, user_id, names, data.today, sql),
