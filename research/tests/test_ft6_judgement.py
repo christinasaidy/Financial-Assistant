@@ -47,7 +47,7 @@ def test_the_new_sections_are_in_and_each_line_has_a_unique_id_and_a_known_targe
     assert all(line["expected"] in ("SQL", "CLARIFY", "REPLY", "UNSUPPORTED") for line in lines)
     assert not [line["id"] for line in lines if line["kind"] == "H her sentence" and line["base_id"] == "h13a-1"]
     assert not [line["id"] for line in lines if line["kind"] == "G gap word"
-                and any(word in line["question"].lower().split() for word in ("3awad", "a3tine"))]
+                and any(word in line["question"].lower().split() for word in ("3awad", "a3tine", "takhfid"))]
 
 
 def test_a_line_checked_offline_says_so_and_prepare_can_replace_it():

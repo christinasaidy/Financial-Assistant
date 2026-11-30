@@ -37,7 +37,9 @@ LANGUAGE = {"arabizi": "ar", "mixed": "mix", "english": "en", "emoji": "ar"}  # 
 PERIOD = {"this month": "tm", "last month": "lm", "this week": "tw", "last week": "lw", "this year": "yr"}
 TRAIN = list(range(1, 28)) + list(range(32, 40)) + list(range(42, 50))
 # She rejected these two words in the gap lines (2026-11-30): no line with either is ever imported.
-GAP_REJECTED = ("3awad", "a3tine")
+GAP_REJECTED = ("3awad", "a3tine", "takhfid")  # takhfid: her review of the retry sample (2026-12-01)
+# Her "khasem/khasm" (2026-12-01): two of the four khasem lines of the retry say khasm; the word is all that changes.
+RETRY_SPELLING = {"r-28": ("khasem", "khasm"), "r-30": ("khasem", "khasm")}
 REPIN = ("p16", "p18", "p20", "p32", "p35", "p36", "p37")  # the lead's list: a user with receipts in the earlier period
 
 
@@ -390,6 +392,10 @@ def import_gap(source: Path, add: bool = False) -> int:
         except w.DraftError:  # a batch-5 user: this pipeline has no data to seed or name-check it with
             left.append(line["id"])
             continue
+        if line["id"] in RETRY_SPELLING:
+            old_word, new_word = RETRY_SPELLING[line["id"]]
+            line = {**line, "question": _swap_word(line["question"], old_word, new_word) or line["question"],
+                    "word_added": new_word}  # fmt: skip
         found.append(line)
     new = []
     for line in found:
