@@ -13,6 +13,9 @@ export function line(description: string, lineTotal: string, extra: Partial<Rece
     sizeUnit: null,
     categoryId: null,
     brand: null,
+    kind: null,
+    searchWords: [],
+    printedLatin: null,
     ...extra,
   };
 }
