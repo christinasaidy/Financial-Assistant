@@ -18,6 +18,12 @@ export type ReceiptLine = {
   /** The item's own category; null follows the receipt's. */
   categoryId: number | null;
   brand: string | null;
+  /** Its general group ("soda", "tobacco"), for the assistants; null on items scanned before 2026-11-30. */
+  kind: string | null;
+  /** Words the user may type for it ("argeele"), for the assistants and search. */
+  searchWords: string[];
+  /** An Arabic printed text in Latin letters ("tfe7tein argile"), for search; null otherwise. */
+  printedLatin: string | null;
 };
 
 /** A receipt as the list gives it (GET /receipts). */

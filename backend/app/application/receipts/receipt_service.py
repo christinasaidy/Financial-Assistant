@@ -32,7 +32,11 @@ from app.domain.receipts.normalization import (
     name_key,
     names_for_prompt,
     normalize_brand,
+    normalize_kind,
     normalize_product_name,
+    normalize_printed_latin,
+    normalize_search_words,
+    shorten_name,
 )
 from app.domain.receipts.receipt import Receipt, validate_confirmation, validate_draft
 from app.domain.receipts.search import find, search_words, suggestion, total_usd
@@ -134,7 +138,8 @@ class ReceiptService:
         try:
             extracted = rounded_for_storage(extracted)
             with self._uow(user_id) as work:
-                names = [clean_extracted_name(line.normalized_name) for line in extracted.lines]
+                names = [shorten_name(clean_extracted_name(line.normalized_name)) for line in extracted.lines]
+                names += [normalize_kind(line.kind) for line in extracted.lines]  # category memory by kind too
                 keys = [name_key(name) for name in names if name]
                 lines = to_draft_lines(
                     extracted,
@@ -295,6 +300,9 @@ class ReceiptService:
                 description=line.description.strip(),
                 normalized_name=normalize_product_name(line.normalized_name),  # kept as typed, only tidied
                 brand=normalize_brand(line.brand),
+                kind=normalize_kind(line.kind),
+                search_words=normalize_search_words(line.search_words),
+                printed_latin=normalize_printed_latin(line.printed_latin, line.description),
             )
             for line in request.lines
         ]
