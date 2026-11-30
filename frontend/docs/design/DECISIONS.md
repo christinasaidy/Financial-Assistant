@@ -862,7 +862,7 @@ considered, so the reasoning can be explained later.
 - **Consequences:** The backend flags such a receipt `not_a_receipt`; the reason is kept in its
   `raw_extraction` (no migration).
 
-## D057: A receipt's photo can be seen, and the total gets its own line
+## D064: A receipt's photo can be seen, and the total gets its own line
 
 - **Status:** Accepted, 2026-11-30. Christina wanted to see the actual receipt without replacing anything. She
   compared mockups: on the receipt page a thumbnail beside the shop (A), a Photo row at the end of the sheet (B),

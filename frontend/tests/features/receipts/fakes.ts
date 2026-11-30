@@ -28,6 +28,7 @@ export function receipt(id: number, shopName: string, receiptDate: string, total
     categoryId,
     lbpPerUsd: currency === 'LBP' ? '89500.00' : null,
     createdAt: `${receiptDate}T16:42:00Z`,
+    hasPhoto: false,
     lines,
     flags: [],
     ...extra,
@@ -48,7 +49,7 @@ export const spinneys = receipt(31, 'Spinneys Achrafieh', '2026-11-18', '38.40',
   line('TOMATOES 1.5KG', '2.85', { id: 3, normalizedName: 'tomatoes', sizeAmount: '1.5', sizeUnit: 'kg' }),
   line('OLIVE OIL 1L', '14.50', { id: 4, normalizedName: 'olive oil', sizeAmount: '1', sizeUnit: 'L' }),
   line('EGGS X12', '3.95', { id: 5, normalizedName: 'eggs', quantity: '12' }),
-]);
+], { hasPhoto: true });
 export const zaatar = receipt(30, 'Zaatar w Zeit', '2026-11-17', '450000.00', 'LBP', 2, [line('Manakish', '300000'), line('Ayran', '150000')]);
 export const barbar = receipt(40, 'Barbar Hamra', '2026-11-25', '620000.00', 'LBP', 2, [line('Shawarma', '620000')]);
 export const bolt = receipt(41, 'Bolt', '2026-11-24', '4.50', 'USD', 3);
@@ -121,6 +122,10 @@ export class FakeReceiptsRepository implements ReceiptsRepository {
     const updated = { ...found, categoryId: payload.categoryId, lines: payload.lines };
     this.byId.set(id, updated);
     return structuredClone(updated);
+  }
+
+  photo(id: number) {
+    return { uri: `http://192.168.1.23:8000/receipts/${id}/photo`, headers: { Authorization: 'Bearer jwt' } };
   }
 
   private record(call: string) {

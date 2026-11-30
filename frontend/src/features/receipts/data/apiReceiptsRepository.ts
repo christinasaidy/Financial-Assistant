@@ -1,7 +1,17 @@
 import { ApiError, NetworkError, type HttpClient } from '@/shared/api/httpClient';
 
 import type { ReceiptsRepository, SearchPage } from '../application/interfaces';
-import { ReceiptsError, type BudgetLine, type Category, type ConfirmPayload, type Currency, type Receipt, type ReceiptLine, type ReceiptSummary } from '../domain';
+import {
+  ReceiptsError,
+  type BudgetLine,
+  type Category,
+  type ConfirmPayload,
+  type Currency,
+  type PhotoSource,
+  type Receipt,
+  type ReceiptLine,
+  type ReceiptSummary,
+} from '../domain';
 
 /** The backend's shapes (backend/app/api/receipts/schemas.py), snake_case; decimals as strings. */
 export type ReceiptSummaryDto = {
@@ -14,6 +24,8 @@ export type ReceiptSummaryDto = {
   primary_category_id: number | null;
   lbp_per_usd: string | null;
   has_file: boolean;
+  /** Missing from an older backend: no photo then. */
+  has_photo?: boolean;
   created_at: string;
 };
 
@@ -59,6 +71,7 @@ export function toSummary(dto: ReceiptSummaryDto): ReceiptSummary {
     categoryId: dto.primary_category_id,
     lbpPerUsd: dto.lbp_per_usd === null ? null : decimal(dto.lbp_per_usd),
     createdAt: dto.created_at,
+    hasPhoto: dto.has_photo === true,
   };
 }
 
@@ -126,7 +139,8 @@ export function toReceiptsError(error: unknown): ReceiptsError {
 
 /**
  * ReceiptsRepository against the Fatourati backend: GET /receipts(/{id}), GET /categories,
- * GET /receipts/search, GET /spending/summary, GET /budgets and POST /receipts/{id}/confirm.
+ * GET /receipts/search, GET /spending/summary, GET /budgets and POST /receipts/{id}/confirm; the photo's address
+ * is GET /receipts/{id}/photo.
  */
 export class ApiReceiptsRepository implements ReceiptsRepository {
   private readonly http: HttpClient;
@@ -179,6 +193,10 @@ export class ApiReceiptsRepository implements ReceiptsRepository {
 
   confirm(id: number, payload: ConfirmPayload): Promise<Receipt> {
     return this.call(async () => toReceipt(await this.http.request<ReceiptDto>(`/receipts/${id}/confirm`, { method: 'POST', body: toConfirmBody(payload) })));
+  }
+
+  photo(id: number): PhotoSource {
+    return this.http.source(`/receipts/${id}/photo`);
   }
 
   private async call<T>(run: () => Promise<T>): Promise<T> {

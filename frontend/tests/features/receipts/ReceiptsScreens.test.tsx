@@ -7,6 +7,7 @@ import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/te
 import { Share } from 'react-native';
 
 import { ReceiptsService } from '@/features/receipts/application/receiptsService';
+import { ReceiptPhotoScreen } from '@/features/receipts/ui/ReceiptPhotoScreen';
 import { ReceiptScreen } from '@/features/receipts/ui/ReceiptScreen';
 import { ChangeCategoryScreen, SplitItemsScreen } from '@/features/receipts/ui/ReceiptSheets';
 import { ReceiptsScreen } from '@/features/receipts/ui/ReceiptsScreen';
@@ -23,6 +24,7 @@ async function renderReceipts(repository = new FakeReceiptsRepository(), initial
     {
       index: () => <ReceiptsScreen service={service} today={today} />,
       'receipt/[id]': () => <ReceiptScreen service={service} />,
+      'receipt-photo': () => <ReceiptPhotoScreen service={service} />,
       'receipt-category': () => <ChangeCategoryScreen service={service} />,
       'receipt-split': () => <SplitItemsScreen service={service} />,
     },
@@ -196,6 +198,46 @@ describe('a receipt’s page (screen 05)', () => {
     repository.offline = false;
     await fireEvent.press(screen.getByRole('link', { name: 'Try again' }));
     await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
+  });
+});
+
+describe('a receipt’s photo (D064)', () => {
+  it('puts the photo beside the shop and the total on its own line, and opens the photo full screen', async () => {
+    const { router } = await renderReceipts(new FakeReceiptsRepository(), '/receipt/31');
+    await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
+    expect(screen.getByTestId('receipt-shop').props.numberOfLines).toBe(2);
+    expect(screen.queryByTestId('receipt-total-approx')).toBeNull(); // dollars: no ≈ line
+
+    await fireEvent.press(screen.getByRole('button', { name: 'See the photo of this receipt' }));
+    await waitFor(() => expect(screen.getByTestId('receipt-photo')).toBeTruthy());
+    expect(router.getPathname()).toBe('/receipt-photo');
+    expect(router.getSearchParams()).toMatchObject({ id: '31', shop: 'Spinneys Achrafieh' });
+    expect(screen.getByRole('header', { name: 'Spinneys Achrafieh' })).toBeTruthy();
+    expect(screen.getByText(/^18 Nov 2026 · /)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Close the photo' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/receipt/31'));
+  });
+
+  it('leaves the thumbnail out for a receipt with no photo, and shows ≈ dollars under pounds', async () => {
+    await renderReceipts(new FakeReceiptsRepository(), '/receipt/30');
+    await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
+    expect(screen.queryByTestId('receipt-photo-thumb')).toBeNull();
+    expect(screen.getByTestId('receipt-total').props.children).toBe('450,000 LBP');
+    expect(screen.getByTestId('receipt-total-approx').props.children).toBe('≈ $5.03');
+  });
+
+  it('says when the photo cannot load, and loads it again on Try again', async () => {
+    await renderReceipts(new FakeReceiptsRepository(), '/receipt-photo?id=31&shop=Spinneys');
+    await waitFor(() => expect(screen.getByTestId('photo-view')).toBeTruthy());
+    await fireEvent(screen.getByTestId('photo-view'), 'layout', { nativeEvent: { layout: { width: 360, height: 640 } } });
+    await waitFor(() => expect(screen.getByTestId('photo-view-image')).toBeTruthy());
+    expect(screen.getByTestId('photo-view-image').props.source).toMatchObject({ uri: 'http://192.168.1.23:8000/receipts/31/photo', headers: { Authorization: 'Bearer jwt' } });
+    await fireEvent(screen.getByTestId('photo-view-image'), 'error');
+    await waitFor(() => expect(screen.getByText('The photo could not be loaded.')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('photo-view-retry'));
+    expect(screen.queryByText('The photo could not be loaded.')).toBeNull();
+    expect(screen.getByLabelText('Loading the photo')).toBeTruthy();
   });
 });
 

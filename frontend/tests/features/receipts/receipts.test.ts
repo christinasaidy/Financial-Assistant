@@ -11,11 +11,11 @@ import {
   withItemCategories,
   type ListedReceipt,
 } from '@/features/receipts/domain';
-import { listApprox, listSubline, matchLines, receiptWhen, searchTotal, totalOrShown } from '@/features/receipts/ui/receiptsText';
+import { listApprox, listSubline, matchLines, photoWhen, receiptApprox, receiptWhen, searchTotal, totalOrShown } from '@/features/receipts/ui/receiptsText';
 import { createHttpClient } from '@/shared/api/httpClient';
 
 import { fetchMock } from '../../fetchMock';
-import { FakeReceiptsRepository, line, spinneys } from './fakes';
+import { FakeReceiptsRepository, line, spinneys, zaatar } from './fakes';
 
 const NOV_26 = new Date(2026, 10, 26, 10);
 
@@ -227,5 +227,34 @@ describe('ApiReceiptsRepository', () => {
     const saved = await new ApiReceiptsRepository(http).confirm(31, withCategory(spinneys, 2));
     expect(requests[0]).toMatchObject({ url: 'http://192.168.1.23:8000/receipts/31/confirm', method: 'POST' });
     expect(saved.categoryId).toBe(2);
+    expect(saved.hasPhoto).toBe(false); // an older backend without has_photo: no photo
+  });
+
+  it('reads has_photo and gives the photo’s address with the session’s token (D064)', async () => {
+    const { fetchFn } = fetchMock({
+      status: 200,
+      body: [
+        { id: 31, status: 'confirmed', vendor_name: 'Spinneys', receipt_date: '2026-11-18', currency: 'USD', total: '38.40', primary_category_id: 1, lbp_per_usd: null, has_file: true, has_photo: true, created_at: '2026-11-18T16:42:00Z' },
+      ],
+    });
+    let token: string | null = 'jwt';
+    const http = createHttpClient({ baseUrl: 'http://192.168.1.23:8000/', getToken: () => token, onUnauthorized: jest.fn(), fetchFn });
+    const repository = new ApiReceiptsRepository(http);
+    expect((await repository.receipts())[0]?.hasPhoto).toBe(true);
+    expect(repository.photo(31)).toEqual({ uri: 'http://192.168.1.23:8000/receipts/31/photo', headers: { Authorization: 'Bearer jwt' } });
+    token = null;
+    expect(repository.photo(31).headers).toEqual({});
+  });
+});
+
+describe('the receipt page’s header and photo (D064)', () => {
+  it('shows ≈ dollars under a pound total only', () => {
+    expect(receiptApprox(zaatar)).toBe('≈ $5.03');
+    expect(receiptApprox(spinneys)).toBeNull();
+    expect(receiptApprox({ ...zaatar, lbpPerUsd: null })).toBeNull();
+  });
+
+  it('dates the photo viewer with the year', () => {
+    expect(photoWhen(spinneys)).toMatch(/^18 Nov 2026 · \d{1,2}:\d{2}$/);
   });
 });

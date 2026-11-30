@@ -64,6 +64,7 @@ export function createContainer(): Container {
     confirm: (id, payload) => receiptsRepository.confirm(id, payload),
     budgets: (month) => receiptsRepository.budgets(month),
     monthTotal: (month) => receiptsRepository.monthTotal(month),
+    photo: (id) => receiptsRepository.photo(id),
   });
 
   return { auth, home, budgets, assistant, receipts, scan };

@@ -1,7 +1,7 @@
 import { invoiceNumber } from '@/features/home/domain/rules';
 import { toApiMonth } from '@/shared/format/dates';
 
-import { categoryName } from '@/features/receipts/domain';
+import { categoryName, type PhotoSource } from '@/features/receipts/domain';
 
 import { filedNumbers, FLAGS, payloadFrom, readingState, type Category, type Draft, type Filed, type Photo, type Receipt } from '../domain';
 import type { ScanRepository } from './interfaces';
@@ -82,6 +82,11 @@ export class ScanService {
     const month = receipt.receiptDate ? firstOfMonth(receipt.receiptDate) : today;
     const lbpPerUsd = receipt.lbpPerUsd ?? (await this.repository.monthTotal(toApiMonth(today))).lbpPerUsd;
     return { receipt, categories, invoiceNumber: invoiceNumber(month, all), lbpPerUsd };
+  }
+
+  /** Where the scanned photo loads from, to check the reader's lines against it on Review. */
+  photo(id: number): PhotoSource {
+    return this.repository.photo(id);
   }
 
   /** Deletes a scanned receipt that was not saved; a failure here is not worth an error on screen. */

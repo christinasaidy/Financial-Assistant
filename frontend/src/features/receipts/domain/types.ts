@@ -34,7 +34,12 @@ export type ReceiptSummary = {
   lbpPerUsd: string | null;
   /** When it was added (a date-time). */
   createdAt: string;
+  /** It was scanned from a photo the app can show (not typed in by hand, not a PDF). */
+  hasPhoto: boolean;
 };
+
+/** Where a receipt's photo loads from: an address and the headers to send with it. */
+export type PhotoSource = { uri: string; headers: Record<string, string> };
 
 /** A receipt with its items (GET /receipts/{id}). */
 export type Receipt = ReceiptSummary & { lines: ReceiptLine[]; flags: string[] };

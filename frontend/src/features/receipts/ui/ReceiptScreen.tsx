@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { useMemo } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatMoney } from '@/shared/format/money';
@@ -7,15 +8,15 @@ import { colors, radius, touchTarget } from '@/shared/theme';
 import { AppText, Button, DashedLine, DoubleRule, LineIcon, PaperSheet, TextLink } from '@/shared/ui';
 
 import type { ReceiptsService } from '../application/receiptsService';
-import { categoryName, itemName, quantityLabel, type ReceiptPage } from '../domain';
-import { budgetAfter, errorSentence, lineAmount, receiptLabel, receiptWhen, shareText, totalLabel } from './receiptsText';
+import { categoryName, itemName, quantityLabel, type PhotoSource, type ReceiptPage } from '../domain';
+import { budgetAfter, errorSentence, lineAmount, photoWhen, receiptApprox, receiptLabel, receiptWhen, shareText, totalLabel } from './receiptsText';
 import { useReceiptPage, useReceiptsService } from './useReceipts';
 
 type Props = { service?: ReceiptsService };
 
 /**
  * A receipt's page (design/screens/05-receipt-detail.png): Back, RECEIPT, share; the creased receipt with its
- * category and date, the shop and total, the ruled ITEM / QTY / AMOUNT table, the total, and how the
+ * category and date, the photo's thumbnail beside the shop and the total under them (D064), the ruled ITEM / QTY / AMOUNT table, the total, and how the
  * category's budget stands after it; Change category and Split items at the bottom.
  */
 export function ReceiptScreen({ service }: Props) {
@@ -26,6 +27,8 @@ export function ReceiptScreen({ service }: Props) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const loaded = page.state.status === 'loaded' ? page.state.data : null;
+  const hasPhoto = loaded?.receipt.hasPhoto === true;
+  const photo = useMemo(() => (hasPhoto ? receipts.photo(id) : null), [hasPhoto, receipts, id]);
 
   const share = () => {
     if (!loaded) return;
@@ -58,7 +61,16 @@ export function ReceiptScreen({ service }: Props) {
       {loaded ? (
         <>
           <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
-            <ReceiptSheet page={loaded} />
+            <ReceiptSheet
+              page={loaded}
+              photo={photo}
+              onPhoto={() =>
+                router.navigate({
+                  pathname: '/receipt-photo',
+                  params: { id: String(id), shop: loaded.receipt.shopName ?? 'Receipt', when: photoWhen(loaded.receipt) },
+                })
+              }
+            />
           </ScrollView>
           <View style={styles.buttons}>
             <View style={styles.half}>
@@ -74,10 +86,18 @@ export function ReceiptScreen({ service }: Props) {
   );
 }
 
-function ReceiptSheet({ page }: { page: ReceiptPage }) {
+type SheetProps = {
+  page: ReceiptPage;
+  /** The photo's address, for a receipt that has one; the thumbnail is left out otherwise (D064). */
+  photo: PhotoSource | null;
+  onPhoto: () => void;
+};
+
+function ReceiptSheet({ page, photo, onPhoto }: SheetProps) {
   const { receipt, categories, budget } = page;
   const category = categoryName(categories, receipt.categoryId);
   const after = budget ? budgetAfter(budget) : null;
+  const approx = receiptApprox(receipt);
   return (
     <PaperSheet on="bg" outerStyle={styles.sheetPlace} style={styles.sheet} testID="receipt-sheet">
       <View style={styles.between}>
@@ -86,16 +106,30 @@ function ReceiptSheet({ page }: { page: ReceiptPage }) {
         </AppText>
         <AppText cap>{receiptWhen(receipt)}</AppText>
       </View>
+      {/* A1 (D064): the photo and the shop share a line; the total has its own line under them, so a long name
+          or a pound total never squeezes the other. The name wraps to two lines at most. */}
       <View style={styles.head}>
-        <AppText weight={600} size={24} tracking={-0.02} style={styles.shop}>
+        {photo ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="See the photo of this receipt" onPress={onPhoto} style={styles.thumb} testID="receipt-photo-thumb">
+            <Image source={{ uri: photo.uri, headers: photo.headers }} resizeMode="cover" style={styles.thumbImage} accessibilityIgnoresInvertColors />
+          </Pressable>
+        ) : null}
+        <AppText weight={600} size={24} tracking={-0.02} numberOfLines={2} style={styles.shop} testID="receipt-shop">
           {receipt.shopName ?? 'Receipt'}
         </AppText>
-        {receipt.total && receipt.currency ? (
-          <AppText font="mono" weight={500} size={34} tracking={-0.03} style={styles.amount} testID="receipt-total">
+      </View>
+      {receipt.total && receipt.currency ? (
+        <View style={styles.totalBlock}>
+          <AppText font="mono" weight={500} size={34} tracking={-0.03} numberOfLines={1} adjustsFontSizeToFit style={styles.amount} testID="receipt-total">
             {formatMoney(receipt.total, receipt.currency)}
           </AppText>
-        ) : null}
-      </View>
+          {approx ? (
+            <AppText font="mono" size={12} color="inkSoft" style={styles.approx} testID="receipt-total-approx">
+              {approx}
+            </AppText>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={styles.table}>
         <View style={[styles.tr, styles.headRow]}>
@@ -183,9 +217,13 @@ const styles = StyleSheet.create({
   sheet: { paddingTop: 18, paddingHorizontal: 18, paddingBottom: 24 },
   between: { flexDirection: 'row', justifyContent: 'space-between' },
   baseline: { alignItems: 'baseline' },
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, marginTop: 14 },
-  shop: { flexShrink: 1, lineHeight: 26.5 },
-  amount: { lineHeight: 36 },
+  head: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginTop: 14 },
+  thumb: { width: 44, height: 58, borderWidth: 1, borderColor: colors.ruleSoft, backgroundColor: colors.cameraFrame, overflow: 'hidden' },
+  thumbImage: { width: '100%', height: '100%' },
+  shop: { flex: 1, lineHeight: 26.5 },
+  totalBlock: { alignItems: 'flex-end', marginTop: 12 },
+  amount: { lineHeight: 36, textAlign: 'right' },
+  approx: { marginTop: 4 },
   table: { marginTop: 16, borderTopWidth: 1, borderTopColor: colors.ink },
   tr: { flexDirection: 'row' },
   headRow: { minHeight: 28 },
@@ -193,7 +231,7 @@ const styles = StyleSheet.create({
   itemCell: { flex: 1, minWidth: 0, justifyContent: 'center', paddingVertical: 4, paddingRight: 10 },
   numberCell: { justifyContent: 'center', alignItems: 'flex-end', borderLeftWidth: 1, borderLeftColor: colors.ruleSoft, paddingRight: 2 },
   qty: { width: 62 },
-  amountCol: { width: 70 },
+  amountCol: { width: 86 }, // fits a pound amount such as "1,800,000" on one line (D064)
   double: { marginTop: 2 },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 9 },
   budget: { marginTop: 14 },

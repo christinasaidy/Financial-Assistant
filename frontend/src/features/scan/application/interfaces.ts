@@ -1,4 +1,4 @@
-import type { ReceiptSummary } from '@/features/receipts/domain';
+import type { PhotoSource, ReceiptSummary } from '@/features/receipts/domain';
 
 import type { BudgetLine, Category, ConfirmPayload, Photo, Receipt } from '../domain';
 
@@ -22,4 +22,6 @@ export interface ScanRepository {
   confirm(id: number, payload: ConfirmPayload): Promise<Receipt>;
   budgets(month: string): Promise<Map<number, BudgetLine>>;
   monthTotal(month: string): Promise<{ total: string; lbpPerUsd: string }>;
+  /** Where the uploaded photo loads from, for Review's Photo switch. */
+  photo(id: number): PhotoSource;
 }
