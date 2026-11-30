@@ -5,7 +5,7 @@
 import { formatTime, monthName, parseApiDate, shortMonthName } from '@/shared/format/dates';
 import { formatApproxUsd, formatCell, formatLimitCell, formatMoney, formatUsd } from '@/shared/format/money';
 
-import type { BudgetLine, ListedReceipt, Receipt, ReceiptsError } from '../domain';
+import { itemName, type BudgetLine, type FoundReceipt, type ListedReceipt, type Receipt, type ReceiptsError } from '../domain';
 
 /** "November 2026". */
 export function monthTitle(month: Date): string {
@@ -16,6 +16,20 @@ export function monthTitle(month: Date): string {
 export function totalOrShown(total: string, shown: number | null): string {
   if (shown === null) return `Total ${formatUsd(total)}`;
   return shown === 1 ? '1 receipt shown' : `${shown} receipts shown`;
+}
+
+/** Above the search results (D054): "3 receipts · $18.60", the matching items or receipts added up. */
+export function searchTotal(count: number, spentUsd: string): string {
+  return `${count === 1 ? '1 receipt' : `${count} receipts`} · ${formatUsd(spentUsd)}`;
+}
+
+/** The items a search matched, under the receipt's row: "Labneh · 6.20", at most two, then "+ 3 more items". */
+export const MATCHES_SHOWN = 2;
+
+export function matchLines(found: Pick<FoundReceipt, 'matchedLines' | 'currency'>): string[] {
+  const shown = found.matchedLines.slice(0, MATCHES_SHOWN).map((line) => `${itemName(line)} · ${formatCell(line.lineTotal, found.currency)}`);
+  const more = found.matchedLines.length - MATCHES_SHOWN;
+  return more > 0 ? [...shown, more === 1 ? '+ 1 more item' : `+ ${more} more items`] : shown;
 }
 
 /** The date block: "18" over "Nov". */
@@ -38,6 +52,17 @@ export function listAmount(receipt: Pick<ListedReceipt, 'total' | 'currency'>): 
 /** "≈ $5.03" under a pound amount, at the receipt's rate. */
 export function listApprox(receipt: Pick<ListedReceipt, 'total' | 'currency' | 'lbpPerUsd'>): string | null {
   return receipt.currency === 'LBP' ? formatApproxUsd(receipt.total, receipt.lbpPerUsd) : null;
+}
+
+/** "≈ $13.97" under a pound total on the receipt's page (D064), at its saved rate; nothing for dollars. */
+export function receiptApprox(receipt: Pick<Receipt, 'total' | 'currency' | 'lbpPerUsd'>): string | null {
+  return receipt.currency === 'LBP' && receipt.total && receipt.lbpPerUsd ? formatApproxUsd(receipt.total, receipt.lbpPerUsd) : null;
+}
+
+/** The photo viewer's second line: "18 Nov 2026 · 18:42". */
+export function photoWhen(receipt: Receipt): string {
+  const day = receipt.receiptDate ? parseApiDate(receipt.receiptDate) : new Date(receipt.createdAt);
+  return `${day.getDate()} ${shortMonthName(day)} ${day.getFullYear()} · ${formatTime(receipt.createdAt)}`;
 }
 
 /** The receipt page's corner (screen 05): "18 Nov · 18:42", the printed date and the time it was added. */

@@ -33,7 +33,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Protocol
 
-from app.application.auth.dtos import RegisterRequest
+from app.application.auth.interfaces import VerifiedIdentity
 from app.domain.assistant.prompt import Gender
 from app.application.receipts.dtos import ConfirmReceiptRequest
 from app.domain.receipts.receipt import ReceiptLine
@@ -489,8 +489,8 @@ def seed_user(services: Services, user: SyntheticUser) -> int:
     """Create the user, their private categories and their receipts; returns the new user's id. Remove the user
     with `remove_user` afterwards."""
     email = f"dataset-{user.number:02d}-{uuid.uuid4()}@{EMAIL_DOMAIN}"
-    password = f"{uuid.uuid4()}{uuid.uuid4()}"
-    user_id = services.auth.register(RegisterRequest(email, password, "Dataset", "prefer_not_to_say")).id
+    identity = VerifiedIdentity(str(uuid.uuid4()), "research", email, "Dataset", None, "prefer_not_to_say")
+    user_id = services.auth.provision(identity)
     for name in user.private_categories:
         services.categories.create(user_id, name)
     ids = {category.name: category.id for category in services.categories.list_all(user_id)}

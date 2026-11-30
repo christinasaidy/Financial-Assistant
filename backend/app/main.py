@@ -20,6 +20,7 @@ from app.application.assistant.standard_tools import StandardTools
 from app.application.assistant.standard_workflow import StandardLimits, StandardWorkflow
 from app.domain.assistant.usage import Pricing, StandardQuota
 from app.application.auth.auth_service import AuthService
+from app.application.auth.interfaces import TokenVerifier
 from app.application.budgets.budget_service import BudgetService
 from app.application.budgets.budget_status import BudgetStatusCalculator
 from app.application.categories.category_service import CategoryService
@@ -41,9 +42,9 @@ from app.infrastructure.language_model.openai_compatible_assistant_model import 
     not_as_trained,
 )
 from app.infrastructure.language_model.unavailable_assistant_model import UnavailableAssistantModel
-from app.infrastructure.security.password_hasher import Argon2PasswordHasher
+from app.infrastructure.security.entra_token_verifier import EntraTokenVerifier
+from app.infrastructure.security.graph_sign_in_accounts import GraphSignInAccounts
 from app.infrastructure.skills.arabizi_pack import ArabiziPackUnavailable, load_arabizi_pack
-from app.infrastructure.security.token_service import JwtTokenService
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
@@ -59,15 +60,27 @@ def build_container(
     assistant_model: AssistantModel | None = None,
     standard_assistant: StandardAssistant | None = None,
     standard_model: StandardChatModel | None = None,
+    token_verifier: TokenVerifier | None = None,
 ) -> Container:
-    """Wire the real implementations. Tests pass their own extractor, storage, language models and today's date:
+    """Wire the real implementations. Tests pass their own extractor, storage, language models, token verifier and today's date:
     `standard_assistant` replaces the whole Standard workflow, `standard_model` only its model (the real workflow
     and tools then run around it).
 
     The two assistant modes are wired independently: a missing Beta model or a missing Standard key leaves only
     that mode unavailable, and the rest of the app works either way."""
-    if not settings.jwt_secret:
-        raise RuntimeError("JWT_SECRET is not set (see backend/.env.example)")
+    if token_verifier is None:
+        entra = (
+            settings.entra_tenant_id,
+            settings.entra_api_client_id,
+            settings.entra_app_client_id,
+            settings.entra_authority,
+        )
+        if not all(entra):
+            raise RuntimeError(
+                "ENTRA_TENANT_ID, ENTRA_API_CLIENT_ID, ENTRA_APP_CLIENT_ID and ENTRA_AUTHORITY must be set "
+                "(see backend/.env.example)"
+            )
+        token_verifier = EntraTokenVerifier(*entra)
 
     engine = create_db_engine(settings.database_url)
     uow = SqlUnitOfWorkFactory(engine)
@@ -153,13 +166,19 @@ def build_container(
                                               skills=(PRICE_COMPARISONS, BUDGETS, pack.skill),
                                               arabizi_words=pack.words, pricing=_pricing(settings))  # fmt: skip
 
+    sign_ins = None
+    tenant, client, secret = (settings.entra_tenant_id, settings.entra_deletion_client_id,
+                              settings.entra_deletion_client_secret)  # fmt: skip
+    if tenant and client and secret:
+        sign_ins = GraphSignInAccounts(tenant, client, secret)
+        closers.append(sign_ins.close)
+    else:
+        missing = [name for name, value in (("ENTRA_TENANT_ID", tenant), ("ENTRA_DELETION_CLIENT_ID", client),
+                                            ("ENTRA_DELETION_CLIENT_SECRET", secret)) if not value]  # fmt: skip
+        logger.warning("%s not set: deleting an account keeps the person's Microsoft sign-in", " and ".join(missing))
+
     return Container(
-        auth=AuthService(
-            users=SqlUserRepository(engine),
-            hasher=Argon2PasswordHasher(),
-            tokens=JwtTokenService(settings.jwt_secret, settings.jwt_expire_minutes),
-            files=storage,
-        ),
+        auth=AuthService(users=SqlUserRepository(engine), tokens=token_verifier, files=storage, sign_ins=sign_ins),
         receipts=receipts,
         categories=CategoryService(uow),
         spending=spending,

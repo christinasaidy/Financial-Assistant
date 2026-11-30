@@ -5,7 +5,6 @@ guard, answering rules and read-only runner, so the evaluation scores exactly th
 model, the date and the receipt reader differ.
 """
 
-import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -15,19 +14,19 @@ import app
 from app.application.assistant.assistant_service import AssistantService
 from app.application.assistant.interfaces import AssistantModel
 from app.application.auth.auth_service import AuthService
+from app.application.auth.interfaces import VerifiedIdentity
 from app.application.budgets.budget_status import BudgetStatusCalculator
 from app.application.categories.category_service import CategoryService
 from app.application.notifications.budget_alerts import BudgetAlerts
 from app.application.receipts.receipt_service import ReceiptService
 from app.domain.receipts.errors import ExtractionFailed
 from app.domain.receipts.extraction import ExtractedReceipt
+from app.domain.users.errors import InvalidToken
 from app.infrastructure.config import Settings
 from app.infrastructure.database.connection import create_db_engine
 from app.infrastructure.database.readonly_query_runner import SqlReadOnlyQueryRunner
 from app.infrastructure.database.unit_of_work import SqlUnitOfWorkFactory
 from app.infrastructure.database.user_repository import SqlUserRepository
-from app.infrastructure.security.password_hasher import Argon2PasswordHasher
-from app.infrastructure.security.token_service import JwtTokenService
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
@@ -53,6 +52,13 @@ class SeedReceiptReader:
         if self.next is None:
             raise ExtractionFailed("No receipt was prepared")
         return self.next
+
+
+class NoTokens:
+    """The evaluation calls the services directly, so it has no tokens to accept."""
+
+    def verify(self, token: str) -> VerifiedIdentity:
+        raise InvalidToken
 
 
 @dataclass(frozen=True)
@@ -84,9 +90,8 @@ def build_evaluation(settings: Settings, model: AssistantModel, today: date, sto
         ),  # fmt: skip
         receipts=ReceiptService(uow, storage, reader, settings.default_lbp_per_usd, alerts, on_day),
         categories=CategoryService(uow),
-        # Only `register` and `delete_account` are used; no token is ever issued, so a throwaway signing key is enough.
-        auth=AuthService(SqlUserRepository(engine), Argon2PasswordHasher(), JwtTokenService(secrets.token_urlsafe(48)),
-                         storage),  # fmt: skip
+        # Only `provision` and `delete_account` are used; no request ever arrives, so no token is checked.
+        auth=AuthService(SqlUserRepository(engine), NoTokens(), storage),
         reader=reader,
         settings=settings,
     )

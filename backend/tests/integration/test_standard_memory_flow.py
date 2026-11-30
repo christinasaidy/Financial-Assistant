@@ -19,6 +19,7 @@ from app.infrastructure.config import Settings
 from app.infrastructure.skills import arabizi_pack
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.integration.conftest import forget_usage_by_email
 from tests.fakes import FakeAssistantModel, FakeReceiptExtractor, ScriptedChatModel, calls, says
 
@@ -28,8 +29,6 @@ TODAY = date(2026, 11, 23)
 @pytest.fixture
 def settings(engine):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
     if not settings.readonly_database_url:
         pytest.skip("READONLY_DATABASE_URL is not set (the ai_readonly role's connection)")
     return settings
@@ -53,10 +52,7 @@ def sign_in(engine):
     def _sign_in(client, gender="prefer_not_to_say") -> tuple[dict[str, str], int]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        body = {"email": email, "password": "correct-horse"}
-        response = client.post("/auth/register", json=body | {"first_name": "Sam", "gender": gender})
-        assert response.status_code == 201, response.text
-        result = client.post("/auth/login", json=body).json()
+        result = sign_up(client, email, gender=gender)
         return {"Authorization": f"Bearer {result['access_token']}"}, result["user"]["id"]
 
     yield _sign_in

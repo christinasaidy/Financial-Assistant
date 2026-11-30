@@ -32,6 +32,7 @@ from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.fakes import FakeAssistantModel, FakeReceiptExtractor
 from tests.integration.conftest import forget_usage_by_email
 
@@ -68,8 +69,6 @@ E2_ANSWER = "Last month you spent $13.50 and 1,450,000 LBP on Groceries, about $
 @pytest.fixture
 def settings(engine):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
     if not settings.readonly_database_url:
         if __import__("os").environ.get("CI"):
             raise RuntimeError("READONLY_DATABASE_URL must be set in CI")
@@ -105,9 +104,7 @@ def sign_in(client, engine):
     def _sign_in(gender: str = "male") -> tuple[dict[str, str], int]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        body = {"email": email, "password": "correct-horse"}
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": gender}).status_code == 201
-        result = client.post("/auth/login", json=body).json()
+        result = sign_up(client, email, gender=gender)
         return {"Authorization": f"Bearer {result['access_token']}"}, result["user"]["id"]
 
     yield _sign_in
@@ -613,10 +610,8 @@ def test_without_a_model_the_assistant_is_not_available(settings, tmp_path, sign
                                 today=lambda: TODAY, assistant_model=UnavailableAssistantModel())  # fmt: skip
     client = TestClient(create_app(container))
     email = f"{uuid.uuid4()}@test.local"
-    body = {"email": email, "password": "correct-horse"}
     try:
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
-        token = client.post("/auth/login", json=body).json()["access_token"]
+        token = sign_up(client, email)["access_token"]
         answer = ask(client, {"Authorization": f"Bearer {token}"}, "How much did I spend?")
         assert (answer["kind"], answer["content"]) == ("error", answers.NOT_AVAILABLE)
     finally:

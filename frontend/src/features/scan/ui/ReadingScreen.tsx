@@ -61,7 +61,7 @@ export function ReadingScreen({ service, rowMs = ROW_MS }: Props) {
         setFailure({
           sentence: scanErrorSentence(error),
           id: idRef.current,
-          unreadable: code === 'failed',
+          unreadable: code === 'failed' || code === 'not_receipt',
         });
       }
     })();

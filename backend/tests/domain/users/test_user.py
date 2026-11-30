@@ -1,55 +1,51 @@
 import pytest
 
-from app.domain.users.errors import InvalidEmail, InvalidFirstName, InvalidGender, WeakPassword
-from app.domain.users.user import Gender, normalize_email, normalize_first_name, parse_gender, validate_password
+from app.domain.users.user import Gender, UserProfile, profile_from_claims
 
 
-def test_email_is_trimmed_and_lowercased():
-    assert normalize_email("  Christina@Example.COM ") == "christina@example.com"
+def profile(email=None, given_name=None, family_name=None, gender=None) -> UserProfile:
+    return profile_from_claims(email, given_name, family_name, gender)
 
 
-@pytest.mark.parametrize("bad", ["", "no-at-sign", "a@b", "a b@c.com", "@c.com", "a@@c.com", "a@" + "b" * 260 + ".com"])
-def test_invalid_emails_are_rejected(bad):
-    with pytest.raises(InvalidEmail):
-        normalize_email(bad)
+def test_claims_are_tidied():
+    assert profile("  Sam@Example.COM ", "  Sam ", " El Haddad ", "male") == UserProfile(
+        "sam@example.com", "Sam", "El Haddad", Gender.MALE
+    )
 
 
-def test_password_length_limits():
-    validate_password("x" * 8)
-    validate_password("x" * 128)
-    with pytest.raises(WeakPassword):
-        validate_password("x" * 7)
-    with pytest.raises(WeakPassword):
-        validate_password("x" * 129)
+def test_missing_claims_stay_empty():
+    assert profile() == UserProfile(None, None, None, None)
 
 
-def test_first_name_is_trimmed_and_keeps_its_case():
-    assert normalize_first_name("  Christina ") == "Christina"
-    assert normalize_first_name("Jean-Marc") == "Jean-Marc"
-    assert normalize_first_name("\u0631\u064a\u0645\u0627") == "\u0631\u064a\u0645\u0627"  # Arabic is fine
+@pytest.mark.parametrize("bad", ["", "no-at-sign", "a b@c.com", "a@" + "b" * 260 + ".com"])
+def test_an_unusable_email_is_left_out(bad):
+    assert profile(email=bad).email is None
 
 
-def test_first_name_length_limits_count_after_trimming():
-    assert normalize_first_name("x") == "x"
-    assert normalize_first_name("x" * 50) == "x" * 50
-    assert normalize_first_name("  " + "x" * 50 + "  ") == "x" * 50
-    with pytest.raises(InvalidFirstName, match="at most 50"):
-        normalize_first_name("x" * 51)
+@pytest.mark.parametrize("bad", ["", "   ", "\x00"])
+def test_a_blank_name_is_left_out(bad):
+    assert profile(given_name=bad).first_name is None
+    assert profile(family_name=bad).surname is None
 
 
-@pytest.mark.parametrize("bad", ["", " ", "\t\n ", "Chris\x00tina"])
-def test_blank_or_unstorable_first_names_are_rejected(bad):
-    with pytest.raises(InvalidFirstName):
-        normalize_first_name(bad)
+def test_a_name_is_cut_to_what_the_database_holds():
+    assert profile(given_name="x" * 80).first_name == "x" * 50
+    assert profile(family_name="x" * 49 + " y").surname == "x" * 49
+    assert profile(given_name="Chris\x00tina").first_name == "Christina"
 
 
-def test_the_three_genders_are_accepted():
-    assert parse_gender("female") is Gender.FEMALE
-    assert parse_gender("male") is Gender.MALE
-    assert parse_gender("prefer_not_to_say") is Gender.PREFER_NOT_TO_SAY
-
-
-@pytest.mark.parametrize("bad", ["", "Female", "FEMALE", " female", "other", "f", "prefer not to say"])
-def test_any_other_gender_is_rejected(bad):
-    with pytest.raises(InvalidGender):
-        parse_gender(bad)
+@pytest.mark.parametrize(
+    "claim, expected",
+    [
+        ("female", Gender.FEMALE),
+        ("Male", Gender.MALE),
+        (" FEMALE ", Gender.FEMALE),
+        ("prefer_not_to_say", Gender.PREFER_NOT_TO_SAY),
+        ("Prefer not to say", Gender.PREFER_NOT_TO_SAY),
+        ("prefer-not-to-say", Gender.PREFER_NOT_TO_SAY),
+        ("other", None),
+        ("", None),
+    ],
+)
+def test_the_gender_claim(claim, expected):
+    assert profile(gender=claim).gender is expected

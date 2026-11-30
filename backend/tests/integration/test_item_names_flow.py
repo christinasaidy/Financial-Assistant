@@ -18,6 +18,7 @@ from app.infrastructure.database.connection import user_scoped_connection
 from app.infrastructure.database.receipt_repository import SqlReceiptRepository
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.fakes import FakeReceiptExtractor
 
 
@@ -29,8 +30,6 @@ def extractor():
 @pytest.fixture
 def container(engine, extractor, tmp_path):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
     return build_container(settings, extractor=extractor, storage=LocalFileStorage(tmp_path))
 
 
@@ -46,9 +45,7 @@ def sign_in(client, engine):
     def _sign_in() -> tuple[dict[str, str], int]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        body = {"email": email, "password": "correct-horse"}
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
-        result = client.post("/auth/login", json=body).json()
+        result = sign_up(client, email)
         return {"Authorization": f"Bearer {result['access_token']}"}, result["user"]["id"]
 
     yield _sign_in
@@ -91,7 +88,9 @@ def read_by_model(client, headers, extractor, *lines: ExtractedLine) -> dict:
 
 
 def line(name, category=None, brand=None) -> ExtractedLine:
-    return ExtractedLine(description=(name or "?").upper(), line_total=Decimal(1), normalized_name=name,
+    # A brand is kept only when it is printed (2026-11-30), so it is printed on the line too.
+    printed = " ".join(part.strip() for part in (brand, name or "?") if part).upper()
+    return ExtractedLine(description=printed, line_total=Decimal(1), normalized_name=name,
                          category=category, brand=brand)  # fmt: skip
 
 

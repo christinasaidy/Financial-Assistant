@@ -13,6 +13,7 @@ from app.domain.receipts.extraction import ExtractedLine, ExtractedReceipt
 from app.infrastructure.config import Settings
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.fakes import FakeReceiptExtractor
 
 SPINNEYS = ExtractedReceipt(
@@ -27,8 +28,6 @@ SPINNEYS = ExtractedReceipt(
 @pytest.fixture
 def client(engine, tmp_path):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
     container = build_container(settings, extractor=FakeReceiptExtractor(SPINNEYS), storage=LocalFileStorage(tmp_path))
     return TestClient(create_app(container))
 
@@ -36,9 +35,7 @@ def client(engine, tmp_path):
 @pytest.fixture
 def alice(client, engine):
     email = f"{uuid.uuid4()}@test.local"
-    body = {"email": email, "password": "correct-horse"}
-    assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
-    yield {"Authorization": "Bearer " + client.post("/auth/login", json=body).json()["access_token"]}
+    yield {"Authorization": "Bearer " + sign_up(client, email)["access_token"]}
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})
 

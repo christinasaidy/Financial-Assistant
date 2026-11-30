@@ -1,3 +1,5 @@
+import logging
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -15,10 +17,16 @@ from app.api.notifications import routes as notification_routes
 from app.api.receipts import routes as receipt_routes
 from app.api.spending import routes as spending_routes
 
+logger = logging.getLogger(__name__)
+
 
 def create_app(container: Container) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Microsoft sign-ins left waiting (Microsoft was unreachable, or the backend stopped before deleting them)
+        # are retried at start too, not only with the next account deletion. In a thread: starting never waits.
+        threading.Thread(target=_retry_sign_in_deletions, args=(container,), name="sign-in-deletions",
+                         daemon=True).start()  # fmt: skip
         yield
         for close in container.closers:
             close()
@@ -36,3 +44,10 @@ def create_app(container: Container) -> FastAPI:
     app.include_router(memory_routes.router)
     register_error_handlers(app)
     return app
+
+
+def _retry_sign_in_deletions(container: Container) -> None:
+    try:
+        container.auth.delete_waiting_sign_ins()
+    except Exception:  # the database not reachable yet, say: the next account deletion tries again
+        logger.exception("Could not retry the Microsoft sign-ins waiting to be deleted")

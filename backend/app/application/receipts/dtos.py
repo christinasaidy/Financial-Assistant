@@ -5,12 +5,19 @@ from decimal import Decimal
 
 from app.domain.receipts.flags import review_flags
 from app.domain.receipts.receipt import Receipt, ReceiptLine
+from app.domain.receipts.search import SearchHit
 
 
 @dataclass(frozen=True)
 class UploadReceiptRequest:
     content: bytes
     content_type: str | None
+
+
+@dataclass(frozen=True)
+class ReceiptPhoto:
+    content: bytes
+    content_type: str
 
 
 @dataclass(frozen=True)
@@ -23,6 +30,17 @@ class ConfirmReceiptRequest:
     lines: Sequence[ReceiptLine] = ()
     # LBP per USD for this receipt. None keeps the rate already saved, or uses today's default.
     lbp_per_usd: Decimal | None = None
+
+
+@dataclass(frozen=True)
+class ReceiptSearch:
+    """What a search found: the newest matches, how many there are in all and what they add up to."""
+
+    query: str
+    hits: Sequence[SearchHit]  # newest first, at most MAX_SEARCH_RESULTS
+    count: int  # every match, also those not shown
+    spent_usd: Decimal  # every match added up in dollars (see `search.total_usd`)
+    suggestion: str | None  # with no match: a similar name the user has, to offer
 
 
 @dataclass(frozen=True)

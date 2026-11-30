@@ -7,6 +7,7 @@ import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/te
 import { Share } from 'react-native';
 
 import { ReceiptsService } from '@/features/receipts/application/receiptsService';
+import { ReceiptPhotoScreen } from '@/features/receipts/ui/ReceiptPhotoScreen';
 import { ReceiptScreen } from '@/features/receipts/ui/ReceiptScreen';
 import { ChangeCategoryScreen, SplitItemsScreen } from '@/features/receipts/ui/ReceiptSheets';
 import { ReceiptsScreen } from '@/features/receipts/ui/ReceiptsScreen';
@@ -23,6 +24,7 @@ async function renderReceipts(repository = new FakeReceiptsRepository(), initial
     {
       index: () => <ReceiptsScreen service={service} today={today} />,
       'receipt/[id]': () => <ReceiptScreen service={service} />,
+      'receipt-photo': () => <ReceiptPhotoScreen service={service} />,
       'receipt-category': () => <ChangeCategoryScreen service={service} />,
       'receipt-split': () => <SplitItemsScreen service={service} />,
     },
@@ -59,15 +61,59 @@ describe('the Receipts tab (screen 13)', () => {
     expect(screen.getByText('Kiosk')).toBeTruthy();
   });
 
-  it('searches shops and categories', async () => {
-    await renderReceipts();
+  async function openSearch() {
+    const rendered = await renderReceipts();
     await waitFor(() => expect(screen.getByTestId('receipts-roll')).toBeTruthy());
     await fireEvent.press(screen.getByRole('button', { name: 'Search receipts' }));
-    await fireEvent.changeText(screen.getByLabelText('Search shops and categories'), 'spinn');
-    expect(screen.getByText('Spinneys Achrafieh')).toBeTruthy();
-    expect(screen.queryByText('Bolt')).toBeNull();
-    await fireEvent.changeText(screen.getByLabelText('Search shops and categories'), 'nothing here');
-    expect(screen.getByText('No receipts match “nothing here”.')).toBeTruthy();
+    return rendered;
+  }
+
+  const type = (text: string) => fireEvent.changeText(screen.getByLabelText('Search shops, items and categories'), text);
+
+  it('searches items in every month, showing what matched and what it adds up to (D054)', async () => {
+    const { repository } = await openSearch();
+    await type('labneh');
+    await waitFor(() => expect(screen.getByTestId('found-31')).toBeTruthy());
+    expect(screen.queryByTestId('receipts-roll')).toBeNull(); // the month is replaced by the results
+    expect(screen.getByText('Labneh · 6.20')).toBeTruthy();
+    expect(screen.getByTestId('search-total').props.children).toBe('1 receipt · $6.20');
+    expect(repository.calls).toContain('search labneh');
+
+    await type('medco'); // an October receipt, under its own month
+    await waitFor(() => expect(screen.getByText('Medco station')).toBeTruthy());
+    expect(screen.getByText('October 2026')).toBeTruthy();
+  });
+
+  it('sends one search once typing pauses, not one per letter', async () => {
+    const { repository } = await openSearch();
+    await type('l');
+    await type('la');
+    await type('lab');
+    await waitFor(() => expect(screen.getByTestId('found-31')).toBeTruthy());
+    expect(repository.calls.filter((call) => call.startsWith('search'))).toEqual(['search lab']);
+  });
+
+  it('offers a close name when nothing matches, and goes back to the month when cleared', async () => {
+    const { repository } = await openSearch();
+    repository.suggestions = { lebneh: 'labneh' };
+    await type('lebneh');
+    await waitFor(() => expect(screen.getByText('No receipts match “lebneh”.')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('search-suggestion'));
+    await waitFor(() => expect(screen.getByTestId('found-31')).toBeTruthy());
+    expect(screen.getByLabelText('Search shops, items and categories').props.value).toBe('labneh');
+
+    await type('');
+    await waitFor(() => expect(screen.getByTestId('receipts-roll')).toBeTruthy());
+  });
+
+  it('says when search cannot reach the server, with Try again', async () => {
+    const { repository } = await openSearch();
+    repository.offline = true;
+    await type('labneh');
+    await waitFor(() => expect(screen.getByText("Can't reach Fatourati. Check your connection and try again.")).toBeTruthy());
+    repository.offline = false;
+    await fireEvent.press(screen.getByRole('link', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByTestId('found-31')).toBeTruthy());
   });
 
   it('goes to older receipts, and back with the month switcher', async () => {
@@ -152,6 +198,57 @@ describe('a receipt’s page (screen 05)', () => {
     repository.offline = false;
     await fireEvent.press(screen.getByRole('link', { name: 'Try again' }));
     await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
+  });
+});
+
+describe('a receipt’s photo (D064)', () => {
+  it('puts the photo beside the shop and the total on its own line, and opens the photo full screen', async () => {
+    const { router } = await renderReceipts(new FakeReceiptsRepository(), '/receipt/31');
+    await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
+    expect(screen.getByTestId('receipt-shop').props.numberOfLines).toBe(2);
+    expect(screen.queryByTestId('receipt-total-approx')).toBeNull(); // dollars: no ≈ line
+
+    await fireEvent.press(screen.getByRole('button', { name: 'See the photo of this receipt' }));
+    await waitFor(() => expect(screen.getByTestId('receipt-photo')).toBeTruthy());
+    expect(router.getPathname()).toBe('/receipt-photo');
+    expect(router.getSearchParams()).toMatchObject({ id: '31', shop: 'Spinneys Achrafieh' });
+    expect(screen.getByRole('header', { name: 'Spinneys Achrafieh' })).toBeTruthy();
+    expect(screen.getByText(/^18 Nov 2026 · /)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Close the photo' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/receipt/31'));
+  });
+
+  it('leaves the thumbnail out for a receipt with no photo, and shows ≈ dollars under pounds', async () => {
+    await renderReceipts(new FakeReceiptsRepository(), '/receipt/30');
+    await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
+    expect(screen.queryByTestId('receipt-photo-thumb')).toBeNull();
+    expect(screen.getByTestId('receipt-total').props.children).toBe('450,000 LBP');
+    expect(screen.getByTestId('receipt-total-approx').props.children).toBe('≈ $5.03');
+  });
+
+  it('says when the photo cannot load, and on Try again asks for its address again (a fresh token)', async () => {
+    const repository = new FakeReceiptsRepository();
+    await renderReceipts(repository, '/receipt-photo?id=31&shop=Spinneys');
+    await waitFor(() => expect(screen.getByTestId('photo-view')).toBeTruthy());
+    await fireEvent(screen.getByTestId('photo-view'), 'layout', { nativeEvent: { layout: { width: 360, height: 640 } } });
+    await waitFor(() => expect(screen.getByTestId('photo-view-image')).toBeTruthy());
+    expect(screen.getByTestId('photo-view-image').props.source).toMatchObject({ uri: 'http://192.0.2.23:8000/receipts/31/photo', headers: { Authorization: 'Bearer jwt' } });
+    expect(repository.photoAddresses).toBe(1);
+    await fireEvent(screen.getByTestId('photo-view-image'), 'error');
+    await waitFor(() => expect(screen.getByText('The photo could not be loaded.')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('photo-view-retry'));
+    expect(screen.queryByText('The photo could not be loaded.')).toBeNull();
+    await waitFor(() => expect(repository.photoAddresses).toBe(2));
+    await fireEvent(screen.getByTestId('photo-view-image'), 'load');
+    expect(screen.queryByLabelText('Loading the photo')).toBeNull();
+  });
+
+  it('says so when even the address cannot be had (the server is unreachable)', async () => {
+    const repository = new FakeReceiptsRepository();
+    jest.spyOn(repository, 'photo').mockRejectedValue(new Error('offline'));
+    await renderReceipts(repository, '/receipt-photo?id=31&shop=Spinneys');
+    await waitFor(() => expect(screen.getByText('The photo could not be loaded.')).toBeTruthy());
   });
 });
 

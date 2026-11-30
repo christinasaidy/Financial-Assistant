@@ -1,4 +1,4 @@
-import type { ReceiptsRepository } from '@/features/receipts/application/interfaces';
+import type { ReceiptsRepository, SearchHit, SearchPage } from '@/features/receipts/application/interfaces';
 import { ReceiptsError, type BudgetLine, type Category, type ConfirmPayload, type Receipt, type ReceiptLine } from '@/features/receipts/domain';
 
 export function line(description: string, lineTotal: string, extra: Partial<ReceiptLine> = {}): ReceiptLine {
@@ -13,6 +13,9 @@ export function line(description: string, lineTotal: string, extra: Partial<Rece
     sizeUnit: null,
     categoryId: null,
     brand: null,
+    kind: null,
+    searchWords: [],
+    printedLatin: null,
     ...extra,
   };
 }
@@ -28,6 +31,7 @@ export function receipt(id: number, shopName: string, receiptDate: string, total
     categoryId,
     lbpPerUsd: currency === 'LBP' ? '89500.00' : null,
     createdAt: `${receiptDate}T16:42:00Z`,
+    hasPhoto: false,
     lines,
     flags: [],
     ...extra,
@@ -48,7 +52,7 @@ export const spinneys = receipt(31, 'Spinneys Achrafieh', '2026-11-18', '38.40',
   line('TOMATOES 1.5KG', '2.85', { id: 3, normalizedName: 'tomatoes', sizeAmount: '1.5', sizeUnit: 'kg' }),
   line('OLIVE OIL 1L', '14.50', { id: 4, normalizedName: 'olive oil', sizeAmount: '1', sizeUnit: 'L' }),
   line('EGGS X12', '3.95', { id: 5, normalizedName: 'eggs', quantity: '12' }),
-]);
+], { hasPhoto: true });
 export const zaatar = receipt(30, 'Zaatar w Zeit', '2026-11-17', '450000.00', 'LBP', 2, [line('Manakish', '300000'), line('Ayran', '150000')]);
 export const barbar = receipt(40, 'Barbar Hamra', '2026-11-25', '620000.00', 'LBP', 2, [line('Shawarma', '620000')]);
 export const bolt = receipt(41, 'Bolt', '2026-11-24', '4.50', 'USD', 3);
@@ -66,6 +70,8 @@ export class FakeReceiptsRepository implements ReceiptsRepository {
   offline = false;
   calls: string[] = [];
   saved: { id: number; payload: ConfirmPayload }[] = [];
+  /** What search offers for a query that finds nothing, e.g. { labne: 'labneh' }. */
+  suggestions: Record<string, string> = {};
 
   async receipts() {
     this.record('receipts');
@@ -94,6 +100,24 @@ export class FakeReceiptsRepository implements ReceiptsRepository {
     return this.budgetsByMonth.get(month) ?? new Map();
   }
 
+  /** A small version of the backend's search: one piece of text in the shop (whole receipt) or in items. */
+  async search(query: string): Promise<SearchPage> {
+    this.record(`search ${query}`);
+    const typed = query.toLowerCase();
+    const hits: SearchHit[] = [...this.byId.values()]
+      .filter((item) => item.status === 'confirmed')
+      .sort((a, b) => (b.receiptDate ?? '').localeCompare(a.receiptDate ?? ''))
+      .flatMap(({ lines, flags: _flags, ...summary }) => {
+        const shop = (summary.shopName ?? '').toLowerCase().includes(typed);
+        const matched = shop ? [] : lines.filter((item) => [item.description, item.normalizedName, item.brand].some((text) => text?.toLowerCase().includes(typed)));
+        if (!shop && matched.length === 0) return [];
+        const amount = shop ? (summary.total ?? '0') : matched.reduce((sum, item) => sum + Number(item.lineTotal), 0).toFixed(2);
+        return [{ ...summary, itemCount: lines.length, matchedLines: matched, amount }];
+      });
+    const spent = hits.reduce((sum, hit) => sum + (hit.currency === 'LBP' ? Number(hit.amount) / 89500 : Number(hit.amount)), 0);
+    return { query, count: hits.length, spentUsd: spent.toFixed(2), suggestion: hits.length ? null : (this.suggestions[typed] ?? null), hits };
+  }
+
   async confirm(id: number, payload: ConfirmPayload) {
     this.record(`confirm ${id}`);
     this.saved.push({ id, payload });
@@ -101,6 +125,14 @@ export class FakeReceiptsRepository implements ReceiptsRepository {
     const updated = { ...found, categoryId: payload.categoryId, lines: payload.lines };
     this.byId.set(id, updated);
     return structuredClone(updated);
+  }
+
+  /** How many times the photo's address was asked for (Try again asks again, for a fresh token). */
+  photoAddresses = 0;
+
+  async photo(id: number) {
+    this.photoAddresses += 1;
+    return { uri: `http://192.0.2.23:8000/receipts/${id}/photo`, headers: { Authorization: 'Bearer jwt' } };
   }
 
   private record(call: string) {

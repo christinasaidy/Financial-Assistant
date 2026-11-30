@@ -16,19 +16,28 @@ export const UPLOAD_TIMEOUT_MS = 60_000;
  */
 export const SHORT_SIDE_PX = 1200;
 
-/** Makes a smaller JPEG copy of a photo when it is bigger than SHORT_SIDE_PX; returns it unchanged otherwise. */
+/**
+ * Makes a JPEG copy of a photo no bigger than SHORT_SIDE_PX on its short side. A JPEG already that small goes
+ * unchanged. Anything else is converted even when it is small: a screenshot or a PNG from the gallery (an iPhone
+ * screenshot is 1170 px wide) went as a 2.85 MB PNG and timed out on its way to Gemini (2026-11-30).
+ */
 export type Shrink = (photo: Photo) => Promise<Photo>;
 
 export const shrinkPhoto: Shrink = async (photo) => {
   const context = ImageManipulator.manipulate(photo.uri);
   const original = await context.renderAsync();
   const short = Math.min(original.width, original.height);
-  if (short <= SHORT_SIDE_PX) return photo;
-  context.reset();
-  const scale = SHORT_SIDE_PX / short;
-  context.resize({ width: Math.round(original.width * scale), height: Math.round(original.height * scale) });
-  const smaller = await (await context.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
-  return { uri: smaller.uri, mimeType: 'image/jpeg' };
+  const small = short <= SHORT_SIDE_PX;
+  if (small && /^image\/jpe?g$/i.test(photo.mimeType)) return photo;
+  let image = original;
+  if (!small) {
+    context.reset();
+    const scale = SHORT_SIDE_PX / short;
+    context.resize({ width: Math.round(original.width * scale), height: Math.round(original.height * scale) });
+    image = await context.renderAsync();
+  }
+  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
+  return { uri: saved.uri, mimeType: 'image/jpeg' };
 };
 
 function extension(mimeType: string): string {

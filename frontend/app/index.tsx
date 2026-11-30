@@ -12,6 +12,7 @@ import { useLaunchHold } from '@/features/launch/ui/useLaunchHold';
 export default function LaunchRoute() {
   const { status } = useSession();
   const holding = useLaunchHold();
+
   return (
     <>
       <LaunchScreen />

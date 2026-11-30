@@ -6,6 +6,7 @@ ALLOW_MIGRATION_TESTS=1 is set (never on the development database: see PROGRESS.
 """
 
 import os
+import uuid
 from datetime import date
 from pathlib import Path
 
@@ -15,9 +16,10 @@ from sqlalchemy import text
 
 from app.api.app import create_app
 from app.infrastructure.config import Settings
-from app.infrastructure.security.token_service import JwtTokenService
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests import tokens
+from tests.integration.conftest import forget_usage
 from tests.fakes import FakeAssistantModel, FakeReceiptExtractor
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -43,11 +45,27 @@ def _alembic(*args: str) -> None:
     getattr(command, args[0])(config, *args[1:])
 
 
-def test_old_conversations_reopen_unchanged_as_beta(engine, as_user, make_user, tmp_path):
+@pytest.fixture
+def delete_after(engine):
+    """Ids of users to delete when the test is over."""
+    user_ids: list[int] = []
+    yield user_ids
+    for user_id in user_ids:
+        forget_usage(engine, user_id)
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+
+
+def test_old_conversations_reopen_unchanged_as_beta(engine, as_user, delete_after, tmp_path):
     settings = Settings()
     _alembic("downgrade", "0009")
     try:
-        user_id = make_user()
+        with engine.begin() as conn:
+            user_id = conn.execute(
+                text("INSERT INTO users (email, password_hash) VALUES (:e, 'x') RETURNING id"),
+                {"e": f"{uuid.uuid4()}@test.local"},
+            ).scalar_one()
+        delete_after.append(user_id)
         with as_user(user_id) as conn:
             conversation_id = conn.execute(text(
                 "INSERT INTO conversations (user_id, title) VALUES (app_user_id(), 'How much?') RETURNING id"
@@ -78,7 +96,10 @@ def test_old_conversations_reopen_unchanged_as_beta(engine, as_user, make_user, 
 
     # Through the API the old answer is labelled with the model that really wrote it, in the Beta workflow.
     client = TestClient(create_app(container))
-    token = JwtTokenService(settings.jwt_secret).issue(user_id).token  # the test user has no password
+    oid = str(uuid.uuid4())  # an account from before Entra has no oid; give this one an oid to sign in with
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE users SET entra_oid = :oid WHERE id = :id"), {"oid": oid, "id": user_id})
+    token = tokens.token(oid)
     detail = client.get(f"/assistant/conversations/{conversation_id}", headers={"Authorization": f"Bearer {token}"})
     body = detail.json()
     assert body["assistant_mode"] == "beta"

@@ -17,6 +17,7 @@ from app.infrastructure.config import Settings
 from app.infrastructure.extraction.parsing import parse_extraction
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.fakes import FakeReceiptExtractor
 
 SPINNEYS = ExtractedReceipt(
@@ -43,8 +44,6 @@ class RawAnswerExtractor:
 @pytest.fixture
 def make_client(engine, tmp_path):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
 
     def _make(extractor=None) -> TestClient:
         container = build_container(
@@ -63,9 +62,7 @@ def client(make_client):
 @pytest.fixture
 def alice(client, engine):
     email = f"{uuid.uuid4()}@test.local"
-    body = {"email": email, "password": "correct-horse"}
-    assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
-    yield {"Authorization": "Bearer " + client.post("/auth/login", json=body).json()["access_token"]}
+    yield {"Authorization": "Bearer " + sign_up(client, email)["access_token"]}
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})
 
@@ -276,9 +273,8 @@ def test_the_orphan_clean_up_removes_only_unreferenced_old_files_of_the_app(engi
         stranger.write_bytes(b"not ours")
 
     # 7. Another user's committed receipt, checked as that user.
-    bob = {"email": f"{uuid.uuid4()}@test.local", "password": "correct-horse"}
-    assert client.post("/auth/register", json=bob | {"first_name": "Bob", "gender": "male"}).status_code == 201
-    bob_headers = {"Authorization": "Bearer " + client.post("/auth/login", json=bob).json()["access_token"]}
+    bob = {"email": f"{uuid.uuid4()}@test.local"}
+    bob_headers = {"Authorization": "Bearer " + sign_up(client, bob["email"], "Bob", "male")["access_token"]}
     try:
         upload_bytes(b"bob's", bob_headers)
         for file in [p for p in tmp_path.rglob("*") if p.is_file() and p != recent]:

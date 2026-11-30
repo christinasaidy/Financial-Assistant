@@ -5,22 +5,41 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from app.application.notifications.budget_alerts import BudgetAlerts
-from app.application.receipts.dtos import ConfirmReceiptRequest, ReceiptView, UploadReceiptRequest, to_view
+from app.application.receipts.dtos import (
+    ConfirmReceiptRequest,
+    ReceiptPhoto,
+    ReceiptSearch,
+    ReceiptView,
+    UploadReceiptRequest,
+    to_view,
+)
 from app.application.receipts.interfaces import FileStorage, ReceiptExtractor
 from app.application.shared.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.domain.notifications.notification import receipt_failed_notification, receipt_ready_notification
-from app.domain.receipts.errors import DuplicateReceipt, ExtractionFailed, InvalidReceipt, ReceiptNotFound
+from app.domain.receipts.errors import (
+    DuplicateReceipt,
+    ExtractionFailed,
+    InvalidReceipt,
+    PhotoNotFound,
+    ReceiptNotFound,
+)
 from app.domain.receipts.extraction import ExtractedReceipt, rounded_for_storage, to_draft_lines
-from app.domain.receipts.files import content_type_for, extension_for, file_hash, validate_size
+from app.domain.receipts.files import content_type_for, extension_for, file_hash, is_photo, validate_size
+from app.domain.receipts.flags import NOT_A_RECEIPT
 from app.domain.receipts.normalization import (
     MAX_NAME_WORDS,
     clean_extracted_name,
     name_key,
     names_for_prompt,
     normalize_brand,
+    normalize_kind,
     normalize_product_name,
+    normalize_printed_latin,
+    normalize_search_words,
+    shorten_name,
 )
 from app.domain.receipts.receipt import Receipt, validate_confirmation, validate_draft
+from app.domain.receipts.search import find, search_words, suggestion, total_usd
 from app.domain.receipts.status import ReceiptStatus, can_transition, transition
 from app.domain.shared.exchange_rate import validate_rate
 
@@ -34,6 +53,8 @@ _CLAIMABLE = tuple(status for status in ReceiptStatus if can_transition(status, 
 # How many of the user's item names the model is given to reuse (decision approved 2026-10-16; a judgment that keeps
 # the prompt short, not measured).
 KNOWN_NAMES_LIMIT = 200
+MAX_SEARCH_RESULTS = 100  # matches shown; the count and the total cover them all
+SEARCH_NAME_LIMIT = 5_000  # of each kind of name looked through for a suggestion
 
 
 class ReceiptService:
@@ -104,6 +125,11 @@ class ReceiptService:
         if extracted is None:
             self._mark_failed(user_id, receipt_id, claim.attempt)
             return
+        if not extracted.is_receipt:
+            # An answer, not an error, so it is not retried: the user retakes it or fills it in by hand.
+            logger.info("Receipt %s is not a receipt, the reader says", receipt_id)
+            self._mark_failed(user_id, receipt_id, claim.attempt, NOT_A_RECEIPT)
+            return
 
         # From here the receipt is `processing`. Any error building or saving the draft is caught and the receipt is
         # marked `failed`, so the user can enter it by hand. That is a best effort, not a guarantee: if the database
@@ -112,7 +138,8 @@ class ReceiptService:
         try:
             extracted = rounded_for_storage(extracted)
             with self._uow(user_id) as work:
-                names = [clean_extracted_name(line.normalized_name) for line in extracted.lines]
+                names = [shorten_name(clean_extracted_name(line.normalized_name)) for line in extracted.lines]
+                names += [normalize_kind(line.kind) for line in extracted.lines]  # category memory by kind too
                 keys = [name_key(name) for name in names if name]
                 lines = to_draft_lines(
                     extracted,
@@ -164,6 +191,40 @@ class ReceiptService:
         if receipt is None:
             raise ReceiptNotFound
         return to_view(receipt, self._today())
+
+    def photo(self, user_id: int, receipt_id: int) -> ReceiptPhoto:
+        """The receipt's photo as it was uploaded. Only the receipt's owner reaches it: the lookup runs as that user."""
+        with self._uow(user_id) as work:
+            receipt = work.receipts.get(receipt_id)
+        if receipt is None:
+            raise ReceiptNotFound
+        if not is_photo(receipt.file_path):
+            raise PhotoNotFound
+        assert receipt.file_path is not None
+        try:
+            content = self._storage.read(receipt.file_path)
+        except FileNotFoundError:
+            logger.warning("Receipt %s points at a photo that is not stored", receipt_id)
+            raise PhotoNotFound from None
+        return ReceiptPhoto(content, content_type_for(receipt.file_path))
+
+    def search(self, user_id: int, query: str) -> ReceiptSearch:
+        """The confirmed receipts matching `query` in every month, newest first (see `domain.receipts.search`)."""
+        words = search_words(query)
+        if not words:
+            return ReceiptSearch(query.strip(), (), 0, Decimal(0), None)
+        with self._uow(user_id) as work:
+            names = {category.id: category.name for category in work.categories.list_all()}
+            matching = [id_ for id_, name in names.items() if any(word in name.casefold() for word in words)]
+            hits = find(work.receipts.search_confirmed(words, matching), words, names)
+            known = [] if hits else [*work.receipts.search_names(SEARCH_NAME_LIMIT), *names.values()]
+        return ReceiptSearch(
+            query=query.strip(),
+            hits=hits[:MAX_SEARCH_RESULTS],
+            count=len(hits),
+            spent_usd=total_usd(hits, self._default_lbp_per_usd),
+            suggestion=suggestion(query, known) if not hits else None,
+        )
 
     def list_all(self, user_id: int) -> list[Receipt]:
         """The user's receipts, newest first, without their lines."""
@@ -239,6 +300,9 @@ class ReceiptService:
                 description=line.description.strip(),
                 normalized_name=normalize_product_name(line.normalized_name),  # kept as typed, only tidied
                 brand=normalize_brand(line.brand),
+                kind=normalize_kind(line.kind),
+                search_words=normalize_search_words(line.search_words),
+                printed_latin=normalize_printed_latin(line.printed_latin, line.description),
             )
             for line in request.lines
         ]
@@ -274,9 +338,9 @@ class ReceiptService:
             logger.exception("Could not remove the receipt file %s; it is left for the orphan clean-up", path)
             return False
 
-    def _mark_failed(self, user_id: int, receipt_id: int, attempt: int) -> None:
+    def _mark_failed(self, user_id: int, receipt_id: int, attempt: int, reason: str | None = None) -> None:
         with self._uow(user_id) as work:
-            if not work.receipts.fail_processing(receipt_id, attempt):
+            if not work.receipts.fail_processing(receipt_id, attempt, reason):
                 return  # no longer this attempt's receipt: never mark a confirmed or deleted receipt failed
             receipt = work.receipts.get(receipt_id)
             assert receipt is not None

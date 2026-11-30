@@ -6,7 +6,7 @@
  * A feature adds itself by building its repository and service below and adding the service to Container.
  */
 import { apiBaseUrl, createHttpClient } from '@/shared/api/httpClient';
-import { SESSION_KEY, secureValue } from '@/shared/storage/tokenStore';
+import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, SESSION_KEY, secureValue } from '@/shared/storage/tokenStore';
 
 import { AssistantService } from './features/assistant/application/assistantService';
 import { ApiAssistantRepository } from './features/assistant/data/apiAssistantRepository';
@@ -14,6 +14,8 @@ import { AuthService } from './features/auth/application/authService';
 import { BudgetsService } from './features/budgets/application/budgetsService';
 import { ApiBudgetsRepository } from './features/budgets/data/apiBudgetsRepository';
 import { ApiAuthRepository } from './features/auth/data/apiAuthRepository';
+import { entraConfig } from './features/auth/data/entraConfig';
+import { EntraIdentityProvider } from './features/auth/data/entraIdentityProvider';
 import { SecureTokenStore } from './features/auth/data/secureTokenStore';
 import { HomeService } from './features/home/application/homeService';
 import { ReceiptsService } from './features/receipts/application/receiptsService';
@@ -33,16 +35,24 @@ export type Container = {
 };
 
 export function createContainer(): Container {
-  // The client reads the token from the auth service on each request, and tells it when the token is
+  // The client asks the auth service for the token on each request, and tells it when the token is
   // rejected. `auth` is assigned before any request can run.
   let auth: AuthService | null = null;
   const http = createHttpClient({
     baseUrl: apiBaseUrl,
-    getToken: () => auth?.accessToken() ?? null,
-    onUnauthorized: () => auth?.expireSession(),
+    getToken: () => auth?.tokenForRequest() ?? null,
+    onUnauthorized: (token, retried) => auth?.handleUnauthorized(token, retried) ?? null,
   });
 
-  auth = new AuthService(new ApiAuthRepository(http), new SecureTokenStore(secureValue(SESSION_KEY)));
+  auth = new AuthService(
+    new EntraIdentityProvider(entraConfig),
+    new ApiAuthRepository(http),
+    new SecureTokenStore({
+      session: secureValue(SESSION_KEY),
+      accessToken: secureValue(ACCESS_TOKEN_KEY),
+      refreshToken: secureValue(REFRESH_TOKEN_KEY),
+    }),
+  );
 
   const home = new HomeService(new ApiHomeRepository(http));
 
@@ -64,6 +74,7 @@ export function createContainer(): Container {
     confirm: (id, payload) => receiptsRepository.confirm(id, payload),
     budgets: (month) => receiptsRepository.budgets(month),
     monthTotal: (month) => receiptsRepository.monthTotal(month),
+    photo: (id) => receiptsRepository.photo(id),
   });
 
   return { auth, home, budgets, assistant, receipts, scan };

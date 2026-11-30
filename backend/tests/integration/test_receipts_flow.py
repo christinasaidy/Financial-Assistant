@@ -16,6 +16,7 @@ from app.infrastructure.database.connection import user_scoped_connection
 from app.infrastructure.database.receipt_repository import SqlReceiptRepository
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.fakes import FakeReceiptExtractor
 
 # Lines add up to 6.00 but the total says 6.60, as on a real receipt with tax.
@@ -46,8 +47,6 @@ def extractor():
 @pytest.fixture
 def container(engine, extractor, tmp_path):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
     return build_container(settings, extractor=extractor, storage=LocalFileStorage(tmp_path))
 
 
@@ -64,9 +63,7 @@ def sign_in(client, engine):
     def _sign_in() -> tuple[dict[str, str], int]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        body = {"email": email, "password": "correct-horse"}
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
-        result = client.post("/auth/login", json=body).json()
+        result = sign_up(client, email)
         return {"Authorization": f"Bearer {result['access_token']}"}, result["user"]["id"]
 
     yield _sign_in
@@ -219,6 +216,24 @@ def test_failed_extraction_is_retried_once_then_entered_by_hand(client, alice, e
     assert response.json()["status"] == "confirmed"
 
 
+def test_an_image_that_is_not_a_receipt_fails_at_once_saying_so_and_can_be_filled_in_by_hand(client, alice, extractor):
+    extractor.result = ExtractedReceipt(is_receipt=False)
+    receipt_id = upload(client, alice).json()["id"]
+    assert extractor.calls == 1  # an answer, not an error: never asked again
+    failed = client.get(f"/receipts/{receipt_id}", headers=alice).json()
+    assert (failed["status"], failed["vendor_name"], failed["lines"]) == ("failed", None, [])
+    assert "not_a_receipt" in failed["flags"]
+
+    confirmed = client.post(f"/receipts/{receipt_id}/confirm", json=confirm_body(), headers=alice).json()
+    assert confirmed["status"] == "confirmed" and "not_a_receipt" not in confirmed["flags"]
+
+
+def test_an_unreadable_receipt_is_not_called_a_non_receipt(client, alice, extractor):
+    extractor.result = None
+    receipt_id = upload(client, alice).json()["id"]
+    assert "not_a_receipt" not in client.get(f"/receipts/{receipt_id}", headers=alice).json()["flags"]
+
+
 def test_manual_entry_creates_a_confirmed_receipt_without_a_file(client, alice):
     response = client.post("/receipts/manual", json=confirm_body(currency="LBP", total="450000", lines=[]), headers=alice)
     assert response.status_code == 201
@@ -294,6 +309,50 @@ def test_delete_removes_the_receipt_and_its_file(client, alice, tmp_path):
     assert upload(client, alice).status_code == 202  # the same file can be uploaded again
 
 
+def test_a_scanned_receipt_shows_its_photo_as_uploaded(client, alice):
+    response = upload(client, alice, content=b"png-bytes", content_type="image/png")
+    assert response.json()["has_photo"] is True
+    receipt_id = response.json()["id"]
+
+    photo = client.get(f"/receipts/{receipt_id}/photo", headers=alice)
+    assert photo.status_code == 200
+    assert photo.content == b"png-bytes"
+    assert photo.headers["content-type"] == "image/png"
+    assert photo.headers["cache-control"] == "private, max-age=86400"
+    assert client.get(f"/receipts/{receipt_id}", headers=alice).json()["has_photo"] is True
+    assert client.get("/receipts", headers=alice).json()[0]["has_photo"] is True
+
+
+def test_receipts_without_a_photo_say_so_and_have_none_to_show(client, alice):
+    manual = client.post("/receipts/manual", json=confirm_body(), headers=alice).json()
+    assert (manual["has_file"], manual["has_photo"]) == (False, False)
+    missing = client.get(f"/receipts/{manual['id']}/photo", headers=alice)
+    assert (missing.status_code, missing.json()["detail"]) == (404, "This receipt has no photo")
+
+    pdf = upload(client, alice, content=b"%PDF-1.4", content_type="application/pdf").json()
+    assert (pdf["has_file"], pdf["has_photo"]) == (True, False)  # kept and read, but not shown
+    assert client.get(f"/receipts/{pdf['id']}/photo", headers=alice).status_code == 404
+
+    assert client.get("/receipts/999999999/photo", headers=alice).json()["detail"] == "Receipt not found"
+
+
+def test_a_photo_whose_file_is_gone_is_a_404_not_a_crash(client, alice, tmp_path, caplog):
+    receipt_id = upload(client, alice).json()["id"]
+    for file in [p for p in tmp_path.rglob("*") if p.is_file()]:
+        file.unlink()
+
+    response = client.get(f"/receipts/{receipt_id}/photo", headers=alice)
+    assert (response.status_code, response.json()["detail"]) == (404, "This receipt has no photo")
+    assert "points at a photo that is not stored" in caplog.text
+
+
+def test_users_cannot_see_each_others_photos(client, alice, sign_in):
+    receipt_id = upload(client, alice).json()["id"]
+    bob, _ = sign_in()
+    assert client.get(f"/receipts/{receipt_id}/photo", headers=bob).status_code == 404
+    assert client.get(f"/receipts/{receipt_id}/photo").status_code == 401
+
+
 def test_receipt_and_category_endpoints_need_a_token(client):
     assert client.get("/receipts").status_code == 401
     assert client.get("/receipts/1").status_code == 401
@@ -364,13 +423,87 @@ def test_each_failed_extraction_attempt_is_logged(client, alice, extractor, capl
     assert "The receipt could not be read" in caplog.text
 
 
-def test_a_token_for_a_deleted_account_is_refused(client, sign_in, engine):
+def test_a_token_for_a_deleted_account_reaches_none_of_its_data(client, sign_in, engine):
+    """Entra still knows the person, so the token now starts a new, empty account."""
     headers, user_id = sign_in()
-    assert client.get("/receipts", headers=headers).status_code == 200
+    assert upload(client, headers).status_code in (201, 202)
+    email = client.get("/auth/me", headers=headers).json()["email"]
 
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
 
-    assert client.get("/receipts", headers=headers).status_code == 401
-    assert upload(client, headers).status_code == 401
-    assert client.get("/categories", headers=headers).status_code == 401
+    me = client.get("/auth/me", headers=headers)
+    try:
+        assert me.status_code == 200 and me.json()["id"] != user_id
+        assert client.get("/receipts", headers=headers).json() == []
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})
+
+
+# --- search across every month (2026-11-29) ---
+
+
+def add_receipt(client, headers, vendor, day, total, lines, currency="USD", rate=None):
+    body = confirm_body(vendor_name=vendor, receipt_date=day, currency=currency, total=total, lines=lines)
+    if rate:
+        body["lbp_per_usd"] = rate
+    response = client.post("/receipts/manual", json=body, headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def search(client, headers, query):
+    response = client.get("/receipts/search", params={"q": query}, headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_search_finds_items_by_brand_and_name_in_every_month(client, alice):
+    terea = {"description": "TEREA Oasis", "normalized_name": "tobacco", "brand": "terea", "line_total": "3.02"}
+    water = {"description": "* RIM Sparklin Water 0.33 L", "normalized_name": "water", "brand": "rim",
+             "line_total": "0.55"}  # fmt: skip
+    november = add_receipt(client, alice, "New Foodies", "2026-11-27", "3.57", [terea, water])
+    september = add_receipt(client, alice, "New Foodies", "2026-09-02", "3.02", [terea])
+    add_receipt(client, alice, "Spinneys", "2026-11-20", "6.20",
+                [{"description": "LABNEH 1KG", "normalized_name": "labneh", "line_total": "6.20"}])  # fmt: skip
+
+    found = search(client, alice, "Terea")
+    assert [hit["id"] for hit in found["receipts"]] == [november, september]  # newest first, across months
+    assert found["count"] == 2 and found["spent_usd"] == "6.04" and found["suggestion"] is None
+    first = found["receipts"][0]
+    assert first["item_count"] == 2 and first["amount"] == "3.02"
+    assert [line["description"] for line in first["matched_lines"]] == ["TEREA Oasis"]
+
+    shop = search(client, alice, "new foodies")  # a shop: whole receipts
+    assert shop["count"] == 2 and shop["spent_usd"] == "6.59" and shop["receipts"][0]["matched_lines"] == []
+
+
+def test_search_converts_pounds_at_each_receipts_rate_and_offers_a_close_name(client, alice):
+    add_receipt(client, alice, "Barbar Hamra", "2026-10-12", "450000",
+                [{"description": "FALAFEL SANDWICH", "normalized_name": "falafel", "line_total": "450000"}],
+                currency="LBP", rate="90000")  # fmt: skip
+
+    assert search(client, alice, "falafel")["spent_usd"] == "5.00"
+    missed = search(client, alice, "falafell")
+    assert missed["count"] == 0 and missed["receipts"] == [] and missed["suggestion"] == "falafel"
+    assert search(client, alice, "100%_off")["count"] == 0  # % and _ are plain characters, not patterns
+
+
+def test_search_sees_only_the_users_own_confirmed_receipts(client, sign_in, alice):
+    bob, _ = sign_in()
+    add_receipt(client, bob, "Bob's Garage", "2026-11-01", "40.00",
+                [{"description": "OIL CHANGE", "normalized_name": "oil change", "line_total": "40.00"}])  # fmt: skip
+    upload(client, alice)  # a draft read as Spinneys / LABAN AYRAN, never confirmed
+
+    assert search(client, alice, "garage")["count"] == 0
+    assert search(client, alice, "garage")["suggestion"] is None  # not even offered as a name
+    assert search(client, alice, "laban")["count"] == 0
+    assert search(client, bob, "garage")["count"] == 1
+
+
+def test_search_needs_a_query_and_a_signed_in_user(client, alice):
+    assert client.get("/receipts/search", params={"q": ""}, headers=alice).status_code == 422
+    assert client.get("/receipts/search", params={"q": "x" * 101}, headers=alice).status_code == 422
+    assert client.get("/receipts/search", params={"q": "terea"}).status_code == 401
+    assert client.get("/receipts/search", headers=alice).status_code == 422

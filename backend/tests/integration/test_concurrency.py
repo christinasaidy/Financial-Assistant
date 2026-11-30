@@ -36,8 +36,6 @@ TODAY = date(2026, 10, 5)  # day 5: pace is low-confidence, so only the 80% and 
 @pytest.fixture
 def container(engine, tmp_path):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
     return build_container(settings, extractor=FakeReceiptExtractor(), storage=LocalFileStorage(tmp_path),
                            today=lambda: TODAY)  # fmt: skip
 
