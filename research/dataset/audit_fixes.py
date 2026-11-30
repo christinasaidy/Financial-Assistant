@@ -31,6 +31,9 @@ GOLD_DISAGREES_WITH_THE_APP = {
         "check_dates: the answer after a question back names no period; the check wants the earlier question's year",
     ("ft6-cd-n7_8", "el dekhan ghele aw ba3do nafs el se3er?"):
         "check_dates: the follow-up names no period; the check wants the earlier question's (July 2025)",
+    ("ft6-cd-n6_11", "bokra ra7 nekol bara, wen akalet ekher mara w aday dafa3et?"):
+        "check_meaning: the sentence names eating out only through 'nekol bara' and 'akalet', which the word table does not "
+        "know; it was accepted by accident ('bokra' read as 'bakery') until the matcher stopped loose-matching everyday words",
     ("b5-sl-v-68", "aday dafa3et 3al djej hal chaher?"):
         "check_meaning: the user's 'whole chicken' is answered for their everyday word 'djej'; the word table links djej "
         "to 'chicken' only (her ruling: a word for something they have saved is answered, never asked)",

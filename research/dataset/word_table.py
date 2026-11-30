@@ -41,7 +41,8 @@ NOTES_FILE = build.RAW_DIR / "checks" / "word_table_notes.md"  # what was built;
 WORD_LIST_FILE = build.RAW_DIR / "batch5" / "words" / "lebanese_arabizi_english_complete.md"
 
 # Her answers of 2026-11-25 (Phase A, question 4): spellings missing from her list and the catalogue.
-ADDED_WORDS = {"beer": ("beera",), "chewing gum": ("3elak",), "cereal": ("cornflakes",),
+ADDED_WORDS = {"sweets": ("7alewe",),  # her ruling "7alewe is sweets" (2026-11-30): it was read as 7aleeb, milk
+               "beer": ("beera",), "chewing gum": ("3elak",), "cereal": ("cornflakes",),
                # her film questions (ft6 batch 2, 2026-11-26): "aya movie hderet bl cine", "shu hdoret", aflem
                "cinema ticket": ("cine", "movie", "film", "films", "filem", "aflem"),
                "whole chicken": ("frarij",),  # her plural of farouj (ft6 answers review, 2026-11-26)

@@ -52,7 +52,7 @@ def test_no_reviewed_line_is_dropped_and_one_gold_gets_a_corrected_target():
 
 
 def test_the_golds_the_apps_checks_disagree_with_are_listed_with_their_reason():
-    assert {spec for spec, _ in A.GOLD_DISAGREES_WITH_THE_APP} == {"ft6-b2-sh15", "ft6-cd-j7", "ft6-cd-n7_8", "b5-sl-v-68"}
+    assert {spec for spec, _ in A.GOLD_DISAGREES_WITH_THE_APP} == {"ft6-b2-sh15", "ft6-cd-j7", "ft6-cd-n7_8", "ft6-cd-n6_11", "b5-sl-v-68"}
     assert all(why.startswith(("check_dates", "check_meaning")) for why in A.GOLD_DISAGREES_WITH_THE_APP.values())
 
 

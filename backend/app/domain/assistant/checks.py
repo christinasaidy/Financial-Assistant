@@ -42,7 +42,7 @@ from app.domain.assistant.mentions import (
     WordTable,
     fold,
     places,
-    same_word,
+    same_word_loosely,
     spelling_words,
     words_of,
     written,
@@ -644,7 +644,7 @@ def names_a_period(question: str, own_time: bool = True) -> bool:
     padded = f" {text} "
     if own_time and any(f" {p} " in padded for p in map(_words, _ALL_TIME)):
         return True
-    return any(w in _PERIOD_WORDS or any(same_word(w, period) for period in _PERIOD_WORDS if len(period) >= 4)
+    return any(w in _PERIOD_WORDS or any(same_word_loosely(w, period) for period in _PERIOD_WORDS if len(period) >= 4)
                for w in text.split())  # fmt: skip
 
 
