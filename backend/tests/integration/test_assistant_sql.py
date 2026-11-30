@@ -27,6 +27,7 @@ from app.infrastructure.database.readonly_query_runner import SqlReadOnlyQueryRu
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.fakes import FakeReceiptExtractor
 
 THIS_MONTH = date.today().replace(day=1)
@@ -35,8 +36,6 @@ THIS_MONTH = date.today().replace(day=1)
 @pytest.fixture
 def settings(engine):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
     if not settings.readonly_database_url:
         if __import__("os").environ.get("CI"):
             raise RuntimeError("READONLY_DATABASE_URL must be set in CI")
@@ -67,9 +66,7 @@ def sign_in(client, engine):
     def _sign_in() -> tuple[dict[str, str], int]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        body = {"email": email, "password": "correct-horse"}
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
-        result = client.post("/auth/login", json=body).json()
+        result = sign_up(client, email)
         return {"Authorization": f"Bearer {result['access_token']}"}, result["user"]["id"]
 
     yield _sign_in

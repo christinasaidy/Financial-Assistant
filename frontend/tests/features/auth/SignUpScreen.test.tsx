@@ -1,9 +1,10 @@
 import { fireEvent, screen, testRouter, waitFor } from 'expo-router/testing-library';
 import { AccessibilityInfo, Keyboard } from 'react-native';
 
-import { AuthError, type AuthErrorCode } from '@/features/auth/domain/errors';
+import type { AuthErrorCode } from '@/features/auth/domain/errors';
 
-import { maya, renderAuthRoutes } from './authRoutes';
+import { renderAuthRoutes } from './authRoutes';
+import { CODE, maya } from './fakes';
 
 // The first render loads expo-router, which is slow on a cold cache.
 jest.setTimeout(30_000);
@@ -16,16 +17,35 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const rania = { firstName: 'Rania', email: 'rania@example.com', password: 'manoushe-2026' };
+const rania = { firstName: 'Rania', surname: 'Haddad', email: 'rania@example.com', password: 'Manoushe-2026' };
+type Form = typeof rania & { confirm: string };
+const HINT = 'At least 8 characters, mixing capitals, numbers or symbols';
 
-async function fill(values: { firstName: string; email: string; password: string }) {
-  await fireEvent.changeText(screen.getByLabelText('First name'), values.firstName);
-  await fireEvent.changeText(screen.getByLabelText('Email'), values.email);
-  await fireEvent.changeText(screen.getByLabelText('Password'), values.password);
+async function fill(values: Partial<Form>) {
+  const { firstName, surname, email, password } = { ...rania, ...values };
+  const confirm = values.confirm ?? password;
+  await fireEvent.changeText(screen.getByLabelText('First name'), firstName);
+  await fireEvent.changeText(screen.getByLabelText('Family name'), surname);
+  await fireEvent.changeText(screen.getByLabelText('Email'), email);
+  await fireEvent.changeText(screen.getByLabelText('Password'), password);
+  await fireEvent.changeText(screen.getByLabelText('Confirm password'), confirm);
 }
 
 async function pressCreate() {
   await fireEvent.press(screen.getByRole('button', { name: 'Create account' }));
+}
+
+/** Fills the form and gets as far as the code step. */
+async function askForCode(values: Partial<Form> = {}) {
+  await fill(values);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Female' }));
+  await pressCreate();
+  await waitFor(() => expect(screen.getByRole('header', { name: 'Check your email.' })).toBeTruthy());
+}
+
+async function verify(code: string) {
+  await fireEvent.changeText(screen.getByLabelText('Code'), code);
+  await fireEvent.press(screen.getByRole('button', { name: 'Verify' }));
 }
 
 describe('SignUpScreen', () => {
@@ -35,7 +55,7 @@ describe('SignUpScreen', () => {
     expect(screen.getByRole('header', { name: 'Start a fresh invoice.' })).toBeTruthy();
     expect(screen.getByText('Keep every receipt in one place, in dollars and pounds.')).toBeTruthy();
     // Shown under the line; VoiceOver reads it as the field's hint instead, so it is not read twice.
-    expect(screen.getByText('At least 8 characters', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText(HINT, { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual([
       'Female',
       'Male',
@@ -54,6 +74,12 @@ describe('SignUpScreen', () => {
       autoCapitalize: 'words',
       returnKeyType: 'next',
     });
+    expect(screen.getByLabelText('Family name').props).toMatchObject({
+      textContentType: 'familyName',
+      autoComplete: 'family-name',
+      autoCapitalize: 'words',
+      returnKeyType: 'next',
+    });
     expect(screen.getByLabelText('Email').props).toMatchObject({
       keyboardType: 'email-address',
       textContentType: 'username',
@@ -64,73 +90,137 @@ describe('SignUpScreen', () => {
       secureTextEntry: true,
       textContentType: 'newPassword',
       autoComplete: 'new-password',
-      passwordRules: 'minlength: 8; maxlength: 128;',
-      accessibilityHint: 'At least 8 characters',
+      accessibilityHint: HINT,
+      returnKeyType: 'next',
+    });
+    expect(screen.getByLabelText('Confirm password').props).toMatchObject({
+      secureTextEntry: true,
+      textContentType: 'newPassword',
+      autoComplete: 'new-password',
       returnKeyType: 'done',
     });
   });
 
-  it('checks every field when the button is pressed, and does not call the backend', async () => {
-    const { repository } = await renderAuthRoutes('/sign-up');
-    await fill({ firstName: '   ', email: 'rania@example', password: 'short' });
+  it('asks for the password twice, and for the same one', async () => {
+    const { provider } = await renderAuthRoutes('/sign-up');
+    await fill({ confirm: '' });
+    await fireEvent.press(screen.getByRole('radio', { name: 'Female' }));
+    await pressCreate();
+    expect(screen.getByText('Enter the password again.')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText('Confirm password'), 'Manoushe-2025');
+    await pressCreate();
+    expect(screen.getByText('The passwords do not match.')).toBeTruthy();
+    expect(announce).toHaveBeenCalledWith('The passwords do not match.');
+    expect(provider.calls).toEqual([]);
+
+    await fireEvent.changeText(screen.getByLabelText('Confirm password'), rania.password);
+    await pressCreate();
+    await waitFor(() => expect(screen.getByRole('header', { name: 'Check your email.' })).toBeTruthy());
+  });
+
+  it('checks every field when the button is pressed, and does not call Microsoft', async () => {
+    const { provider } = await renderAuthRoutes('/sign-up');
+    await fill({ firstName: '   ', surname: '', email: 'rania@example', password: 'short' });
     expect(screen.queryByText('Enter your first name.')).toBeNull();
 
     await pressCreate();
     expect(screen.getByText('Enter your first name.')).toBeTruthy();
+    expect(screen.getByText('Enter your family name.')).toBeTruthy();
     expect(screen.getByText('Enter an email like name@example.com.')).toBeTruthy();
     expect(screen.getByText('Use at least 8 characters.')).toBeTruthy();
     // The message takes the hint's place.
-    expect(screen.queryByText('At least 8 characters', { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByText(HINT, { includeHiddenElements: true })).toBeNull();
     expect(screen.getByText('Choose Female, Male or Prefer not to say.')).toBeTruthy();
     expect(announce).toHaveBeenCalledWith('Enter your first name.');
-    expect(repository.calls).toEqual([]);
+    expect(provider.calls).toEqual([]);
   });
 
   it('asks only for the gender when everything else is right, and closes the keyboard to show it', async () => {
     const dismiss = jest.spyOn(Keyboard, 'dismiss');
-    const { repository } = await renderAuthRoutes('/sign-up');
+    const { provider } = await renderAuthRoutes('/sign-up');
     await fill(rania);
     await pressCreate();
     expect(screen.getByText('Choose Female, Male or Prefer not to say.')).toBeTruthy();
-    expect(announce).toHaveBeenCalledWith('Choose Female, Male or Prefer not to say.');
     expect(dismiss).toHaveBeenCalled();
-    expect(repository.calls).toEqual([]);
+    expect(provider.calls).toEqual([]);
 
     await fireEvent.press(screen.getByRole('radio', { name: 'Prefer not to say' }));
     expect(screen.queryByText('Choose Female, Male or Prefer not to say.')).toBeNull();
   });
 
-  it('refuses names and passwords over the backend limits', async () => {
-    await renderAuthRoutes('/sign-up');
-    await fill({ firstName: 'a'.repeat(51), email: rania.email, password: 'x'.repeat(129) });
-    await pressCreate();
-    expect(screen.getAllByText('Use at most 50 characters.')).toHaveLength(1);
-    expect(screen.getByText('Use at most 128 characters.')).toBeTruthy();
-  });
+  it('emails a code, and the code creates the account and signs in', async () => {
+    const { router, provider } = await renderAuthRoutes('/sign-up');
+    await askForCode({ firstName: '  Rania ', email: ' Rania@Example.com' });
+    expect(screen.getByText('We sent a code to rania@example.com. It may be in spam.')).toBeTruthy();
+    expect(screen.getByLabelText('Code').props).toMatchObject({
+      keyboardType: 'number-pad',
+      textContentType: 'oneTimeCode',
+      maxLength: 8,
+    });
+    expect(provider.accounts.has(rania.email)).toBe(false);
 
-  it('creates the account with trimmed values and the chosen gender, then signs in', async () => {
-    const { router, repository } = await renderAuthRoutes('/sign-up');
-    await fill({ firstName: '  Rania ', email: ` ${rania.email}`, password: rania.password });
-    await fireEvent.press(screen.getByRole('radio', { name: 'Female' }));
-    await pressCreate();
-    await waitFor(() => expect(screen.getByText('Signed in as Rania')).toBeTruthy());
+    await verify(` ${CODE} `);
+    await waitFor(() => expect(screen.getByText('Signed in as Maya')).toBeTruthy());
     expect(router.getPathname()).toBe('/home');
-    expect(repository.calls).toEqual([`register ${rania.email}`, `login ${rania.email}`]);
-    expect(repository.accounts.get(rania.email)?.user).toMatchObject({ firstName: 'Rania', gender: 'female' });
+    expect(provider.calls).toEqual([`signUp ${rania.email}`, `finish sign-up-1 ${CODE}`]);
+    expect(provider.accounts.get(rania.email)).toMatchObject({ firstName: 'Rania', surname: 'Haddad', gender: 'female' });
   });
 
-  it('creates the account from the return key once a gender is chosen', async () => {
+  it('asks for the code when it is empty, and says when it is wrong', async () => {
+    const { provider } = await renderAuthRoutes('/sign-up');
+    await askForCode();
+    await fireEvent.press(screen.getByRole('button', { name: 'Verify' }));
+    expect(screen.getByText('Enter the code from the email.')).toBeTruthy();
+    expect(provider.calls).toHaveLength(1);
+
+    await verify('00000000');
+    expect(await screen.findByText('That code is not right. Check the email and try again.')).toBeTruthy();
+    await verify(CODE);
+    await waitFor(() => expect(screen.getByText('Signed in as Maya')).toBeTruthy());
+  });
+
+  it('sends a new code and uses it from then on', async () => {
+    const { provider } = await renderAuthRoutes('/sign-up');
+    await askForCode();
+    await fireEvent.press(screen.getByRole('link', { name: 'Send a new code' }));
+    expect(await screen.findByText('We sent a new code to rania@example.com. It may be in spam.')).toBeTruthy();
+    await verify(CODE);
+    await waitFor(() => expect(screen.getByText('Signed in as Maya')).toBeTruthy());
+    expect(provider.calls).toContain(`finish sign-up-2 ${CODE}`);
+  });
+
+  it('goes back to the details, keeping what was typed', async () => {
     await renderAuthRoutes('/sign-up');
-    await fill(rania);
-    await fireEvent.press(screen.getByRole('radio', { name: 'Male' }));
-    expect(screen.getByLabelText('Password').props.returnKeyType).toBe('go');
-    await fireEvent(screen.getByLabelText('Password'), 'submitEditing');
-    await waitFor(() => expect(screen.getByText('Signed in as Rania')).toBeTruthy());
+    await askForCode();
+    await fireEvent.press(screen.getByRole('link', { name: 'Change your details' }));
+    expect(screen.getByLabelText('First name').props.value).toBe('Rania');
+    expect(screen.getByLabelText('Email').props.value).toBe(rania.email);
+  });
+
+  it('starts again when the code has expired', async () => {
+    const { provider } = await renderAuthRoutes('/sign-up');
+    await askForCode();
+    provider.finishFails = 'code-expired';
+    await verify(CODE);
+    expect(await screen.findByText('That code has expired. Start again to get a new one.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create account' })).toBeTruthy();
+  });
+
+  it('sends them to sign in when the account was made but signing in failed', async () => {
+    const { router, provider } = await renderAuthRoutes('/sign-up');
+    await askForCode();
+    provider.finishFails = 'account-created';
+    await verify(CODE);
+    expect(await screen.findByText('Your account is ready. Sign in to continue.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Send a new code' })).toBeNull();
+    await fireEvent.press(screen.getByRole('link', { name: 'Sign in' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/sign-in'));
   });
 
   it('says under the email when an account already uses it', async () => {
     await renderAuthRoutes('/sign-up');
-    await fill({ firstName: 'Maya', email: maya.email, password: maya.password });
+    await fill({ email: maya.email });
     await fireEvent.press(screen.getByRole('radio', { name: 'Female' }));
     await pressCreate();
     expect(await screen.findByText('An account already uses this email.')).toBeTruthy();
@@ -141,13 +231,14 @@ describe('SignUpScreen', () => {
     });
   });
 
-  it.each<[AuthErrorCode, string, string]>([
-    ['network', 'Could not reach the server: Network request failed', "Can't reach Fatourati. Check your connection and try again."],
-    ['unexpected', 'The request failed (500)', 'Fatourati could not finish this. Try again in a moment.'],
-    ['invalid-details', 'Password must be at least 8 characters', 'Password must be at least 8 characters.'],
-  ])('explains a %s failure above the button', async (code, detail, message) => {
-    const { repository } = await renderAuthRoutes('/sign-up');
-    jest.spyOn(repository, 'register').mockRejectedValue(new AuthError(code, detail));
+  it.each<[AuthErrorCode, string]>([
+    ['password-weak', 'Too easy to guess. Mix small and capital letters, numbers and symbols.'],
+    ['password-banned', 'This password is too common. Choose another.'],
+    ['network', "Can't reach Fatourati. Check your connection and try again."],
+    ['unexpected', 'Fatourati could not finish this. Try again in a moment.'],
+  ])('explains a %s failure', async (code, message) => {
+    const { provider } = await renderAuthRoutes('/sign-up');
+    provider.signUpFails = code;
     await fill(rania);
     await fireEvent.press(screen.getByRole('radio', { name: 'Male' }));
     await pressCreate();

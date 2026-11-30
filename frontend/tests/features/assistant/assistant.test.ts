@@ -86,7 +86,7 @@ describe('AssistantService', () => {
 describe('ApiAssistantRepository', () => {
   function repositoryWith(...replies: Parameters<typeof fetchMock>) {
     const { fetchFn, requests } = fetchMock(...replies);
-    const http = createHttpClient({ baseUrl: 'http://192.168.1.23:8000', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn });
+    const http = createHttpClient({ baseUrl: 'http://192.0.2.23:8000', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn });
     return { repository: new ApiAssistantRepository(http), requests };
   }
 
@@ -109,7 +109,7 @@ describe('ApiAssistantRepository', () => {
     const { repository, requests } = repositoryWith({ status: 200, body: answerDto });
     const result = await repository.ask('How much?', null, 'standard', 'k-1');
     expect(requests[0]).toMatchObject({
-      url: 'http://192.168.1.23:8000/assistant/ask',
+      url: 'http://192.0.2.23:8000/assistant/ask',
       method: 'POST',
       headers: { 'Idempotency-Key': 'k-1' },
       body: { question: 'How much?', assistant_mode: 'standard' },
@@ -145,9 +145,9 @@ describe('ApiAssistantRepository', () => {
     await repository.rate(41, null);
     expect(await repository.modes()).toEqual([{ mode: 'standard', available: false, reason: 'daily_limit' }]);
     expect(requests.map((request) => `${request.method} ${request.url}`)).toEqual([
-      'PUT http://192.168.1.23:8000/assistant/messages/41/rating',
-      'DELETE http://192.168.1.23:8000/assistant/messages/41/rating',
-      'GET http://192.168.1.23:8000/assistant/modes',
+      'PUT http://192.0.2.23:8000/assistant/messages/41/rating',
+      'DELETE http://192.0.2.23:8000/assistant/messages/41/rating',
+      'GET http://192.0.2.23:8000/assistant/modes',
     ]);
     expect(requests[0]?.body).toEqual({ rating: 'down' });
   });

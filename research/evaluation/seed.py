@@ -1,13 +1,12 @@
 """Seeds the evaluation data (data/seed.json) as a throwaway user, through the app's own services."""
 
 import json
-import secrets
 import uuid
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from app.application.auth.dtos import RegisterRequest
+from app.application.auth.interfaces import VerifiedIdentity
 from app.application.receipts.dtos import ConfirmReceiptRequest, UploadReceiptRequest
 from app.domain.receipts.extraction import ExtractedLine, ExtractedReceipt
 from app.domain.receipts.receipt import ReceiptLine
@@ -22,8 +21,8 @@ def seed_user(evaluation: Evaluation, path: Path = SEED_FILE) -> int:
     data = json.loads(path.read_text(encoding="utf-8"))
     rate = Decimal(data["rate"])
     email = f"evaluation-{uuid.uuid4()}@{EMAIL_DOMAIN}"
-    password = secrets.token_urlsafe(24)
-    user_id = evaluation.auth.register(RegisterRequest(email, password, "Evaluation", "prefer_not_to_say")).id
+    identity = VerifiedIdentity(str(uuid.uuid4()), "research", email, "Evaluation", None, "prefer_not_to_say")
+    user_id = evaluation.auth.provision(identity)
     category_ids = {category.name: category.id for category in evaluation.categories.list_all(user_id)}
     for receipt in data["receipts"]:
         evaluation.receipts.create_manual(user_id, ConfirmReceiptRequest(

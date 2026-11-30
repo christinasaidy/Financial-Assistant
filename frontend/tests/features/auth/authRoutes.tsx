@@ -1,5 +1,5 @@
 /**
- * The two auth screens inside a small router that guards them the way app/_layout.tsx does, with an
+ * The three auth screens inside a small router that guards them the way app/_layout.tsx does, with an
  * AuthService built on fakes. Lets a test press the links and see the session move to "home".
  */
 import { Stack } from 'expo-router';
@@ -7,13 +7,12 @@ import { renderRouter } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
 import { AuthService } from '@/features/auth/application/authService';
+import { ForgotPasswordScreen } from '@/features/auth/ui/ForgotPasswordScreen';
 import { SessionProvider, useSession } from '@/features/auth/ui/SessionProvider';
 import { SignInScreen } from '@/features/auth/ui/SignInScreen';
 import { SignUpScreen } from '@/features/auth/ui/SignUpScreen';
 
-import { FakeAuthRepository, FakeTokenStore } from './fakes';
-
-export const maya = { email: 'maya@example.com', password: 'zaatar-w-zeit', firstName: 'Maya', gender: 'female' } as const;
+import { FakeAuthRepository, FakeIdentityProvider, FakeTokenStore, maya } from './fakes';
 
 function Guarded() {
   const { status } = useSession();
@@ -22,6 +21,7 @@ function Guarded() {
       <Stack.Protected guard={status !== 'signedIn'}>
         <Stack.Screen name="sign-in" />
         <Stack.Screen name="sign-up" />
+        <Stack.Screen name="forgot-password" />
       </Stack.Protected>
       <Stack.Protected guard={status === 'signedIn'}>
         <Stack.Screen name="home" />
@@ -35,12 +35,13 @@ function Home() {
   return <Text>Signed in as {user?.firstName}</Text>;
 }
 
-/** Renders the auth routes at `initialUrl`, with Maya's account already on the fake backend. */
-export async function renderAuthRoutes(initialUrl: '/sign-in' | '/sign-up') {
+/** Renders the auth routes at `initialUrl`, with Maya's account already at the fake Microsoft. */
+export async function renderAuthRoutes(initialUrl: '/sign-in' | '/sign-up' | '/forgot-password') {
+  const provider = new FakeIdentityProvider();
+  provider.accounts.set(maya.email, { ...maya });
   const repository = new FakeAuthRepository();
-  await repository.register({ ...maya });
-  repository.calls = [];
-  const service = new AuthService(repository, new FakeTokenStore());
+  repository.user = { id: 7, email: maya.email, firstName: 'Maya', surname: 'Khoury', gender: 'female' };
+  const service = new AuthService(provider, repository, new FakeTokenStore());
 
   function Layout() {
     return (
@@ -51,8 +52,14 @@ export async function renderAuthRoutes(initialUrl: '/sign-in' | '/sign-up') {
   }
 
   const router = await renderRouter(
-    { _layout: Layout, 'sign-in': SignInScreen, 'sign-up': SignUpScreen, home: Home },
+    {
+      _layout: Layout,
+      'sign-in': SignInScreen,
+      'sign-up': SignUpScreen,
+      'forgot-password': ForgotPasswordScreen,
+      home: Home,
+    },
     { initialUrl },
   );
-  return { router, repository, service };
+  return { router, provider, repository, service };
 }

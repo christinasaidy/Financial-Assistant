@@ -229,9 +229,9 @@ describe('ApiReceiptsRepository', () => {
         flags: [],
       },
     });
-    const http = createHttpClient({ baseUrl: 'http://192.168.1.23:8000', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn });
+    const http = createHttpClient({ baseUrl: 'http://192.0.2.23:8000', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn });
     const saved = await new ApiReceiptsRepository(http).confirm(31, withCategory(spinneys, 2));
-    expect(requests[0]).toMatchObject({ url: 'http://192.168.1.23:8000/receipts/31/confirm', method: 'POST' });
+    expect(requests[0]).toMatchObject({ url: 'http://192.0.2.23:8000/receipts/31/confirm', method: 'POST' });
     expect(saved.categoryId).toBe(2);
   });
 });

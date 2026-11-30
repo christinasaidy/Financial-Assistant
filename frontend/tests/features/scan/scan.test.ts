@@ -202,7 +202,7 @@ describe('ApiScanUploader', () => {
   function uploaderWith(reply: Parameters<typeof xhrMock>[0]) {
     const { xhrFn, sent } = xhrMock(reply);
     const { fetchFn } = fetchMock();
-    const http = createHttpClient({ baseUrl: 'http://192.168.1.23:8000', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn, xhrFn });
+    const http = createHttpClient({ baseUrl: 'http://192.0.2.23:8000', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn, xhrFn });
     const shrunk: string[] = [];
     const shrink = async (photo: { uri: string; mimeType: string }) => {
       shrunk.push(photo.uri);
@@ -214,7 +214,7 @@ describe('ApiScanUploader', () => {
   it('posts the photo as multipart form data through XMLHttpRequest, with the token and a longer time limit', async () => {
     const { uploader, sent, fetchFn } = uploaderWith({ status: 202, body: { id: 55, status: 'uploaded' } });
     await expect(uploader.upload({ uri: 'file:///r.png', mimeType: 'image/png' })).resolves.toBe(55);
-    expect(sent[0]).toMatchObject({ method: 'POST', url: 'http://192.168.1.23:8000/receipts', timeout: UPLOAD_TIMEOUT_MS });
+    expect(sent[0]).toMatchObject({ method: 'POST', url: 'http://192.0.2.23:8000/receipts', timeout: UPLOAD_TIMEOUT_MS });
     expect(sent[0]?.headers).toMatchObject({ Authorization: 'Bearer jwt', Accept: 'application/json' });
     expect(sent[0]?.headers['Content-Type']).toBeUndefined();
     expect(sent[0]?.body).toBeInstanceOf(FormData);

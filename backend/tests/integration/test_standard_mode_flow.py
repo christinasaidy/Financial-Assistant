@@ -32,6 +32,7 @@ from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.integration.conftest import forget_usage_by_email
 from tests.fakes import FakeAssistantModel, FakeReceiptExtractor, ScriptedChatModel, calls, says
 
@@ -44,8 +45,6 @@ SPINNEYS_SQL = ("SELECT currency, SUM(total) AS spent, SUM(total_usd) AS spent_u
 @pytest.fixture
 def settings(engine):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
     if not settings.readonly_database_url:
         pytest.skip("READONLY_DATABASE_URL is not set (the ai_readonly role's connection)")
     return settings
@@ -69,9 +68,7 @@ def sign_in(engine):
     def _sign_in(client) -> tuple[dict[str, str], int]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        body = {"email": email, "password": "correct-horse"}
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
-        result = client.post("/auth/login", json=body).json()
+        result = sign_up(client, email)
         return {"Authorization": f"Bearer {result['access_token']}"}, result["user"]["id"]
 
     yield _sign_in

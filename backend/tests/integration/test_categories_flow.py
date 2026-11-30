@@ -13,6 +13,7 @@ from app.infrastructure.config import Settings
 from app.infrastructure.database.unit_of_work import SqlUnitOfWorkFactory
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.fakes import FakeReceiptExtractor
 
 SHARED = ["Groceries", "Dining", "Transport", "Utilities", "Health", "Shopping", "Entertainment", "Household"]
@@ -21,8 +22,6 @@ SHARED = ["Groceries", "Dining", "Transport", "Utilities", "Health", "Shopping",
 @pytest.fixture
 def client(engine, tmp_path):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
     return TestClient(create_app(build_container(settings, extractor=FakeReceiptExtractor(),
                                                  storage=LocalFileStorage(tmp_path))))  # fmt: skip
 
@@ -34,9 +33,7 @@ def sign_in(client, engine):
     def _sign_in() -> dict[str, str]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        body = {"email": email, "password": "correct-horse"}
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
-        return {"Authorization": f"Bearer {client.post('/auth/login', json=body).json()['access_token']}"}
+        return {"Authorization": f"Bearer {sign_up(client, email)['access_token']}"}
 
     yield _sign_in
     with engine.begin() as conn:

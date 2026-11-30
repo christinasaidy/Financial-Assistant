@@ -19,7 +19,7 @@ export type RequestOptions = {
   query?: Record<string, string | number | boolean | undefined>;
   /**
    * 'session' (default): send the signed-in user's token, and treat a 401 as an expired session.
-   * 'none': send no token (sign in, create account); a 401 is just an error for the caller.
+   * 'none': send no token; a 401 is just an error for the caller.
    * A string: send exactly this token (checking a saved token before it becomes the session).
    */
   auth?: 'session' | 'none' | string;
@@ -62,8 +62,12 @@ export class NetworkError extends Error {
 export type HttpClientConfig = {
   /** A function so that a missing EXPO_PUBLIC_API_URL fails the request, not the app's start. */
   baseUrl: string | (() => string);
-  getToken: () => string | null;
-  onUnauthorized: () => void;
+  getToken: () => string | null | Promise<string | null>;
+  /**
+   * The backend rejected the session token. May return a newer token to try once more; `retried` says that
+   * newer one was rejected too.
+   */
+  onUnauthorized: (token: string, retried: boolean) => unknown;
   fetchFn?: typeof fetch;
   /** Makes the XMLHttpRequest that sends forms (see sendForm); tests pass a fake. */
   xhrFn?: () => XMLHttpRequest;
@@ -147,12 +151,10 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
   const fetchFn = config.fetchFn ?? fetch;
   const makeXhr = config.xhrFn ?? (() => new XMLHttpRequest());
 
-  return {
-    async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-      const { method = 'GET', body, query, auth = 'session', signal, timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS } = options;
+  async function attempt(path: string, options: RequestOptions, token: string | null): Promise<Answer> {
+      const { method = 'GET', body, query, signal, timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS } = options;
       const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
 
-      const token = auth === 'session' ? config.getToken() : auth === 'none' ? null : auth;
       if (token) headers.Authorization = `Bearer ${token}`;
 
       let payload: BodyInit | undefined;
@@ -185,6 +187,28 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
         signal?.removeEventListener('abort', forward);
       }
 
+      return response;
+  }
+
+  return {
+    async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+      const auth = options.auth ?? 'session';
+      // Awaited only when the token needs refreshing first, so a request otherwise starts at once and a
+      // cancel can never slip in between.
+      const current = auth === 'session' ? config.getToken() : auth === 'none' ? null : auth;
+      let token = current instanceof Promise ? await current : current;
+      let response = await attempt(path, options, token);
+
+      // Only a rejected session token concerns the session. Try once more with a newer one.
+      if (response.status === 401 && auth === 'session' && token) {
+        const newer = await config.onUnauthorized(token, false);
+        if (typeof newer === 'string') {
+          token = newer;
+          response = await attempt(path, options, token);
+          if (response.status === 401) await config.onUnauthorized(token, true);
+        }
+      }
+
       const text = response.text;
       let parsed: unknown = undefined;
       if (text.length > 0) {
@@ -195,11 +219,7 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
         }
       }
 
-      if (!response.ok) {
-        // Only a rejected session token means the session is over. A 401 from sign in means a wrong password.
-        if (response.status === 401 && auth === 'session' && token) config.onUnauthorized();
-        throw new ApiError(response.status, detailFrom(parsed, response.status), parsed);
-      }
+      if (!response.ok) throw new ApiError(response.status, detailFrom(parsed, response.status), parsed);
       return parsed as T;
     },
   };
