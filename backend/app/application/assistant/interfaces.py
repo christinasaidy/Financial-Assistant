@@ -116,6 +116,11 @@ class NameRepository(Protocol):
     def items_with_search_word(self, word: str) -> list[KnownName]:
         """The item names whose search words include `word` (ignoring case), most recently used first."""
 
+    def item_spellings(self, limit: int) -> list[tuple[KnownName, tuple[str, ...]]]:
+        """Every item name, most recently used first, at most `limit`, with the ways it is written on the user's
+        lines: the name, its search words, and its printed text in Latin letters (the Latin-letter form of an Arabic
+        text, or the printed text itself when it is printed in Latin letters)."""
+
 
 class MemoryRepository(Protocol):
     def list_all(self) -> list[Memory]:

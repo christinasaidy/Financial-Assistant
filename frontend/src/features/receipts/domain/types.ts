@@ -22,6 +22,8 @@ export type ReceiptLine = {
   kind: string | null;
   /** Words the user may type for it ("argeele"), for the assistants and search. */
   searchWords: string[];
+  /** An Arabic printed text in Latin letters ("tfe7tein argile"), for search; null otherwise. */
+  printedLatin: string | null;
 };
 
 /** A receipt as the list gives it (GET /receipts). */

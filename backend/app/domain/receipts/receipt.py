@@ -29,6 +29,7 @@ class ReceiptLine:
     id: int | None = None
     kind: str | None = None  # the general group ("soda", "tobacco"), since 2026-11-30; optional
     search_words: tuple[str, ...] = ()  # what a user may type for it, in Latin letters ("argeele"); optional
+    printed_latin: str | None = None  # an Arabic printed text in Latin letters ("tfe7tein argile"); optional
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,7 @@ def validate_line(line: ReceiptLine) -> None:
     validate_text(line.kind, "Kind")
     for word in line.search_words:
         validate_text(word, "Search word")
+    validate_text(line.printed_latin, "Printed text in Latin letters")
     if not line.description.strip():
         raise InvalidReceipt("Every line needs a description")
     _check_places(line.quantity, QUANTITY_PLACES, "Quantity")

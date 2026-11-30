@@ -25,6 +25,7 @@ class _Line(BaseModel):
     brand: str | None = None
     kind: str | None = None
     search_words: list[str] | None = None
+    printed_latin: str | None = None
 
 
 class _Receipt(BaseModel):

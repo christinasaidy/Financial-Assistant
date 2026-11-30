@@ -91,8 +91,8 @@ class ReceiptRepository(Protocol):
         search's own rules (`domain.receipts.search`) decide what matches."""
 
     def search_names(self, limit: int) -> list[str]:
-        """The user's distinct shop names, item names, brands, kinds and search words on confirmed receipts, at most
-        `limit` of each."""
+        """The user's distinct shop names, item names, brands, kinds, search words and printed texts in Latin letters
+        on confirmed receipts, at most `limit` of each."""
 
 
 class VendorRepository(Protocol):

@@ -190,3 +190,12 @@ def test_the_brand_is_asked_for_and_read_back():
     assert "brand" in schema["properties"]["lines"]["items"]["properties"]
     assert "never guess" in prompt
     assert receipt.lines[0].brand == "barilla"
+
+
+def test_the_reader_is_asked_for_the_latin_form_and_only_printed_brands():
+    from app.infrastructure.extraction.gemini_receipt_extractor import PROMPT, RESPONSE_SCHEMA
+
+    line = RESPONSE_SCHEMA["properties"]["lines"]["items"]["properties"]
+    assert {"printed_latin", "name", "kind", "search_words", "brand"} <= set(line)
+    assert "printed_latin" in PROMPT and "only when it is printed" in PROMPT
+    assert "shisha" not in PROMPT  # search words are spellings of what is printed, not other words for it

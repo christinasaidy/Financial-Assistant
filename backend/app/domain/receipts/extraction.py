@@ -1,4 +1,10 @@
-"""What the vision model returns for a receipt, and how it becomes draft lines for review."""
+"""What the vision model returns for a receipt, and how it becomes draft lines for review.
+
+What the reader says about a line is kept only when the receipt supports it (2026-11-30): a brand, and each search
+word, must be found in what is printed (as printed, or in its Latin-letter form for Arabic text) or in the line's
+name, as written or as a close spelling (`domain.shared.spelling`). A reader once gave a Perrier the brand
+"badoit", a different water; that brand is not printed, so it is dropped.
+"""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -12,11 +18,14 @@ from app.domain.receipts.normalization import (
     name_key,
     normalize_brand,
     normalize_kind,
+    normalize_printed_latin,
     normalize_search_words,
     normalize_size,
+    shorten_name,
 )
 from app.domain.receipts.receipt import ReceiptLine
 from app.domain.shared.decimals import MONEY_PLACES, QUANTITY_PLACES, rounded
+from app.domain.shared.spelling import is_close
 
 
 @dataclass(frozen=True)
@@ -32,6 +41,7 @@ class ExtractedLine:
     brand: str | None = None
     kind: str | None = None
     search_words: tuple[str, ...] = ()
+    printed_latin: str | None = None  # the printed text in Latin letters, when it is printed in Arabic
 
 
 @dataclass(frozen=True)
@@ -91,8 +101,12 @@ def to_draft_lines(
     """
     lines = []
     for line in extracted.lines:
-        name = match_known_name(clean_extracted_name(line.normalized_name), known_names)
+        name = match_known_name(shorten_name(clean_extracted_name(line.normalized_name)), known_names)
         kind = normalize_kind(line.kind)
+        description = line.description.strip()
+        printed_latin = normalize_printed_latin(line.printed_latin, description)
+        printed = [part for part in (description, printed_latin, name) if part]
+        brand = normalize_brand(line.brand)
         size_amount, size_unit = _stored_size(line.size_amount, line.size_unit)
         category_id = suggest_category(category_history.get(name_key(name), ())) if name else None
         if category_id is None and kind:
@@ -101,14 +115,17 @@ def to_draft_lines(
             category_id = category_ids_by_name.get(line.category.strip().lower())
         lines.append(
             ReceiptLine(
-                description=line.description.strip(),
+                description=description,
                 line_total=line.line_total,
                 quantity=line.quantity,
                 unit_price=line.unit_price,
                 normalized_name=name,
-                brand=normalize_brand(line.brand),
+                brand=brand if brand and is_close(brand, printed) else None,
                 kind=kind,
-                search_words=normalize_search_words(line.search_words),
+                search_words=tuple(
+                    word for word in normalize_search_words(line.search_words) if is_close(word, printed)
+                ),
+                printed_latin=printed_latin,
                 size_amount=size_amount,
                 size_unit=size_unit,
                 category_id=category_id,

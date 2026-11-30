@@ -21,6 +21,7 @@ class LineIn(BaseModel):
     brand: str | None = None
     kind: str | None = None
     search_words: list[str] = []
+    printed_latin: str | None = None
 
 
 class ConfirmBody(BaseModel):
@@ -58,6 +59,7 @@ class LineOut(BaseModel):
     brand: str | None
     kind: str | None
     search_words: list[str]
+    printed_latin: str | None
 
 
 class ReceiptSummaryOut(BaseModel):

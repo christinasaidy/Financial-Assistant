@@ -93,6 +93,39 @@ def normalize_search_words(raw: Sequence[str] | None) -> tuple[str, ...]:
     return tuple(words[:MAX_SEARCH_WORDS])
 
 
+MAX_PRINTED_LATIN_LENGTH = 200
+_ARABIC = re.compile(r"[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]")
+_NOT_PRINTED_LATIN = re.compile(r"[^a-z0-9' ]+")
+
+
+def has_arabic(text: str | None) -> bool:
+    return bool(text and _ARABIC.search(text))
+
+
+def normalize_printed_latin(raw: str | None, description: str) -> str | None:
+    """The printed text in Latin letters, as people type it ("tfe7tein argile" for "تفاحتين ارغيلة"), for finding
+    the line by spelling: lower case, Latin letters, digits and apostrophes only. Only for a line printed in Arabic
+    letters: a line printed in Latin letters is its own Latin form, so anything else returns None."""
+    if raw is None or not has_arabic(description):
+        return None
+    cleaned = " ".join(_NOT_PRINTED_LATIN.sub(" ", str(raw).lower()).split())[:MAX_PRINTED_LATIN_LENGTH].strip()
+    return cleaned or None
+
+
+# Words only joining two things in a name: dropped first when the reader's name is too long.
+_JOINING_WORDS = frozenset({"and", "with", "w", "of", "&", "+"})
+
+
+def shorten_name(name: str | None) -> str | None:
+    """A name the reader made longer than MAX_NAME_WORDS words (it is told not to): without joining words
+    ("chicken kaizer and markouk" is "chicken kaizer markouk"), then its first MAX_NAME_WORDS words. Names the
+    user types are never shortened."""
+    if name is None or len(name.split()) <= MAX_NAME_WORDS:
+        return name
+    words = [word for word in name.split() if word not in _JOINING_WORDS] or name.split()
+    return " ".join(words[:MAX_NAME_WORDS])
+
+
 def normalize_size(amount: Decimal | None, unit: str | None) -> tuple[Decimal | None, str | None]:
     """Convert a size to its base unit. Anything missing or unrecognised becomes (None, None)."""
     if amount is None or unit is None or amount <= 0:

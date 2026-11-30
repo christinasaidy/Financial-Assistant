@@ -4,6 +4,7 @@ from sqlalchemy import Connection, text
 
 from app.domain.assistant.names import KnownName, NameKind
 from app.domain.assistant.prompt import VIEW_CATEGORIES
+from app.domain.receipts.normalization import has_arabic
 
 # Each kind as the assistant views spell it, from confirmed receipts only (the views show nothing else), with how
 # many receipts use the name and when it was last used. Row-level security keeps it to the user's own rows.
@@ -71,6 +72,33 @@ class SqlNameRepository:
 
     def kinds(self, limit: int) -> list[KnownName]:
         return self._newest_first(_KINDS, limit)
+
+    def item_spellings(self, limit: int) -> list[tuple[KnownName, tuple[str, ...]]]:
+        rows = self._conn.execute(
+            text(
+                """
+                SELECT ri.normalized_name AS name, count(DISTINCT r.id) AS receipts, max(r.receipt_date) AS last_used,
+                       array_remove(array_agg(DISTINCT w.word), NULL) AS words,
+                       array_agg(DISTINCT COALESCE(ri.printed_latin, ri.description)) AS printed
+                FROM receipt_items ri
+                JOIN receipts r ON r.id = ri.receipt_id AND r.status = 'confirmed'
+                LEFT JOIN LATERAL unnest(ri.search_words) AS w(word) ON true
+                WHERE ri.normalized_name IS NOT NULL
+                GROUP BY ri.normalized_name
+                ORDER BY last_used DESC NULLS LAST, name
+                LIMIT :limit
+                """
+            ),
+            {"limit": limit},
+        ).all()
+        return [
+            (
+                KnownName(row.name, row.receipts, row.last_used),
+                # An Arabic printed text without a Latin-letter form (saved before 2026-11-30) cannot be compared.
+                (row.name, *row.words, *(printed for printed in row.printed if not has_arabic(printed))),
+            )
+            for row in rows
+        ]
 
     def items_with_search_word(self, word: str) -> list[KnownName]:
         rows = self._conn.execute(

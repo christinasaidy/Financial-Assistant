@@ -91,7 +91,9 @@ def read_by_model(client, headers, extractor, *lines: ExtractedLine) -> dict:
 
 
 def line(name, category=None, brand=None) -> ExtractedLine:
-    return ExtractedLine(description=(name or "?").upper(), line_total=Decimal(1), normalized_name=name,
+    # A brand is kept only when it is printed (2026-11-30), so it is printed on the line too.
+    printed = " ".join(part.strip() for part in (brand, name or "?") if part).upper()
+    return ExtractedLine(description=printed, line_total=Decimal(1), normalized_name=name,
                          category=category, brand=brand)  # fmt: skip
 
 

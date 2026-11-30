@@ -53,12 +53,13 @@ from app.domain.assistant.errors import (
     UnsafeQuery,
 )
 from app.domain.assistant.memory import Memory, MemoryKind
-from app.domain.assistant.names import KnownName, MatchStatus, NameKind, match_name
+from app.domain.assistant.names import MAX_SUGGESTIONS, KnownName, MatchStatus, NameKind, NameMatch, match_name
 from app.domain.assistant.prompt import UserNames
 from app.domain.budgets.budget import validate_limit
 from app.domain.budgets.errors import InvalidBudget
 from app.domain.receipts.errors import ReceiptNotFound
 from app.domain.shared.currency import Currency
+from app.domain.shared.spelling import CLOSE, score
 
 logger = logging.getLogger(__name__)
 
@@ -117,7 +118,8 @@ SPECS = (
         "find_names",
         "Find the user's exact spelling of a shop (vendor), item or category among all their confirmed receipts. "
         "Returns status found (with the exact name), ambiguous, suggestions (similar names to ask the user about; "
-        "never treat one as found) or not_found. An item that is no item name returns, when it is one of the user's "
+        "never treat one as found; for an item, also spelled like one of its search words or its printed text) or "
+        "not_found. An item that is no item name returns, when it is one of the user's "
         "brands, status brand; when it is a kind of product they bought (soda, tobacco), status kind; when it is a "
         "word they may type for an item (argeele), status search_word with those items. Similar brands come as "
         "brand_suggestions.",
@@ -382,6 +384,14 @@ class StandardTools:
                     payload["partial"] = f"Only the {INVENTORY_LIMIT} most recently used names were searched"
                 record = {"status": status_name, "names": len(names), "partial": partial}
                 return ToolOutcome(_json(payload), False, (), (), None, record)
+        if item and match.status in (MatchStatus.SUGGESTIONS, MatchStatus.NOT_FOUND):
+            # Spelled like an item's name, one of its search words or its printed text in Latin letters ("argeele"
+            # for the argileh printed "تفاحتين ارغيلة", saved as "tfe7tein argile"): only candidates to confirm.
+            with self._uow(user_id) as work:
+                spellings = work.names.item_spellings(INVENTORY_LIMIT + 1)
+            partial = partial or len(spellings) > INVENTORY_LIMIT
+            close = close_items(name, spellings[:INVENTORY_LIMIT])
+            match = NameMatch(MatchStatus.SUGGESTIONS if close else MatchStatus.NOT_FOUND, close)
         status = match.status
         payload: dict = {"names": [_known(entry) for entry in match.names]}
         if brand is not None and brand.status is MatchStatus.SUGGESTIONS:
@@ -707,3 +717,11 @@ def _bounded_input(value: object, limit: int = 2_000) -> object:
     """The model's input as saved in the execution record: kept whole unless it is very long."""
     text = _json(value)
     return value if len(text) <= limit else {"truncated": text[:limit]}
+
+
+def close_items(typed: str, items: Sequence[tuple[KnownName, Sequence[str]]]) -> tuple[KnownName, ...]:
+    """The items one of whose spellings is close to what the user typed (`domain.shared.spelling`), closest first,
+    then the most used, at most MAX_SUGGESTIONS. Candidates for the user to confirm, never a match."""
+    scored = [(value, known) for known, spellings in items if (value := score(typed, spellings)) >= CLOSE]
+    scored.sort(key=lambda pair: (-pair[0], -pair[1].receipts, pair[1].name))
+    return tuple(known for _, known in scored[:MAX_SUGGESTIONS])

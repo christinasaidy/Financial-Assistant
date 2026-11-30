@@ -31,6 +31,7 @@ export type LineDto = {
   /** Sent by backends since 2026-11-30. */
   kind?: string | null;
   search_words?: string[];
+  printed_latin?: string | null;
 };
 
 export type ReceiptDto = ReceiptSummaryDto & { lines: LineDto[]; lines_total: string; flags: string[] };
@@ -80,6 +81,7 @@ export function toLine(dto: LineDto): ReceiptLine {
     brand: dto.brand,
     kind: dto.kind ?? null,
     searchWords: dto.search_words ?? [],
+    printedLatin: dto.printed_latin ?? null,
   };
 }
 
@@ -117,6 +119,7 @@ export function toConfirmBody(payload: ConfirmPayload) {
       brand: line.brand,
       kind: line.kind,
       search_words: line.searchWords,
+      printed_latin: line.printedLatin,
     })),
   };
 }

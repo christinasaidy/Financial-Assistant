@@ -28,6 +28,8 @@ Rules:
 - total: the final amount paid, as a plain number.
 - lines: one entry per purchased product. Do not include tax, discount, subtotal or payment lines.
   - description: the text exactly as printed on the receipt, in its original language.
+  - printed_latin: when the description has Arabic letters, the same words in Latin letters as people in
+    Lebanon type them ("تفاحتين ارغيلة" -> "tfe7tein argile"). Null when the description is in Latin letters.
   - name: what the product is, specific enough to tell it apart, at most 3 lowercase English words. Keep the
     brand when people call it by the brand ("diet pepsi", "terea") and the flavour ("argileh two apples"). No
     sizes, counts or prices. Lebanese things keep their own names: manakish, labneh, laban, zaatar, halloumi,
@@ -35,11 +37,13 @@ Rules:
     listed below, return that name exactly as listed. Translate Arabic and French names into English:
     "خبز عربي" -> "bread", "FROMAGE RAPE" -> "grated cheese". Leave it null if the line is unclear.
   - kind: the general group in 1-2 words: soda, tobacco (an argileh too), sparkling water, chicken sandwich.
-  - search_words: 3 to 6 words in Latin letters a Lebanese user might type: English, French and Arabizi
-    spellings (argileh, argile, argeele, nargileh, shisha).
-  - brand: the maker's brand as printed, in lowercase Latin letters (transliterate Arabic), e.g. "barilla",
-    "almarai". A shop's own brand counts. Null when no brand is printed; never guess one. Ingredients are not
-    brands: "Nutella Waffle" has no brand.
+  - search_words: 3 to 6 ways a Lebanese user might type the words printed on this line or in its name, in
+    Latin letters: English, French and Arabizi spellings (argileh, argile, argeele, nargileh). Only spellings of
+    words that are printed or in the name, never another product or brand.
+  - brand: the maker's brand, only when it is printed on this line, in lowercase Latin letters (transliterate
+    Arabic), e.g. "barilla", "almarai". A shop's own brand counts. Null when no brand is printed; never guess one
+    from the product (a water is not "badoit" unless badoit is printed). Ingredients are not brands: "Nutella
+    Waffle" has no brand.
   - size_amount and size_unit: the size of ONE unit when it is printed (e.g. 250 and "ml", 1 and "l",
     2 and "kg", 6 and "pcs"). Leave both null when no size is printed. Never guess a size.
   - quantity: how many units were bought (1 if not shown).
@@ -66,6 +70,7 @@ RESPONSE_SCHEMA = {
                 "type": "OBJECT",
                 "properties": {
                     "description": {"type": "STRING"},
+                    "printed_latin": _NULLABLE_STRING,
                     "name": _NULLABLE_STRING,
                     "kind": _NULLABLE_STRING,
                     "search_words": {"type": "ARRAY", "items": {"type": "STRING"}, "nullable": True},
