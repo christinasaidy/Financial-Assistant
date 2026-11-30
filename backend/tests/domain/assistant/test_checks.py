@@ -554,3 +554,10 @@ def test_english_stays_english_next_to_the_shock_word(text):
     from app.domain.assistant.checks import is_arabizi
 
     assert not is_arabizi(text)
+
+
+@pytest.mark.parametrize("word", [
+    "ar5as", "arkhas", "dafa3t", "dafa3et", "def3a", "defe3", "saraft", "sarafet", "jebt", "jebet", "shtrit", "shtarayt",
+    "shteret", "adde", "aday", "adey", "adesh", "addesh", "2adesh", "adaysh", "addeh", "ade"])
+def test_her_short_forms_of_the_measure_verbs_and_how_much_ask_for_a_measure(word):
+    assert checks.asks_a_measure(f"w {word} el sene?")

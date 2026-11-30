@@ -48,6 +48,8 @@ ADDED_WORDS = {"sweets": ("7alewe",),  # her ruling "7alewe is sweets" (2026-11-
                "whole chicken": ("frarij",),  # her plural of farouj (ft6 answers review, 2026-11-26)
                "dog food": ("akel el kaleb", "akel el kleb")}  # her wording (ft6 answers review, 2026-11-26)
 ADDED_CATEGORY_WORDS = {"Rent": ("ijar", "ajar"),
+                        # discount / price reduction / tax in her word list (2026-11-30): "khasem" was read as an item
+                        "Tax, discounts & rounding": ("khasem", "5asem", "takhfid", "daribe"),
                         "Dining": ("akel barat el bayt", "akel barrat el bayt",  # her eating out (ra2em review, 2026-11-27)
                                    # English (2026-11-28): "How much did I spend on eating out last month?" was sent
                                    # back, because no word of it named Dining (found by the ft6 cards' app run).

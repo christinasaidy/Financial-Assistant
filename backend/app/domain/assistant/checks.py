@@ -654,7 +654,9 @@ _MEASURE = re.compile(
     r"(?<![a-z0-9])(aday|adde|adesh|adeysh|addesh|2adesh|adey|ade|kam|how much|how many|total|majmou3|majmou|"
     r"sarafet|saraft|sarafte|dafa3et|dafaet|def3a|defe3|spent|spend|paid|count|marra|mara|marrat|times|visits|"
     r"average|moyenne|3adatan|aadatan|usually|aghla|arkhas|cheapest|priciest|most|aktar|a2al|least|kallaf|kallafne|"
-    r"se3r|se3er|price|cost)(?![a-z0-9])"
+    r"se3r|se3er|price|cost|"
+    # her short forms of the verbs and of "how much" (2026-11-30, found by the gap-word retry)
+    r"ar5as|dafa3t|jebt|jebet|shtrit|shtarayt|shteret|adaysh|addeh)(?![a-z0-9])"
 )  # fmt: skip
 
 

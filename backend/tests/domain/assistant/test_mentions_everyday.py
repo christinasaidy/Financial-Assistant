@@ -79,3 +79,17 @@ def test_the_asset_is_made_of_plain_words_and_never_holds_a_table_spelling():
     table_words = {mentions.words_of(s)[0] for s in TABLE.item_words() if len(mentions.words_of(s)) == 1}
     assert not table_words & set(data["words"])
     assert "madi" in data["hamza_only"] and "madi" not in data["words"]
+
+
+@pytest.mark.parametrize("word", ["khasem", "5asem", "takhfid", "daribe"])
+def test_discount_and_tax_words_name_the_tax_category(word):
+    found = named(f"aday {word} hal shaher")
+    assert found["categories"] == ["Tax, discounts & rounding"] and found["items"] == []
+
+
+def test_a_table_spelling_is_never_read_as_a_neighbour():
+    assert named("khasem")["items"] == [] and MENTIONS.typed_loose_words(Typed.of(["khasem"])) == []
+
+
+def test_while_is_no_whole_chicken():
+    assert named("while i was out")["items"] == []

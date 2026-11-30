@@ -10,8 +10,8 @@ only ever match a name written exactly as the word is, so the asset lists:
 - `words`: every word of her list of everyday Arabizi (raw/batch5/words/lebanese_arabizi_english_complete.md, all its
   rows) and the English words of the training questions that occur 20 times or more and are not a name of an item,
   shop, category or brand (data/english_everyday_words.json, made once by --english), MINUS every word that is
-  itself a spelling in the word table: those are real item words, and they keep matching exactly (mentions.py never
-  matches an everyday word loosely, whatever it is);
+  itself a spelling in the word table: those are real item words, and they keep matching exactly; they are listed
+  apart as `table_words`, and neither list is ever matched loosely (mentions.py: "tyeb" is clothes, not a neighbour);
 - `hamza_only`: everyday words that the table only has through a spelling with a hamza digit ("ma2adi" for Groceries,
   which the matcher writes as "madi"): typed without the 2 they name nothing.
 The list is in the matcher's plain form (mentions.words_of): digits as letters, doubled letters once.
@@ -61,9 +61,13 @@ def her_words() -> set[str]:
     return {w for w in words if w}
 
 
+# English words added by hand (used fewer than 20 times in the questions, or never): "while" was read as "whole chicken".
+EXTRA_ENGLISH = ("while",)
+
+
 def english_words() -> set[str]:
     data = json.loads(ENGLISH_FILE.read_text(encoding="utf-8"))
-    return {plain for word in data["words"] for plain in m.words_of(word)}
+    return {plain for word in [*data["words"], *EXTRA_ENGLISH] for plain in m.words_of(word)}
 
 
 def build_asset() -> dict:
@@ -80,7 +84,8 @@ def build_asset() -> dict:
     # a word is no everyday word when it is a table word or its plural / final-vowel form ("croissants" for the item
     # "croissant"): those keep their loose-free exact matching of the item
     words = sorted(w for w in candidates - plain_table if not (m._suffixless(w) - {w}) & plain_table)
-    return {"_generated": HEADER, "words": words, "hamza_only": hamza_only}
+    both = sorted(w for w in candidates & plain_table if w not in words)  # everyday AND a table spelling
+    return {"_generated": HEADER, "words": words, "table_words": both, "hamza_only": hamza_only}
 
 
 def rendered(asset: dict) -> str:

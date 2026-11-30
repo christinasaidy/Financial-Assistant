@@ -73,12 +73,12 @@ COMMON_WORDS = frozenset({
 _EVERYDAY_FILE = Path(__file__).resolve().parents[2] / "assistant_assets" / "names" / "everyday_words.json"
 
 
-def _load_everyday() -> tuple[frozenset[str], frozenset[str]]:
+def _load_everyday() -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
     data = json.loads(_EVERYDAY_FILE.read_text(encoding="utf-8"))
-    return frozenset(data["words"]), frozenset(data["hamza_only"])
+    return frozenset(data["words"]), frozenset(data["table_words"]), frozenset(data["hamza_only"])
 
 
-EVERYDAY, HAMZA_ONLY = _load_everyday()
+EVERYDAY, TABLE_WORDS, HAMZA_ONLY = _load_everyday()  # TABLE_WORDS: everyday words that are also a spelling of the table
 
 
 # --- spelling ---
@@ -145,7 +145,7 @@ def _typed_variants(token: str) -> frozenset[str]:
 @lru_cache(maxsize=65536)
 def is_everyday(typed: str) -> bool:
     """A word of everyday speech, or its plural / final-vowel form ("mahalet" for "mahal")."""
-    return typed in EVERYDAY or any(found in EVERYDAY for found in _suffixless(typed))
+    return any(found in EVERYDAY or found in TABLE_WORDS for found in _suffixless(typed))
 
 
 @lru_cache(maxsize=262144)
@@ -160,7 +160,7 @@ def same_word(typed: str, spelling: str) -> bool:
         ours, theirs = _typed_variants(typed), _spelling_variants(spelling)
         if len(typed) >= 5 and ours & theirs:
             return True
-        return is_everyday(spelling) and _close(typed, spelling)
+        return typed not in TABLE_WORDS and spelling in EVERYDAY and _close(typed, spelling)
     return same_word_loosely(typed, spelling)
 
 
