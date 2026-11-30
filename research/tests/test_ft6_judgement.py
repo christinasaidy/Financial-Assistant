@@ -53,7 +53,7 @@ def test_the_new_sections_are_in_and_each_line_has_a_unique_id_and_a_known_targe
 def test_a_line_checked_offline_says_so_and_prepare_can_replace_it():
     jobs = {job["id"]: job for job in j.r.read_jobs(j.JOBS_FILE)}
     offline = [job for job in jobs.values() if job["outcome"].get("checked") == "offline"]
-    assert offline and all(job["outcome"]["checked"] == j.OFFLINE for job in offline)
+    assert all(job["outcome"]["checked"] == j.OFFLINE for job in offline)  # none left once the database has run
     kinds = {line["kind"] for line in j.read_lines() if j._ident(line["id"]) in {job["id"] for job in offline}}
     assert kinds <= set(j.NEW_KINDS)  # only the new sections, never the lines the database prepared
 

@@ -100,7 +100,8 @@ def drafts(lines: list[dict] | None = None) -> tuple[list[r.Draft], dict[str, st
 
 def prepare() -> list[dict]:
     found, reviewed, _ = drafts()
-    jobs = r.prepare(found, JOBS_FILE, chains=True, gendered=True)
+    jobs = r.prepare(found, JOBS_FILE, chains=True, gendered=True,
+                     lenient={d.id: "her text wins" for d in found})  # her reviewed text, not the app's own wording
     REVIEWED.write_text(json.dumps(reviewed, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return jobs
 

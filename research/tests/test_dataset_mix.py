@@ -134,7 +134,8 @@ def test_the_mix_takes_every_batch_and_refuses_a_failing_one(tmp_path):
                  data / "batch3" / "validation.jsonl", data / "batch4" / "validation.jsonl"):
         path.write_text(json.dumps(rows[0]) + "\n", encoding="utf-8")
     counts = mix.build_mix(data, data / "mix", swap_shops=False)  # the shop swap has its own tests (2026-11-22)
-    assert counts["train"] == len(rows) and counts["validation"] == 5
+    # the same row five times is one row (audit_fixes.dropped_copies: an exact copy of a prompt and its gold goes once)
+    assert counts["train"] == len(rows) and counts["validation"] == 1
     # Changed requirement (2026-11-28): the mix also writes the older batches' questions with the chats' spellings,
     # short forms and months (fixes.spelled -> chat_forms), so a line is its rebuilt form with that spread.
     assert sorted((data / "mix" / "train.jsonl").read_text(encoding="utf-8").splitlines()) == sorted(
@@ -356,15 +357,18 @@ def test_the_answers_join_the_mix_as_written_and_are_not_counted_as_questions(tm
     data = tmp_path / "data"
     rows = [stored(r) for r in balanced() + batch4_balanced() + part5_balanced()]
     write_batches(data, rows, rows[0])
-    answer = {"messages": [{"role": "user", "content": "You write the answer...\nQuestion: aday sarafet?"},
-                           {"role": "assistant", "content": "Sarafet $12.50 hal shaher."}],
-              "labels": {"template": "ANSWER", "kind": "answer", "language": "arabizi", "user": 1, "split": "train"}}
-    many = [answer] * 2000  # would push CLARIFY + UNSUPPORTED far under 15% if counted among the questions
+
+    def answer(n: int) -> dict:  # each its own (an exact copy goes once: audit_fixes.dropped_copies)
+        return {"messages": [{"role": "user", "content": f"You write the answer...\nQuestion: aday sarafet {n}?"},
+                             {"role": "assistant", "content": "Sarafet $12.50 hal shaher."}],
+                "labels": {"template": "ANSWER", "kind": "answer", "language": "arabizi", "user": 1, "split": "train"}}
+
+    many = [answer(n) for n in range(2000)]  # would push CLARIFY + UNSUPPORTED far under 15% if counted among the questions
     (data / "batch5" / "answers_train.jsonl").write_text("".join(json.dumps(a) + "\n" for a in many), encoding="utf-8")
     counts = mix.build_mix(data, data / "mix")
     assert counts["train"] == len(rows) + 2000
     built = [json.loads(line) for line in (data / "mix" / "train.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert sum(r == answer for r in built) == 2000  # not rebuilt, no earlier exchanges
+    assert sum(r in many for r in built) == 2000  # not rebuilt, no earlier exchanges
 
 
 def test_part5_words_go_through_the_mix_like_any_question(tmp_path):

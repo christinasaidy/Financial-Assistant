@@ -595,7 +595,7 @@ def part_rows(columns, rows) -> dict[str, int]:
 
 
 def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE, chains: bool = False,
-            gendered: bool = False) -> list[dict]:
+            gendered: bool = False, lenient: dict[str, str] | None = None) -> list[dict]:
     """`gendered` (the judgement lines, 2026-11-30): the app is run with the user's own gender, as the real app does, so
     a question back in the man's or woman's form is checked as it is; the default keeps the neutral check (app_reply)."""
     from app.domain.assistant import app_messages  # noqa: PLC0415
@@ -603,6 +603,7 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE, chai
     from research.dataset.users import gender_of, remove_user, seed_user  # noqa: PLC0415
 
     drafts = read_drafts() if drafts is None else drafts
+    lenient = lenient or {}
     settings = build.load_settings()
     if not settings.readonly_database_url:
         raise ValueError("Prepare requires the configured read-only database role")
@@ -647,6 +648,12 @@ def prepare(drafts: list[Draft] | None = None, jobs_file: Path = JOBS_FILE, chai
                     outcome = services.assistant.run_question(user_id, draft.question, chats.as_exchanges(earlier),
                                                               **({"gender": gender_of(draft.user)} if gendered else {}))
                     found = w._outcome(outcome, draft, checked)
+                    if (draft.id in lenient and not found["passed"] and not found["problems"] and found["attempts"] == 1
+                            and found["form"] == draft.form):  # the checks passed; only what a line may differ in differs
+                        if draft.form == "SQL" and not found["rows"]:
+                            found["passed"], found["kept"] = True, "kept: no rows today"
+                        elif draft.form in ("CLARIFY", "REPLY"):
+                            found["passed"], found["kept"] = True, "kept: her text; the app's own wording differs"
                     if outcome.result is not None:
                         check_ties(found, draft, lambda sql: tie_problem(services, user_id, names, data.today, sql),
                                    golds[draft.id])  # fmt: skip

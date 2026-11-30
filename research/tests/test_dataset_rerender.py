@@ -757,8 +757,8 @@ def test_in_the_mix_no_count_over_category_spending_keeps_the_old_bills_clause()
     for split in ("train", "validation"):
         for line in (DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
             row = _json.loads(line)
-            if row["labels"]["kind"] == "answer":
-                continue
+            if row["labels"]["kind"] == "answer" or row["labels"].get("repair"):
+                continue  # a repair prompt ("Reply again, following the rules above") is not a first-attempt prompt
             # the prompt too (earlier turns), but only a COUNT keeps the old clause wrongly: an earlier turn that adds up
             # money "without utilities" (ft6-cd-qx4, her card) keeps it, as the reply below does (2026-11-30)
             for earlier in read_prompt(row["messages"][0]["content"]).history:
@@ -838,7 +838,8 @@ def test_in_the_mix_no_prompt_keeps_3alla2at_or_li_fetou_and_jem3at_stays_rare()
             assert not weeks["jem3at"].search(rules), row["labels"].get("spec")  # never in the prompt's rule text
             for w, pattern in weeks.items():
                 counted[w] += bool(pattern.search(asked))
-        assert counted["jem3at"] <= 5 if split == "train" else counted["jem3at"] == 0, (split, counted)
+        # 6 since 2026-12-01: one of her reviewed gap lines writes it (her own words are kept as they are)
+        assert counted["jem3at"] <= 6 if split == "train" else counted["jem3at"] == 0, (split, counted)
         assert counted["jem3at"] <= min(counted["jme3"], counted["jema3"]), (split, counted)
 
 

@@ -60,9 +60,10 @@ def test_every_line_is_an_example_or_listed_with_its_reason(replayed):
     # her ruling of 2026-11-30: no reviewed line is dropped. The five the claims check refused are in since the check was
     # narrowed (rechecked offline: the full run through the app needs the database); the ten in a man's form are in since
     # each is pinned to a man; k3-04 waits for --prepare (user 27's mouthwash receipt makes its sentence true).
-    assert set(left) == {n.replace("-", "_") for n in K3_04}, left
-    assert all(why == "not prepared" for why in left.values())
-    assert len(rows) == 48 and report["train"] == 48 and report["validation"] == 0
+    # 2026-12-01: --prepare ran on the database; k3-04 is in with her own text ("kept: her text; the app's own wording
+    # differs": the app writes "talaat ..."), so no line is left out
+    assert not left, left
+    assert len(rows) == 51 and report["train"] == 51 and report["validation"] == 0
 
 
 def test_an_example_is_the_earlier_question_and_stored_reply_then_the_users_reply_and_the_target_to_the_character(replayed):

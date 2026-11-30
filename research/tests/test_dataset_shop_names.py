@@ -127,6 +127,8 @@ def test_in_the_mix_no_ask_back_only_shop_is_left_and_no_held_out_name_is_used()
             if row["labels"]["kind"] == "answer":
                 continue
             reply = row["messages"][1]["content"]
+            if row["labels"].get("spec") in shop_names.NOT_SWAPPED or str(row["labels"].get("spec", "")).startswith("rp-"):
+                continue  # the three rows that name the cinemas by a kind word are never swapped; a repair row is a second attempt
             assert not any(t.quoted(s) in reply or (reply.startswith("CLARIFY") and s in reply)
                            for s in shop_names.ASK_BACK_ONLY), reply  # fmt: skip
             for made_up in row["labels"]["shop_swap"].values():
