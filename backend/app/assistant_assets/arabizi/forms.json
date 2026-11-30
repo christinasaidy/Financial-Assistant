@@ -64,6 +64,11 @@
     "neutral": "REPLY: eh hon, shu fiye a3mel?"
    },
    {
+    "man": "REPLY: Sorry, ma 2deret se3dak! Fi shi tene fiye se3dak fi?",
+    "woman": "REPLY: Sorry, ma 2deret se3dik! Fi shi tene fiye se3dik fi?",
+    "neutral": "REPLY: Sorry, ma 2deret se3ed! Fi shi tene fiye se3ed fi?"
+   },
+   {
     "man": "REPLY: fie jewbak 3an masroufak men fawatirak: adde sarafet, aa shu, wen",
     "woman": "REPLY: fie jewbik 3an masroufik men fawatirik: adde sarafte, aa shu, wen",
     "neutral": "REPLY: fie jeweb 3an el masruf men el fwatir: adde, aa shu, wen"
@@ -998,6 +1003,22 @@
    {
     "pattern": "(?<!\\w)defe3t(?!\\w)",
     "replacement": "defe3"
+   },
+   {
+    "pattern": "(?<!\\w)(kam) 3elbe (?!(?:jebt|jebet|jibt|shtrit|shtarayt|3am|aam)(?!\\w))(?=\\w)",
+    "replacement": "\\1 3elbet "
+   },
+   {
+    "pattern": "(?<!\\w)taba3 el gazoz(?!\\w)",
+    "replacement": "taba3 el soda"
+   },
+   {
+    "pattern": "(?<!\\w)fershet sean(?!\\w)",
+    "replacement": "fershet snan"
+   },
+   {
+    "pattern": "(?<!\\w)shu was(?!\\w)",
+    "replacement": "shu ken"
    }
   ],
   "single_letters": {

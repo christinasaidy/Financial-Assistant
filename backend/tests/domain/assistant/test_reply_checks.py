@@ -100,3 +100,34 @@ def test_the_reply_check_follows_the_users_gender():
     for gender in (Gender.WOMAN, Gender.NOT_GIVEN):
         with pytest.raises(AppAsks):
             rules.check_reply("clarify", unknown, asked, (), gender)
+
+
+# --- narrowed (2026-11-30): a sentence about what the USER did or what is saved is no claim of the assistant's ---
+
+
+@pytest.mark.parametrize("text", [
+    "Meshe, ma fi mshkle! Yimken ma 3melet scan lal fatoura, aw sajalto b esem tene. Eza badak shi tene, ana hon.",  # k1-04
+    "That's okay! Either the receipt wasn't scanned, or it's saved under a name I don't recognise.",  # k1-08
+    "No worries. It might not be scanned yet, or it could be saved under a different name.",  # k1-09
+    "No problem! Maybe that receipt isn't scanned, or the croissant is saved under another name.",  # k1-10
+    "I've already gone through all your receipts, and nothing is saved as sunglasses.",  # k3-09
+    "Ma fi meshkle! Yimken ma tsajalet el fatoura, aw howe msajal bi esem tene.",  # k1-01
+    "Ma3ley! Yimken ma sajalte el fatoura, aw sajaltiyon bi esem tene.",  # k1-05
+    "tayeb, yemkin ba3d ma n3amala scan.",  # her sentence of 2026-11-30: maybe it has not been scanned yet
+    "ma 3ande fawatir kafeye mn shhour abel la 2ellak eza aktar mn el 3ade.",  # her answer sentence of 2026-11-30
+])  # fmt: skip
+def test_a_sentence_about_what_the_user_did_or_what_is_saved_is_no_claim(text):
+    assert rc.claimed_actions(text) == []
+
+
+@pytest.mark.parametrize("text, words", [
+    ("I saved it", ["saved"]),
+    ("sajaltellak el fatoura", ["sajaltellak"]),
+    ("I deleted that receipt", ["deleted"]),
+    ("Done! I've added your receipt.", ["added"]),
+    ("Receipt added.", ["added"]),
+    ("Yimken ma fi shi, bas I saved it for you.", ["saved"]),  # a doubt before does not excuse a first-person claim
+    ("Tamam, zedta la fwatirak!", ["zedta"]),
+])  # fmt: skip
+def test_a_first_person_claim_is_still_refused(text, words):
+    assert rc.claimed_actions(text) == words

@@ -61,6 +61,9 @@ _CLOCK_WORDS = frozenset({"now", "today", "tomorrow", "yesterday"})  # PostgreSQ
 _NAME_COLUMNS = {"item_name": "items", "vendor": "vendors", "category": "categories"}
 _LABELS = {"item": "Item", "item_name": "Item", "vendor": "Vendor", "category": "Category"}
 _EXACT_COLUMN = {"item": "item_name", "item_name": "item_name", "vendor": "vendor", "category": "category"}
+# The brand column is checked the same way (2026-11-30: the prompt lists the user's brands and says to use one exactly as
+# listed), but it is kept apart from _NAME_COLUMNS, which also decides what a query "names" for the meaning checks.
+_BRAND_COLUMN = {"brand": "brands"}
 # Queries that list rows keep their order and limit, so the sources are exactly the rows shown.
 _SOURCE_ALIAS = "source_receipt_id"
 # The words for yesterday, the weekdays and a year, as the research dataset spells them (research/dataset/periods.py).
@@ -381,40 +384,43 @@ def _parse(sql: str) -> exp.Expression:
 
 
 def _check_exact_names(tree: exp.Expression, names: UserNames, table: WordTable) -> None:
+    labels = {**_LABELS, "brand": "Brand"}
+    exact = {**_EXACT_COLUMN, "brand": "brand"}
+    columns = {**_NAME_COLUMNS, **_BRAND_COLUMN}
     for match in tree.find_all(*_LOOSE_MATCHES):
         for column in match.find_all(exp.Column):
-            if column.name in _LABELS:
+            if column.name in labels:
                 raise QueryRejected(
-                    f"{_LABELS[column.name]} names must match exactly: use {_EXACT_COLUMN[column.name]} = '<name>' "
+                    f"{labels[column.name]} names must match exactly: use {exact[column.name]} = '<name>' "
                     "with a name from the list"
                 )
 
-    allowed = {"items": names.items, "vendors": names.vendors, "categories": names.categories}
+    allowed = {"items": names.items, "vendors": names.vendors, "categories": names.categories, "brands": names.brands}
     for comparison in tree.find_all(exp.EQ, exp.NEQ, exp.In):
         sides = [comparison.this, *comparison.expressions] if isinstance(comparison, exp.In) else [
             comparison.this, comparison.expression]  # fmt: skip
-        named = [side for side in sides if isinstance(side, exp.Column) and side.name in _NAME_COLUMNS]
-        wrapped = [side for side in sides if not isinstance(side, exp.Column) and _has_name_column(side)]
+        named = [side for side in sides if isinstance(side, exp.Column) and side.name in columns]
+        wrapped = [side for side in sides if not isinstance(side, exp.Column) and _has_name_column(side, columns)]
         if wrapped and any(_is_text(side) for side in sides):  # a name; COUNT(DISTINCT vendor) = 2 compares a number
             # lower(vendor) = 'spinneys' would get past the name list below, so names are compared as they are.
-            column = next(c.name for side in wrapped for c in side.find_all(exp.Column) if c.name in _NAME_COLUMNS)
+            column = next(c.name for side in wrapped for c in side.find_all(exp.Column) if c.name in columns)
             raise QueryRejected(f"Compare {column} with a name exactly as listed, without functions around it")
         if not named:
             continue
-        kind = _NAME_COLUMNS[named[0].name]
+        kind = columns[named[0].name]
         for side in sides:
             if isinstance(side, exp.Literal) and side.is_string and side.this not in allowed[kind]:
-                instead = checks.fallback_for(side.this, names, table) if kind != "vendors" else None
+                instead = checks.fallback_for(side.this, names, table) if kind in ("items", "categories") else None
                 raise QueryRejected(
                     f"'{side.this}' is not one of the user's {kind}: use a name from the list, or reply CLARIFY"
                     + (f"; {instead}" if instead else "")
                 )
 
 
-def _has_name_column(node: exp.Expression) -> bool:
+def _has_name_column(node: exp.Expression, columns=_NAME_COLUMNS) -> bool:
     if isinstance(node, (exp.Select, exp.Subquery)):  # a subquery's own columns are checked on their own
         return False
-    return any(column.name in _NAME_COLUMNS for column in node.find_all(exp.Column))
+    return any(column.name in columns for column in node.find_all(exp.Column))
 
 
 def _check_no_clock(tree: exp.Expression) -> None:
@@ -462,7 +468,7 @@ def _names_the_day(asked: str, day: date) -> bool:
 
 
 # "today" as the research dataset and her chats spell it (C1, 2026-11-25: B44 made up "today" for advice).
-_TODAY_WORDS = ("today", "tday", "lyom", "elyom", "el yom", "l yom", "hal yom", "alyom", "lyome", "lyoum", "elyoum",
+_TODAY_WORDS = ("today", "tday", "lyom", "lyawm", "lyum", "elyom", "el yom", "l yom", "hal yom", "alyom", "lyome", "lyoum", "elyoum",
                 "hal nhar", "hayda el nhar", "heda el nhar", "el nhar", "nharda", "tonight", "this morning", "el sob7",
                 "sob7", "3ashiye", "hal 3ashiye", "hal masa")  # fmt: skip
 

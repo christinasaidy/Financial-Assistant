@@ -71,7 +71,7 @@ Rules:
   A pharmacy (pharmacie): "saydaliyet X" / "Pharmacie X" is that one shop; "el saydaliyet", "pharmacies" or "a
   pharmacy" is every shop whose name says Pharmacie (vendor IN them); "el saydaliye" / "the pharmacy" with no
   name: CLARIFY which, naming them, when the user has more than one, otherwise that one.
-- Filter on brand = '<brand>' only when the user names a brand.
+- Filter on brand = '<brand>' only when the user names a brand, using a brand exactly as listed below.
 - For dates relative to today use CURRENT_DATE, for example this month:
   receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
   "Last week" is the previous Monday to Sunday:
@@ -239,6 +239,9 @@ class UserNames:
     items: Sequence[str]
     vendors: Sequence[str]
     categories: Sequence[str]
+    # The brands printed on the user's items, lower case, most recently used first (2026-11-30). Last and empty by
+    # default only so the research jobs saved before it (names without brands) still load; the app always passes it.
+    brands: Sequence[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -261,6 +264,7 @@ def build_prompt(
         f"Today: {today.isoformat()} ({WEEKDAYS[today.weekday()]})",
         GENDER_LINES[gender],
         "The user's items: " + _quoted(names.items),
+        "The user's brands: " + _quoted(names.brands),
         "The user's vendors: " + _quoted(names.vendors),
         "The user's categories: " + _quoted(names.categories),
     ]

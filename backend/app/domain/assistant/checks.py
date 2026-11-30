@@ -370,11 +370,11 @@ _ENGLISH = frozenset({
 })  # fmt: skip
 _ARABIZI = frozenset({
     "aday", "ade", "adesh", "adeysh", "shu", "sho", "chou", "kam", "w", "el", "hal", "bel", "bl", "aal", "aand",
-    "mn", "men", "ekher", "sarafet", "sarfet", "dafaet", "jebet", "mara", "shaher", "sene", "jema", "lyom", "ken",
+    "mn", "men", "ekher", "sarafet", "sarfet", "dafaet", "jebet", "mara", "shaher", "sene", "jema", "lyom", "lyawm", "lyum", "ken",
     "kenet", "fi", "ma", "la", "aa", "ala", "eza", "baden", "kif", "lesh", "mbereh", "honik", "jebt", "shtaret",
     # 2026-11-26 ("badi fawit fatoura" read as English): 6 more of 12,143 training questions right, 0 wrong. Not
     # "hay": it is in the shop name "Ishtirak el Hay".
-    "badi", "badde", "bade", "baddi", "bede", "fatoura", "fatura", "fwatir", "fwetir", "fawatir", "hayda", "hayde",
+    "badi", "badde", "bade", "baddi", "bede", "fatoura", "fatura", "fetura", "fwatir", "fwetir", "fawatir", "hayda", "hayde",
     "heda", "hede", "fie", "fiye", "fini", "zid", "zidle", "zedle", "fawit", "fawet", "shil", "ma7e", "ghayyer",
     "ghayer", "eendak",
     # 2026-11-26, ft6 batch 2's requests ("fik tshil fatourit Dunkin?" read as English): 5 more of 15,657 training
@@ -395,6 +395,16 @@ _ARABIZI = frozenset({
     "eshtri", "hala2", "rehet", "ro7t", "nhar", "fwatire", "ma7al", "madi", "shouf", "shuf", "jebto", "yom", "tene",
     "7abe", "jib", "ruh", "wa7ad", "marat", "aymta", "emta", "mat3am", "ghrad", "kamen", "yali", "sarle", "azde",
     "eno", "bayn", "sert", "tamem", "yeslamo", "yislamo", "marhaba", "hon", "tnayn",
+    # the shock word in the forms that stand alone (her ruling, 2026-11-28): read as English, the app's reply to
+    # them came out in English. Not "er": it is an English filler too, and "w er" is already Arabizi by its "w".
+    "wer", "wayr", "ayr",
+    "waet",  # time (her word, 2026-11-28); "wa2et" is Arabizi by its "2"
+    # her lines of 2026-11-29 (limits, the second and third, lazy mixed lines): "akbar 10 fwetir mn this year" read
+    # as English, so its answer would have come in English
+    "akbar", "asghar", "eendi", "eendo", "masrufe", "meshtriye", "meshtere", "meshtriyeton", "jeybe", "jeyeb", "tahet",
+    "telet", "khames", "khamis", "awlak", "badil", "badelon", "ley", "aali", "halaed", "ghayri", "ghair", "ghayr",
+    "aalam", "shakhes", "shakhs", "hayala", "osas", "mataam", "ekli", "akalt", "saraft", "shtarayto", "besrof",
+    "esrof", "staamalt", "aaml", "khafif", "nes", "akl", "kafele",
 })  # fmt: skip
 
 
@@ -564,7 +574,7 @@ _JOINING_PHRASES = ("what about", "how about")
 _BACK = frozenset({"honik", "hunik", "hnik", "hawnik", "there", "heda", "hayda", "hedek", "haydak", "it", "them", "that",
                    "those", "same", "nafs", "kamen", "also", "3endon", "aendon", "fiya", "fiyon"})  # fmt: skip
 _PERIOD_WORDS = frozenset({
-    "today", "lyom", "elyom", "yom", "yesterday", "yday", "mbereh", "mberih", "mberha", "embereh", "week", "weeks",
+    "today", "lyom", "lyawm", "lyum", "elyom", "yom", "yesterday", "yday", "mbereh", "mberih", "mberha", "embereh", "week", "weeks",
     "jema", "osbua", "osbou", "month", "months", "shaher", "shahr", "shhor", "oshhor", "ashhor", "eshor", "year",
     "years", "sene", "sana", "snin", "sentain", "weekend", "summer", "sayfiye", "winter", "since", "until",
     "before", "after", "previous", "abla", "abel", "abl", "bada", "baed", "iyem", "days", "day", "nhar",
@@ -580,7 +590,10 @@ _PERIOD_WORDS = frozenset({
     # names and short forms far more than Arabic ones) with the Arabic spellings she approved.
     "ablo", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "kanun", "kanoon",
     "kenoun", "shbet", "shebat", "shoubat", "chbet", "azar", "adhar", "nissan", "nisen", "nissen", "iyar", "ayyer",
-    "hzairan", "hzeiran", "tamuz", "tammuz", "tamoz", "aab", "eyloul", "ailoul", "eylul", "tishreen", "techrin",
+    "hzairan", "hzeiran", "tamuz", "tammuz", "tamoz", "eyloul",
+    # found by an independent review of the fine-tune 6 mix (2026-11-28): spellings the training data uses that this
+    # list did not know, so a follow-up naming one was told to keep the earlier period
+    "lyoum", "lyum", "lyawm", "ayam", "ayyam", "seneh", "seni", "esbou3", "jom3a", "ailoul", "eylul", "tishreen", "techrin",
 })  # fmt: skip
 _ALL_TIME = ("kel shi", "kelshi", "men awal ma", "mn awal ma", "awal ma sajal", "all time", "ever", "since i started",
              "kel el waet", "kel el wat", "all my receipts", "kel fwatire", "since the beginning",

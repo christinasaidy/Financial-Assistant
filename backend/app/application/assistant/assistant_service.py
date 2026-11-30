@@ -86,6 +86,9 @@ logger = logging.getLogger(__name__)
 
 ITEM_NAMES_LIMIT = 200  # the same list receipt reading offers the vision model
 VENDOR_NAMES_LIMIT = 100
+# The brands listed in the prompt (2026-11-30), most recently used first. 100 like the vendors: a user's brands are
+# fewer than their items (the 58 training users have 0 to 44), and the list is one short line.
+BRAND_NAMES_LIMIT = 100
 ATTEMPTS_PER_STEP = 2  # the first try and one repair
 APP_WRITER = "app"  # an attempt written by the app itself (its question back after check 1), not by a model
 DEFAULT_HISTORY_EXCHANGES = 6
@@ -351,7 +354,7 @@ class AssistantService:
         )
 
     def prompt_names(self, user_id: int) -> UserNames:
-        """The user's item, vendor and category names exactly as the SQL step's prompt lists them. The research
+        """The user's item, vendor, category and brand names exactly as the SQL step's prompt lists them. The research
         dataset builds its training prompts with these, so training matches what the app sends."""
         with self._uow(user_id) as work:
             return UserNames(
@@ -359,6 +362,7 @@ class AssistantService:
                                        ITEM_NAMES_LIMIT),
                 vendors=work.vendors.recent_names(VENDOR_NAMES_LIMIT),
                 categories=[category.name for category in work.categories.list_all()] + list(VIEW_CATEGORIES),
+                brands=[brand.name for brand in work.names.brands(BRAND_NAMES_LIMIT)],
             )  # fmt: skip
 
     def item_categories(self, user_id: int) -> dict[str, str]:

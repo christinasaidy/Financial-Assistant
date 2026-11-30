@@ -86,6 +86,28 @@ def test_a_user_with_no_receipts_gets_empty_lists():
     assert "The user's items: (none yet)" in prompt
 
 
+def test_the_prompt_lists_the_users_brands_right_after_their_items():  # approved 2026-11-30
+    names = UserNames(items=["laban", "water"], vendors=["Spinneys"], categories=["Groceries"],
+                      brands=["almarai", "rim"])  # fmt: skip
+    lines = build_prompt("hi", names, TODAY, gender=Gender.NOT_GIVEN).split("\n")
+    at = lines.index('The user\'s items: "laban", "water"')
+    assert lines[at + 1] == 'The user\'s brands: "almarai", "rim"'
+    assert lines[at + 2] == 'The user\'s vendors: "Spinneys"'
+    assert [line for line in lines if line.startswith("The user's brands")] == [lines[at + 1]]
+
+
+def test_a_user_with_no_brands_gets_none_yet_and_the_default_is_no_brands():
+    assert "The user's brands: (none yet)" in build_prompt("hi", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    assert UserNames(["a"], ["b"], ["c"]).brands == []
+
+
+def test_the_brand_rule_says_to_use_a_brand_exactly_as_listed():  # approved 2026-11-30
+    prompt = build_prompt("hi", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    assert ("\n- Filter on brand = '<brand>' only when the user names a brand, using a brand exactly as listed "
+            "below.\n") in prompt  # fmt: skip
+    assert "names a brand.\n" not in prompt
+
+
 def test_a_repair_shows_the_reply_that_failed_and_why():
     prompt = build_prompt("water?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
     repaired = repair_prompt(prompt, "SELECT 1 FROM purchases WHERE item_name ILIKE '%water%'", "Item names must match")

@@ -7,13 +7,14 @@ from datetime import date
 import pytest
 
 from app.domain.assistant.errors import QueryRejected
-from app.domain.assistant.prompt import UserNames
+from app.domain.assistant.prompt import Gender, UserNames
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
 
 TODAY = date(2026, 11, 3)
 NAMES = UserNames(items=["laban", "water", "water heater", "bread"], vendors=["Spinneys", "Carrefour"],
-                  categories=["Groceries", "Dining", "Uncategorized", "Tax, discounts & rounding"])  # fmt: skip
+                  categories=["Groceries", "Dining", "Uncategorized", "Tax, discounts & rounding"],
+                  brands=["taanayel", "brazilian", "almarai"])  # fmt: skip
 rules = SqlGlotQueryRules()
 guard = SqlGlotGuard()
 
@@ -99,6 +100,33 @@ def test_names_the_user_does_not_have_are_refused(sql, message):
         prepared(sql)
 
 
+@pytest.mark.parametrize(
+    ("sql", "message"),
+    [
+        ("SELECT SUM(line_total) FROM purchases WHERE brand = 'barilla'", "'barilla' is not one of the user's brands"),
+        ("SELECT SUM(line_total) FROM purchases WHERE brand = 'Almarai'", "'Almarai' is not one of the user's brands"),
+        ("SELECT SUM(line_total) FROM purchases WHERE brand IN ('taanayel', 'barilla')",
+         "'barilla' is not one of the user's brands"),
+        ("SELECT SUM(line_total) FROM purchases WHERE brand <> 'barilla'", "'barilla' is not one of the user's brands"),
+        ("SELECT SUM(line_total) FROM purchases WHERE brand ILIKE '%almar%'",
+         "Brand names must match exactly: use brand = '<name>' with a name from the list"),
+        ("SELECT SUM(line_total) FROM purchases WHERE lower(brand) = 'almarai'", "Compare brand with a name exactly"),
+    ],
+)
+def test_a_brand_the_user_does_not_have_is_refused_like_the_other_names(sql, message):  # 2026-11-30
+    with pytest.raises(QueryRejected, match=message):
+        prepared(sql)
+
+
+def test_a_user_with_no_brands_is_refused_every_brand_and_keeps_every_other_query():
+    none = UserNames(items=["bread"], vendors=["Spinneys"], categories=["Groceries"])  # brands=()
+    with pytest.raises(QueryRejected, match="'taanayel' is not one of the user's brands"):
+        rules.prepare(guard.check("SELECT SUM(line_total) FROM purchases WHERE brand = 'taanayel'"), none, TODAY)
+    rules.prepare(guard.check("SELECT SUM(line_total) FROM purchases WHERE item_name = 'bread'"), none, TODAY)
+    rules.prepare(guard.check("SELECT brand, SUM(line_total) FROM purchases WHERE brand IS NOT NULL GROUP BY brand"),
+                  none, TODAY)  # fmt: skip
+
+
 def test_names_wrapped_in_a_function_are_refused():
     with pytest.raises(QueryRejected, match="without functions"):
         prepared("SELECT SUM(total) FROM receipts WHERE lower(vendor) = 'spinneys'")
@@ -116,7 +144,9 @@ def test_counting_shops_is_not_comparing_a_name():  # found 2026-11-15 with the 
         "SELECT SUM(line_total) FROM purchases WHERE item_name IN ('laban', 'bread') AND vendor <> 'Carrefour'",
         "SELECT SUM(amount) FROM category_spending WHERE category = 'Tax, discounts & rounding'",
         "SELECT SUM(amount) FROM category_spending WHERE category = 'Uncategorized'",
-        "SELECT SUM(line_total) FROM purchases WHERE brand = 'taanayel'",  # brands have no list
+        "SELECT SUM(line_total) FROM purchases WHERE brand = 'taanayel'",  # a listed brand (2026-11-30)
+        "SELECT SUM(line_total) FROM purchases WHERE brand IN ('taanayel', 'almarai')",
+        "SELECT SUM(line_total) FROM purchases WHERE brand IS NOT NULL",
         "SELECT p.vendor FROM purchases p JOIN receipts r ON r.receipt_id = p.receipt_id AND r.vendor = p.vendor",
     ],
 )
@@ -275,7 +305,7 @@ def test_today_is_refused_when_the_question_does_not_mention_it(asked):  # B44
         dates_checked(TODAY_ONLY, asked)
 
 
-@pytest.mark.parametrize("asked", ["shu jebet lyom?", "how much did I spend today?", "aday sarafet el yom",
+@pytest.mark.parametrize("asked", ["shu jebet lyom?", "aday dafa3na lyawm?", "shu jebet lyum", "how much did I spend today?", "aday sarafet el yom",
                                    "adde sraft nhar el taleta"])  # 3 November 2026 is a Tuesday
 def test_today_named_is_allowed(asked):
     dates_checked(TODAY_ONLY, asked)
@@ -342,7 +372,7 @@ THIS_MONTH_SQL = ("receipt_date >= date_trunc('month', CURRENT_DATE) "
 LAST_MONTH_SQL = ("receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' "
                   "AND receipt_date < date_trunc('month', CURRENT_DATE)")  # fmt: skip
 NAMES_TOO = UserNames(items=["laban", "bread", "coffee"], vendors=["Spinneys", "Carrefour"],
-                      categories=["Groceries", "Dining"])  # fmt: skip
+                      categories=["Groceries", "Dining"], brands=["brazilian"])  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -413,3 +443,12 @@ def test_the_views_columns_are_the_ones_the_prompt_lists():
     for view, columns in _VIEW_COLUMNS.items():
         listed = re.search(rf"^{view}\(([^)]*)\)", INSTRUCTIONS, re.MULTILINE).group(1)
         assert frozenset(c.strip() for c in listed.split(",")) == columns
+
+
+@pytest.mark.parametrize("form", ["clarify", "reply"])
+@pytest.mark.parametrize("gender", list(Gender))
+def test_her_not_found_sentence_for_a_shop_is_accepted_for_every_gender(form, gender):
+    """2026-11-30: "ma la2et fawatir bhal esem." appears as an earlier assistant turn and may be written again."""
+    sentence = "ma la2et fawatir bhal esem."
+    assert rules.check_reply(form, sentence, "adesh sarafet 3and Zorba?", [], gender) == sentence
+    rules.check_question_back("CLARIFY: " + sentence, "adesh sarafet 3and Zorba?", [], NAMES)

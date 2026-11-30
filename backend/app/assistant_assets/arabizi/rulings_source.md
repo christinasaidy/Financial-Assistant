@@ -215,3 +215,159 @@ App copy corrections (2026-11-26, the invoice design's text): "addeh sraft 3al a
   default") **"on it / on them": the FULL forms are the main ones** - 3alay / aalay (m), 3alaya / aalaya / 3alayha
   (f), 3alayon / aalayon (pl). The short forms 3leh / 3leha / 3layon are a rare variant (at most ~1 in 5), NEVER the
   default. Same lesson as the double letters: never default to one form; check the split before handing over.
+- (2026-11-28, her review of the mined WhatsApp words, reports/ft6_new_words_review.md) **bshil / bsheel** is slang
+  for "I'm in" (answering "do you wanna do X": "eh bshil", "kteer bsheel"), NOT "I remove". **l3am / el aam** =
+  main / public ("tari2 l3am"), NOT "the year". All 133 mined spellings of known words approved
+  (reports/ft6_spellings_review.md), and the other mined words as guessed ("we" forms njib, nekol, nekhod, mnruh ...).
+- (2026-11-28) **men = from; "who" is meen** (never read "men" alone as "who?"). **McCafe (mcafe)** is McDonald's
+  cafe: another name for McDonald's, not a shop of its own.
+- (2026-11-28) **badek is for a WOMAN, badak for a man**: the -ek ending is a woman's form, like -ik (I had paired
+  "badek" as a man's form). My reading, not yet confirmed by her for each word: 3endek, eendek, elek, ha2ek are
+  woman's forms too. The masculine check lacked the single-letter badak and 3endak / aandak.
+- (2026-11-28, her review of the 47 cards, reports/ft6_cards_review.md) Her edits: "bas **bhal sene**" (in this
+  year; she added the b); "adesh **tole3 / tale3** aalaye ana min el total" (how much came out on me, optional
+  verb); "aya wa7ad **menon** kalafne aktar" (optional menon). Approved by silence: "ma la7a2et" (I didn't make
+  it in time), "3abayt benzine" (I filled up fuel), "ma3 enno", "7asayto msh mazbout", "sakkaroulna el card".
+- (2026-11-28) Her own card line (ft6 cards chunk 2): "daf3et 3and el shams ktir 3a sandwichten shawarma, bi aday el
+  shawarma aand le poulet mafrud arkhas tkun". Forms: **daf3et** (I paid), **sandwichten** (two sandwiches, dual
+  on an English word), **mafrud ... tkun** (it is supposed to be). She approved all 67 chunk-2 lines, incl. "we"
+  questions (mnekol, nekhod) answered from the user's own receipts, and shawarma taking "3alaya".
+- (2026-11-28, ft6 cards chunk 3) Her edits: "fik tshuf / fik **tshefle** eza sa7" and "eza **aanjad jebet**" (can
+  you check if I really bought it); **terea** next to terrea (she rewrote one, left two). Approved by silence:
+  "fik tet2akad", "ra7 nekol barra", "el ma7al el jdid", "msh sure bas I think ...", "wait la2, I meant ...".
+- (2026-11-28, her own fast answers to 14 test situations, research_notes/ft6_friends_pack.md: TEST lines, never
+  training) How she really texts: "shu sarfe b spinneys heda shaher", "cho jebt mn dunkin mberha", "shu dafa3t aal
+  dokhan heda el shaher" then "w l ablo?", "aday bl aade bedfa3 3l ahwe bl shaher", "awlak ade ha ykun / ade b kun
+  masrouf shaher el je", "ba3dne abda / abed / 2abda / 2abed" (I just got paid), "haydik el jem3a", thanks "merci
+  khaye", "shokran ya bro", "king merci", "mashkur". **fawe7ish** = a joke word for fancy food, NOT a normal word
+  for food: never use it as one.
+- (2026-11-28, her additions to the test situations) Last week: "haydik el jem3a", "el jem3a yali madit", "el jem3a
+  el madye", "el osbu3 el madi", or "last week" inside Arabizi. "aktar shi def3a ha2o last week", "shu el shi yali
+  def3a ha2o aktar shi", "priciest thing jebto haydik el jem3a" = the THING she paid the most for (its price), a
+  different question from "aa shu defe3 aktar shi" (what she spent the most on).
+- (2026-11-28, more of her own test lines) "arkhas shi jebto last week" (the cheapest thing I bought), "arkhas mara
+  shtarayt el shawarma" (the cheapest time I bought shawarma), "aghla **ot3it tyeb meshtriyita**" (the priciest piece
+  of clothing I have bought; construct "ot3it", participle with suffix "meshtriyita"), "aktar mara def3a 3alaya aal
+  tyeb" (the time I paid the most on clothes). Test lines only (ft6_friends_pack.md), never training.
+- (2026-11-28) **"er" / "err" / "errr" (and "w er")** is a very common Lebanese curse word for being shocked or
+  distraught. I had dropped it from the reactions table as "a sound with no meaning": wrong. It is a reaction (to a
+  total, a price), never a query. Vowel-less short forms are real spellings too: **hdn** = hadan, hl2 = hala2, kmn =
+  kamen, lzm = lezem, mbrh = mbereh (table: reports/ft6_short_forms_review.md, awaiting her review).
+- (2026-11-28, CORRECTION to the line above) The curse is **"w er" (with the w) and "wer"**, not a bare "er".
+- (2026-11-28, her review of reports/ft6_short_forms_review.md; she was annoyed that I listed look-alike words:
+  never match words by consonants alone) bss = bas; kl = kel only; **3l = 3al only** (a3la = highest; 3laye / 3le
+  are something else); m3 = ma3 (ma3e / ma3i = with ME); 3n = 3an / 3ano (never ya3ne); wd3 = wade3 (wad3a = her
+  situation); **hbb = habibi** (habbe = I would like); **tb = tab** (tayeb / tyb is a different word); rb3 = a
+  quarter, erb3a = Wednesday. NOT Arabizi short forms: dw = don't worry, sm = so much, ss = screenshot; wl = a
+  misspelling of el / wel, not wala.
+- (2026-11-28, her final word on the shock curse) ALL of these are used: **er, ayr, w er, wer, w ayr, wayr** (plus
+  stretched forms like errr). A reaction of shock / distress, never a query. This replaces the two lines above about
+  "er".
+- (2026-11-28, her line) The shock word can open a message that then ASKS something: "**w er hal2ad dafa3et? shefli
+  el shaher li ablo kamen**" (damn, I paid that much? check the month before too) = a follow-up to answer (the same
+  thing, the month before), not small talk. So: the curse alone, or with only "hal2ad dafa3et?", is a reaction; with
+  a request after it, the request is answered. "shefli" (her spelling here) next to shefle.
+- (2026-11-28) **tayeb has two meanings**: "okay / yes, deal" (always the form "tayeb"), and **"tasty"**, which
+  agrees with the noun: **tayeb** for a masculine noun, **taybe** for a feminine one. (tyeb stays clothes only; tyb
+  = okay.) She approved the 40 card chats as written (follow-ups, the six shock forms, answers to a question back).
+- (2026-11-28, her "tasty" lines) "ktir taybe el shawarma aand le poulet" (shawarma is feminine), "l kabab ktir tayeb
+  aand kababji" (kabab masculine).
+- (2026-11-28) "There": **hawnik** too, next to honik / hunik (and 3endon / eendon, la honik, la 3endon). Never let
+  "honik" be the only form.
+- (2026-11-28, months) Her chats (166k messages) hold 5 Arabic month names against ~230 English ones (full names and
+  jan / feb / mar / oct / nov / dec / aug) and 66 numbered dates: **people mostly write months in English or as
+  abbreviations, also inside Arabizi** ("bi august", "b oct"). Training had it upside down (Arabic names ~630, an
+  English month inside Arabizi 1-6 each). She approved my Arabic month spellings as drafted
+  (reports/ft6_months_review.md: teshrin / tishreen / tishrin / techrin, kanun / kanoon, azar / 2adar, nissan /
+  nisen, hzayran / 7zairan / 7ziran / hziran, tamuz, aab / 2ab, eyloul / ailoul ...). "may" as a month is left out of
+  Arabizi lines (it is also water).
+- (2026-11-28, her notes on the opener lines, reports/ft6_cards_review4.md) **lek** = angry emphasis: it belongs
+  after the app got it wrong or did not answer, not at the start of a calm first question. **eno / enno** =
+  explaining emphasis (stressing what you mean). **fa** = so. **law / iza / eza** are interchangeable for "if".
+  Approved by silence as openers: kermel el budget, aslan, hata, ymkn, barke, mtl ma 2eltelak, baad ma 2abadet, bhes
+  eno, akid, li2an, btw, mashi, habibi, bro, yala, kamen, hala2 / hl2, yaane. English months in Arabizi approved: "bi
+  august", "b oct", "mn sept la hala2", "b dec".
+- (2026-11-28) "About / regarding the budget": **kermel / bikhsus / bkhsus** el budget (her three forms).
+- (2026-11-28) August: **ab / 2ab; "aab" is NOT a word** (she deleted it from my month drafts; I missed the deletion
+  because I did not re-read the file after she said "approved").
+- (2026-11-28, her edits to the mixed lines, reports/ft6_cards_review5.md) Mixed forms she wrote herself: "**can you
+  tell me** adde sarafet hal jem3a?" (not "can you 2ele"); "3am jareb **to save** shwe", "**aam hawil to save**
+  aktar", "**im trying to save** aktar" (hawil = try); "**kel ma / everytime i order** mn Toters bedfa3 ktir";
+  "**aam njib** khebez kel yom" (habitual needs aam). Approved by silence: "hal week", "its like kel shaher 3am esrof
+  aktar", "ktir expensive el la7me", "ktir ghalye", "3al hek", "check eza ... pls", "badi cancel el Netflix", "what's
+  the total taba3 hal shaher?", "tamem, w aday ...", "fa ...", "kel el waet" (all the time), "ma 3ande waet".
+
+- 2026-11-28 (her edit of reports/ft6_cards_review5.md, then said outright): "can you 2ele" is wrong. An English "can you" is followed by English: "can you tell me adde sarafet hal jem3a?". The Arabizi way is "fik t2ele". Same rule as "shu can you do": never half a phrase translated word for word.
+
+- 2026-11-28: waet / wa2et = time (her word). "ma 3ande waet, 3tine bas el total taba3 hal shaher" is right ("no time" as filler). "kel el waet" is WRONG for "over all receipts / all time" ("aday sarafet 3and Spinneys kel el waet?" rejected; she did not give the replacement, do not guess one).
+
+- 2026-11-28, more on waet / wa2et (her corrections of my drafts): "sar waet" + verb = "it is time to" (her line: "sar waet n2asim ma3ashe"); "sar wa2et ma re7et 3a X" for "it has been a while" is SO WRONG. "mn waet ma X" takes an EVENT, then what happened since: "mn waet ma balashet sheghel, ..." is right; "mn wa2et ma ballash el shaher" is wrong (a month is not an event). Approved as written: "ma fi wa2et, bas 2ele adde sarafet lyom"; "badi el total taba3 hal shaher w bnafs el waet taba3 el shaher el madi"; "ma 3ande wa2et hala2, ba3den".
+
+- 2026-11-28, "over all my receipts" and asking the time/date (her wording): "mn bayn kel fwatire" / "mn kel fwatire" for a which-one question ("shu aghla shi jebto mn kel fwatire?"); for a plain total "adde sarafet 3and X mn bayn kel fwatire" is WRONG, she says "Adey total kel fawatire mn Spinneys?". What time: "bi aya waet / bi aya wa2et" (more natural than bare "aya waet"), also "aya se3a reht aa X" (what hour). The date on a receipt: "shu el date yali mbayin aa ekher Spinneys receipt", "aya date mawjud 3a ekher receipt tabaa X", "aya date mbayin ...", "aya date 3ala X receipt". App behaviour she chose: an hour question is answered with the receipt and its date (receipts keep no hour), never refused.
+
+- 2026-11-29 (her review of reports/ft6_cards_review6.md):
+  - "on it / on them": I defaulted to "3layon" and "3le" AGAIN ("im begging you"). Write 3alayon / aalayon and 3alay / aalay as the main forms; 3layon / 3le only rarely.
+  - Amounts: Lebanese people tend to write "50$", not just "$50": most lines "50$", a few "$50".
+  - akbar = biggest, aktar = more: "akbar 3 fwatir" (the 3 biggest receipts), not "aktar 3 fwatir". asghar = smallest.
+  - 3ale / 3ali / aali = high; ghale = expensive. "lesh hal shaher tole3 hal2ad 3ale?" (never "ghale" for a high total).
+  - over / under an amount: fo2 / faw2, tahet / ta7et / ta7t, a2al mn, aktar mn, akbar mn, asghar mn, arkhas mn, aghla mn.
+  - "why": lesh, leh, ley. "awlak" opens a do-you-think question ("awlak be2dar raje3 el telephon yali jebto"). raje3 (one j) = return, badil = exchange. etba3 / otba3 / 2otba3 = I print.
+  - "I have bought" by speaker: woman jeybe / meshtriye, man jeyeb / meshtere.
+  - Ordinals in a chat: "w tene aktar?", "w l telet?", "w l rabe3", "w el khames / khamis".
+  - People are lazy: no "?", no full sentence ("receipts over 20$ from this month", "fwetir asghar mn 5$", "masroufe this month bl dollar", "top 4 items this month"); in English "u" for you, "r" for are.
+
+- 2026-11-29 (her second review of ft6_cards_review6.md): "last" before fatoura: ekher / ekhr / 2ekhr / last ("ekhr fatoura mn Abed Tahan"). Her lines: "laban ekhr mara ken aghla mn 2$", "el pizza aday jebta last time?". "fwatir aktar mn 50$ el shaher el madi" (she changed my fwetir to fwatir there). Advice ("awlak lezem raje3 / badil the phone", "lezem badelon", "shu lezem aaml") is refused: her decision.
+
+- 2026-11-29 (her review of reports/ft6_cards_review7.md, the last cards):
+  - "3 days ago" is "mn / men 3 iyem", "men yawmein". abel / abl means BEFORE: "abel 3 iyem" for "3 days ago" is wrong.
+  - Receipt spellings to use too: fatura, fetura (next to fatoura, fetoura). She changed "kam marra" to "kam mara" in two lines and "ayya ma7al" to "aya ma7al" in one: both spellings are in use.
+  - Both: "el tnen sawa", "tnayneton", "tnaineton", "el tnayn". The second of two options: "tene" or "el tene".
+  - "Where did this number come from": "kif tole3 hal ra2em?", "mn wayn / wein / wen eja hal ra2em?". How much in total: "adey saraft?", "adey el total?", "aday tle3t sarfe?".
+  - "Answer me in English": "jewebne bel englize", "red aalaye / 3alaye / 3alayi / aalayi bel englize"; "7kine / red 3laye bel 3arabe". Reply she left as written: "Bjeweb bel lugha yali byenkatab fiya el su2al."
+  - Reply to an insult, her three forms: man "Sorry, ma 2deret se3dak! Fi shi tene fiye se3dak fi?", woman "... se3dik ... se3dik fi?", not given "... se3ed ... se3ed fi?".
+  - Her lazy limit lines: "aya fwatir over 50$", "my receipts faw2 el 100$", "fwatir over 200$ hay el jem3a", "daf3ati over 500$". Graph: "rsemle graph of my spendings per month". Recipes: "aya akle fiye a3mela bl osas yali jebta mn Foodies", "which recipe can i follow hasab shu jebt men Happy", "recipe ideas hasab my last receipt mn Spinneys".
+  - Her product point: the assistant converts dollars and lira, so refusing to say the rate it used is hypocritical. The rate it used is answered from the receipts; only today's market rate is refused.
+
+- 2026-11-29 (later): "stop writing ayya for everything before i cry": AYA is the main form ("aya fwatir", "aya ma7al bel zabt?", "3a aya se3r 7asabet el dollar"); ayya is NOT wrong, only overused by me (her correction the same day): keep it rare, never zero. The mix itself has aya 489 / ayya 4: the mistake was in my own new drafts. Her rate lines: "3a aya se3r 7asabet el dollar", "kif hasabt l dolar", "ade el dollar lyawm / lyum / lyom" (answered with the rate of the latest receipt, never refused). Deciding: "araret / 2araret / arart / 2arart / 2ararna eno ..." and "akhadt / akhadet arar eno ..." ("akhadet arar eno sir dob mn ma3ashe kel shaher"); going to start: "7a / ha balish / balesh X".
+
+- 2026-11-29 (her review of the answers for the new kinds, reports/ft6_cards_answers_review.md):
+  - A count answer starts with "fi": "Fi 6 fwatir aktar mn $20 hal shaher", "Eh, fi 5 fwatir a2al mn ...". Counting receipts: "fatoura wa7de", "fatourtain" for 2, then "3 fwatir", "4 fwatir", "5 fwatir".
+  - Naming the one found, the fuller form has "howe:" ("Tene aktar ma7al saraft / sarafti fi hayda shaher howe: X"; "Tene aktar shi sarafet 3alay hal shaher howe: taxi ride"; "Tene aktar mat3am hal shaher howe: Barbar"); a list of things takes "hene:" ("el ghrad yali ha2on aktar mn $20 hene: ..."). My short form ("Tene aktar ma7al hal shaher: X") was correct, hers is "more proper".
+  - "tene aghla shi def3a ha2o" to a woman, "defe3 ha2o" to a man. "masrufak" man / "masrufik" woman; with no gender "el masruf ken ...". "Aghla shi jebti" (she changed my jebte to jebti in one answer and left "sarafte" in the others: both stand).
+  - After "w tene aktar?" the answer puts the name first: "O&C tene aktar: $149.71 hal sene."
+  - Items over an amount, her question forms: "shu el ghrad yali jebton b / bi aktar mn 30$ hay el sene", "aya ghrad shtriton / jebton b aktar men 30$ hal sene", "shu jebt / shtarayt / shtrit bi aktar mn 30$ hal sene", "shu shtarayt shi aghla mn 30$".
+  - Bought only once, her forms: "shu fi shi shtrito mara bas" (wehde / wa7de optional after mara), "fi 3ende shi shtarayto mara wehde bas?", "shaghle meshtriya / meshtriyita marra wa7de bas?", "shi shtarayto bas mara wehde", "shi jebto only once". I placed meshtriya on a man and meshtriyita on a woman (my reading of the grammar, not yet confirmed by her).
+  - "This month": also "men hayda shaher" ("fwatir fo2 el million lira men hayda shaher"). A total: "adey tole3 el majmou3 / el total", "adey sarfe in total", "how much def3a in total".
+  - Her follow-up "aymata akhadto lal ride?" (after the answer named a taxi ride) is NOT in the training data: the app accepts an item only by a word the user typed and "ride" alone does not stand for "taxi ride".
+
+- 2026-11-29 (her lines in reports/ft6_wa_lines_review.md; she left my 39 WhatsApp-note drafts as written):
+  - "summary this month", "summary heda shaher", "summary aan last month", "summary 3an / 3n my spending bi ekher shaher" (a summary = spending by category, as the mix already has it).
+  - "bas eno ..." opens a follow-up that questions the answer: "bas eno hal ra2em ma3 el tax aw bala?", "bas eno ana adde sarafet 3al akel barra la7alo?", "bas eno mesh aktar mn el shaher li ablo, sa7?", "bas eno eza ma 7asabna el rent, adde byeb2a?", "bas eno kel hal masrouf mn Spinneys? farjine el fawatir.", "bas eno aya fatoura kenet el aghla bayneton?", "bas eno baddi shuf kel shaher la7alo, fik te2semon?", "bas eno adde kenet 3am esrof bel jem3a on average / bel motawassit?", "bas eno 3a shu zed masroufe aktar shi hal shaher?", "bas eno hayda majmou3 kel el fawatir aw bas taba3 hal shaher?", "bas eno kif sarafet hal2ad hal shaher? farjine 3a shu sarafet aktar shi".
+  - Her turns before them: "adde majmou3 / total fawatire hal shaher?", "adde masroufe hal shaher kello?", "adde sarafet bi ekher 3 shhour?", "adde sarafet ekher 4 jem3at?", "masroufe zed hal shaher 3an el shaher li ablo?", "tayeb w adde el majmou3?", "uff ktir."; the assistant in her examples: "majmou3 fawatirak hal shaher $420", "badak farjik 3a shu sarafet aktar shi?", "3andak 6 fawatir, majmou3on $230", "ya3ne $150 aktar".
+  - Words in a sentence: "kel ma b3ml shopping b2oul ekher marra, w berja3 beshtre"; "3mlt 3azime bel bet el jem3a li mara2et"; "kel yom bekhod ahwe w ana rayi7 3al sheghel. adey 3am tkallefne hal 3ade bel shaher?" (hal 3ade = this habit); to a woman "baddik tekle barra w ba3dik mesta8erbe leh masroufik zed?", "ma truhi 3al mall eza ma baddik teserfe"; to a man "mesh daroure tekol barra kel yom, fik tekol bel bet marra!".
+  - "eendi ktir fawatir hal shaher, adey el total taba3on / tabaaon", "eendi shi fatoura mn Spinneys el jem3a li mara2et?", "eendi masrouf 3al benzine hal shaher aw la2?".
+  - "other than / other times": "kel marra bghair / bghayr / bi ghayr el supermarket b7ess 3am edfa3 aktar", "bi ghayr marat aday def3a" (how much do I pay the other times).
+
+- 2026-11-29 (her, on the cigarette brand): the real spelling is **terea** ("terrea" is a misspelling: keep it rare). Flavours: "terea oasis", "terea silver", "terea turquoise"; naming a flavour still means the brand, never a filter on the flavour. Her own scanned line "TEREA Oasis" is saved as item "tobacco", brand "terea".
+- 2026-11-29: weeks plural stays jema3 / jme3 / jemaa; she typed "ekher 4 jem3at" in a chat example the same day (asked her which stands).
+
+
+- 2026-11-29 (her, on a line she saw in my output, "my salary 3am yekhtefe, kif fiye save?"): **"kif fiye save" is wrong.** After "kif fiye" the verb is Arabizi: "kif fiye sayiv / sayev / wafer / wafir"; or the whole clause in English: "how can I save". A bare English verb after an Arabizi modal (fiye, fik, be2dar) is not how people mix.
+
+- 2026-11-29 (her review of reports/ft6_final_batch_review.md, ft6_new_shapes_review.md, ft6_new_items_review.md):
+  - Weather: "ta2s / ta2es bokra", optionally "kif / shu" in front; "shawb wala sa23a" for hot or cold (not "7ar wala bared"); rain = "shete" ("fi shete bokra?", "ktir shete lyom"), not "shta"; "el 7arara / temperature bara hala2".
+  - School: homework = "hw / HW" ("fik tse3dne bl hw taba3 / tabaa el madrase?", "3ende hw lyom"), not "wajeb"; "badi solution exercise / su2al physics", "btaaref physics?"; environment = "bi2a"; sentence = "jemle" (not jomle); "ktebli / kteble" (write for me), not "ektobli"; "reselet 3id miled"; "3tine a happy bday text la ekhte / sa7ebti".
+  - "meen khtara3" (invented); capital = "3asmet / 3asmit"; distance = "masefe"; "kif bt2ul shukran bel elmane" (German = elmane).
+  - Economy = "iqtisad / economics / 2ektisad".
+  - Dogs and cats: my dog = "kalbe / kalbi"; "kam mara bl nhar lezem ekhod el kleb aal mashe" or "kam mara lezem mashi el kaleb"; "shu sayer / yaane"; cat = "bese / besse", "el besse taba3i"; "leh my cat bt nawi bel layl" (meows); "adde bt3ish el besse"; "shu sayeba" (what's wrong with her). She does not know "te7ek".
+  - Gym: one exercise = "temrin", several = "tamarin"; "kam calorie be7ro2 lama bemshe 5k"; "kif b2awi el biceps"; back = "daher".
+  - Sport: a team is feminine or plural: "barcelona 3am tl3ab / telaab / tel3ab", "barcelona reb7it / reb7o"; player = "le3eb".
+  - Cooking: "3alemne kif a3mel mjadara", "kif byaamlo mjadara"; guests = "dyouf / dyuf"; "shu awlak b3ml la el 3asha lyom".
+  - Joke = "nekte" (not nokte); "wen a2rab ATM mn / men hon" (not "la hon"); health = "so7a"; "kif bnazel / bwati daghte"; "shu behdar lyom series"; "bl weekend"; "ktore7 3alay film" (suggest me).
+  - "ade dafa3et gym membership hal shaher"; "cat litter / raml el bese"; "re7t 3al cinema / cine"; "annoying" = "meze3je"; "el imti7an / my test ken so hard".
+  - Remarks about an off-topic subject with no request ("el ta2s 7elo lyom", "my dog is sick today") are SMALL TALK (she marked all R); a request is refused.
+  - Average: "on average / avrg / on avg" is used most; "bl m3adal" is the common Arabizi ("adey m3adal masrufe bl jemaa?", "bas eno aday kent 3am edfa3 bl m3adal"); "bel motawassit / motawasit" is correct but rare.
+  - Weeks: "ekher tlet jme3", "ekher 4 / arba3 jme3", "6 / set jme3"; jem3at is fine, not too much.
+  - "eza / iza ma 7asabna / 7asabt / hasabet el akel bara"; "taba3 / tb3"; "adde saraft"; "fetura" used again.
+  - A rise between two months is said "$X hal shaher w $Y el shaher el madi"; "la halla2" means "until now" and was wrong there. Her own rewrite: "La2, zed masrufak heda shaher: ... la hala2 hal shaher, w el shaher li ablo ken ...".
+  - She added "berghol" for bulgur and left the 100 new items and their words as written.

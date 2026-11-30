@@ -500,7 +500,8 @@ def test_bel_lebnene_names_a_currency():
 
 @pytest.mark.parametrize("question", [
     "w l ablo?", "w li ablo?", "tab b oct?", "w bi august?", "mn sept la hala2", "w b dec?", "w jan?", "w bi kanun el awal?",
-    "w tishreen el tene?", "w bi azar?", "w nissan?", "w hzairan?", "w tamuz?", "w eyloul?", "w bi aab?", "w techrin el awal?",
+    "w lyum?", "w lyawm?", "w lyoum?", "tab w ekher 3 ayam?", "w hal seneh?", "w hal esbou3?", "w hal jom3a?",
+    "w tishreen el tene?", "w bi azar?", "w nissan?", "w hzairan?", "w tamuz?", "w eyloul?", "w bi 2ab?", "w techrin el awal?",
 ])  # fmt: skip
 def test_the_month_before_and_the_months_as_people_write_them_name_a_period(question):
     """ "w l ablo?" named no period (2026-11-28, her own test line): a right answer for the month before was sent back
@@ -515,3 +516,41 @@ def test_a_follow_up_that_names_no_period_still_names_none(question):
     from app.domain.assistant.checks import names_a_period
 
     assert not names_a_period(question)
+
+
+@pytest.mark.parametrize("text", ["wer", "wayr", "ayr", "w er", "w ayr 3anjad?"])
+def test_the_shock_word_is_read_as_arabizi(text):
+    from app.domain.assistant.checks import is_arabizi
+
+    assert is_arabizi(text)
+
+
+@pytest.mark.parametrize("text", ["akbar 10 fwetir mn this year", "tene aktar mat3am akalt eendo hayda shaher",
+                                  "ley masrufe halaed aali heda shaher", "awlak lezem badil the phone",
+                                  "shu meshtere products a2al mn 1$"])
+def test_her_lazy_mixed_lines_are_read_as_arabizi(text):
+    from app.domain.assistant.checks import is_arabizi
+
+    assert is_arabizi(text)
+
+
+@pytest.mark.parametrize("text", ["receipts over 20$ from this month", "top 4 items this month", "r u sure",
+                                  "can u show me the top 3 receipts this year"])
+def test_lazy_english_stays_english(text):
+    from app.domain.assistant.checks import is_arabizi
+
+    assert not is_arabizi(text)
+
+
+@pytest.mark.parametrize("text", ["sar waet", "ma fi waet", "wa2et"])
+def test_the_word_for_time_is_read_as_arabizi(text):
+    from app.domain.assistant.checks import is_arabizi
+
+    assert is_arabizi(text)
+
+
+@pytest.mark.parametrize("text", ["Hello", "thanks a lot", "error", "where is it"])
+def test_english_stays_english_next_to_the_shock_word(text):
+    from app.domain.assistant.checks import is_arabizi
+
+    assert not is_arabizi(text)

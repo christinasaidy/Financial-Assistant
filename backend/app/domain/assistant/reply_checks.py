@@ -115,9 +115,32 @@ _CLAIMS = re.compile(r"(?<![a-z0-9])(added|saved|scanned|uploaded|deleted|remove
                      r"ma7ayto|shilt|shilta|shilto|ghayyart|ghayyarta|ghayart|ghayarta)(?![a-z0-9])")  # fmt: skip
 
 
+# What makes a claim word no claim (2026-11-30, her follow-ups after a not-found question: "the receipt wasn't scanned, or
+# it's saved under a name I don't recognise", "nothing is saved as sunglasses", "yimken ma 3melet scan lal fatoura, aw
+# sajalto b esem tene"): the sentence is about what the USER did or what is saved, not about something the assistant did.
+# A sentence with a negation or a doubt ("not", "n't", "nothing", "never", "might", "maybe", "could", "either", "if",
+# "whether", "or", "yimken", "momken", "aw", "eza") is no claim; a first-person English claim ("I saved", "I've deleted") and
+# the first person with an object ("sajaltellak el fatoura") are claims whatever else the sentence says.
+_DOUBT = re.compile(r"(?<![a-z0-9])(not|never|nothing|nobody|no|might|may|maybe|could|either|if|whether|or|yimken|yemken|"
+                    r"momken|mumken|aw|eza|iza|bala)(?![a-z0-9])|nt(?![a-z0-9])")  # fmt: skip
+_I = re.compile(r"(?<![a-z0-9])(?:i|we)(?:ve| have| just| already| now| went ahead and| will| ll)* "
+                r"(added|saved|scanned|uploaded|deleted|removed|recorded|edited|updated)(?![a-z0-9])")  # fmt: skip
+_FOR_YOU = re.compile(r"(?<![a-z0-9])((?:sajjal|sajal|zed|7at|fawwat|fawat|ma7a|shil|ghayyar|ghayar)t(?:el|ell|l)(?:lak|lek|ek|"
+                      r"o|a|on))(?![a-z0-9])")  # fmt: skip
+
+
 def claimed_actions(text: str) -> list[str]:
-    """The words of a reply that say it did something to a receipt ("zedta", "I've added"), in order."""
-    return list(dict.fromkeys(found.group(1) for found in _CLAIMS.finditer(fold(text))))
+    """The words of a reply that say it did something to a receipt ("zedta", "I've added"), in order. A sentence that is
+    doubtful or negated ("it wasn't scanned", "nothing is saved as X", "yimken sajalto b esem tene") says nothing was
+    done; a first-person claim ("I saved it", "sajaltellak el fatoura") is one whatever the sentence adds."""
+    found: list[str] = []
+    for sentence in re.split(r"[.!?;:\n]+", fold(text)):
+        first_person = [m.group(1) for m in _I.finditer(sentence)] + [m.group(1) for m in _FOR_YOU.finditer(sentence)]
+        if first_person:
+            found += first_person
+        elif not _DOUBT.search(sentence):
+            found += [m.group(1) for m in _CLAIMS.finditer(sentence)]
+    return list(dict.fromkeys(found))
 
 
 def any_masculine(texts: Iterable[str], forms: ReplyForms) -> bool:

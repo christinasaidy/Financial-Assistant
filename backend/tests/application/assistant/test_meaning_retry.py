@@ -6,9 +6,10 @@ from contextlib import contextmanager
 from datetime import date
 from types import SimpleNamespace
 
-from app.application.assistant.assistant_service import APP_WRITER, AssistantService
+from app.application.assistant.assistant_service import APP_WRITER, BRAND_NAMES_LIMIT, AssistantService
 from app.application.assistant.dtos import QueryResult
 from app.domain.assistant.errors import QueryFailed
+from app.domain.assistant.names import KnownName
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
 from tests.fakes import FakeAssistantModel
@@ -19,11 +20,23 @@ RICE = "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE ite
 EGGS = "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'eggs' GROUP BY currency"
 
 
+ASKED_LIMITS: list[int] = []
+
+
+def _brands(limit: int) -> list[KnownName]:
+    ASKED_LIMITS.append(limit)
+    return [KnownName("terea", 3, date(2026, 11, 2)), KnownName("almarai", 5, date(2026, 10, 1))]
+
+
+NAMES = SimpleNamespace(brands=_brands)  # the names port: the brands on the user's items, newest first
+
+
 def unit_of_work(user_id: int):
     work = SimpleNamespace(
         receipts=SimpleNamespace(known_item_names=lambda limit, words: ["rice", "bread", "eggs"]),
         vendors=SimpleNamespace(recent_names=lambda limit: ["Spinneys", "Pharmacie Mazloum", "Pharmacie Nassar"]),
         categories=SimpleNamespace(list_all=lambda: [SimpleNamespace(name=n) for n in ("Groceries", "Health", "Dining")]),
+        names=NAMES,
     )
 
     @contextmanager
@@ -38,6 +51,7 @@ def one_pharmacy(user_id: int):
         receipts=SimpleNamespace(known_item_names=lambda limit, words: ["rice"]),
         vendors=SimpleNamespace(recent_names=lambda limit: ["Spinneys", "Pharmacie Mazloum"]),
         categories=SimpleNamespace(list_all=lambda: [SimpleNamespace(name="Health")]),
+        names=NAMES,
     )
 
     @contextmanager
@@ -156,3 +170,15 @@ def test_a_missing_column_repair_names_the_view_that_has_it():  # C1, 2026-11-25
     assert outcome.result is not None
     assert ("receipts has no category column; category is in category_spending and purchases: query "
             "category_spending instead, keeping every other condition") in model.sql_prompts[1]  # fmt: skip
+
+
+def test_the_prompt_names_carry_the_users_brands_newest_first_with_the_limit():  # 2026-11-30
+    ASKED_LIMITS.clear()
+    names = service(FakeAssistantModel(), Runner()).prompt_names(1)
+    assert names.brands == ["terea", "almarai"] and ASKED_LIMITS == [BRAND_NAMES_LIMIT] == [100]
+
+
+def test_the_brands_reach_the_prompt_the_model_is_sent():
+    model = FakeAssistantModel(sql=[RICE])
+    service(model, Runner()).run_question(1, "aday sarafet 3al roz?")
+    assert 'The user\'s brands: "terea", "almarai"' in model.sql_prompts[0]

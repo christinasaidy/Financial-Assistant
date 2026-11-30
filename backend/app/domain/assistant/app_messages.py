@@ -62,7 +62,7 @@ _BUDGET = _words("budget", "budgets", "mizaniye", "mizeniye", "limit")
 # Adding, changing or deleting a receipt (her call and examples, 2026-11-26; verbs from her word list: zid / zidle /
 # zedle, 7ot / 7otele, shil, ma7e, ghayyer, "7ot hal fatoura", "shil hal fatoura"). A verb counts only next to a
 # receipt word, so "tab zid kanoun el awal kamen" or "shil el Netflix mn el total" point nowhere.
-_RECEIPT = _words("fatoura", "fatoure", "fatura", "fatourti", "fatourte", "fwatir", "fwetir", "fwatire", "fawatir",
+_RECEIPT = _words("fatoura", "fatoure", "fatura", "fetura", "fatourti", "fatourte", "fwatir", "fwetir", "fwatire", "fawatir",
                   "fawetir", "fawatire", "receipt", "receipts", "facture", "factures", "fetoura", "fatourit",
                   "fetourit")  # fmt: skip
 # ft6 batch 2 (2026-11-26) added the forms the first lists missed: hotele, tzidle, sajel, 3adelle, tshil..., and
@@ -83,7 +83,7 @@ _LA_CHANGE = re.compile(r"(?<![a-z0-9])(?:delete|edit|remove) (?:la|hal)(?![a-z0
 # Up to two small words between ("add a new receipt", "delete my last receipt"); changing may name what changes and
 # the shop ("change the total on my Spinneys receipt"), never any five words ("did my spending change on my receipts").
 _DETERMINER = r"(?: (?:a|an|my|this|that|the|new|another|one|la|el|l|hal|last|[a-z0-9]+'s))"
-_RECEIPT_WORD = r" (?:receipt|receipts|fatoura|fwatir|facture)"
+_RECEIPT_WORD = r" (?:receipt|receipts|fatoura|fetoura|fatura|fetura|fwatir|fwetir|facture)"
 _ADD_ENGLISH = re.compile(rf"(?<![a-z0-9])(?:add|put|enter|record|insert){_DETERMINER}{{0,2}}{_RECEIPT_WORD}(?![a-z0-9])")
 _CHANGE_ENGLISH = re.compile(rf"(?<![a-z0-9])(?:delete|remove|edit|change|fix|correct)"
                              rf"(?: the (?:total|amount|date|price|shop|vendor) (?:on|of|in))?{_DETERMINER}{{0,2}}"

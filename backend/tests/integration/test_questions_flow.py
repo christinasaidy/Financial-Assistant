@@ -666,7 +666,8 @@ def test_prompt_names_are_exactly_the_names_the_model_is_sent(client, container,
 
     names = container.assistant.prompt_names(user_id)
     sent = model.sql_prompts[0]
-    for label, values in (("items", names.items), ("vendors", names.vendors), ("categories", names.categories)):
+    for label, values in (("items", names.items), ("brands", names.brands), ("vendors", names.vendors),
+                          ("categories", names.categories)):
         assert f"The user's {label}: " + ", ".join(f'"{v}"' for v in values) in sent
     assert "laban" in names.items and "Spinneys" in names.vendors and "Uncategorized" in names.categories
 
