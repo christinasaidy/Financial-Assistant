@@ -159,6 +159,17 @@ def test_yes_on_the_day_saves_the_payment_as_a_receipt_and_moves_to_next_month(c
     assert len(wednesday.get("/receipts", headers=alice).json()) == 1  # still one payment
 
 
+def test_reading_everything_leaves_an_unanswered_question_unread(client_on, client, alice):
+    netflix = add(client, alice)
+    wednesday = client_on(date(2026, 12, 2))
+    assert len(notifications(wednesday, alice)) == 2  # the reminder from Monday and today's question
+    assert wednesday.post("/notifications/read-all", headers=alice).status_code == 204
+    assert wednesday.get("/notifications/unread-count", headers=alice).json()["unread_count"] == 1
+    wednesday.post(f"/subscriptions/{netflix['id']}/payments", json={"payment_date": "2026-12-02", "answer": "skipped"},
+                   headers=alice)  # fmt: skip
+    assert wednesday.get("/notifications/unread-count", headers=alice).json()["unread_count"] == 0
+
+
 def test_not_this_time_saves_nothing_and_moves_on(client_on, client, alice):
     netflix = add(client, alice)
     wednesday = client_on(date(2026, 12, 2))

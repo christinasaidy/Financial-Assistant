@@ -1,8 +1,14 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { getContainer } from '@/container';
 import { useSession } from '@/features/auth/ui/SessionProvider';
+import type { NotificationsService } from '@/features/notifications/application/notificationsService';
+import type { SubscriptionsService } from '@/features/subscriptions/application/subscriptionsService';
+import type { SubscriptionList } from '@/features/subscriptions/domain';
+import { ComingUp } from '@/features/subscriptions/ui/ComingUp';
 import { colors } from '@/shared/theme';
 import { AppText, TextLink, useScanHint } from '@/shared/ui';
 
@@ -17,15 +23,47 @@ import { useHomeOverview, useHomeService } from './useHomeOverview';
 type Props = {
   /** Defaults to the app's HomeService from the container; tests pass one built on a fake. */
   service?: HomeService;
+  /** Coming up (D065); the app's from the container unless a test passes one. */
+  subscriptions?: SubscriptionsService;
+  /** The bell's dot (D065); the app's from the container unless a test passes one. */
+  notifications?: NotificationsService;
+  today?: () => Date;
 };
 
+/** The subscriptions for Coming up and the bell's unread count, again each time Home comes into view. Quiet on failure. */
+function useHomeExtras(subscriptions: SubscriptionsService, notifications: NotificationsService) {
+  const [list, setList] = useState<SubscriptionList | null>(null);
+  const [unread, setUnread] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      subscriptions.load().then(
+        (loaded) => {
+          if (active) setList(loaded);
+        },
+        () => undefined,
+      );
+      void notifications.unreadCount().then((count) => {
+        if (active) setUnread(count);
+      });
+      return () => {
+        active = false;
+      };
+    }, [subscriptions, notifications]),
+  );
+  return { list, unread };
+}
+
 /**
- * Home (design/screens/03-home.png and 04-home-empty.png): the header, this month's invoice and the recent
- * receipts, on the grey background. A month with nothing in it is the blank invoice, and Scan wears its faint
- * ring. Pull down to reload; it also reloads when the tab comes back.
+ * Home (design/screens/03-home.png and 04-home-empty.png): the header, this month's invoice, Coming up when there
+ * are subscriptions (D065), and the recent receipts, on the grey background. A month with nothing in it is the
+ * blank invoice, and Scan wears its faint ring. Pull down to reload; it also reloads when the tab comes back.
  */
-export function HomeScreen({ service }: Props) {
-  const home = useHomeOverview(useHomeService(service));
+export function HomeScreen({ service, subscriptions, notifications, today = () => new Date() }: Props) {
+  const home = useHomeOverview(useHomeService(service), today);
+  const subscriptionsService = useMemo(() => subscriptions ?? getContainer().subscriptions, [subscriptions]);
+  const notificationsService = useMemo(() => notifications ?? getContainer().notifications, [notifications]);
+  const extras = useHomeExtras(subscriptionsService, notificationsService);
   const { user } = useSession();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -39,7 +77,7 @@ export function HomeScreen({ service }: Props) {
         refreshControl={<RefreshControl refreshing={home.refreshing} onRefresh={home.refresh} tintColor={colors.inkMuted} />}
         testID="home-scroll"
       >
-        <HomeHeader />
+        <HomeHeader unread={extras.unread} />
         {state.status === 'loading' ? (
           <View style={styles.message}>
             <ActivityIndicator color={colors.inkMuted} accessibilityLabel="Loading" />
@@ -54,6 +92,14 @@ export function HomeScreen({ service }: Props) {
               firstName={user?.firstName}
               onNote={() => router.navigate(state.overview.budgets.length > 0 ? '/assistant' : '/budgets')}
             />
+            {extras.list ? (
+              <ComingUp
+                list={extras.list}
+                today={today()}
+                onSeeAll={() => router.navigate('/subscriptions')}
+                onOpen={() => router.navigate('/subscriptions')}
+              />
+            ) : null}
             <RecentReceipts
               receipts={state.overview.recent}
               onSeeAll={() => router.navigate('/receipts')}

@@ -55,7 +55,13 @@ class SqlNotificationRepository:
         return found is not None
 
     def mark_all_read(self) -> int:
-        return self._conn.execute(text("UPDATE notifications SET read_at = now() WHERE read_at IS NULL")).rowcount
+        # A "Did it renew?" question stays unread until it is answered (D065), so the bell keeps asking.
+        return self._conn.execute(
+            text(
+                "UPDATE notifications SET read_at = now() WHERE read_at IS NULL "
+                "AND NOT (kind = 'subscription_renewal' AND NOT (COALESCE(data, '{}'::jsonb) ? 'answer'))"
+            )
+        ).rowcount
 
     def record_answer(self, dedup_key: str, answer: str) -> None:
         self._conn.execute(

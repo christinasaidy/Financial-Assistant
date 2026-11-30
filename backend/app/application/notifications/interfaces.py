@@ -15,7 +15,8 @@ class NotificationRepository(Protocol):
     def mark_read(self, notification_id: int) -> bool:
         """Returns False if there is no such notification for this user."""
 
-    def mark_all_read(self) -> int: ...
+    def mark_all_read(self) -> int:
+        """All but the subscription questions not yet answered, which stay unread until they are (D065)."""
 
     def record_answer(self, dedup_key: str, answer: str) -> None:
         """Note on the notification with this key how it was answered (`data.answer`), and mark it read."""
