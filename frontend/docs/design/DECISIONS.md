@@ -806,9 +806,65 @@ considered, so the reasoning can be explained later.
   shown only when nothing was printed.
 - **Consequences:** None for saved data; display only.
 
-## D054: Signing in happens on Microsoft's page
+## D054: Search looks through every month and every item
 
-- **Status:** Replaced by D056 (2026-11-29), which brings the forms back. Was accepted 2026-11-28.
+- **Status:** Accepted, 2026-11-29. Christina chose all four options below (the design has no search results
+  screen, DESIGN.md §6). Replaces D050's simple search, which matched shops and categories in the month shown.
+- **Options considered:** this month first with a "Search every month →" link; the usual row only; the whole
+  receipts' totals or a count only above the results; showing a close name's results straight away, or exact
+  matches only.
+- **Decision:**
+  - **Scope:** typing replaces the month's roll with matches from every month (`GET /receipts/search`), newest
+    first, under a cap heading per month ("NOVEMBER 2026"). The chips and month switcher hide while searching;
+    clearing the field brings the month back. The search is sent once typing pauses (300 ms).
+  - **What matches:** every word typed, ignoring case, in the shop, the category or an item (its printed name,
+    generic name, brand or own category). Words found in the shop or category narrow the receipts and the rest
+    pick the items, so "spinneys labneh" is the labneh bought at Spinneys.
+  - **Rows:** the usual receipt row, with the matching items under the subline in ink ("Labneh · 6.20"), at most
+    two, then "+ 3 more items".
+  - **Total line:** the quoted query in caps on the left, "3 receipts · $18.60" on the right: the matching items
+    added up (whole receipts for a shop or category), in dollars at each receipt's own rate.
+  - **Nothing found:** "No receipts match “terrea”." and, when the user has a similar name, a cobalt link
+    "Did you mean terea? →" that searches it. Nothing is shown until it is tapped.
+  - The newest 100 matches are listed ("Showing the newest 100. Type more to narrow it down."); the count and
+    total cover them all.
+- **Consequences:** The search rules live in the backend (`backend/app/domain/receipts/search.py`), so the
+  assistant or another screen can reuse them. A row with matching items gets 10 px of padding above and below.
+
+## D055: Review's items can be corrected
+
+- **Status:** Accepted, 2026-11-29. Christina tapped "Tap to edit" expecting to fix items; in the design it is
+  only a hint (Store, Date and Total are edited in place) and items could not be edited. She chose to make
+  items editable over making the hint focus the Store field or leaving it as designed. Not in the design: built
+  from the sheet's own parts, as her chosen preview showed.
+- **Decision:**
+  - Tapping an item row opens it under the row: an **Item name** field and an **Amount** field (mono, 110 wide),
+    the same cap-label fields as Store and Date, then **Remove item** in red text. Tapping the row again closes
+    it; one item is open at a time. "Tap to edit" stays a plain hint, as designed.
+  - A name typed for an item the reader could not name also becomes its generic name, so CHECK THIS clears and
+    the assistant can find it; correcting a name keeps the generic one ("TEREA" stays "tobacco").
+  - Saving checks each item as the backend does: a name, and an amount from 0 up with at most two decimals
+    (none for pounds). The first item with a problem opens with the message under it.
+  - The USD / LBP switch keeps corrections: switching back restores the amounts last read *or typed* in that
+    currency (D052 restored only the amounts as read).
+- **Consequences:** Amounts typed with thousands commas ("1,200") are read as 1200 everywhere on Review.
+
+## D056: A photo that is not a receipt says so
+
+- **Status:** Accepted, 2026-11-29. Tried on the real reader: a blank page and a chat screenshot came back empty
+  (Review opened blank), and a Budgets screenshot came back as a made-up $320.90 receipt that could be saved.
+- **Decision:** The reader also answers whether the image is a receipt. If not, the receipt fails at once (not
+  retried) and Reading shows "This doesn’t look like a receipt. Retake it with the whole receipt inside the
+  corners, or fill it in by hand." with **Retake** and **Fill it in by hand**, the same buttons as an
+  unreadable photo, so a real receipt the reader misjudges can still be saved.
+- **Checked:** 7 of 7 right on the real reader: the four non-receipts were refused, and Christina's three
+  receipts (Atyab Farooj, New Foodies twice) still read with their shops, totals and items.
+- **Consequences:** The backend flags such a receipt `not_a_receipt`; the reason is kept in its
+  `raw_extraction` (no migration).
+
+## D057: Signing in happens on Microsoft's page
+
+- **Status:** Replaced by D059 (2026-11-29), which brings the forms back. Was accepted 2026-11-28.
 - **Context:** Accounts moved to Microsoft Entra External ID (docs/auth-migration-plan.md), whose own page asks
   for email, password and the profile, and handles password reset.
 - **Options considered:** one button; one button with a hint line; two buttons (Sign in, Create an account).
@@ -820,9 +876,9 @@ considered, so the reasoning can be explained later.
 - **Consequences:** Microsoft's pages have their own look. GenderChoice and the form checks are removed.
   Closing the sign-in page says nothing.
 
-## D055: Settings shows the profile and can delete the account
+## D058: Settings shows the profile and can delete the account
 
-- **Status:** Accepted, 2026-11-29. Replaces D054's name line on Settings. D056 removes its sign-out page.
+- **Status:** Accepted, 2026-11-29. Replaces D057's name line on Settings. D059 removes its sign-out page.
 - **Context:** Christina asked for the name, family name and gender on Settings, and a delete account button.
   iPhone signs in in a private browser session, so Microsoft's sign-out page had no session to end there.
 - **Decision (Christina asked for the above; the details were chosen while building it):**
@@ -833,12 +889,12 @@ considered, so the reasoning can be explained later.
   - Sign out opens Microsoft's sign-out page **on Android only**.
 - **Consequences:** Signing in again after deleting starts a new, empty account.
 
-## D056: Sign in and create account in the app, with Microsoft Entra behind them
+## D059: Sign in and create account in the app, with Microsoft Entra behind them
 
-- **Status:** Accepted, 2026-11-29. Replaces D054, and D055's sign-out page.
+- **Status:** Accepted, 2026-11-29. Replaces D057, and D058's sign-out page.
 - **Context:** Christina wants the app's own screens, as before Entra, not Microsoft's web page, mainly for the
   demo. Accounts and passwords stay in Entra.
-- **Options considered:** Microsoft's hosted page (D054); the app's own screens on Entra's Native Authentication
+- **Options considered:** Microsoft's hosted page (D057); the app's own screens on Entra's Native Authentication
   API; our own accounts again.
 - **Decision (Christina asked for the old screens on Entra; the details were chosen while building it):**
   - Sign in: email and password, as in D040.
@@ -847,18 +903,18 @@ considered, so the reasoning can be explained later.
   - The password hint asks for a mix of characters, because Entra refuses weak passwords.
   - **Confirm password** under the password, on create account and on reset (Christina, 2026-11-29), as Microsoft's
     page had it.
-  - No Apple. "Forgot password?" was added by D057, Google by D058.
+  - No Apple. "Forgot password?" was added by D060, Google by D061.
   - Sign out forgets the tokens; there is no browser session to end.
 - **Consequences:**
   - The app handles the password and sends it to Entra. Microsoft and RFC 8252 recommend the system browser
     instead; this is a deliberate choice for this project.
-  - Google cannot sign in on these screens; it opens a browser (D058).
+  - Google cannot sign in on these screens; it opens a browser (D061).
   - Native authentication has to be switched on for the app registration.
 
-## D057: Forgot password
+## D060: Forgot password
 
 - **Status:** Accepted, 2026-11-29.
-- **Context:** D056 left the app without a password reset; Christina asked for it.
+- **Context:** D059 left the app without a password reset; Christina asked for it.
 - **Decision (Christina asked for the reset; the details were chosen while building it):**
   - **"Forgot?"** beside the Password label on Sign in, as in the design.
   - One screen in the sign-in frame, three steps: email; the code Entra emails ("Send a new code"); the new
@@ -870,7 +926,7 @@ considered, so the reasoning can be explained later.
   - If Microsoft never confirms the change, the screen says so and points to Sign in, without claiming either way.
 - **Consequences:** Email one-time passcode must be enabled for all users in the tenant.
 
-## D058: Continue with Google, in the browser
+## D061: Continue with Google, in the browser
 
 - **Status:** Accepted, 2026-11-29.
 - **Context:** Christina set up Google sign-in and asked for a button. Entra's native authentication does not offer
@@ -886,10 +942,10 @@ considered, so the reasoning can be explained later.
   - The same person with email and with Google may get two separate accounts.
   - Apple's App Store asks for a further sign-in choice when Google is offered (not relevant to the demo).
 
-## D059: The Android return page looks like the app
+## D062: The Android return page looks like the app
 
 - **Status:** Accepted, 2026-11-29.
-- **Context:** The return page that sends Expo Go on Android back to the app after Google sign-in (D058,
+- **Context:** The return page that sends Expo Go on Android back to the app after Google sign-in (D061,
   `deploy/auth-return/index.html`) was a plain black-and-white page. Christina asked for it to look like the usual
   "signed in, return to the app" pages and to match Fatourati.
 - **Options considered:** a creased sign-in slip in the invoice style (Account / Next step / Status rows), or the
@@ -907,11 +963,11 @@ considered, so the reasoning can be explained later.
 - **Consequences:** Red is no longer only for over-budget: it is also the error icon on this page. The page loads
   Geist and Noto Naskh Arabic from Google Fonts and falls back to the system font without them.
 
-## D060: Delete account deletes the Microsoft sign-in too
+## D063: Delete account deletes the Microsoft sign-in too
 
-- **Status:** Accepted, 2026-11-29. Changes D055's delete question.
+- **Status:** Accepted, 2026-11-29. Changes D058's delete question.
 - **Context:** The backend now also deletes the person's account in Entra through Microsoft Graph
-  (docs/auth-migration-notes.md), so D055's text ("Your Microsoft sign-in is not deleted") became wrong. Christina
+  (docs/auth-migration-notes.md), so D058's text ("Your Microsoft sign-in is not deleted") became wrong. Christina
   asked for the standard wording of high-quality apps for this question.
 - **Options considered:** say what is deleted and that the same email can sign up again; a short paragraph only;
   a line for Google sign-in.

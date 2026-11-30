@@ -5,7 +5,7 @@ import type { PendingCode, Session, SignUpDetails, Tokens, User, VerifiedReset }
  * view. The data layer implements them; tests use fakes. Implementations throw AuthError.
  */
 
-/** Microsoft Entra External ID: it keeps the accounts and passwords; the app's own screens collect them (D056), except Google's (D058). */
+/** Microsoft Entra External ID: it keeps the accounts and passwords; the app's own screens collect them (D059), except Google's (D061). */
 export interface IdentityProvider {
   /** Throws AuthError('invalid-credentials') for a wrong password or an unknown email. */
   signIn(email: string, password: string): Promise<Tokens>;
@@ -39,7 +39,7 @@ export interface IdentityProvider {
 export interface AuthRepository {
   /** The account the token belongs to. Throws AuthError('session-expired') if the token is rejected. */
   currentUser(accessToken: string): Promise<User>;
-  /** Deletes the signed-in account and everything it owns. The backend also deletes the Microsoft sign-in (D060). */
+  /** Deletes the signed-in account and everything it owns. The backend also deletes the Microsoft sign-in (D063). */
   deleteAccount(): Promise<void>;
 }
 

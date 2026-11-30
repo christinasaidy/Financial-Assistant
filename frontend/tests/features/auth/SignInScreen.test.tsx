@@ -46,7 +46,7 @@ describe('SignInScreen', () => {
     expect(screen.getByRole('link', { name: 'Create an account' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Forgot password?' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeTruthy();
-    // Not offered (D056).
+    // Not offered (D059).
     expect(screen.queryByText(/apple/i)).toBeNull();
   });
 

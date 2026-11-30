@@ -40,7 +40,7 @@ const GOOGLE_HINT = 'Google';
 /**
  * Google sign-in through Entra: authorization code flow with PKCE in the system browser (RFC 8252). It needs a
  * browser, because Google refuses to sign people in on another app's own screens, and Entra's native
- * authentication does not offer it (D058). A new verifier and state every time. Codes and tokens are never logged.
+ * authentication does not offer it (D061). A new verifier and state every time. Codes and tokens are never logged.
  */
 export class GoogleSignIn {
   private readonly config: EntraConfig | null;

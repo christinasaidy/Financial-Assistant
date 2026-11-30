@@ -15,7 +15,7 @@ type Errors = { email: string | null; password: string | null };
 const noErrors: Errors = { email: null, password: null };
 
 /**
- * Sign in (design/screens/02-sign-in.png; Continue with Google where the design had Apple, D058), checked by Microsoft Entra.
+ * Sign in (design/screens/02-sign-in.png; Continue with Google where the design had Apple, D061), checked by Microsoft Entra.
  * The fields are checked when SIGN IN is pressed, not while typing; a field's message goes away as soon as it is edited. Once signed in, the session moves to the tabs by
  * itself (app/_layout.tsx).
  */

@@ -46,8 +46,8 @@ class ReceiptRepository(Protocol):
         under this attempt. False (and nothing written) if not: it was deleted, finished another way, or claimed
         again by a later attempt."""
 
-    def fail_processing(self, receipt_id: int, attempt: int) -> bool:
-        """Move the receipt to failed, under the same condition as save_extraction."""
+    def fail_processing(self, receipt_id: int, attempt: int, reason: str | None = None) -> bool:
+        """Move the receipt to failed, under the same condition as save_extraction, keeping why when known."""
 
     def save_confirmed(
         self,
@@ -84,6 +84,15 @@ class ReceiptRepository(Protocol):
     def known_item_names(self, limit: int, max_words: int) -> list[str]:
         """The user's distinct item names of at most `max_words` words on confirmed receipts, most recently used
         first, at most `limit`. The word limit is applied before `limit`, so long names never crowd out short ones."""
+
+    def search_confirmed(self, words: Sequence[str], category_ids: Sequence[int]) -> list[Receipt]:
+        """Confirmed receipts, with their lines, whose shop or any item (printed name, name, brand, kind, a search word) contains
+        any of `words` ignoring case, or that use one of `category_ids`; newest first. Only a first sift: the
+        search's own rules (`domain.receipts.search`) decide what matches."""
+
+    def search_names(self, limit: int) -> list[str]:
+        """The user's distinct shop names, item names, brands, kinds, search words and printed texts in Latin letters
+        on confirmed receipts, at most `limit` of each."""
 
 
 class VendorRepository(Protocol):

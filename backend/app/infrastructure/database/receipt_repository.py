@@ -22,13 +22,15 @@ _RECEIPT_COLUMNS = """
     r.id, r.status,
     CASE WHEN r.status = 'confirmed' THEN v.name
          ELSE COALESCE(v.name, r.raw_extraction ->> 'vendor_name') END AS vendor_name,
-    r.receipt_date, r.currency, r.total, r.primary_category_id, r.file_path, r.created_at, r.exchange_rate_used
+    r.receipt_date, r.currency, r.total, r.primary_category_id, r.file_path, r.created_at, r.exchange_rate_used,
+    CASE WHEN r.status = 'failed' THEN r.raw_extraction ->> 'failure' END AS failure
 """
 _LINE_COLUMNS = """
     li.id AS line_id, li.description AS line_description, li.line_total, li.quantity AS line_quantity,
     li.unit_price AS line_unit_price, li.normalized_name AS line_normalized_name,
     li.size_amount AS line_size_amount, li.size_unit AS line_size_unit, li.category_id AS line_category_id,
-    li.brand AS line_brand
+    li.brand AS line_brand, li.kind AS line_kind, li.search_words AS line_search_words,
+    li.printed_latin AS line_printed_latin
 """
 # A line's name key in SQL, the same as `normalization.name_key`: its words sorted, joined by one space. Stored
 # names are already lower case with single spaces. COLLATE "C" sorts by code point, as Python's sorted() does
@@ -37,6 +39,7 @@ _NAME_KEY = (
     "array_to_string(ARRAY(SELECT word FROM unnest(string_to_array(ri.normalized_name, ' ')) AS word "
     "ORDER BY word COLLATE \"C\"), ' ')"
 )
+_KIND_KEY = _NAME_KEY.replace("ri.normalized_name", "ri.kind")  # the same key, for a line's kind
 _SELECT_RECEIPT = f"SELECT {_RECEIPT_COLUMNS} FROM receipts r LEFT JOIN vendors v ON v.id = r.vendor_id"
 # Each receipt once per line, or once with NULL line columns if it has no lines. See `_with_lines`.
 _SELECT_RECEIPT_WITH_LINES = (
@@ -121,6 +124,9 @@ class SqlReceiptRepository:
                         size_unit=row.line_size_unit,
                         category_id=row.line_category_id,
                         brand=row.line_brand,
+                        kind=row.line_kind,
+                        search_words=tuple(row.line_search_words or ()),
+                        printed_latin=row.line_printed_latin,
                     )
                 )
         return [_to_receipt(row, tuple(lines)) for row, lines in receipts.values()]
@@ -179,14 +185,17 @@ class SqlReceiptRepository:
         self._replace_lines(receipt_id, lines)
         return True
 
-    def fail_processing(self, receipt_id: int, attempt: int) -> bool:
+    def fail_processing(self, receipt_id: int, attempt: int, reason: str | None = None) -> bool:
+        # The reason is kept in raw_extraction, which a failed read has nothing else in (no migration needed).
         return bool(
             self._conn.execute(
                 text(
-                    "UPDATE receipts SET status = 'failed', updated_at = now() "
+                    "UPDATE receipts SET status = 'failed', updated_at = now(), raw_extraction = CASE "
+                    "WHEN CAST(:reason AS text) IS NULL THEN raw_extraction "
+                    "ELSE jsonb_build_object('failure', CAST(:reason AS text)) END "
                     "WHERE id = :id AND status = 'processing' AND processing_attempt = :attempt"
                 ),
-                {"id": receipt_id, "attempt": attempt},
+                {"id": receipt_id, "attempt": attempt, "reason": reason},
             ).rowcount
         )
 
@@ -239,12 +248,19 @@ class SqlReceiptRepository:
         rows = self._conn.execute(
             text(
                 f"""
-                SELECT {_NAME_KEY} AS key, ri.category_id
-                FROM receipt_items ri
-                JOIN receipts r ON r.id = ri.receipt_id
-                WHERE r.status = 'confirmed' AND ri.category_id IS NOT NULL AND ri.normalized_name IS NOT NULL
-                  AND {_NAME_KEY} = ANY(:keys)
-                ORDER BY ri.id
+                SELECT key, category_id FROM (
+                    SELECT {_NAME_KEY} AS key, ri.category_id, ri.id
+                    FROM receipt_items ri
+                    JOIN receipts r ON r.id = ri.receipt_id
+                    WHERE r.status = 'confirmed' AND ri.category_id IS NOT NULL AND ri.normalized_name IS NOT NULL
+                    UNION ALL
+                    SELECT {_KIND_KEY}, ri.category_id, ri.id
+                    FROM receipt_items ri
+                    JOIN receipts r ON r.id = ri.receipt_id
+                    WHERE r.status = 'confirmed' AND ri.category_id IS NOT NULL AND ri.kind IS NOT NULL
+                ) known
+                WHERE key = ANY(:keys)
+                ORDER BY id
                 """
             ),
             {"keys": list(name_keys)},
@@ -276,6 +292,51 @@ class SqlReceiptRepository:
             ).scalars()
         )
 
+    def search_confirmed(self, words: Sequence[str], category_ids: Sequence[int]) -> list[Receipt]:
+        patterns = [f"%{_escape_like(word)}%" for word in words]
+        return self._with_lines(
+            """r.status = 'confirmed' AND (
+                v.name ILIKE ANY(CAST(:patterns AS text[]))
+                OR r.primary_category_id = ANY(CAST(:categories AS bigint[]))
+                OR EXISTS (
+                    SELECT 1 FROM receipt_items x WHERE x.receipt_id = r.id AND (
+                        x.description ILIKE ANY(CAST(:patterns AS text[]))
+                        OR x.normalized_name ILIKE ANY(CAST(:patterns AS text[]))
+                        OR x.brand ILIKE ANY(CAST(:patterns AS text[]))
+                        OR x.kind ILIKE ANY(CAST(:patterns AS text[]))
+                        OR x.printed_latin ILIKE ANY(CAST(:patterns AS text[]))
+                        OR EXISTS (SELECT 1 FROM unnest(x.search_words) word
+                                   WHERE word ILIKE ANY(CAST(:patterns AS text[])))
+                        OR x.category_id = ANY(CAST(:categories AS bigint[])))))""",
+            "r.receipt_date DESC, r.id DESC",
+            {"patterns": patterns, "categories": list(category_ids)},
+        )
+
+    def search_names(self, limit: int) -> list[str]:
+        confirmed = "JOIN receipts r ON r.id = ri.receipt_id AND r.status = 'confirmed'"
+        rows = self._conn.execute(
+            text(
+                f"""
+                (SELECT DISTINCT v.name FROM vendors v
+                 JOIN receipts r ON r.vendor_id = v.id AND r.status = 'confirmed' LIMIT :limit)
+                UNION
+                (SELECT DISTINCT ri.normalized_name FROM receipt_items ri {confirmed}
+                 WHERE ri.normalized_name IS NOT NULL LIMIT :limit)
+                UNION
+                (SELECT DISTINCT ri.brand FROM receipt_items ri {confirmed} WHERE ri.brand IS NOT NULL LIMIT :limit)
+                UNION
+                (SELECT DISTINCT ri.kind FROM receipt_items ri {confirmed} WHERE ri.kind IS NOT NULL LIMIT :limit)
+                UNION
+                (SELECT DISTINCT word FROM receipt_items ri {confirmed}, unnest(ri.search_words) word LIMIT :limit)
+                UNION
+                (SELECT DISTINCT ri.printed_latin FROM receipt_items ri {confirmed}
+                 WHERE ri.printed_latin IS NOT NULL LIMIT :limit)
+                """
+            ),
+            {"limit": limit},
+        ).scalars()
+        return [name for name in rows if name]
+
     def _replace_lines(self, receipt_id: int, lines: Sequence[ReceiptLine]) -> None:
         self._conn.execute(text("DELETE FROM receipt_items WHERE receipt_id = :id"), {"id": receipt_id})
         if not lines:
@@ -284,9 +345,11 @@ class SqlReceiptRepository:
             text(
                 """
                 INSERT INTO receipt_items (receipt_id, user_id, category_id, description, normalized_name, brand,
-                                           size_amount, size_unit, quantity, unit_price, line_total)
+                                           size_amount, size_unit, quantity, unit_price, line_total, kind,
+                                           search_words, printed_latin)
                 VALUES (:receipt_id, app_user_id(), :category_id, :description, :normalized_name, :brand,
-                        :size_amount, :size_unit, :quantity, :unit_price, :line_total)
+                        :size_amount, :size_unit, :quantity, :unit_price, :line_total, :kind,
+                        CAST(:search_words AS text[]), :printed_latin)
                 """
             ),
             [
@@ -301,6 +364,9 @@ class SqlReceiptRepository:
                     "quantity": line.quantity,
                     "unit_price": line.unit_price,
                     "line_total": line.line_total,
+                    "kind": line.kind,
+                    "search_words": list(line.search_words) or None,  # NULL, not an empty array (migration 0013)
+                    "printed_latin": line.printed_latin,
                 }
                 for line in lines
             ],
@@ -320,4 +386,10 @@ def _to_receipt(row, lines: tuple[ReceiptLine, ...]) -> Receipt:
         created_at=row.created_at,
         lines=lines,
         lbp_per_usd=row.exchange_rate_used,
+        failure=row.failure,
     )
+
+
+def _escape_like(word: str) -> str:
+    """A word matched literally inside ILIKE: its %, _ and backslashes lose their pattern meaning."""
+    return word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

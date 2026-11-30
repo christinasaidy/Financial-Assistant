@@ -16,7 +16,7 @@ const genderLabels: Record<Gender, string> = {
 };
 
 /**
- * What deleting says it deletes (D060). The backend tells whether it deletes the Microsoft sign-in too: when it is
+ * What deleting says it deletes (D063). The backend tells whether it deletes the Microsoft sign-in too: when it is
  * not set up to, signing in again works, and starts a new, empty account.
  */
 const DELETE_WARNING = {

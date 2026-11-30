@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
-from app.application.receipts.dtos import ConfirmReceiptRequest, ReceiptView
+from app.application.receipts.dtos import ConfirmReceiptRequest, ReceiptSearch, ReceiptView
 from app.domain.receipts.receipt import Receipt, ReceiptLine
 
 
@@ -19,6 +19,9 @@ class LineIn(BaseModel):
     size_unit: str | None = None
     category_id: int | None = None
     brand: str | None = None
+    kind: str | None = None
+    search_words: list[str] = []
+    printed_latin: str | None = None
 
 
 class ConfirmBody(BaseModel):
@@ -38,7 +41,7 @@ class ConfirmBody(BaseModel):
             currency=self.currency,
             total=self.total,
             primary_category_id=self.primary_category_id,
-            lines=[ReceiptLine(**line.model_dump()) for line in self.lines],
+            lines=[ReceiptLine(**(line.model_dump() | {"search_words": tuple(line.search_words)})) for line in self.lines],
             lbp_per_usd=self.lbp_per_usd,
         )
 
@@ -54,6 +57,9 @@ class LineOut(BaseModel):
     size_unit: str | None
     category_id: int | None
     brand: str | None
+    kind: str | None
+    search_words: list[str]
+    printed_latin: str | None
 
 
 class ReceiptSummaryOut(BaseModel):
@@ -102,3 +108,35 @@ def _summary_fields(receipt: Receipt) -> dict[str, object]:
         "has_file": receipt.file_path is not None,
         "created_at": receipt.created_at,
     }
+
+
+class SearchHitOut(ReceiptSummaryOut):
+    item_count: int
+    matched_lines: list[LineOut]  # the items that matched; empty when the shop or category matched
+    amount: Decimal  # what it adds to the search's total, in the receipt's currency
+
+
+class ReceiptSearchOut(BaseModel):
+    query: str
+    count: int  # every match; at most 100 are listed
+    spent_usd: Decimal
+    suggestion: str | None
+    receipts: list[SearchHitOut]
+
+    @classmethod
+    def from_search(cls, search: ReceiptSearch) -> "ReceiptSearchOut":
+        return cls(
+            query=search.query,
+            count=search.count,
+            spent_usd=search.spent_usd,
+            suggestion=search.suggestion,
+            receipts=[
+                SearchHitOut(
+                    **_summary_fields(hit.receipt),
+                    item_count=len(hit.receipt.lines),
+                    matched_lines=[LineOut(**vars(line)) for line in hit.lines],
+                    amount=hit.amount,
+                )
+                for hit in search.hits
+            ],
+        )

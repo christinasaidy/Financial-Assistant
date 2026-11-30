@@ -3,6 +3,7 @@ import { ApiReceiptsRepository, toConfirmBody } from '@/features/receipts/data/a
 import {
   filterReceipts,
   filtersFor,
+  groupByMonth,
   groupReceipts,
   itemName,
   quantityLabel,
@@ -10,7 +11,7 @@ import {
   withItemCategories,
   type ListedReceipt,
 } from '@/features/receipts/domain';
-import { listApprox, listSubline, receiptWhen, totalOrShown } from '@/features/receipts/ui/receiptsText';
+import { listApprox, listSubline, matchLines, receiptWhen, searchTotal, totalOrShown } from '@/features/receipts/ui/receiptsText';
 import { createHttpClient } from '@/shared/api/httpClient';
 
 import { fetchMock } from '../../fetchMock';
@@ -47,6 +48,74 @@ describe('the Receipts roll (design/screens/13-receipts.png)', () => {
     expect(listApprox({ total: '450000', currency: 'LBP', lbpPerUsd: '89500' })).toBe('≈ $5.03');
     const local = { ...spinneys, createdAt: new Date(2026, 10, 18, 18, 42).toISOString() };
     expect(receiptWhen(local)).toBe('18 Nov · 18:42');
+  });
+});
+
+describe('search results (D054)', () => {
+  it('groups them by month, newest first', () => {
+    const groups = groupByMonth([listed(1, '2026-11-25', 1, 'Groceries'), listed(2, '2026-11-02', 1, 'Groceries'), listed(3, '2026-09-30', 2, 'Eating out')]);
+    expect(groups.map((group) => [group.month.getMonth(), group.receipts.map((item) => item.id)])).toEqual([
+      [10, [1, 2]],
+      [8, [3]],
+    ]);
+  });
+
+  it('writes the total and the matching items under a row', () => {
+    expect(searchTotal(3, '18.6')).toBe('3 receipts · $18.60');
+    expect(searchTotal(1, '3.02')).toBe('1 receipt · $3.02');
+    const terea = line('TEREA Oasis', '3.02', { normalizedName: 'tobacco', brand: 'terea' });
+    expect(matchLines({ currency: 'USD', matchedLines: [terea] })).toEqual(['TEREA Oasis · 3.02']) // printed as on the receipt page (D053);
+    expect(matchLines({ currency: 'LBP', matchedLines: [line('FALAFEL', '450000')] })).toEqual(['Falafel · 450,000']);
+    const four = ['A', 'B', 'C', 'D'].map((name) => line(name, '1.00'));
+    expect(matchLines({ currency: 'USD', matchedLines: four })).toEqual(['A · 1.00', 'B · 1.00', '+ 2 more items']);
+    expect(matchLines({ currency: 'USD', matchedLines: [] })).toEqual([]);
+  });
+
+  it('names each result’s category and leaves out one with no date or total', async () => {
+    const repository = new FakeReceiptsRepository();
+    const found = await new ReceiptsService(repository).search('  labneh ');
+    expect(repository.calls).toContain('search labneh');
+    expect(found.receipts.map((item) => [item.shopName, item.category, item.itemCount, item.amount])).toEqual([['Spinneys Achrafieh', 'Groceries', 5, '6.20']]);
+
+    repository.byId.set(99, { ...spinneys, id: 99, receiptDate: null });
+    expect((await new ReceiptsService(repository).search('labneh')).receipts.map((item) => item.id)).toEqual([31]);
+  });
+
+  it('asks the backend with the query, and reads its answer', async () => {
+    const { fetchFn, requests } = fetchMock({
+      status: 200,
+      body: {
+        query: 'terea',
+        count: 1,
+        spent_usd: '3.02',
+        suggestion: null,
+        receipts: [
+          {
+            id: 7,
+            status: 'confirmed',
+            vendor_name: 'New Foodies',
+            receipt_date: '2026-11-27',
+            currency: 'USD',
+            total: '3.57',
+            primary_category_id: 1,
+            lbp_per_usd: '89500.000000',
+            has_file: true,
+            created_at: '2026-11-27T10:00:00Z',
+            item_count: 2,
+            amount: '3.02',
+            matched_lines: [
+              { id: 1, description: 'TEREA Oasis', line_total: '3.02', quantity: '1.000', unit_price: null, normalized_name: 'tobacco', size_amount: null, size_unit: null, category_id: null, brand: 'terea' },
+            ],
+          },
+        ],
+      },
+    });
+    const http = createHttpClient({ baseUrl: 'http://192.168.1.23:8000', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn });
+    const page = await new ApiReceiptsRepository(http).search('terea oasis');
+    expect(requests[0]?.url).toBe('http://192.168.1.23:8000/receipts/search?q=terea%20oasis');
+    expect(page).toMatchObject({ count: 1, spentUsd: '3.02', suggestion: null });
+    expect(page.hits[0]).toMatchObject({ shopName: 'New Foodies', itemCount: 2, amount: '3.02' });
+    expect(page.hits[0]?.matchedLines[0]).toMatchObject({ description: 'TEREA Oasis', brand: 'terea' });
   });
 });
 
@@ -98,8 +167,14 @@ describe('a receipt’s items', () => {
       size_unit: 'kg',
       category_id: null,
       brand: null,
+      kind: null,
+      search_words: [],
+      printed_latin: null,
     });
     expect(body).not.toHaveProperty('lbp_per_usd');
+    // The kind and search words come back as they were read, so a correction never erases them (2026-11-30).
+    const argileh = { ...spinneys.lines[0]!, kind: 'tobacco', searchWords: ['argileh', 'argeele'], printedLatin: 'tfe7tein argile' };
+    expect(toConfirmBody({ ...withCategory(spinneys, 2), lines: [argileh] }).lines[0]).toMatchObject({ kind: 'tobacco', search_words: ['argileh', 'argeele'], printed_latin: 'tfe7tein argile' });
   });
 });
 

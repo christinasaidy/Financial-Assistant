@@ -5,14 +5,14 @@ export const genders = ['female', 'male', 'prefer_not_to_say'] as const;
 /** "Prefer not to say" is a real answer, not a missing one (D041). */
 export type Gender = (typeof genders)[number];
 
-/** The profile is what sign-up gave Microsoft Entra (D056); anything an account lacks is null. */
+/** The profile is what sign-up gave Microsoft Entra (D059); anything an account lacks is null. */
 export type User = {
   id: number;
   email: string | null;
   firstName: string | null;
   surname: string | null;
   gender: Gender | null;
-  /** Deleting the account also deletes the Microsoft sign-in (the backend is set up to), so Settings can say so (D060). */
+  /** Deleting the account also deletes the Microsoft sign-in (the backend is set up to), so Settings can say so (D063). */
   deletesSignIn?: boolean;
 };
 

@@ -13,5 +13,5 @@ class UserResponse:
     surname: str | None
     gender: Gender | None
     # Deleting the account also deletes the person's Microsoft sign-in (the backend is configured to), so the app
-    # can say which happens (D060).
+    # can say which happens (D063).
     deletes_sign_in: bool = False

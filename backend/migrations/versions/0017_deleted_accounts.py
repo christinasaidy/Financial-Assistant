@@ -9,14 +9,14 @@ time (docs/auth-migration-notes.md, "Refusing a deleted person's token").
 - `app_user` may read it, add a row and move `deleted_at` forward (a second deletion), but not delete rows.
 - `ai_readonly` gets no access.
 
-Revision ID: 0015
-Revises: 0014
+Revision ID: 0017
+Revises: 0016
 """
 
 from alembic import op
 
-revision = "0015"
-down_revision = "0014"
+revision = "0017"
+down_revision = "0016"
 branch_labels = None
 depends_on = None
 

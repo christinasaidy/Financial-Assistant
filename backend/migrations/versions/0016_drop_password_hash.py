@@ -1,18 +1,18 @@
 """Drop `users.password_hash`: Entra holds the passwords (docs/auth-migration-plan.md, Phase 4).
 
 The stored hashes are gone for good. Downgrading brings the column back without them: accounts from before Entra
-get '!', which matches no password, so that 0013 can still be downgraded while no Entra account exists.
+get '!', which matches no password, so that 0015 can still be downgraded while no Entra account exists.
 
 Rows from before Entra (`entra_oid IS NULL`) are not touched: deleting accounts is not a migration's decision.
 
-Revision ID: 0014
-Revises: 0013
+Revision ID: 0016
+Revises: 0015
 """
 
 from alembic import op
 
-revision = "0014"
-down_revision = "0013"
+revision = "0016"
+down_revision = "0015"
 branch_labels = None
 depends_on = None
 

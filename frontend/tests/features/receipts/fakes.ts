@@ -1,4 +1,4 @@
-import type { ReceiptsRepository } from '@/features/receipts/application/interfaces';
+import type { ReceiptsRepository, SearchHit, SearchPage } from '@/features/receipts/application/interfaces';
 import { ReceiptsError, type BudgetLine, type Category, type ConfirmPayload, type Receipt, type ReceiptLine } from '@/features/receipts/domain';
 
 export function line(description: string, lineTotal: string, extra: Partial<ReceiptLine> = {}): ReceiptLine {
@@ -13,6 +13,9 @@ export function line(description: string, lineTotal: string, extra: Partial<Rece
     sizeUnit: null,
     categoryId: null,
     brand: null,
+    kind: null,
+    searchWords: [],
+    printedLatin: null,
     ...extra,
   };
 }
@@ -66,6 +69,8 @@ export class FakeReceiptsRepository implements ReceiptsRepository {
   offline = false;
   calls: string[] = [];
   saved: { id: number; payload: ConfirmPayload }[] = [];
+  /** What search offers for a query that finds nothing, e.g. { labne: 'labneh' }. */
+  suggestions: Record<string, string> = {};
 
   async receipts() {
     this.record('receipts');
@@ -92,6 +97,24 @@ export class FakeReceiptsRepository implements ReceiptsRepository {
   async budgets(month: string) {
     this.record(`budgets ${month}`);
     return this.budgetsByMonth.get(month) ?? new Map();
+  }
+
+  /** A small version of the backend's search: one piece of text in the shop (whole receipt) or in items. */
+  async search(query: string): Promise<SearchPage> {
+    this.record(`search ${query}`);
+    const typed = query.toLowerCase();
+    const hits: SearchHit[] = [...this.byId.values()]
+      .filter((item) => item.status === 'confirmed')
+      .sort((a, b) => (b.receiptDate ?? '').localeCompare(a.receiptDate ?? ''))
+      .flatMap(({ lines, flags: _flags, ...summary }) => {
+        const shop = (summary.shopName ?? '').toLowerCase().includes(typed);
+        const matched = shop ? [] : lines.filter((item) => [item.description, item.normalizedName, item.brand].some((text) => text?.toLowerCase().includes(typed)));
+        if (!shop && matched.length === 0) return [];
+        const amount = shop ? (summary.total ?? '0') : matched.reduce((sum, item) => sum + Number(item.lineTotal), 0).toFixed(2);
+        return [{ ...summary, itemCount: lines.length, matchedLines: matched, amount }];
+      });
+    const spent = hits.reduce((sum, hit) => sum + (hit.currency === 'LBP' ? Number(hit.amount) / 89500 : Number(hit.amount)), 0);
+    return { query, count: hits.length, spentUsd: spent.toFixed(2), suggestion: hits.length ? null : (this.suggestions[typed] ?? null), hits };
   }
 
   async confirm(id: number, payload: ConfirmPayload) {

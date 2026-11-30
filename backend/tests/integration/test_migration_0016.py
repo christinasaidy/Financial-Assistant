@@ -1,6 +1,6 @@
-"""Migration 0016 adds `deleted_accounts.sign_in_pending` (docs/auth-migration-notes.md).
+"""Migration 0016 drops `users.password_hash` (docs/auth-migration-plan.md, Phase 4).
 
-This test downgrades the database to 0015 and upgrades it again, so it only runs on a throwaway database, when
+This test downgrades the database to 0014 and upgrades it again, so it only runs on a throwaway database, when
 ALLOW_MIGRATION_TESTS=1 is set, as test_migration_0010.
 """
 
@@ -16,21 +16,20 @@ pytestmark = pytest.mark.skipif(
     reason="downgrades the schema: set ALLOW_MIGRATION_TESTS=1 on a throwaway database only",
 )
 
-EXISTS = text(
-    "SELECT count(*) = 1 FROM information_schema.columns"
-    " WHERE table_name = 'deleted_accounts' AND column_name = 'sign_in_pending'"
-)
 
-
-def test_the_column_goes_and_comes_back_false_for_earlier_deletions(engine):
+def test_an_account_from_before_entra_survives_going_back_and_forth(engine, make_user):
+    """Going back cannot restore the hashes: old accounts get one that matches no password, so 0015, which requires
+    a hash, can be downgraded too."""
+    user_id = make_user()
+    hash_of = text("SELECT password_hash FROM users WHERE id = :id")
     try:
         _alembic("downgrade", "0015")
         with engine.connect() as conn:
-            assert conn.execute(EXISTS).scalar_one() is False
-        with engine.begin() as conn:  # deleted before 0016: told their Microsoft sign-in is kept
-            conn.execute(text("INSERT INTO deleted_accounts (entra_oid) VALUES (gen_random_uuid())"))
+            assert conn.execute(hash_of, {"id": user_id}).scalar_one() == "!"
+        _alembic("downgrade", "0014")
+        with engine.connect() as conn:
+            assert conn.execute(hash_of, {"id": user_id}).scalar_one() == "!"
     finally:
         _alembic("upgrade", "head")
     with engine.connect() as conn:
-        assert conn.execute(EXISTS).scalar_one() is True
-        assert conn.execute(text("SELECT count(*) FROM deleted_accounts WHERE sign_in_pending")).scalar_one() == 0
+        assert conn.execute(text("SELECT count(*) FROM users WHERE id = :id"), {"id": user_id}).scalar_one() == 1

@@ -105,7 +105,7 @@ def test_delete_me_deletes_the_microsoft_sign_in_after_answering(jwks):
     client = TestClient(app_deleting_sign_ins(jwks, sign_ins=sign_ins))
     oid = str(uuid.uuid4())
     token = tokens.token(oid)
-    assert me(client, token).json()["deletes_sign_in"] is True  # Settings warns that it goes too (D060)
+    assert me(client, token).json()["deletes_sign_in"] is True  # Settings warns that it goes too (D063)
     assert delete_me(client, token).status_code == 204
     assert sign_ins.deleted == [oid]
 

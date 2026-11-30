@@ -1,4 +1,9 @@
-import type { BudgetLine, Category, ConfirmPayload, Receipt, ReceiptSummary } from '../domain';
+import type { BudgetLine, Category, ConfirmPayload, Receipt, ReceiptLine, ReceiptSummary } from '../domain';
+
+/** A receipt as GET /receipts/search sends it, before its category is named. */
+export type SearchHit = ReceiptSummary & { itemCount: number; matchedLines: ReceiptLine[]; amount: string };
+
+export type SearchPage = { query: string; count: number; spentUsd: string; suggestion: string | null; hits: SearchHit[] };
 
 /**
  * The port of the Receipts feature: what ReceiptsService needs from the backend. The data layer implements it
@@ -16,6 +21,8 @@ export interface ReceiptsRepository {
   monthTotal(month: string): Promise<{ total: string; lbpPerUsd: string }>;
   /** The month's budgets, by category id. */
   budgets(month: string): Promise<Map<number, BudgetLine>>;
+  /** The confirmed receipts matching `query` in every month: shop, category and items (D054). */
+  search(query: string): Promise<SearchPage>;
   /** Saves the receipt's values (also corrects a confirmed receipt). */
   confirm(id: number, payload: ConfirmPayload): Promise<Receipt>;
 }

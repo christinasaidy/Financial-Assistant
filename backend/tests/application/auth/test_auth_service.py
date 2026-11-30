@@ -198,7 +198,7 @@ def test_without_sign_in_deletion_nothing_is_marked_to_delete(auth, users):
 
 
 def test_the_account_says_whether_deleting_it_deletes_the_microsoft_sign_in(auth, auth_deleting_sign_ins):
-    """So Settings can warn with the right text (D060)."""
+    """So Settings can warn with the right text (D063)."""
     assert auth.get_current_user(auth.provision(identity())).deletes_sign_in is False
     assert auth_deleting_sign_ins.get_current_user(auth_deleting_sign_ins.provision(identity())).deletes_sign_in
 

@@ -1,6 +1,6 @@
 import { ApiError, NetworkError, type HttpClient } from '@/shared/api/httpClient';
 
-import type { ReceiptsRepository } from '../application/interfaces';
+import type { ReceiptsRepository, SearchPage } from '../application/interfaces';
 import { ReceiptsError, type BudgetLine, type Category, type ConfirmPayload, type Currency, type Receipt, type ReceiptLine, type ReceiptSummary } from '../domain';
 
 /** The backend's shapes (backend/app/api/receipts/schemas.py), snake_case; decimals as strings. */
@@ -28,9 +28,21 @@ export type LineDto = {
   size_unit: string | null;
   category_id: number | null;
   brand: string | null;
+  /** Sent by backends since 2026-11-30. */
+  kind?: string | null;
+  search_words?: string[];
+  printed_latin?: string | null;
 };
 
 export type ReceiptDto = ReceiptSummaryDto & { lines: LineDto[]; lines_total: string; flags: string[] };
+
+export type SearchDto = {
+  query: string;
+  count: number;
+  spent_usd: string;
+  suggestion: string | null;
+  receipts: (ReceiptSummaryDto & { item_count: number; matched_lines: LineDto[]; amount: string })[];
+};
 
 function decimal(value: string | number): string {
   return typeof value === 'number' ? String(value) : value;
@@ -67,11 +79,24 @@ export function toLine(dto: LineDto): ReceiptLine {
     sizeUnit: dto.size_unit,
     categoryId: dto.category_id,
     brand: dto.brand,
+    kind: dto.kind ?? null,
+    searchWords: dto.search_words ?? [],
+    printedLatin: dto.printed_latin ?? null,
   };
 }
 
 export function toReceipt(dto: ReceiptDto): Receipt {
   return { ...toSummary(dto), lines: dto.lines.map(toLine), flags: dto.flags };
+}
+
+export function toSearchPage(dto: SearchDto): SearchPage {
+  return {
+    query: dto.query,
+    count: dto.count,
+    spentUsd: decimal(dto.spent_usd),
+    suggestion: dto.suggestion,
+    hits: dto.receipts.map((hit) => ({ ...toSummary(hit), itemCount: hit.item_count, matchedLines: hit.matched_lines.map(toLine), amount: decimal(hit.amount) })),
+  };
 }
 
 /** The confirm body: every value, and every item with all its fields; the saved rate is kept (left out). */
@@ -92,6 +117,9 @@ export function toConfirmBody(payload: ConfirmPayload) {
       size_unit: line.sizeUnit,
       category_id: line.categoryId,
       brand: line.brand,
+      kind: line.kind,
+      search_words: line.searchWords,
+      printed_latin: line.printedLatin,
     })),
   };
 }
@@ -108,7 +136,7 @@ export function toReceiptsError(error: unknown): ReceiptsError {
 
 /**
  * ReceiptsRepository against the Fatourati backend: GET /receipts(/{id}), GET /categories,
- * GET /spending/summary, GET /budgets and POST /receipts/{id}/confirm.
+ * GET /receipts/search, GET /spending/summary, GET /budgets and POST /receipts/{id}/confirm.
  */
 export class ApiReceiptsRepository implements ReceiptsRepository {
   private readonly http: HttpClient;
@@ -153,6 +181,10 @@ export class ApiReceiptsRepository implements ReceiptsRepository {
         ]),
       );
     });
+  }
+
+  search(query: string): Promise<SearchPage> {
+    return this.call(async () => toSearchPage(await this.http.request<SearchDto>('/receipts/search', { query: { q: query } })));
   }
 
   confirm(id: number, payload: ConfirmPayload): Promise<Receipt> {

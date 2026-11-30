@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getContainer } from '@/container';
 
 import type { ReceiptsService } from '../application/receiptsService';
-import { ReceiptsError, type ReceiptMonth, type ReceiptPage } from '../domain';
+import { ReceiptsError, type ReceiptMonth, type ReceiptPage, type ReceiptSearchResult } from '../domain';
 
 export type Loadable<T> = { status: 'loading' } | { status: 'failed'; error: ReceiptsError } | { status: 'loaded'; data: T };
 
@@ -71,6 +71,42 @@ export function useReceiptMonth(service: ReceiptsService, today: () => Date = ()
       void load(month);
     },
   };
+}
+
+/** How long typing must pause before the search is sent. */
+export const SEARCH_PAUSE_MS = 300;
+
+/**
+ * The search over every month (D054) for what is typed: sent once typing pauses, and only the newest answer is
+ * kept, so a slow answer to "lab" never replaces the one for "labneh". Nothing is sent for an empty field.
+ */
+export function useReceiptSearch(service: ReceiptsService, query: string) {
+  // Each answer remembers the query and attempt it is for; until the current one has its answer, it is loading.
+  const [answer, setAnswer] = useState<{ query: string; attempt: number; state: Loadable<ReceiptSearchResult> } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const trimmed = query.trim();
+
+  useEffect(() => {
+    if (!trimmed) return undefined;
+    let current = true; // false once the text changes: a slower answer for older text is dropped
+    const timer = setTimeout(() => {
+      service.search(trimmed).then(
+        (data) => {
+          if (current) setAnswer({ query: trimmed, attempt, state: { status: 'loaded', data } });
+        },
+        (error: unknown) => {
+          if (current) setAnswer({ query: trimmed, attempt, state: { status: 'failed', error: asError(error) } });
+        },
+      );
+    }, SEARCH_PAUSE_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [service, trimmed, attempt]);
+
+  const state: Loadable<ReceiptSearchResult> = answer && answer.query === trimmed && answer.attempt === attempt ? answer.state : { status: 'loading' };
+  return { state, retry: () => setAttempt((value) => value + 1) };
 }
 
 /** One receipt's page; loads again when it comes back into view (after changing its category or items). */

@@ -148,12 +148,12 @@ In development, the Expo terminal prints `Microsoft refused: ...` with Microsoft
 ### Next phases
 
 - [x] Phase 2, backend (2026-11-28).
-- [x] Phase 3, app (2026-11-28, decision D054). The Android workarounds are in `entraIdentityProvider.ts`, active
+- [x] Phase 3, app (2026-11-28, decision D057). The Android workarounds are in `entraIdentityProvider.ts`, active
       only in development (`__DEV__`).
 - [ ] Try it on both phones: create an account (with the emailed code), sign out, sign in, try a wrong password,
       reset the password with "Forgot?", close and reopen the app, wait over an hour (refresh), then delete a test account from Settings. Check Settings
       shows the first name, family name, gender and email.
-- [x] Phase 4, cleanup (2026-11-29): migration `0014` drops `password_hash`. Run `alembic upgrade head`.
+- [x] Phase 4, cleanup (2026-11-29): migration `0016` drops `password_hash`. Run `alembic upgrade head`.
       A database that still has accounts from before Entra (they cannot sign in) can remove them, with all their
       data, by running `DELETE FROM users WHERE entra_oid IS NULL;`.
 
@@ -165,7 +165,7 @@ Graph, when `ENTRA_DELETION_CLIENT_ID` and `ENTRA_DELETION_CLIENT_SECRET` are se
 only the Fatourati data goes and the backend logs a warning at start. Apple and Google Play require the account itself
 to be deleted.
 
-- [x] The backend deletes the Entra user through Microsoft Graph (migration `0016`; below).
+- [x] The backend deletes the Entra user through Microsoft Graph (migration `0018`; below).
 - [ ] **Check the cost** in Azure Cost Management a day after the first deletions (it updates after about a day).
       If the M2M add-on is billed, empty the two settings to switch it off.
 - [x] Keep Microsoft's 30-day hold (no permanent deletion, no `User.DeleteRestore.All`).
@@ -174,7 +174,7 @@ to be deleted.
       sign-up is a new Entra user with a new `oid`, so it gets a new, empty Fatourati account. Restoring the old
       user from Deleted users after that would likely clash with the new one's email.
 - [x] Refuse a deleted person's still-valid token, so it cannot recreate an empty account (2026-11-29, migration
-      `0015`; below).
+      `0017`; below).
 
 #### Deleting the Entra account through Microsoft Graph
 
@@ -209,7 +209,7 @@ Token test (2026-11-29, with `User.Read.All` and a client secret): **both** `log
 - `backend/app/infrastructure/security/graph_sign_in_accounts.py` gets the token (kept until it nearly expires) and
   sends the delete. Only Microsoft's error code is logged, never the response body.
 - `DELETE /auth/me` deletes the Fatourati data and records the deletion with `sign_in_pending = true` (migration
-  `0016`) in one transaction, and answers. **After** answering (a FastAPI background task) it calls Graph and clears
+  `0018`) in one transaction, and answers. **After** answering (a FastAPI background task) it calls Graph and clears
   the flag. If Graph fails, the flag stays. Waiting sign-ins are retried, up to 5, newest first, with the next account
   deletion by anyone **and when the backend starts** (in a thread, so starting never waits).
 - Which failures stop a round: Microsoft unreachable, throttling (429), its own errors (5xx), or our token refused
@@ -222,18 +222,18 @@ Token test (2026-11-29, with `User.Read.All` and a client secret): **both** `log
   removed some other way (permanently, or past the 30 days), and would otherwise wait and be retried forever.
 - Tests never call Microsoft: `tests/conftest.py` empties `ENTRA_DELETION_CLIENT_SECRET` for every test.
 - A waiting sign-in whose person has signed in again (an account with that `oid` exists) is skipped: it is theirs
-  again. Rows from before `0016`, and the research scripts' throwaway users, are never queued.
+  again. Rows from before `0018`, and the research scripts' throwaway users, are never queued.
 - `GET /auth/me` says `deletes_sign_in`: whether this backend deletes the Microsoft sign-in. Settings' confirmation
-  text follows it (D060), so switching the feature off (emptying a setting) keeps the text true without an app
+  text follows it (D063), so switching the feature off (emptying a setting) keeps the text true without an app
   update.
-- Run `alembic upgrade head` (migration `0016`).
+- Run `alembic upgrade head` (migration `0018`).
 
 #### Refusing a deleted person's token (done 2026-11-29)
 
 A token with no Fatourati user is taken as a first visit and gets a new account. Without a record, the token of a
 person who just deleted their account (valid for up to about an hour) would bring back an empty one.
 
-- Migration `0015`: table `deleted_accounts` with only the Entra `oid` and when it was deleted. No name or email.
+- Migration `0017`: table `deleted_accounts` with only the Entra `oid` and when it was deleted. No name or email.
   The app may add and update rows but not delete them.
 - `DELETE /auth/me` records the `oid` in the same transaction that deletes the data.
 - `AuthService.provision` refuses (401) a token for that `oid` **issued before the deletion** (its `iat`).
@@ -242,7 +242,7 @@ person who just deleted their account (valid for up to about an hour) would brin
   would then lock the person out for good.
 - Deleting the Entra account as well (above) stops new sign-ins. Tokens already issued stay valid until they
   expire (up to about an hour), but are refused here because they predate the deletion.
-- Run `alembic upgrade head` (migration `0015`).
+- Run `alembic upgrade head` (migration `0017`).
 - [ ] Google Play also needs a web link where people can request deletion.
 
 Sources: [Apple](https://developer.apple.com/support/offering-account-deletion-in-your-app/),
@@ -253,7 +253,7 @@ Sources: [Apple](https://developer.apple.com/support/offering-account-deletion-i
 
 - [ ] Try "Continue with Google" on both phones, and with an email that also has a password account.
 - [ ] Apple sign-in: needs the Apple Developer Program ($99/year). An iPhone dev build needs it too.
-- [x] Delete account in Settings (`DELETE /auth/me`): removes the Fatourati data only (D055).
+- [x] Delete account in Settings (`DELETE /auth/me`): removes the Fatourati data only (D058).
 - [ ] Age is not collected for now. If it returns, store a year of birth (`BirthYear`), not an age.
 
 ### If something breaks
@@ -269,7 +269,7 @@ Sources: [Apple](https://developer.apple.com/support/offering-account-deletion-i
 App (`frontend/.env`): see `frontend/.env.example`.
 
 Backend (`backend/.env`): `ENTRA_TENANT_ID`, `ENTRA_API_CLIENT_ID` (fatourati-api), `ENTRA_APP_CLIENT_ID` (fatourati), `ENTRA_AUTHORITY`.
-Run `alembic upgrade head` (migrations 0013 to 0015) before starting the backend.
+Run `alembic upgrade head` (migrations 0015 to 0017) before starting the backend.
 
 ## Decision (2026-11-28): stay on Expo Go for now, EAS build later
 

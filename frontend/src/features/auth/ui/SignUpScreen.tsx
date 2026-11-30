@@ -20,7 +20,7 @@ const noErrors: Errors = { firstName: null, surname: null, email: null, password
 const fieldOrder: readonly Field[] = ['firstName', 'surname', 'email', 'password', 'confirm', 'gender'];
 
 /**
- * Create account (D040, D041, D056): first name, family name, email, password twice and gender, all required. Checked
+ * Create account (D040, D041, D059): first name, family name, email, password twice and gender, all required. Checked
  * when CREATE ACCOUNT is pressed, not while typing; a field's message goes away as soon as it is edited. Then
  * Microsoft Entra emails a code, typed on the second step of this same screen. With the right code the account is
  * signed in and the session moves to the tabs by itself.

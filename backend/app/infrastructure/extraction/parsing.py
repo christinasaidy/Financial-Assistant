@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.domain.receipts.errors import ExtractionFailed
 from app.domain.receipts.extraction import ExtractedLine, ExtractedReceipt
@@ -17,16 +17,21 @@ class _Line(BaseModel):
     line_total: Decimal = Field(ge=0)
     quantity: Decimal = Field(default=Decimal(1), gt=0)
     unit_price: Decimal | None = Field(default=None, ge=0)
-    normalized_name: str | None = None
+    # The reader calls it `name` since 2026-11-30 (specific: "diet pepsi"); older answers say normalized_name.
+    normalized_name: str | None = Field(default=None, validation_alias=AliasChoices("name", "normalized_name"))
     size_amount: Decimal | None = None
     size_unit: str | None = None
     category: str | None = None
     brand: str | None = None
+    kind: str | None = None
+    search_words: list[str] | None = None
+    printed_latin: str | None = None
 
 
 class _Receipt(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
+    is_receipt: bool = True  # an answer without it (an older or other model) is read as a receipt
     vendor_name: str | None = None
     receipt_date: date | None = None
     currency: Literal["USD", "LBP"] | None = None
@@ -82,10 +87,16 @@ def parse_extraction(data: object) -> ExtractedReceipt:
             f"The model's output did not match the receipt schema: {where}: {first['msg']} "
             f"({exc.error_count()} problem(s))"
         ) from exc
+    if not receipt.is_receipt:
+        return ExtractedReceipt(is_receipt=False)  # whatever else it said about the image is not a receipt
     return ExtractedReceipt(
         vendor_name=(receipt.vendor_name or "").strip() or None,
         receipt_date=receipt.receipt_date,
         currency=receipt.currency,
         total=receipt.total,
-        lines=tuple(ExtractedLine(**line.model_dump()) for line in receipt.lines if line.description.strip()),
+        lines=tuple(
+            ExtractedLine(**(line.model_dump() | {"search_words": tuple(line.search_words or ())}))
+            for line in receipt.lines
+            if line.description.strip()
+        ),
     )

@@ -3,14 +3,17 @@ import { toApiMonth } from '@/shared/format/dates';
 
 import { categoryName } from '@/features/receipts/domain';
 
-import { filedNumbers, payloadFrom, readingState, type Category, type Draft, type Filed, type Photo, type Receipt } from '../domain';
+import { filedNumbers, FLAGS, payloadFrom, readingState, type Category, type Draft, type Filed, type Photo, type Receipt } from '../domain';
 import type { ScanRepository } from './interfaces';
 
-/** Why a scan stopped: the backend could not read the photo, or took too long. Other failures pass through. */
+/**
+ * Why a scan stopped: the backend could not read the photo, the photo is not a receipt, or reading took too long.
+ * Other failures pass through.
+ */
 export class ScanError extends Error {
-  readonly code: 'failed' | 'timeout';
+  readonly code: 'failed' | 'not_receipt' | 'timeout';
 
-  constructor(code: 'failed' | 'timeout', message: string) {
+  constructor(code: 'failed' | 'not_receipt' | 'timeout', message: string) {
     super(message);
     this.name = 'ScanError';
     this.code = code;
@@ -49,7 +52,10 @@ export class ScanService {
     return this.repository.upload(photo);
   }
 
-  /** Asks until the receipt has been read. Throws ScanError('failed') if it could not be, ('timeout') after the limit. */
+  /**
+   * Asks until the receipt has been read. Throws ScanError('not_receipt') if the photo is not a receipt, ('failed')
+   * if it could not be read, ('timeout') after the limit.
+   */
   async waitUntilRead(id: number, options: WaitOptions = {}): Promise<Receipt> {
     const { intervalMs = 1500, timeoutMs = 90_000, signal, sleep = pause } = options;
     const started = Date.now();
@@ -57,6 +63,7 @@ export class ScanService {
       const receipt = await this.repository.receipt(id);
       const state = readingState(receipt.status);
       if (state === 'ready') return receipt;
+      if (state === 'failed' && receipt.flags.includes(FLAGS.notAReceipt)) throw new ScanError('not_receipt', 'This is not a receipt.');
       if (state === 'failed') throw new ScanError('failed', 'Fatourati could not read this photo.');
       if (signal?.aborted) throw new ScanError('timeout', 'Stopped');
       if (Date.now() - started >= timeoutMs || checks * intervalMs >= timeoutMs) {

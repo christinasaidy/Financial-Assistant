@@ -30,7 +30,7 @@ function store(initial: { session?: string; accessToken?: string } = {}) {
 describe('SecureTokenStore', () => {
   it('saves each token as its own value and reads the session back', async () => {
     const { tokens, values } = store();
-    // With every user field set, so each one is checked to come back (deletesSignIn: D060).
+    // With every user field set, so each one is checked to come back (deletesSignIn: D063).
     const saved = session({ accessToken: 'the-access', refreshToken: 'the-refresh', user: { ...christina, deletesSignIn: true } });
     await tokens.save(saved);
     expect(values.accessToken.stored()).toBe('the-access');

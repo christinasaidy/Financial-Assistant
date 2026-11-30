@@ -18,6 +18,12 @@ export type ReceiptLine = {
   /** The item's own category; null follows the receipt's. */
   categoryId: number | null;
   brand: string | null;
+  /** Its general group ("soda", "tobacco"), for the assistants; null on items scanned before 2026-11-30. */
+  kind: string | null;
+  /** Words the user may type for it ("argeele"), for the assistants and search. */
+  searchWords: string[];
+  /** An Arabic printed text in Latin letters ("tfe7tein argile"), for search; null otherwise. */
+  printedLatin: string | null;
 };
 
 /** A receipt as the list gives it (GET /receipts). */
@@ -53,6 +59,27 @@ export type ListedReceipt = {
   itemCount: number;
   /** The rate for "≈ $": the receipt's own, else today's. */
   lbpPerUsd: string;
+};
+
+/** A receipt the search found (GET /receipts/search), ready to show. */
+export type FoundReceipt = ListedReceipt & {
+  /** The items that matched; empty when the shop or category matched the whole receipt. */
+  matchedLines: ReceiptLine[];
+  /** What it adds to the search's total, in its own currency. */
+  amount: string;
+};
+
+/** What a search found in every month (D054). */
+export type ReceiptSearchResult = {
+  query: string;
+  /** Every match; at most the newest 100 are in `receipts`. */
+  count: number;
+  /** Every match added up in dollars: the matching items, or whole receipts for a shop or category. */
+  spentUsd: string;
+  /** With no match: a similar name the user has ("terea" for "terrea"). */
+  suggestion: string | null;
+  /** Newest first. */
+  receipts: FoundReceipt[];
 };
 
 /** A month of receipts for the Receipts tab. */

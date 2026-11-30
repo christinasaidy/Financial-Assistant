@@ -19,7 +19,7 @@ its own HS256 JWTs (60-minute lifetime, no refresh, no password reset). Moving t
 | # | Decision | Reason |
 |---|---|---|
 | 1 | **Fresh start: existing accounts are not migrated.** | They are test/research data. Microsoft cannot import argon2 hashes; just-in-time migration would need a custom authentication extension, which is not worth it here. |
-| 2 | **The app's own screens**, on Entra's [Native Authentication API V1](https://learn.microsoft.com/en-us/entra/identity-platform/reference-native-authentication-api), called directly. Changed 2026-11-29; before, Microsoft's hosted page in the system browser. | Wanted for the demo: our design, no browser and no redirect workarounds. Trade-offs: the app handles the password (RFC 8252 and Microsoft prefer the system browser), and Google still needs the browser (`domain_hint=Google`, D058). There is no Microsoft SDK for React Native, and V2 of the API is still in preview. |
+| 2 | **The app's own screens**, on Entra's [Native Authentication API V1](https://learn.microsoft.com/en-us/entra/identity-platform/reference-native-authentication-api), called directly. Changed 2026-11-29; before, Microsoft's hosted page in the system browser. | Wanted for the demo: our design, no browser and no redirect workarounds. Trade-offs: the app handles the password (RFC 8252 and Microsoft prefer the system browser), and Google still needs the browser (`domain_hint=Google`, D061). There is no Microsoft SDK for React Native, and V2 of the API is still in preview. |
 | 3 | The backend API gets **its own app registration** (`fatourati-api`) with scope `access_as_user` and v2 tokens. | Microsoft's guidance for protecting web APIs in external tenants. |
 | 4 | **Keep the integer `users.id`**; add `users.entra_oid`. | Every service, foreign key and row-level-security policy uses the integer id. Mapping `oid` → `id` at the edge leaves all 29 protected routes unchanged. |
 | 5 | Users are identified by **`tid` + `oid`**, never by email. | Microsoft: email is mutable and not safe for authorization; `sub` differs per app. |
@@ -106,7 +106,7 @@ Done (2026-11-28).
 
 ### Phase 2: Backend (test-first)
 
-- **Migration `0013`**: add `users.entra_oid uuid UNIQUE` and `users.surname text`; make `email` and `password_hash` nullable; drop the unique `lower(email)` index (an email account and a Google account may share an address).
+- **Migration `0015`**: add `users.entra_oid uuid UNIQUE` and `users.surname text`; make `email` and `password_hash` nullable; drop the unique `lower(email)` index (an email account and a Google account may share an address).
 - **Application layer** (standard library only, per `tests/test_architecture.py`):
   - Port `TokenVerifier.verify(token) -> VerifiedIdentity(oid, tid, email, given_name, family_name, gender)`.
   - `AuthService.authenticate(token) -> int`: verify, find the user by `oid` or create them on first visit, update the profile when the claims changed, return the integer id.
@@ -120,7 +120,7 @@ Done (2026-11-28).
 
 ### Phase 3: Frontend
 
-**Replaced on 2026-11-29 by the app's own screens (decision 2, D056).** `EntraIdentityProvider` now calls the Native
+**Replaced on 2026-11-29 by the app's own screens (decision 2, D059).** `EntraIdentityProvider` now calls the Native
 Authentication API: initiate → challenge → token to sign in; start → challenge (emails a code) → continue → token to
 sign up; `resetpassword/v1.0` start → challenge → continue → submit → poll_completion → token to reset a password;
 the refresh token grant to refresh. The list below and the Phase 0 notes on redirects are history.
@@ -130,14 +130,14 @@ the refresh token grant to refresh. The list below and the Phase 0 notes on redi
 - `data/`: `EntraIdentityProvider` with PKCE S256, scopes `openid profile offline_access api://<api id>/access_as_user`.
 - `SecureTokenStore`: session now holds access token, refresh token, expiry and the user. The ID token is not kept: nothing uses it.
 - `httpClient`: on a 401, refresh once and retry; sign out if the refresh fails.
-- Screens: sign-in becomes a "Continue" button that opens the hosted page (sign-up and password reset happen there). The custom sign-up screen and `GenderChoice` are removed. Settings sign-out deletes the local tokens **and**, on Android, opens the logout endpoint, which the person closes (D055) (no `post_logout_redirect_uri`). iPhone signs in in a private browser session, so it has no session to end and opens nothing.
+- Screens: sign-in becomes a "Continue" button that opens the hosted page (sign-up and password reset happen there). The custom sign-up screen and `GenderChoice` are removed. Settings sign-out deletes the local tokens **and**, on Android, opens the logout endpoint, which the person closes (D058) (no `post_logout_redirect_uri`). iPhone signs in in a private browser session, so it has no session to end and opens nothing.
 - Safety requirements (review, 2026-11-28): new PKCE verifier and `state` per attempt; reject a mismatched `state`, an `error` or an empty code; send only the access token and never decode it (profile from `/auth/me`); one refresh at a time, replace the old refresh token; on 401 refresh once, but do not sign out on a network error or 503; keep tokens as separate SecureStore values (size limit); never log codes or tokens.
 - Prefer an Android development build (`fatourati://auth`) over carrying the Expo Go workarounds; if they are kept, gate them on `__DEV__`.
 - New decision record in `frontend/docs/design/DECISIONS.md` superseding the relevant parts of D040, D041 and D044.
 
 ### Phase 4: Cleanup
 
-**Done (2026-11-29).** Migration `0014` drops the column. The developer's database held no pre-Entra rows.
+**Done (2026-11-29).** Migration `0016` drops the column. The developer's database held no pre-Entra rows.
 
 - Drop the `password_hash` column. (The password code itself was removed in Phase 2.)
 - Remove pre-Entra user rows (`entra_oid IS NULL`) from the dev database (fresh start, decision 1).
@@ -146,7 +146,7 @@ the refresh token grant to refresh. The list below and the Phase 0 notes on redi
 ### Later
 
 - Apple: needs the Apple Developer Program ($99/year).
-- Account deletion: the app deletes the Fatourati data (`DELETE /auth/me`, D055). **Must fix before production:** the
+- Account deletion: the app deletes the Fatourati data (`DELETE /auth/me`, D058). **Must fix before production:** the
   Entra account must be deleted too (checklist in [auth-migration-notes.md](auth-migration-notes.md)).
 
 ## Risks

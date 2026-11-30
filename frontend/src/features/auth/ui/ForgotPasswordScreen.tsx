@@ -31,7 +31,7 @@ function sentByEmail(email: string, resent: boolean): string {
 const signInLink: SwitchLinkProps ={ question: 'Remembered it?', label: 'Sign in', href: '/sign-in', dismissTo: true };
 
 /**
- * Forgot password (D057), in the sign-in frame: the email, then the code Microsoft Entra emails, then the new
+ * Forgot password (D060), in the sign-in frame: the email, then the code Microsoft Entra emails, then the new
  * password twice, which signs in. Checked when the button is pressed, as on the other two screens.
  */
 export function ForgotPasswordScreen() {
