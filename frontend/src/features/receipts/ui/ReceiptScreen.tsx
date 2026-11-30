@@ -1,11 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo } from 'react';
+import { useCallback } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatMoney } from '@/shared/format/money';
 import { colors, radius, touchTarget } from '@/shared/theme';
-import { AppText, Button, DashedLine, DoubleRule, LineIcon, PaperSheet, TextLink } from '@/shared/ui';
+import { AppText, Button, DashedLine, DoubleRule, LineIcon, PaperSheet, TextLink, usePhotoAddress } from '@/shared/ui';
 
 import type { ReceiptsService } from '../application/receiptsService';
 import { categoryName, itemName, quantityLabel, type PhotoSource, type ReceiptPage } from '../domain';
@@ -28,7 +28,8 @@ export function ReceiptScreen({ service }: Props) {
   const insets = useSafeAreaInsets();
   const loaded = page.state.status === 'loaded' ? page.state.data : null;
   const hasPhoto = loaded?.receipt.hasPhoto === true;
-  const photo = useMemo(() => (hasPhoto ? receipts.photo(id) : null), [hasPhoto, receipts, id]);
+  const loadPhoto = useCallback(() => receipts.photo(id), [receipts, id]);
+  const { address: photo } = usePhotoAddress(hasPhoto ? loadPhoto : null);
 
   const share = () => {
     if (!loaded) return;
@@ -63,6 +64,7 @@ export function ReceiptScreen({ service }: Props) {
           <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
             <ReceiptSheet
               page={loaded}
+              hasPhoto={hasPhoto}
               photo={photo}
               onPhoto={() =>
                 router.navigate({
@@ -88,12 +90,14 @@ export function ReceiptScreen({ service }: Props) {
 
 type SheetProps = {
   page: ReceiptPage;
-  /** The photo's address, for a receipt that has one; the thumbnail is left out otherwise (D064). */
+  /** The receipt has a photo: the thumbnail shows; it is left out otherwise (D064). */
+  hasPhoto: boolean;
+  /** Where the thumbnail's photo loads from, once known; the dark frame shows until then. */
   photo: PhotoSource | null;
   onPhoto: () => void;
 };
 
-function ReceiptSheet({ page, photo, onPhoto }: SheetProps) {
+function ReceiptSheet({ page, hasPhoto, photo, onPhoto }: SheetProps) {
   const { receipt, categories, budget } = page;
   const category = categoryName(categories, receipt.categoryId);
   const after = budget ? budgetAfter(budget) : null;
@@ -109,9 +113,9 @@ function ReceiptSheet({ page, photo, onPhoto }: SheetProps) {
       {/* A1 (D064): the photo and the shop share a line; the total has its own line under them, so a long name
           or a pound total never squeezes the other. The name wraps to two lines at most. */}
       <View style={styles.head}>
-        {photo ? (
+        {hasPhoto ? (
           <Pressable accessibilityRole="button" accessibilityLabel="See the photo of this receipt" onPress={onPhoto} style={styles.thumb} testID="receipt-photo-thumb">
-            <Image source={{ uri: photo.uri, headers: photo.headers }} resizeMode="cover" style={styles.thumbImage} accessibilityIgnoresInvertColors />
+            {photo ? <Image source={{ uri: photo.uri, headers: photo.headers }} resizeMode="cover" style={styles.thumbImage} accessibilityIgnoresInvertColors /> : null}
           </Pressable>
         ) : null}
         <AppText weight={600} size={24} tracking={-0.02} numberOfLines={2} style={styles.shop} testID="receipt-shop">

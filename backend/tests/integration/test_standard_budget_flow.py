@@ -17,6 +17,7 @@ from app.api.app import create_app
 from app.infrastructure.config import Settings
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.fakes import FakeAssistantModel, FakeReceiptExtractor, ScriptedChatModel, calls, says
 from tests.integration.conftest import forget_usage_by_email
 
@@ -27,8 +28,8 @@ ASK = "Should I set your Groceries budget to $150 a month from November 2026?"
 @pytest.fixture
 def make_client(engine, tmp_path):
     settings = Settings()
-    if not settings.jwt_secret or not settings.readonly_database_url:
-        pytest.skip("JWT_SECRET and READONLY_DATABASE_URL are needed")
+    if not settings.readonly_database_url:
+        pytest.skip("READONLY_DATABASE_URL is needed")
 
     def _make(model):
         container = build_container(settings, extractor=FakeReceiptExtractor(), storage=LocalFileStorage(tmp_path),
@@ -46,9 +47,7 @@ def sign_in(engine):
     def _sign_in(client) -> dict[str, str]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        body = {"email": email, "password": "correct-horse"}
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "female"}).status_code == 201
-        return {"Authorization": f"Bearer {client.post('/auth/login', json=body).json()['access_token']}"}
+        return {"Authorization": f"Bearer {sign_up(client, email, "Sam", "female")['access_token']}"}
 
     yield _sign_in
     for email in emails:

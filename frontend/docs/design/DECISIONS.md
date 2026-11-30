@@ -862,6 +862,130 @@ considered, so the reasoning can be explained later.
 - **Consequences:** The backend flags such a receipt `not_a_receipt`; the reason is kept in its
   `raw_extraction` (no migration).
 
+## D057: Signing in happens on Microsoft's page
+
+- **Status:** Replaced by D059 (2026-11-29), which brings the forms back. Was accepted 2026-11-28.
+- **Context:** Accounts moved to Microsoft Entra External ID (docs/auth-migration-plan.md), whose own page asks
+  for email, password and the profile, and handles password reset.
+- **Options considered:** one button; one button with a hint line; two buttons (Sign in, Create an account).
+- **Decision (Christina):**
+  - The sign-in screen keeps the slips, the SIGN IN label, the heading and "Welcome back. Your receipts are where
+    you left them.", with **one cobalt button, "Continue"**. No fields, no create-account screen or link.
+  - Settings shows **first name and surname** as the name line.
+  - Sign out also **opens Microsoft's sign-out page**, which the person closes.
+- **Consequences:** Microsoft's pages have their own look. GenderChoice and the form checks are removed.
+  Closing the sign-in page says nothing.
+
+## D058: Settings shows the profile and can delete the account
+
+- **Status:** Accepted, 2026-11-29. Replaces D057's name line on Settings. D059 removes its sign-out page.
+- **Context:** Christina asked for the name, family name and gender on Settings, and a delete account button.
+  iPhone signs in in a private browser session, so Microsoft's sign-out page had no session to end there.
+- **Decision (Christina asked for the above; the details were chosen while building it):**
+  - Settings shows a labelled row each for **First name, Family name, Gender and Email**. What the account lacks is
+    left out.
+  - **Delete account** asks first. It deletes the Fatourati data (receipts and their files, budgets, chats), then
+    signs out. It does **not** delete the Microsoft sign-in, and the question says so.
+  - Sign out opens Microsoft's sign-out page **on Android only**.
+- **Consequences:** Signing in again after deleting starts a new, empty account.
+
+## D059: Sign in and create account in the app, with Microsoft Entra behind them
+
+- **Status:** Accepted, 2026-11-29. Replaces D057, and D058's sign-out page.
+- **Context:** Christina wants the app's own screens, as before Entra, not Microsoft's web page, mainly for the
+  demo. Accounts and passwords stay in Entra.
+- **Options considered:** Microsoft's hosted page (D057); the app's own screens on Entra's Native Authentication
+  API; our own accounts again.
+- **Decision (Christina asked for the old screens on Entra; the details were chosen while building it):**
+  - Sign in: email and password, as in D040.
+  - Create account: the old form plus **Family name** (Entra's sign-up collects it), then a second step on the same
+    screen for the **code Entra emails**, with "Send a new code" and "Change your details".
+  - The password hint asks for a mix of characters, because Entra refuses weak passwords.
+  - **Confirm password** under the password, on create account and on reset (Christina, 2026-11-29), as Microsoft's
+    page had it.
+  - No Apple. "Forgot password?" was added by D060, Google by D061.
+  - Sign out forgets the tokens; there is no browser session to end.
+- **Consequences:**
+  - The app handles the password and sends it to Entra. Microsoft and RFC 8252 recommend the system browser
+    instead; this is a deliberate choice for this project.
+  - Google cannot sign in on these screens; it opens a browser (D061).
+  - Native authentication has to be switched on for the app registration.
+
+## D060: Forgot password
+
+- **Status:** Accepted, 2026-11-29.
+- **Context:** D059 left the app without a password reset; Christina asked for it.
+- **Decision (Christina asked for the reset; the details were chosen while building it):**
+  - **"Forgot?"** beside the Password label on Sign in, as in the design.
+  - One screen in the sign-in frame, three steps: email; the code Entra emails ("Send a new code"); the new
+    password. Then the person is signed in.
+  - The reset does not tell which emails have an account (changed 2026-11-29 after the security review; first it
+    said "No account uses this email"). Every email goes on to the code step, which says "If an account uses …, we
+    sent it a code"; for an unknown email nothing is sent and no code is accepted. Create account still says when an
+    email is taken, as Entra does.
+  - If Microsoft never confirms the change, the screen says so and points to Sign in, without claiming either way.
+- **Consequences:** Email one-time passcode must be enabled for all users in the tenant.
+
+## D061: Continue with Google, in the browser
+
+- **Status:** Accepted, 2026-11-29.
+- **Context:** Christina set up Google sign-in and asked for a button. Entra's native authentication does not offer
+  Google, and Google does not allow signing in on another app's own screens.
+- **Decision (Christina asked for the button; the details were chosen while building it):**
+  - An outlined **"Continue with Google"** under Sign in, where the design had Apple.
+  - It opens the system browser (authorization code + PKCE) with `domain_hint=Google`, which goes straight to
+    Google. Closing it says nothing.
+  - Sign out forgets the tokens and opens no sign-out page.
+- **Consequences:**
+  - The browser code, its packages and the Expo Go workarounds with the return page are back, for Google only.
+  - A first Google sign-in may show Microsoft's page asking for the details Google does not give (gender).
+  - The same person with email and with Google may get two separate accounts.
+  - Apple's App Store asks for a further sign-in choice when Google is offered (not relevant to the demo).
+
+## D062: The Android return page looks like the app
+
+- **Status:** Accepted, 2026-11-29.
+- **Context:** The return page that sends Expo Go on Android back to the app after Google sign-in (D061,
+  `deploy/auth-return/index.html`) was a plain black-and-white page. Christina asked for it to look like the usual
+  "signed in, return to the app" pages and to match Fatourati.
+- **Options considered:** a creased sign-in slip in the invoice style (Account / Next step / Status rows), or the
+  usual plain layout of such pages. Error icon: cobalt, an ink outline, or red.
+- **Decision (Christina chose the standard layout and text and a red error icon; the rest follows DESIGN.md):**
+  - Grey background, the "Fatourati فاتورتي" wordmark, then the layout of the Scan "Filed" screen: a 56px icon
+    circle, a 26/600 heading, one sentence, a full-width cobalt button, a backup link and a note under a dashed rule.
+  - Signed in: cobalt check, "You're signed in", "Return to Fatourati to continue.", **Open Fatourati**, "App didn't
+    open? Try again", "You can close this tab after returning to the app."
+  - Failed: red `#B3261E` "!", "Sign-in failed", "Return to Fatourati and try again.", the same button (the app
+    shows the error itself).
+  - Opened directly: red "!", "Something went wrong", "This page can only be opened during sign-in. Return to
+    Fatourati and try again.", no button.
+  - No slip, and the return address is not shown on the page. Light only (D044).
+- **Consequences:** Red is no longer only for over-budget: it is also the error icon on this page. The page loads
+  Geist and Noto Naskh Arabic from Google Fonts and falls back to the system font without them.
+
+## D063: Delete account deletes the Microsoft sign-in too
+
+- **Status:** Accepted, 2026-11-29. Changes D058's delete question.
+- **Context:** The backend now also deletes the person's account in Entra through Microsoft Graph
+  (docs/auth-migration-notes.md), so D058's text ("Your Microsoft sign-in is not deleted") became wrong. Christina
+  asked for the standard wording of high-quality apps for this question.
+- **Options considered:** say what is deleted and that the same email can sign up again; a short paragraph only;
+  a line for Google sign-in.
+- **Decision:** the usual destructive-confirmation pattern. The title stays "Delete your account?". The body says
+  it is permanent, names what goes and what happens next, and ends on its own line with "This can't be undone.":
+  "This permanently deletes your account and all your data, including receipts, budgets and chats. You'll be
+  signed out and won't be able to sign in with this account again." The buttons stay **Cancel** and a red
+  **Delete**.
+- **Consequences:** Signing up again with the same email works (tested 2026-11-29) and starts a new account. If
+  Microsoft cannot be reached, the backend retries the sign-in deletion later, so for a short time signing in may
+  still work.
+- **Amended 2026-11-30:** the text follows the backend. `GET /auth/me` says whether deleting also deletes the
+  Microsoft sign-in (`deletes_sign_in`). When it does not (the Graph settings empty, for example because it is
+  billed), or the app does not know yet, Settings says instead: "This permanently deletes your Fatourati data,
+  including receipts, budgets and chats, and signs you out. Your Microsoft sign-in is kept: signing in with it again
+  starts a new, empty account." followed by "This can't be undone.". The app never promises a deletion the backend
+  will not do.
+
 ## D064: A receipt's photo can be seen, and the total gets its own line
 
 - **Status:** Accepted, 2026-11-30. Christina wanted to see the actual receipt without replacing anything. She

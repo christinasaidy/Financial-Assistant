@@ -16,7 +16,7 @@ function repositoryWith(...replies: Parameters<typeof fetchMock>) {
   const { fetchFn, requests } = fetchMock(...replies);
   const onUnauthorized = jest.fn();
   const http = createHttpClient({
-    baseUrl: 'http://192.168.1.23:8000',
+    baseUrl: 'http://192.0.2.23:8000',
     getToken: () => 'jwt',
     onUnauthorized,
     fetchFn,
@@ -136,7 +136,7 @@ describe('ApiHomeRepository', () => {
     const { repository, requests } = repositoryWith({ status: 200, body: summaryDto });
     await expect(repository.monthSpending('2026-11')).resolves.toMatchObject({ total: '447.80' });
     expect(requests[0]).toMatchObject({
-      url: 'http://192.168.1.23:8000/spending/summary?month=2026-11&currency=USD',
+      url: 'http://192.0.2.23:8000/spending/summary?month=2026-11&currency=USD',
       method: 'GET',
       headers: { Authorization: 'Bearer jwt' },
     });
@@ -145,7 +145,7 @@ describe('ApiHomeRepository', () => {
   it('asks for the month’s budgets', async () => {
     const { repository, requests } = repositoryWith({ status: 200, body: [budgetDto] });
     await expect(repository.budgets('2026-11')).resolves.toHaveLength(1);
-    expect(requests[0]?.url).toBe('http://192.168.1.23:8000/budgets?month=2026-11');
+    expect(requests[0]?.url).toBe('http://192.0.2.23:8000/budgets?month=2026-11');
   });
 
   it('lists the receipts and counts a receipt’s lines', async () => {
@@ -156,8 +156,8 @@ describe('ApiHomeRepository', () => {
     await expect(repository.receipts()).resolves.toEqual([toReceiptListing(receiptDto)]);
     await expect(repository.itemCount(31)).resolves.toBe(3);
     expect(requests.map((request) => request.url)).toEqual([
-      'http://192.168.1.23:8000/receipts',
-      'http://192.168.1.23:8000/receipts/31',
+      'http://192.0.2.23:8000/receipts',
+      'http://192.0.2.23:8000/receipts/31',
     ]);
   });
 
@@ -174,7 +174,7 @@ describe('ApiHomeRepository', () => {
       [1, 'Groceries'],
       [7, 'Pharmacy'],
     ]);
-    expect(requests[0]?.url).toBe('http://192.168.1.23:8000/categories');
+    expect(requests[0]?.url).toBe('http://192.0.2.23:8000/categories');
   });
 
   it('turns an unreachable server into a network error', async () => {

@@ -32,28 +32,19 @@ from app.domain.receipts.errors import (
 from app.domain.shared.errors import DomainError
 from app.domain.shared.exchange_rate import InvalidExchangeRate
 from app.domain.spending.errors import InvalidMonth
-from app.domain.users.errors import (
-    EmailAlreadyRegistered,
-    InvalidCredentials,
-    InvalidEmail,
-    InvalidFirstName,
-    InvalidGender,
-    InvalidToken,
-    WeakPassword,
-)
+from app.domain.users.errors import IdentityProviderUnavailable, InvalidToken
 
 # Domain error -> HTTP status. Controllers never contain business rules, only this translation.
 # Matched with isinstance, so a subclass gets its parent's status. Anything unlisted is a 400.
 _ERROR_STATUS: list[tuple[type[DomainError], int]] = [
-    (InvalidCredentials, status.HTTP_401_UNAUTHORIZED),
     (InvalidToken, status.HTTP_401_UNAUTHORIZED),
+    (IdentityProviderUnavailable, status.HTTP_503_SERVICE_UNAVAILABLE),
     (ReceiptNotFound, status.HTTP_404_NOT_FOUND),
     (BudgetNotFound, status.HTTP_404_NOT_FOUND),
     (NotificationNotFound, status.HTTP_404_NOT_FOUND),
     (ConversationNotFound, status.HTTP_404_NOT_FOUND),
     (MessageNotFound, status.HTTP_404_NOT_FOUND),
     (MemoryNotFound, status.HTTP_404_NOT_FOUND),
-    (EmailAlreadyRegistered, status.HTTP_409_CONFLICT),
     (CategoryAlreadyExists, status.HTTP_409_CONFLICT),
     (DuplicateReceipt, status.HTTP_409_CONFLICT),
     (InvalidStateTransition, status.HTTP_409_CONFLICT),
@@ -62,13 +53,9 @@ _ERROR_STATUS: list[tuple[type[DomainError], int]] = [
     (TurnSuperseded, status.HTTP_409_CONFLICT),
     (FileTooLarge, 413),
     (UnsupportedFileType, status.HTTP_415_UNSUPPORTED_MEDIA_TYPE),
-    (InvalidEmail, 422),
     (InvalidMemory, 422),
     (TooManyMemories, 409),
     (DailyLimitReached, 429),
-    (WeakPassword, 422),
-    (InvalidFirstName, 422),
-    (InvalidGender, 422),
     (InvalidReceipt, 422),
     (InvalidExchangeRate, 422),
     (InvalidBudget, 422),

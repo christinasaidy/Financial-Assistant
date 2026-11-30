@@ -9,5 +9,5 @@ export { ReceiptRow, type ReceiptRowProps } from './ReceiptRow';
 export { RouterTabBar, ScanHintProvider, TabBar, appTabs, useScanHint, type TabBarProps, type TabItem } from './TabBar';
 export { TextField, type TextFieldProps } from './TextField';
 export { TextLink } from './TextLink';
-export { ZoomablePhoto, canPinchToZoom, type PhotoAddress } from './ZoomablePhoto';
+export { ZoomablePhoto, canPinchToZoom, usePhotoAddress, type PhotoAddress } from './ZoomablePhoto';
 export { Wordmark } from './Wordmark';

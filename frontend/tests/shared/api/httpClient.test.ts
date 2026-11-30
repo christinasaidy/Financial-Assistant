@@ -5,7 +5,7 @@ import { fetchMock } from '../../fetchMock';
 function client(fetchFn: typeof fetch, token: string | null = 'session-token') {
   const onUnauthorized = jest.fn();
   const http = createHttpClient({
-    baseUrl: 'http://192.168.1.23:8000/',
+    baseUrl: 'http://192.0.2.23:8000/',
     getToken: () => token,
     onUnauthorized,
     fetchFn,
@@ -26,7 +26,7 @@ describe('httpClient', () => {
 
     expect(result).toEqual({ ok: true });
     expect(requests[0]).toMatchObject({
-      url: 'http://192.168.1.23:8000/budgets/3?month=2026-11',
+      url: 'http://192.0.2.23:8000/budgets/3?month=2026-11',
       method: 'PUT',
       body: { month: '2026-11', limit_amount: '250' },
     });
@@ -75,6 +75,30 @@ describe('httpClient', () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
+  it('tries once more with a newer token after a 401', async () => {
+    const seen: (string | undefined)[] = [];
+    const fetchFn = (async (_url: string, init?: RequestInit) => {
+      const authorization = (init?.headers as Record<string, string>).Authorization;
+      seen.push(authorization);
+      const ok = authorization === 'Bearer new';
+      return { ok, status: ok ? 200 : 401, text: async () => '{}' } as Response;
+    }) as unknown as typeof fetch;
+    const onUnauthorized = jest.fn(async () => 'new');
+    const http = createHttpClient({ baseUrl: 'http://x', getToken: async () => 'old', onUnauthorized, fetchFn });
+    await expect(http.request('/receipts')).resolves.toEqual({});
+    expect(seen).toEqual(['Bearer old', 'Bearer new']);
+    expect(onUnauthorized.mock.calls).toEqual([['old', false]]);
+  });
+
+  it('says so when the newer token is rejected too, and stops there', async () => {
+    const rejected = { status: 401, body: { detail: 'Invalid token' } };
+    const { fetchFn } = fetchMock(rejected, rejected);
+    const onUnauthorized = jest.fn(async () => 'new');
+    const http = createHttpClient({ baseUrl: 'http://x', getToken: () => 'old', onUnauthorized, fetchFn });
+    await expect(http.request('/receipts')).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthorized.mock.calls).toEqual([['old', false], ['new', true]]);
+  });
+
   it('reports an unreachable server as NetworkError', async () => {
     const { fetchFn } = fetchMock({ networkError: 'Network request failed' });
     const { http } = client(fetchFn);
@@ -89,7 +113,7 @@ describe('httpClient', () => {
 
   it('gives up on a server that never answers, as a NetworkError, instead of waiting forever', async () => {
     const http = createHttpClient({
-      baseUrl: 'http://192.168.1.71:8000',
+      baseUrl: 'http://192.0.2.71:8000',
       getToken: () => null,
       onUnauthorized: () => undefined,
       fetchFn: silentFetch,
@@ -135,13 +159,13 @@ describe('detailFrom', () => {
 
 describe('backendUrl', () => {
   it('follows the laptop Expo Go loaded the app from, on any network, on port 8000', () => {
-    expect(backendUrl(undefined, '192.168.1.2:8081')).toBe('http://192.168.1.2:8000');
-    expect(backendUrl('', '172.20.10.3:8081')).toBe('http://172.20.10.3:8000');
-    expect(backendUrl(undefined, 'exp://10.0.0.7:8081/--/')).toBe('http://10.0.0.7:8000');
+    expect(backendUrl(undefined, '192.0.2.2:8081')).toBe('http://192.0.2.2:8000');
+    expect(backendUrl('', '198.51.100.3:8081')).toBe('http://198.51.100.3:8000');
+    expect(backendUrl(undefined, 'exp://203.0.113.7:8081/--/')).toBe('http://203.0.113.7:8000');
   });
 
   it('uses EXPO_PUBLIC_API_URL when it is set', () => {
-    expect(backendUrl('https://fatourati.example.com', '192.168.1.2:8081')).toBe('https://fatourati.example.com');
+    expect(backendUrl('https://fatourati.example.com', '192.0.2.2:8081')).toBe('https://fatourati.example.com');
   });
 
   it('says what to do when it cannot tell', () => {

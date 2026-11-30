@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { SessionProvider, useSession } from '@/features/auth/ui/SessionProvider';
 import { colors, fonts } from '@/shared/theme';
@@ -35,12 +36,16 @@ export default function RootLayout() {
 
   if (!ready) return null;
 
+  // KeyboardProvider tracks the keyboard for KeyboardAwareScrollView (the auth screens), the same on iOS and on
+  // Android, where the app is drawn edge to edge and the system no longer shrinks the window for the keyboard.
   return (
-    <SessionProvider>
-      {/* Light only (D044): dark status-bar text everywhere. */}
-      <StatusBar style="dark" />
-      <Routes />
-    </SessionProvider>
+    <KeyboardProvider>
+      <SessionProvider>
+        {/* Light only (D044): dark status-bar text everywhere. */}
+        <StatusBar style="dark" />
+        <Routes />
+      </SessionProvider>
+    </KeyboardProvider>
   );
 }
 

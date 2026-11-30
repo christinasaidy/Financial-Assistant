@@ -85,7 +85,7 @@ export class ScanService {
   }
 
   /** Where the scanned photo loads from, to check the reader's lines against it on Review. */
-  photo(id: number): PhotoSource {
+  photo(id: number): Promise<PhotoSource> {
     return this.repository.photo(id);
   }
 

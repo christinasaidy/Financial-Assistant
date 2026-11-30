@@ -26,5 +26,5 @@ export interface ReceiptsRepository {
   /** Saves the receipt's values (also corrects a confirmed receipt). */
   confirm(id: number, payload: ConfirmPayload): Promise<Receipt>;
   /** Where the receipt's photo loads from (only for a receipt with `hasPhoto`). */
-  photo(id: number): PhotoSource;
+  photo(id: number): Promise<PhotoSource>;
 }

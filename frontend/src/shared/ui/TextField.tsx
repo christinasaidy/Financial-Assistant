@@ -1,4 +1,4 @@
-import { useId, useState, type ComponentRef, type Ref } from 'react';
+import { useId, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
 import { colors, fonts, touchTarget } from '../theme';
@@ -12,6 +12,8 @@ export type TextFieldProps = Omit<TextInputProps, 'style' | 'placeholderTextColo
   error?: string | null;
   /** A password field: the eye button inside the field shows or hides it. */
   password?: boolean;
+  /** Sits at the right end of the label's line ("Forgot?"). */
+  labelAction?: ReactNode;
   ref?: Ref<ComponentRef<typeof TextInput>>;
 };
 
@@ -19,15 +21,18 @@ export type TextFieldProps = Omit<TextInputProps, 'style' | 'placeholderTextColo
  * A field of the sign-in form (design/reference/02-sign-in.html): a cap label, a 46 px field with a 1 px
  * line under it (2 px cobalt while focused), Geist 16 text, and for a password an eye button inside.
  */
-export function TextField({ label, error, password = false, accessibilityLabel, ref, onFocus, onBlur, ...inputProps }: TextFieldProps) {
+export function TextField({ label, error, password = false, labelAction, accessibilityLabel, ref, onFocus, onBlur, ...inputProps }: TextFieldProps) {
   const errorId = useId();
   const [focused, setFocused] = useState(false);
   const [shown, setShown] = useState(false);
   return (
     <View>
-      <AppText cap color="fieldLabel" importantForAccessibility="no" accessibilityElementsHidden>
-        {label}
-      </AppText>
+      <View style={styles.labelLine}>
+        <AppText cap color="fieldLabel" importantForAccessibility="no" accessibilityElementsHidden>
+          {label}
+        </AppText>
+        {labelAction}
+      </View>
       <View
         style={[
           styles.row,
@@ -74,6 +79,7 @@ export function TextField({ label, error, password = false, accessibilityLabel, 
 }
 
 const styles = StyleSheet.create({
+  labelLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 46 },
   input: {
     flex: 1,

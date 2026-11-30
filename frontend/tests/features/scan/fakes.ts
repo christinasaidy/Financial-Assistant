@@ -86,8 +86,8 @@ export class FakeScanRepository implements ScanRepository {
     return { total: this.monthTotalUsd, lbpPerUsd: '89500.00' };
   }
 
-  photo(id: number) {
-    return { uri: `http://192.168.1.23:8000/receipts/${id}/photo`, headers: { Authorization: 'Bearer jwt' } };
+  async photo(id: number) {
+    return { uri: `http://192.0.2.23:8000/receipts/${id}/photo`, headers: { Authorization: 'Bearer jwt' } };
   }
 
   private record(call: string) {

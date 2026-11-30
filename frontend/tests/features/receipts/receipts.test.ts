@@ -229,9 +229,9 @@ describe('ApiReceiptsRepository', () => {
         flags: [],
       },
     });
-    const http = createHttpClient({ baseUrl: 'http://192.168.1.23:8000', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn });
+    const http = createHttpClient({ baseUrl: 'http://192.0.2.23:8000', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn });
     const saved = await new ApiReceiptsRepository(http).confirm(31, withCategory(spinneys, 2));
-    expect(requests[0]).toMatchObject({ url: 'http://192.168.1.23:8000/receipts/31/confirm', method: 'POST' });
+    expect(requests[0]).toMatchObject({ url: 'http://192.0.2.23:8000/receipts/31/confirm', method: 'POST' });
     expect(saved.categoryId).toBe(2);
     expect(saved.hasPhoto).toBe(false); // an older backend without has_photo: no photo
   });
@@ -243,13 +243,16 @@ describe('ApiReceiptsRepository', () => {
         { id: 31, status: 'confirmed', vendor_name: 'Spinneys', receipt_date: '2026-11-18', currency: 'USD', total: '38.40', primary_category_id: 1, lbp_per_usd: null, has_file: true, has_photo: true, created_at: '2026-11-18T16:42:00Z' },
       ],
     });
-    let token: string | null = 'jwt';
-    const http = createHttpClient({ baseUrl: 'http://192.168.1.23:8000/', getToken: () => token, onUnauthorized: jest.fn(), fetchFn });
+    let token: string | null | Promise<string | null> = 'jwt';
+    const http = createHttpClient({ baseUrl: 'http://192.0.2.23:8000/', getToken: () => token, onUnauthorized: jest.fn(), fetchFn });
     const repository = new ApiReceiptsRepository(http);
     expect((await repository.receipts())[0]?.hasPhoto).toBe(true);
-    expect(repository.photo(31)).toEqual({ uri: 'http://192.168.1.23:8000/receipts/31/photo', headers: { Authorization: 'Bearer jwt' } });
+    expect(await repository.photo(31)).toEqual({ uri: 'http://192.0.2.23:8000/receipts/31/photo', headers: { Authorization: 'Bearer jwt' } });
+    // A token about to expire is refreshed first: the address waits for the new one.
+    token = Promise.resolve('fresh-jwt');
+    expect((await repository.photo(31)).headers).toEqual({ Authorization: 'Bearer fresh-jwt' });
     token = null;
-    expect(repository.photo(31).headers).toEqual({});
+    expect((await repository.photo(31)).headers).toEqual({});
   });
 });
 

@@ -2,13 +2,13 @@ import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testi
 import { AccessibilityInfo, StyleSheet } from 'react-native';
 
 import { AuthService } from '@/features/auth/application/authService';
-import { AuthError, type AuthErrorCode } from '@/features/auth/domain/errors';
+import { type AuthErrorCode } from '@/features/auth/domain/errors';
 import { SessionProvider } from '@/features/auth/ui/SessionProvider';
 import { SignInScreen } from '@/features/auth/ui/SignInScreen';
 import { colors } from '@/shared/theme';
 
-import { maya, renderAuthRoutes } from './authRoutes';
-import { FakeAuthRepository, FakeTokenStore } from './fakes';
+import { renderAuthRoutes } from './authRoutes';
+import { FakeAuthRepository, FakeIdentityProvider, FakeTokenStore, maya } from './fakes';
 
 // The first render loads expo-router, which is slow on a cold cache.
 jest.setTimeout(30_000);
@@ -44,9 +44,10 @@ describe('SignInScreen', () => {
     expect(screen.getByText('Welcome back. Your receipts are where you left them.')).toBeTruthy();
     expect(screen.getByText('New to Fatourati?')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Create an account' })).toBeTruthy();
-    // Left out until the backend supports them (D044).
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeTruthy();
+    // Not offered (D059).
     expect(screen.queryByText(/apple/i)).toBeNull();
-    expect(screen.queryByText(/forgot/i)).toBeNull();
   });
 
   it('sets up the fields for the keyboard and password autofill', async () => {
@@ -76,8 +77,8 @@ describe('SignInScreen', () => {
     expect(screen.getByLabelText('Password').props.secureTextEntry).toBe(true);
   });
 
-  it('checks the fields only when the button is pressed, and does not call the backend', async () => {
-    const { repository } = await renderAuthRoutes('/sign-in');
+  it('checks the fields only when the button is pressed, and does not call Microsoft', async () => {
+    const { provider } = await renderAuthRoutes('/sign-in');
     await fireEvent.changeText(screen.getByLabelText('Email'), 'maya');
     expect(screen.queryByText('Enter an email like name@example.com.')).toBeNull();
 
@@ -86,7 +87,7 @@ describe('SignInScreen', () => {
     expect(screen.getByText('Enter your password.')).toBeTruthy();
     expect(flat(screen.getByText('Enter your password.').props.style).color).toBe(colors.redText);
     expect(announce).toHaveBeenCalledWith('Enter an email like name@example.com.');
-    expect(repository.calls).toEqual([]);
+    expect(provider.calls).toEqual([]);
   });
 
   it('asks for the email when it is empty', async () => {
@@ -104,12 +105,13 @@ describe('SignInScreen', () => {
   });
 
   it('signs in and lets the session move to the signed-in routes', async () => {
-    const { router, repository } = await renderAuthRoutes('/sign-in');
+    const { router, provider, repository } = await renderAuthRoutes('/sign-in');
     await fill(`  ${maya.email} `, maya.password);
     await pressSignIn();
     await waitFor(() => expect(screen.getByText('Signed in as Maya')).toBeTruthy());
     expect(router.getPathname()).toBe('/home');
-    expect(repository.calls).toEqual([`login ${maya.email}`]);
+    expect(provider.calls).toEqual([`signIn ${maya.email}`]);
+    expect(repository.calls).toEqual(['me access-1']);
   });
 
   it('signs in from the return key of the password field', async () => {
@@ -120,13 +122,13 @@ describe('SignInScreen', () => {
   });
 
   it('is busy while signing in and ignores more presses', async () => {
-    const { repository } = await renderAuthRoutes('/sign-in');
+    const { provider } = await renderAuthRoutes('/sign-in');
     let finish: () => void = () => undefined;
-    const login = repository.login.bind(repository);
-    jest.spyOn(repository, 'login').mockImplementation(
+    const signIn = provider.signIn.bind(provider);
+    const spy = jest.spyOn(provider, 'signIn').mockImplementation(
       (email, password) =>
         new Promise((resolve, reject) => {
-          finish = () => void login(email, password).then(resolve, reject);
+          finish = () => void signIn(email, password).then(resolve, reject);
         }),
     );
     await fill(maya.email, maya.password);
@@ -134,16 +136,15 @@ describe('SignInScreen', () => {
     const button = screen.getByRole('button', { name: 'Sign in' });
     expect(button.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
     await fireEvent(screen.getByLabelText('Password'), 'submitEditing');
-    expect(repository.login).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledTimes(1);
 
     await act(async () => finish());
     await waitFor(() => expect(screen.getByText('Signed in as Maya')).toBeTruthy());
   });
 
   it('is ready again after signing out when the screen was kept alive under the tabs (as iOS does)', async () => {
-    const repository = new FakeAuthRepository();
-    await repository.register({ ...maya });
-    const service = new AuthService(repository, new FakeTokenStore());
+    const provider = new FakeIdentityProvider();
+    const service = new AuthService(provider, new FakeAuthRepository(), new FakeTokenStore());
     // No guard: the screen stays mounted through the sign-in, like the native stack keeps it on the iPhone.
     function Layout() {
       return (
@@ -156,7 +157,7 @@ describe('SignInScreen', () => {
 
     await fill(maya.email, maya.password);
     await pressSignIn();
-    await waitFor(() => expect(service.accessToken()).not.toBeNull());
+    await waitFor(() => expect(service.currentUser()).not.toBeNull());
     expect(screen.getByRole('button', { name: 'Sign in' }).props.accessibilityState).toMatchObject({ busy: true });
 
     await act(() => service.signOut());
@@ -170,8 +171,8 @@ describe('SignInScreen', () => {
 
     await fill(maya.email, maya.password);
     await pressSignIn();
-    await waitFor(() => expect(service.accessToken()).not.toBeNull());
-    expect(repository.calls.filter((call) => call.startsWith('login'))).toHaveLength(2);
+    await waitFor(() => expect(service.currentUser()).not.toBeNull());
+    expect(provider.calls.filter((call) => call.startsWith('signIn'))).toHaveLength(2);
   });
 
   it('says the email or password is wrong, without saying which', async () => {
@@ -189,17 +190,50 @@ describe('SignInScreen', () => {
     await waitFor(() => expect(screen.getByText('Signed in as Maya')).toBeTruthy());
   });
 
-  it.each<[AuthErrorCode, string, string]>([
-    ['network', 'Could not reach the server: Network request failed', "Can't reach Fatourati. Check your connection and try again."],
-    ['unexpected', 'The request failed (500)', 'Fatourati could not finish this. Try again in a moment.'],
-    ['invalid-details', 'Enter a valid email address', 'Enter a valid email address.'],
-  ])('explains a %s failure', async (code, detail, message) => {
-    const { repository } = await renderAuthRoutes('/sign-in');
-    jest.spyOn(repository, 'login').mockRejectedValue(new AuthError(code, detail));
+  it.each<[AuthErrorCode, string]>([
+    ['network', "Can't reach Fatourati. Check your connection and try again."],
+    ['unexpected', 'Fatourati could not finish this. Try again in a moment.'],
+    ['too-many-attempts', 'Too many tries. Wait a few minutes and try again.'],
+  ])('explains a %s failure', async (code, message) => {
+    const { provider } = await renderAuthRoutes('/sign-in');
+    provider.signInFails = code;
     await fill(maya.email, maya.password);
     await pressSignIn();
     expect(await screen.findByText(message)).toBeTruthy();
     expect(announce).toHaveBeenCalledWith(message);
+  });
+
+  it('goes to password reset from "Forgot?" beside the password', async () => {
+    const { router } = await renderAuthRoutes('/sign-in');
+    await fireEvent.press(screen.getByRole('link', { name: 'Forgot password?' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/forgot-password'));
+  });
+
+  it('signs in with Google without asking for an email or password', async () => {
+    const { provider } = await renderAuthRoutes('/sign-in');
+    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await waitFor(() => expect(screen.getByText('Signed in as Maya')).toBeTruthy());
+    expect(provider.calls).toEqual(['google']);
+  });
+
+  it('says nothing when Google is closed, and is ready again', async () => {
+    const { provider } = await renderAuthRoutes('/sign-in');
+    announce.mockClear();
+    provider.googleFails = 'cancelled';
+    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    await waitFor(() => expect(provider.calls).toEqual(['google']));
+    for (const name of ['Sign in', 'Continue with Google']) {
+      expect(screen.getByRole('button', { name }).props.accessibilityState).toMatchObject({ busy: false, disabled: false });
+    }
+    expect(screen.queryByText(/could not|can't reach/i)).toBeNull();
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it('explains a Google failure', async () => {
+    const { provider } = await renderAuthRoutes('/sign-in');
+    provider.googleFails = 'network';
+    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
+    expect(await screen.findByText("Can't reach Fatourati. Check your connection and try again.")).toBeTruthy();
   });
 
   it('goes to create account from the link', async () => {

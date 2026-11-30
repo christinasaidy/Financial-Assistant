@@ -227,17 +227,28 @@ describe('a receipt’s photo (D064)', () => {
     expect(screen.getByTestId('receipt-total-approx').props.children).toBe('≈ $5.03');
   });
 
-  it('says when the photo cannot load, and loads it again on Try again', async () => {
-    await renderReceipts(new FakeReceiptsRepository(), '/receipt-photo?id=31&shop=Spinneys');
+  it('says when the photo cannot load, and on Try again asks for its address again (a fresh token)', async () => {
+    const repository = new FakeReceiptsRepository();
+    await renderReceipts(repository, '/receipt-photo?id=31&shop=Spinneys');
     await waitFor(() => expect(screen.getByTestId('photo-view')).toBeTruthy());
     await fireEvent(screen.getByTestId('photo-view'), 'layout', { nativeEvent: { layout: { width: 360, height: 640 } } });
     await waitFor(() => expect(screen.getByTestId('photo-view-image')).toBeTruthy());
-    expect(screen.getByTestId('photo-view-image').props.source).toMatchObject({ uri: 'http://192.168.1.23:8000/receipts/31/photo', headers: { Authorization: 'Bearer jwt' } });
+    expect(screen.getByTestId('photo-view-image').props.source).toMatchObject({ uri: 'http://192.0.2.23:8000/receipts/31/photo', headers: { Authorization: 'Bearer jwt' } });
+    expect(repository.photoAddresses).toBe(1);
     await fireEvent(screen.getByTestId('photo-view-image'), 'error');
     await waitFor(() => expect(screen.getByText('The photo could not be loaded.')).toBeTruthy());
     await fireEvent.press(screen.getByTestId('photo-view-retry'));
     expect(screen.queryByText('The photo could not be loaded.')).toBeNull();
-    expect(screen.getByLabelText('Loading the photo')).toBeTruthy();
+    await waitFor(() => expect(repository.photoAddresses).toBe(2));
+    await fireEvent(screen.getByTestId('photo-view-image'), 'load');
+    expect(screen.queryByLabelText('Loading the photo')).toBeNull();
+  });
+
+  it('says so when even the address cannot be had (the server is unreachable)', async () => {
+    const repository = new FakeReceiptsRepository();
+    jest.spyOn(repository, 'photo').mockRejectedValue(new Error('offline'));
+    await renderReceipts(repository, '/receipt-photo?id=31&shop=Spinneys');
+    await waitFor(() => expect(screen.getByText('The photo could not be loaded.')).toBeTruthy());
   });
 });
 

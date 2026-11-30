@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -61,7 +61,7 @@ export function ReviewScreen({ service, today = () => new Date() }: Props) {
   // Details / Photo (D064): the photo stands in for the sheet; the category and Save stay.
   const [showing, setShowing] = useState<'details' | 'photo'>('details');
   const hasPhoto = loaded?.receipt.hasPhoto === true;
-  const photo = useMemo(() => (hasPhoto ? scan.photo(id) : null), [hasPhoto, scan, id]);
+  const loadPhoto = useCallback(() => scan.photo(id), [scan, id]);
 
   useEffect(() => {
     let active = true;
@@ -153,10 +153,10 @@ export function ReviewScreen({ service, today = () => new Date() }: Props) {
 
       {loaded && draft ? (
         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 30 }]} keyboardShouldPersistTaps="handled">
-          {photo ? <ShowingSwitch value={showing} onChange={setShowing} /> : null}
-          {photo && showing === 'photo' ? (
+          {hasPhoto ? <ShowingSwitch value={showing} onChange={setShowing} /> : null}
+          {hasPhoto && showing === 'photo' ? (
             <View style={styles.photoPlace}>
-              <ZoomablePhoto source={photo} label="Photo of the receipt you scanned" style={styles.photo} testID="review-photo" />
+              <ZoomablePhoto load={loadPhoto} label="Photo of the receipt you scanned" style={styles.photo} testID="review-photo" />
               {canPinchToZoom ? (
                 <AppText font="mono" size={11.5} color="cameraHint" style={styles.photoHint}>
                   Pinch to zoom

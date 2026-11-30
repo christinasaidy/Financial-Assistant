@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo } from 'react';
+import { useCallback } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,7 +24,7 @@ export function ReceiptPhotoScreen({ service }: Props) {
   const params = useLocalSearchParams<{ id: string; shop?: string; when?: string }>();
   const shop = params.shop || 'Receipt';
   const id = Number(params.id);
-  const source = useMemo(() => receipts.photo(id), [receipts, id]);
+  const loadPhoto = useCallback(() => receipts.photo(id), [receipts, id]);
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]} testID="receipt-photo">
@@ -46,7 +46,7 @@ export function ReceiptPhotoScreen({ service }: Props) {
         <View style={styles.iconButton} />
       </View>
 
-      <ZoomablePhoto source={source} label={`Photo of the ${shop} receipt`} style={styles.photo} testID="photo-view" />
+      <ZoomablePhoto load={loadPhoto} label={`Photo of the ${shop} receipt`} style={styles.photo} testID="photo-view" />
 
       {canPinchToZoom ? (
         <AppText font="mono" size={11.5} color="cameraHint" style={styles.hint}>

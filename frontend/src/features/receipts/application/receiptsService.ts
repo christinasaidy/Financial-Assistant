@@ -118,7 +118,7 @@ export class ReceiptsService {
   }
 
   /** Where a receipt's photo loads from (D064); only for a receipt with `hasPhoto`. */
-  photo(id: number): PhotoSource {
+  photo(id: number): Promise<PhotoSource> {
     return this.repository.photo(id);
   }
 

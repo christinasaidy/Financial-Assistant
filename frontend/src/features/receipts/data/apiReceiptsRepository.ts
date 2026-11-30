@@ -205,8 +205,8 @@ export class ApiReceiptsRepository implements ReceiptsRepository {
     return this.call(async () => toReceipt(await this.http.request<ReceiptDto>(`/receipts/${id}/confirm`, { method: 'POST', body: toConfirmBody(payload) })));
   }
 
-  photo(id: number): PhotoSource {
-    return this.http.source(`/receipts/${id}/photo`);
+  photo(id: number): Promise<PhotoSource> {
+    return this.call(() => this.http.source(`/receipts/${id}/photo`));
   }
 
   private async call<T>(run: () => Promise<T>): Promise<T> {

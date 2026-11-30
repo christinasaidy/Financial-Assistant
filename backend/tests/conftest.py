@@ -10,3 +10,10 @@ def _no_paid_standard_calls(monkeypatch):
     # The monthly cap counts every Standard question on the database this month, other test runs' included, so
     # ordinary tests run without it; the cap's own tests set one relative to the database's current spending.
     monkeypatch.setenv("STANDARD_ASSISTANT_MONTHLY_CAP_DOLLARS", "")
+
+
+@pytest.fixture(autouse=True)
+def _no_microsoft_graph_calls(monkeypatch):
+    """No test deletes anyone in the real Entra tenant (or may be billed for it): sign-in deletion is off whatever
+    backend/.env says. Tests pass a FakeSignInAccounts to AuthService instead."""
+    monkeypatch.setenv("ENTRA_DELETION_CLIENT_SECRET", "")

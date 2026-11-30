@@ -127,8 +127,12 @@ export class FakeReceiptsRepository implements ReceiptsRepository {
     return structuredClone(updated);
   }
 
-  photo(id: number) {
-    return { uri: `http://192.168.1.23:8000/receipts/${id}/photo`, headers: { Authorization: 'Bearer jwt' } };
+  /** How many times the photo's address was asked for (Try again asks again, for a fresh token). */
+  photoAddresses = 0;
+
+  async photo(id: number) {
+    this.photoAddresses += 1;
+    return { uri: `http://192.0.2.23:8000/receipts/${id}/photo`, headers: { Authorization: 'Bearer jwt' } };
   }
 
   private record(call: string) {

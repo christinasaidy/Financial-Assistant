@@ -1,7 +1,7 @@
 /**
- * The checks the sign-in and create-account forms run before calling the backend. They mirror the backend's
- * rules (backend/app/domain/users/user.py), so a form the app accepts is one the backend accepts too; the
- * backend still checks everything itself.
+ * The checks the sign-in and create-account forms run before calling Microsoft Entra. The email and name limits
+ * are the backend's (backend/app/domain/users/user.py) and the password lengths are Entra's. Entra checks
+ * everything itself too, including how strong a password is.
  *
  * The checks return problem codes, not sentences: the words are the screens' job (ui/authMessages.ts).
  */
@@ -9,12 +9,11 @@ import { isGender, type Gender } from './types';
 
 /** user.py MAX_EMAIL_LENGTH. */
 export const MAX_EMAIL_LENGTH = 254;
-/** user.py MIN_PASSWORD_LENGTH. */
+/** Entra's shortest and longest password. */
 export const MIN_PASSWORD_LENGTH = 8;
-/** user.py MAX_PASSWORD_LENGTH. */
-export const MAX_PASSWORD_LENGTH = 128;
-/** user.py MAX_FIRST_NAME_LENGTH. */
-export const MAX_FIRST_NAME_LENGTH = 50;
+export const MAX_PASSWORD_LENGTH = 256;
+/** user.py MAX_NAME_LENGTH: first and family names. */
+export const MAX_NAME_LENGTH = 50;
 
 /** user.py _EMAIL_PATTERN: something@something.something, no spaces. */
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -22,16 +21,28 @@ const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export type EmailProblem = 'email-missing' | 'email-invalid' | 'email-too-long';
 export type PasswordProblem = 'password-missing' | 'password-too-short' | 'password-too-long';
 export type FirstNameProblem = 'first-name-missing' | 'first-name-too-long' | 'first-name-unsavable';
+export type SurnameProblem = 'surname-missing' | 'surname-too-long' | 'surname-unsavable';
 export type GenderProblem = 'gender-missing';
+export type CodeProblem = 'code-missing';
+export type ConfirmProblem = 'confirm-missing' | 'confirm-mismatch';
 
 export type SignInForm = { email: string; password: string };
 export type SignInProblems = { email?: EmailProblem; password?: 'password-missing' };
 
-export type SignUpForm = { firstName: string; email: string; password: string; gender: Gender | null };
+export type SignUpForm = {
+  firstName: string;
+  surname: string;
+  email: string;
+  password: string;
+  confirm: string;
+  gender: Gender | null;
+};
 export type SignUpProblems = {
   firstName?: FirstNameProblem;
+  surname?: SurnameProblem;
   email?: EmailProblem;
   password?: PasswordProblem;
+  confirm?: ConfirmProblem;
   gender?: GenderProblem;
 };
 
@@ -52,7 +63,7 @@ export function checkEmail(raw: string): EmailProblem | null {
   return null;
 }
 
-/** validate_password. The password is never trimmed: spaces are part of it. */
+/** Only the length is checked here. The password is never trimmed: spaces are part of it. */
 export function checkNewPassword(password: string): PasswordProblem | null {
   if (password.length === 0) return 'password-missing';
   if (characters(password) < MIN_PASSWORD_LENGTH) return 'password-too-short';
@@ -60,12 +71,22 @@ export function checkNewPassword(password: string): PasswordProblem | null {
   return null;
 }
 
-/** normalize_first_name: trimmed, then 1 to 50 characters, and no NUL (PostgreSQL cannot store it). */
+/** Trimmed, then 1 to 50 characters, and no NUL (PostgreSQL cannot store it). */
 export function checkFirstName(raw: string): FirstNameProblem | null {
-  const firstName = raw.trim();
-  if (firstName.length === 0) return 'first-name-missing';
-  if (characters(firstName) > MAX_FIRST_NAME_LENGTH) return 'first-name-too-long';
-  if (firstName.includes('\u0000')) return 'first-name-unsavable';
+  const problem = nameProblem(raw);
+  return problem ? `first-name-${problem}` : null;
+}
+
+export function checkSurname(raw: string): SurnameProblem | null {
+  const problem = nameProblem(raw);
+  return problem ? `surname-${problem}` : null;
+}
+
+function nameProblem(raw: string): 'missing' | 'too-long' | 'unsavable' | null {
+  const name = raw.trim();
+  if (name.length === 0) return 'missing';
+  if (characters(name) > MAX_NAME_LENGTH) return 'too-long';
+  if (name.includes('\u0000')) return 'unsavable';
   return null;
 }
 
@@ -75,7 +96,7 @@ export function checkGender(gender: Gender | null): GenderProblem | null {
 
 /**
  * Sign in only needs something in both fields and an email-shaped email. The password's length is not
- * checked: a wrong password gets the backend's one generic answer, as any other wrong password does.
+ * checked: a wrong password gets the one generic answer, as any other wrong password does.
  */
 export function validateSignIn(form: SignInForm): SignInProblems {
   const problems: SignInProblems = {};
@@ -89,13 +110,28 @@ export function validateSignUp(form: SignUpForm): SignUpProblems {
   const problems: SignUpProblems = {};
   const firstName = checkFirstName(form.firstName);
   if (firstName) problems.firstName = firstName;
+  const surname = checkSurname(form.surname);
+  if (surname) problems.surname = surname;
   const email = checkEmail(form.email);
   if (email) problems.email = email;
   const password = checkNewPassword(form.password);
   if (password) problems.password = password;
+  const confirm = checkConfirmation(form.password, form.confirm);
+  if (confirm) problems.confirm = confirm;
   const gender = checkGender(form.gender);
   if (gender) problems.gender = gender;
   return problems;
+}
+
+/** The new password typed a second time, exactly: nothing is trimmed. */
+export function checkConfirmation(password: string, confirm: string): ConfirmProblem | null {
+  if (confirm.length === 0) return 'confirm-missing';
+  return confirm === password ? null : 'confirm-mismatch';
+}
+
+/** The code is compared by Microsoft; here it only has to be there. */
+export function checkCode(raw: string): CodeProblem | null {
+  return raw.trim().length === 0 ? 'code-missing' : null;
 }
 
 export function hasProblems(problems: object): boolean {

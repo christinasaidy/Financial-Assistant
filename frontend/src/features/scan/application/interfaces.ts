@@ -23,5 +23,5 @@ export interface ScanRepository {
   budgets(month: string): Promise<Map<number, BudgetLine>>;
   monthTotal(month: string): Promise<{ total: string; lbpPerUsd: string }>;
   /** Where the uploaded photo loads from, for Review's Photo switch. */
-  photo(id: number): PhotoSource;
+  photo(id: number): Promise<PhotoSource>;
 }

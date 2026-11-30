@@ -13,6 +13,7 @@ from app.domain.receipts.extraction import ExtractedLine, ExtractedReceipt
 from app.infrastructure.config import Settings
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
+from tests.integration.accounts import sign_up
 from tests.fakes import FakeReceiptExtractor
 
 # What the fake vision model returns: a receipt that will sit in "waiting for review".
@@ -28,8 +29,6 @@ WAITING = ExtractedReceipt(
 @pytest.fixture
 def settings(engine):
     settings = Settings()
-    if not settings.jwt_secret:
-        pytest.skip("JWT_SECRET is not set")
     return settings
 
 
@@ -46,9 +45,7 @@ def sign_in(client, engine):
     def _sign_in() -> dict[str, str]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        body = {"email": email, "password": "correct-horse"}
-        assert client.post("/auth/register", json=body | {"first_name": "Sam", "gender": "male"}).status_code == 201
-        token = client.post("/auth/login", json=body).json()["access_token"]
+        token = sign_up(client, email)["access_token"]
         return {"Authorization": f"Bearer {token}"}
 
     yield _sign_in
