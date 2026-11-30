@@ -16,3 +16,6 @@ class NotificationRepository(Protocol):
         """Returns False if there is no such notification for this user."""
 
     def mark_all_read(self) -> int: ...
+
+    def record_answer(self, dedup_key: str, answer: str) -> None:
+        """Note on the notification with this key how it was answered (`data.answer`), and mark it read."""

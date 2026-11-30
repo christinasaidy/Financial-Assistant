@@ -25,6 +25,8 @@ class NotificationKind(StrEnum):
     PACE_WARNING = "pace_warning"
     RECEIPT_READY = "receipt_ready"
     RECEIPT_FAILED = "receipt_failed"
+    SUBSCRIPTION_DUE = "subscription_due"  # "Your Netflix is due in 2 days" (D065)
+    SUBSCRIPTION_RENEWAL = "subscription_renewal"  # "Did Netflix renew today?" (D065)
 
 
 @dataclass(frozen=True)

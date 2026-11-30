@@ -32,6 +32,7 @@ from app.domain.receipts.errors import (
 from app.domain.shared.errors import DomainError
 from app.domain.shared.exchange_rate import InvalidExchangeRate
 from app.domain.spending.errors import InvalidMonth
+from app.domain.subscriptions.errors import InvalidSubscription, PaymentAlreadyAnswered, SubscriptionNotFound
 from app.domain.users.errors import IdentityProviderUnavailable, InvalidToken
 
 # Domain error -> HTTP status. Controllers never contain business rules, only this translation.
@@ -45,6 +46,9 @@ _ERROR_STATUS: list[tuple[type[DomainError], int]] = [
     (ConversationNotFound, status.HTTP_404_NOT_FOUND),
     (MessageNotFound, status.HTTP_404_NOT_FOUND),
     (MemoryNotFound, status.HTTP_404_NOT_FOUND),
+    (SubscriptionNotFound, status.HTTP_404_NOT_FOUND),
+    (PaymentAlreadyAnswered, status.HTTP_409_CONFLICT),
+    (InvalidSubscription, 422),
     (CategoryAlreadyExists, status.HTTP_409_CONFLICT),
     (DuplicateReceipt, status.HTTP_409_CONFLICT),
     (InvalidStateTransition, status.HTTP_409_CONFLICT),

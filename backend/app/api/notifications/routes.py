@@ -32,7 +32,10 @@ class UnreadCountOut(BaseModel):
 def list_notifications(
     user_id: int = Depends(get_current_user_id), container: Container = Depends(get_container)
 ) -> NotificationListOut:
-    """The 50 most recent notifications, newest first, and how many are unread."""
+    """The 50 most recent notifications, newest first, and how many are unread. Subscription reminders and questions
+    that have become due are added first (nothing runs on a timer, D065)."""
+    if container.subscriptions is not None:
+        container.subscriptions.check_due(user_id)
     result = container.notifications.list_recent(user_id)
     items = [
         NotificationOut(
@@ -53,7 +56,9 @@ def list_notifications(
 def unread_count(
     user_id: int = Depends(get_current_user_id), container: Container = Depends(get_container)
 ) -> UnreadCountOut:
-    """For the badge on the bell icon."""
+    """For the badge on the bell icon, counting subscription reminders that have just become due."""
+    if container.subscriptions is not None:
+        container.subscriptions.check_due(user_id)
     return UnreadCountOut(unread_count=container.notifications.unread_count(user_id))
 
 
