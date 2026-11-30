@@ -7,6 +7,7 @@ from decimal import Decimal
 from app.application.notifications.budget_alerts import BudgetAlerts
 from app.application.receipts.dtos import (
     ConfirmReceiptRequest,
+    ReceiptPhoto,
     ReceiptSearch,
     ReceiptView,
     UploadReceiptRequest,
@@ -15,9 +16,15 @@ from app.application.receipts.dtos import (
 from app.application.receipts.interfaces import FileStorage, ReceiptExtractor
 from app.application.shared.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.domain.notifications.notification import receipt_failed_notification, receipt_ready_notification
-from app.domain.receipts.errors import DuplicateReceipt, ExtractionFailed, InvalidReceipt, ReceiptNotFound
+from app.domain.receipts.errors import (
+    DuplicateReceipt,
+    ExtractionFailed,
+    InvalidReceipt,
+    PhotoNotFound,
+    ReceiptNotFound,
+)
 from app.domain.receipts.extraction import ExtractedReceipt, rounded_for_storage, to_draft_lines
-from app.domain.receipts.files import content_type_for, extension_for, file_hash, validate_size
+from app.domain.receipts.files import content_type_for, extension_for, file_hash, is_photo, validate_size
 from app.domain.receipts.flags import NOT_A_RECEIPT
 from app.domain.receipts.normalization import (
     MAX_NAME_WORDS,
@@ -179,6 +186,22 @@ class ReceiptService:
         if receipt is None:
             raise ReceiptNotFound
         return to_view(receipt, self._today())
+
+    def photo(self, user_id: int, receipt_id: int) -> ReceiptPhoto:
+        """The receipt's photo as it was uploaded. Only the receipt's owner reaches it: the lookup runs as that user."""
+        with self._uow(user_id) as work:
+            receipt = work.receipts.get(receipt_id)
+        if receipt is None:
+            raise ReceiptNotFound
+        if not is_photo(receipt.file_path):
+            raise PhotoNotFound
+        assert receipt.file_path is not None
+        try:
+            content = self._storage.read(receipt.file_path)
+        except FileNotFoundError:
+            logger.warning("Receipt %s points at a photo that is not stored", receipt_id)
+            raise PhotoNotFound from None
+        return ReceiptPhoto(content, content_type_for(receipt.file_path))
 
     def search(self, user_id: int, query: str) -> ReceiptSearch:
         """The confirmed receipts matching `query` in every month, newest first (see `domain.receipts.search`)."""

@@ -15,6 +15,12 @@ class UploadReceiptRequest:
 
 
 @dataclass(frozen=True)
+class ReceiptPhoto:
+    content: bytes
+    content_type: str
+
+
+@dataclass(frozen=True)
 class ConfirmReceiptRequest:
     vendor_name: str | None
     receipt_date: date
