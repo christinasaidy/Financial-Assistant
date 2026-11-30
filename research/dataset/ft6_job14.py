@@ -41,8 +41,10 @@ GAP_REJECTED = ("3awad", "a3tine")
 REPIN = ("p16", "p18", "p20", "p32", "p35", "p36", "p37")  # the lead's list: a user with receipts in the earlier period
 
 
-def _replace(kind: str, new: list[dict]) -> int:
-    kept = [line for line in j.read_lines() if line["kind"] != kind]
+def _replace(kind: str, new: list[dict], add: bool = False) -> int:
+    """The section `kind` becomes `new`; with `add`, `new` is put in the section (a line with its id is replaced)."""
+    ids = {line["id"] for line in new}
+    kept = [line for line in j.read_lines() if (line["id"] not in ids if add else line["kind"] != kind)]
     j.LINES_FILE.write_text(json.dumps(kept + new, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return len(new)
 
@@ -111,6 +113,17 @@ def _earlier_builder(text: str, c: dict) -> tuple[str, str, str]:
     raise r.DraftError(f"cannot read the earlier turn: {text}")
 
 
+ASKED = {"tm": ("hal shaher", "this month", "heda shaher", "hal chaher"), "yr": ("hal sene", "this year", "hal sana"),
+         "lm": ("last month", "el shaher el madi"), "tw": ("hal osbou3", "this week")}  # the periods an earlier question names
+
+
+def _asked_period(earlier: list[dict]) -> str:
+    """The period the question before the question back named (her h17 note, 2026-11-30: don't silently switch periods;
+    the app's check_dates asks for it), or none when it named none."""
+    asked = earlier[-1]["question"].lower() if earlier else ""
+    return next((key for key, words in ASKED.items() if any(word in asked for word in words)), "none")
+
+
 def _target_builder(line: dict, earlier: list[dict]) -> tuple[str, str, str]:
     text, how, c = line["target"], line["builder"] or "", line["assumes"]
     period = _period(text)
@@ -127,9 +140,9 @@ def _target_builder(line: dict, earlier: list[dict]) -> tuple[str, str, str]:
         last = earlier[-1]
         return last["builder"], last["args"].get("arg", ""), last["args"]["period"]
     if how.startswith("ft6_words b_shops"):
-        return "shops", "", "none"
+        return "shops", "", _asked_period(earlier)
     if how.startswith("ft6_words b_itemsby"):
-        return "itemsby", "", "none"
+        return "itemsby", "", _asked_period(earlier)
     if how.startswith("ft6_words b_shop"):
         return "shop", _name(c, "shops"), period
     if how.startswith("ft6_words b_visits"):
@@ -307,8 +320,66 @@ def import_p(source: Path) -> dict:
 # --- gap words ---
 
 
-def import_gap(source: Path) -> int:
-    new, left = [], []
+def _stored_rows(specs: set[str]) -> dict[str, list[dict]]:
+    """The stored (pre-swap) rows of these specs: the batches stay as reviewed, the mix swaps shop names."""
+    from research.dataset import brand_golds  # noqa: PLC0415
+
+    found: dict[str, list[dict]] = {}
+    for path in brand_golds.stored_files():
+        with Path(path).open(encoding="utf-8") as handle:
+            for text in handle:
+                if not any(f'"{spec}"' in text for spec in specs):
+                    continue
+                row = json.loads(text)
+                if row["labels"].get("spec") in specs:
+                    found.setdefault(row["labels"]["spec"], []).append(row)
+    return found
+
+
+def _swap_word(question: str, old: str, new: str) -> str | None:
+    """The question with its one `old` word or phrase written `new` (the source's capital kept); None if it is not
+    found exactly once."""
+    found = list(re.finditer(rf"(?<!\w){re.escape(old)}(?!\w)", question, re.IGNORECASE))
+    if len(found) != 1:
+        return None
+    first = found[0]
+    word = new[:1].upper() + new[1:] if first.group(0)[:1].isupper() and new[:1].isalpha() else new
+    return question[:first.start()] + word + question[first.end():]
+
+
+def _gap_problems(line: dict) -> list[str]:
+    history: list[tuple[str, str]] = []
+    for turn in line["earlier"]:
+        problem = off.problems(line["user"], turn["question"], history, turn["reply"])
+        if problem:
+            return problem
+        history.append((turn["question"], turn["reply"]))
+    return off.problems(line["user"], line["question"], history, j.target_text(line))
+
+
+def _likeness(source_question: str, row: dict) -> float:
+    import difflib  # noqa: PLC0415
+
+    from research.dataset.rerender import read_prompt  # noqa: PLC0415
+
+    return difflib.SequenceMatcher(None, source_question.lower(), read_prompt(row["messages"][0]["content"]).question.lower()).ratio()
+
+
+def _from_stored(source: dict, row: dict) -> dict | None:
+    """The gap line made from its source's stored row (the shop names as stored), the same one-word substitution."""
+    from research.dataset.rerender import read_prompt  # noqa: PLC0415
+
+    parts = read_prompt(row["messages"][0]["content"])
+    question = _swap_word(parts.question, source["word_replaced"], source["word_added"])
+    if question is None or question == parts.question:
+        return None
+    return {"question": question, "earlier": [{"question": e.question, "reply": e.reply, "builder": None, "args": {}}
+                                              for e in parts.history], **_sections(row["messages"][1]["content"])}
+
+
+def import_gap(source: Path, add: bool = False) -> int:
+    """The gap words (kind "G gap word"); `add`: the retry file after the matcher fix goes into the section as it is."""
+    found, left, rebuilt = [], [], []
     for line in _load(source):
         text = " ".join([line["question"], line["target"], *(x for turn in line["earlier_turn"] for x in turn)])
         if any(re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text, re.IGNORECASE) for word in GAP_REJECTED):
@@ -319,20 +390,39 @@ def import_gap(source: Path) -> int:
         except w.DraftError:  # a batch-5 user: this pipeline has no data to seed or name-check it with
             left.append(line["id"])
             continue
-        new.append({"id": "gap-" + line["id"], "base_id": line["id"], "kind": "G gap word", "word_added": line.get("word_added"),
-                    "language": LANGUAGE[line["language"]], "user": line["user"], "gender": line["gender"],
-                    "question": line["question"],
-                    "earlier": [{"question": q, "reply": reply, "builder": None, "args": {}} for q, reply in line["earlier_turn"]],
-                    **_sections(line["target"])})  # fmt: skip
+        found.append(line)
+    new = []
+    for line in found:
+        made = {"id": "gap-" + line["id"], "base_id": line["id"], "kind": "G gap word", "word_added": line.get("word_added"),
+                "language": LANGUAGE[line["language"]], "user": line["user"], "gender": gender_of(line["user"]).value,
+                "question": line["question"],
+                "earlier": [{"question": q, "reply": reply, "builder": None, "args": {}} for q, reply in line["earlier_turn"]],
+                **_sections(line["target"])}  # fmt: skip
+        if _gap_problems(made):  # a made-up shop name the mix's swap gave its source: use the stored, unswapped row
+            stored = [row for row in _stored_rows({line["source_spec"]}).get(line["source_spec"], [])
+                      if row["labels"].get("user") == line["user"] and row["labels"].get("kind") != "answer"]
+            again = None
+            for row in sorted(stored, key=lambda row: -_likeness(line["source_question"], row)):  # its own row of the spec
+                again = _from_stored(line, row)
+                if again is not None:
+                    break
+            if again is not None:
+                candidate = {**made, **again}
+                if not _gap_problems(candidate):
+                    made = candidate
+                    rebuilt.append(line["id"])
+        new.append(made)
     if left:
         print("left out (a rejected word, or the user is not a batch 1-4 user):", left)
-    return _replace("G gap word", new)
+    if rebuilt:
+        print("rebuilt from the stored source row:", rebuilt)
+    return _replace("G gap word", new, add)
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
-    for flag in ("--parked", "--her", "--p", "--gap"):
+    for flag in ("--parked", "--her", "--p", "--gap", "--gap-retry"):
         mode.add_argument(flag, type=Path)
     args = parser.parse_args(argv)
     if args.parked:
@@ -341,6 +431,8 @@ def main(argv=None) -> int:
         print(import_her(args.her), "her lines (h13a-2 waits in", PENDING_FILE, ")")
     elif args.p:
         print(json.dumps(import_p(args.p), ensure_ascii=False))
+    elif args.gap_retry:
+        print(import_gap(args.gap_retry, add=True), "gap words added (the retry after the matcher fix)")
     else:
         print(import_gap(args.gap), "gap words")
     return 0
