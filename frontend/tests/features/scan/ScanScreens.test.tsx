@@ -224,6 +224,32 @@ describe('review (screen 11)', () => {
     await waitFor(() => expect(router.getPathname()).toBe('/scan/filed'));
     expect(repository.saved).toMatchObject({ categoryId: 1, total: '38.40' });
   });
+
+  it('swaps the sheet for the scanned photo and back, keeping edits, the category and Save (D064)', async () => {
+    const { router, repository } = await openReview();
+    expect(screen.getByRole('tab', { name: 'Details' }).props.accessibilityState).toMatchObject({ selected: true });
+    await fireEvent.changeText(screen.getByLabelText('Store'), 'Spinneys Sassine');
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Photo' }));
+    expect(screen.queryByTestId('review-sheet')).toBeNull();
+    expect(screen.getByTestId('review-photo')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Groceries' })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Details' }));
+    expect(screen.getByLabelText('Store').props.value).toBe('Spinneys Sassine');
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Photo' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to November invoice' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/scan/filed'));
+    expect(repository.saved).toMatchObject({ shopName: 'Spinneys Sassine' });
+  });
+
+  it('has no Details / Photo switch for a receipt without a photo', async () => {
+    const repository = new FakeScanRepository();
+    repository.read = readSpinneys({ hasPhoto: false });
+    await openReview(repository);
+    expect(screen.queryByRole('tab', { name: 'Photo' })).toBeNull();
+  });
 });
 
 describe('filed (screen 12)', () => {

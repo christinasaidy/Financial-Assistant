@@ -1,4 +1,4 @@
-import type { BudgetLine, Category, ConfirmPayload, Receipt, ReceiptLine, ReceiptSummary } from '../domain';
+import type { BudgetLine, Category, ConfirmPayload, PhotoSource, Receipt, ReceiptLine, ReceiptSummary } from '../domain';
 
 /** A receipt as GET /receipts/search sends it, before its category is named. */
 export type SearchHit = ReceiptSummary & { itemCount: number; matchedLines: ReceiptLine[]; amount: string };
@@ -25,4 +25,6 @@ export interface ReceiptsRepository {
   search(query: string): Promise<SearchPage>;
   /** Saves the receipt's values (also corrects a confirmed receipt). */
   confirm(id: number, payload: ConfirmPayload): Promise<Receipt>;
+  /** Where the receipt's photo loads from (only for a receipt with `hasPhoto`). */
+  photo(id: number): Promise<PhotoSource>;
 }

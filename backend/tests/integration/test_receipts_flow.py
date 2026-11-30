@@ -309,6 +309,50 @@ def test_delete_removes_the_receipt_and_its_file(client, alice, tmp_path):
     assert upload(client, alice).status_code == 202  # the same file can be uploaded again
 
 
+def test_a_scanned_receipt_shows_its_photo_as_uploaded(client, alice):
+    response = upload(client, alice, content=b"png-bytes", content_type="image/png")
+    assert response.json()["has_photo"] is True
+    receipt_id = response.json()["id"]
+
+    photo = client.get(f"/receipts/{receipt_id}/photo", headers=alice)
+    assert photo.status_code == 200
+    assert photo.content == b"png-bytes"
+    assert photo.headers["content-type"] == "image/png"
+    assert photo.headers["cache-control"] == "private, max-age=86400"
+    assert client.get(f"/receipts/{receipt_id}", headers=alice).json()["has_photo"] is True
+    assert client.get("/receipts", headers=alice).json()[0]["has_photo"] is True
+
+
+def test_receipts_without_a_photo_say_so_and_have_none_to_show(client, alice):
+    manual = client.post("/receipts/manual", json=confirm_body(), headers=alice).json()
+    assert (manual["has_file"], manual["has_photo"]) == (False, False)
+    missing = client.get(f"/receipts/{manual['id']}/photo", headers=alice)
+    assert (missing.status_code, missing.json()["detail"]) == (404, "This receipt has no photo")
+
+    pdf = upload(client, alice, content=b"%PDF-1.4", content_type="application/pdf").json()
+    assert (pdf["has_file"], pdf["has_photo"]) == (True, False)  # kept and read, but not shown
+    assert client.get(f"/receipts/{pdf['id']}/photo", headers=alice).status_code == 404
+
+    assert client.get("/receipts/999999999/photo", headers=alice).json()["detail"] == "Receipt not found"
+
+
+def test_a_photo_whose_file_is_gone_is_a_404_not_a_crash(client, alice, tmp_path, caplog):
+    receipt_id = upload(client, alice).json()["id"]
+    for file in [p for p in tmp_path.rglob("*") if p.is_file()]:
+        file.unlink()
+
+    response = client.get(f"/receipts/{receipt_id}/photo", headers=alice)
+    assert (response.status_code, response.json()["detail"]) == (404, "This receipt has no photo")
+    assert "points at a photo that is not stored" in caplog.text
+
+
+def test_users_cannot_see_each_others_photos(client, alice, sign_in):
+    receipt_id = upload(client, alice).json()["id"]
+    bob, _ = sign_in()
+    assert client.get(f"/receipts/{receipt_id}/photo", headers=bob).status_code == 404
+    assert client.get(f"/receipts/{receipt_id}/photo").status_code == 401
+
+
 def test_receipt_and_category_endpoints_need_a_token(client):
     assert client.get("/receipts").status_code == 401
     assert client.get("/receipts/1").status_code == 401

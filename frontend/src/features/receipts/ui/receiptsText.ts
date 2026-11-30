@@ -54,6 +54,17 @@ export function listApprox(receipt: Pick<ListedReceipt, 'total' | 'currency' | '
   return receipt.currency === 'LBP' ? formatApproxUsd(receipt.total, receipt.lbpPerUsd) : null;
 }
 
+/** "≈ $13.97" under a pound total on the receipt's page (D064), at its saved rate; nothing for dollars. */
+export function receiptApprox(receipt: Pick<Receipt, 'total' | 'currency' | 'lbpPerUsd'>): string | null {
+  return receipt.currency === 'LBP' && receipt.total && receipt.lbpPerUsd ? formatApproxUsd(receipt.total, receipt.lbpPerUsd) : null;
+}
+
+/** The photo viewer's second line: "18 Nov 2026 · 18:42". */
+export function photoWhen(receipt: Receipt): string {
+  const day = receipt.receiptDate ? parseApiDate(receipt.receiptDate) : new Date(receipt.createdAt);
+  return `${day.getDate()} ${shortMonthName(day)} ${day.getFullYear()} · ${formatTime(receipt.createdAt)}`;
+}
+
 /** The receipt page's corner (screen 05): "18 Nov · 18:42", the printed date and the time it was added. */
 export function receiptWhen(receipt: Receipt): string {
   const day = receipt.receiptDate ? parseApiDate(receipt.receiptDate) : new Date(receipt.createdAt);

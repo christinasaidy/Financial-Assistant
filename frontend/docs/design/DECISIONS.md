@@ -986,6 +986,34 @@ considered, so the reasoning can be explained later.
   starts a new, empty account." followed by "This can't be undone.". The app never promises a deletion the backend
   will not do.
 
+## D064: A receipt's photo can be seen, and the total gets its own line
+
+- **Status:** Accepted, 2026-11-30. Christina wanted to see the actual receipt without replacing anything. She
+  compared mockups: on the receipt page a thumbnail beside the shop (A), a Photo row at the end of the sheet (B),
+  or a top-bar button (C); on Review a Details / Photo switch (D). She chose A. Before agreeing she asked how a
+  long shop name and a pound total fit ("Atyab Farooj" had wrapped, the total was huge). Of three ways shown with
+  four receipts (A1 the total on its own line, A2 the total drops only when it does not fit, A3 the total shrinks),
+  she chose A1. She left Review's entry to me: the switch, since checking the reader's lines is what Review is for.
+- **Decision:**
+  - **Receipt page, header (A1):** a 44×58 photo thumbnail (no radius, 1px `ruleSoft` border, the camera's
+    `cameraFrame` behind it, the photo cropped to fill) beside the shop name, which wraps to two lines at most.
+    The total has its own line under them, right-aligned like the Amount column, mono 500 34 (it only shrinks for
+    an amount too long for the line). This holds for every receipt, with or without a photo, dollars or pounds.
+  - **≈ dollars under a pound total** on the receipt page (mono 12 `inkSoft`), as DESIGN.md §5 asks for pound
+    amounts.
+  - **The Amount column is 86 wide** (was 70) on the receipt page and Review, so "1,800,000" fits on one line.
+  - **No photo, no thumbnail:** a receipt typed in by hand, or uploaded as a PDF, shows none; the name starts at
+    the left.
+  - **The photo, full screen:** the thumbnail opens it, dark like the camera (`cameraBg`, the photo on
+    `cameraFrame`): Close, the shop over "18 Nov 2026 · 18:42" (mono 11.5 `cameraHint`), the photo fitted whole,
+    "Pinch to zoom" under it (iPhone only; Android shows it fitted). If it cannot load: "The photo could not be
+    loaded." and Try again.
+  - **Review (D):** a Details / Photo switch under the top bar, drawn like the USD / LBP switch (Geist 13). Photo
+    swaps the sheet for the photo (508 tall, "Pinch to zoom" over its foot); edits are kept, the category chips and
+    Save stay. A receipt without a photo has no switch.
+- **Consequences:** The backend serves `GET /receipts/{id}/photo` to the receipt's owner only, and receipts carry
+  `has_photo`. Photos stay on the laptop's disk (`backend/uploads`); moving them to a cloud bucket is parked.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

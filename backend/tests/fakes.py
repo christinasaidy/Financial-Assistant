@@ -85,6 +85,8 @@ class InMemoryFileStorage:
         return path
 
     def read(self, path: str) -> bytes:
+        if not any(path in paths for paths in self.files.values()):
+            raise FileNotFoundError(path)
         return b""
 
     def delete(self, path: str) -> None:

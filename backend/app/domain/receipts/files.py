@@ -11,6 +11,7 @@ _EXTENSIONS = {
     "application/pdf": ".pdf",
 }
 _CONTENT_TYPES = {extension: content_type for content_type, extension in _EXTENSIONS.items()}
+_PHOTO_TYPES = ("image/jpeg", "image/png", "image/webp")
 
 
 def extension_for(content_type: str | None) -> str:
@@ -25,6 +26,11 @@ def content_type_for(path: str) -> str:
         if path.lower().endswith(extension):
             return content_type
     raise UnsupportedFileType
+
+
+def is_photo(path: str | None) -> bool:
+    """Whether a stored receipt file is an image the app can show. A PDF is kept and read, but not shown."""
+    return path is not None and any(path.lower().endswith(_EXTENSIONS[kind]) for kind in _PHOTO_TYPES)
 
 
 def validate_size(size: int) -> None:

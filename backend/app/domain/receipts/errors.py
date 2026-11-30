@@ -12,6 +12,12 @@ class ReceiptNotFound(DomainError):
     default_message = "Receipt not found"
 
 
+class PhotoNotFound(ReceiptNotFound):
+    """The receipt exists but has no photo to show: typed in by hand, uploaded as a PDF, or its file is gone."""
+
+    default_message = "This receipt has no photo"
+
+
 class DuplicateReceipt(DomainError):
     def __init__(self, existing_id: int) -> None:
         super().__init__("This receipt was already uploaded")

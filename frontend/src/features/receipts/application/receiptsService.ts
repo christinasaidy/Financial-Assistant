@@ -7,6 +7,7 @@ import {
   withCategory,
   withItemCategories,
   type ListedReceipt,
+  type PhotoSource,
   type Receipt,
   type ReceiptMonth,
   type ReceiptPage,
@@ -114,6 +115,11 @@ export class ReceiptsService {
     } catch (error) {
       throw asReceiptsError(error);
     }
+  }
+
+  /** Where a receipt's photo loads from (D064); only for a receipt with `hasPhoto`. */
+  photo(id: number): Promise<PhotoSource> {
+    return this.repository.photo(id);
   }
 
   /** Change category: the receipt and all its items move to it (D050). */

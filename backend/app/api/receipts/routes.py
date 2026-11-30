@@ -63,6 +63,22 @@ def get_receipt(
     return ReceiptOut.from_view(container.receipts.get(user_id, receipt_id))
 
 
+@router.get(
+    "/{receipt_id}/photo",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}, "image/png": {}, "image/webp": {}}}},
+)
+def get_photo(
+    receipt_id: int,
+    user_id: int = Depends(get_current_user_id),
+    container: Container = Depends(get_container),
+) -> Response:
+    """The photo the receipt was read from. 404 when the receipt has none (`has_photo` is false)."""
+    photo = container.receipts.photo(user_id, receipt_id)
+    # A receipt's photo never changes, so the phone may keep it; `private` keeps shared caches from storing it.
+    return Response(photo.content, media_type=photo.content_type, headers={"Cache-Control": "private, max-age=86400"})
+
+
 @router.post("/{receipt_id}/confirm", response_model=ReceiptOut)
 def confirm(
     receipt_id: int,

@@ -24,7 +24,7 @@ export function readSpinneys(extra: Partial<Receipt> = {}): Receipt {
       line('LEMONS 1KG', '1.60', { normalizedName: 'lemons' }),
       line('MINT BUNCH', '0.90', { normalizedName: 'mint' }),
     ],
-    { status: 'needs_review', flags: ['line_without_name'], ...extra },
+    { status: 'needs_review', flags: ['line_without_name'], hasPhoto: true, ...extra },
   );
 }
 
@@ -84,6 +84,10 @@ export class FakeScanRepository implements ScanRepository {
   async monthTotal(month: string) {
     this.record(`total ${month}`);
     return { total: this.monthTotalUsd, lbpPerUsd: '89500.00' };
+  }
+
+  async photo(id: number) {
+    return { uri: `http://192.0.2.23:8000/receipts/${id}/photo`, headers: { Authorization: 'Bearer jwt' } };
   }
 
   private record(call: string) {

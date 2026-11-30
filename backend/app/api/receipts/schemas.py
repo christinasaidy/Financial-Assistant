@@ -6,6 +6,7 @@ from decimal import Decimal
 from pydantic import BaseModel
 
 from app.application.receipts.dtos import ConfirmReceiptRequest, ReceiptSearch, ReceiptView
+from app.domain.receipts.files import is_photo
 from app.domain.receipts.receipt import Receipt, ReceiptLine
 
 
@@ -72,6 +73,7 @@ class ReceiptSummaryOut(BaseModel):
     primary_category_id: int | None
     lbp_per_usd: Decimal | None
     has_file: bool
+    has_photo: bool  # a photo the app can show at GET /receipts/{id}/photo (not a PDF, not typed in by hand)
     created_at: datetime
 
     @classmethod
@@ -106,6 +108,7 @@ def _summary_fields(receipt: Receipt) -> dict[str, object]:
         "primary_category_id": receipt.primary_category_id,
         "lbp_per_usd": receipt.lbp_per_usd,
         "has_file": receipt.file_path is not None,
+        "has_photo": is_photo(receipt.file_path),
         "created_at": receipt.created_at,
     }
 

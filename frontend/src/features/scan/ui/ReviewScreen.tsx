@@ -1,12 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { itemName, quantityLabel } from '@/features/receipts/domain';
 import { formatApproxUsd, formatCell } from '@/shared/format/money';
 import { colors, fonts, radius, touchTarget } from '@/shared/theme';
-import { AppText, Button, Chip, DashedLine, DoubleRule, LineIcon, PaperSheet, TextLink } from '@/shared/ui';
+import { AppText, Button, Chip, DashedLine, DoubleRule, LineIcon, PaperSheet, TextLink, ZoomablePhoto, canPinchToZoom } from '@/shared/ui';
 
 import type { ScanService } from '../application/scanService';
 import {
@@ -41,7 +41,8 @@ type Amounts = Pick<Draft, 'currency' | 'total' | 'lines'>;
  * Review (design/screens/11-scan-review.png): "Check the details", Back and Retake; the creased sheet with the
  * store, the date and USD / LBP to edit, the items (four, then "+ N more"), the total and whether the items add
  * up; CHECK THIS where the backend flagged something (D051); the category chips; "Save to November invoice".
- * Tapping an item opens it to correct its name or amount, or remove it (D055).
+ * Tapping an item opens it to correct its name or amount, or remove it (D055). Details / Photo swaps the sheet for
+ * the scanned photo, to check the reader's lines against it (D064).
  */
 export function ReviewScreen({ service, today = () => new Date() }: Props) {
   const scan = useScanService(service);
@@ -57,6 +58,10 @@ export function ReviewScreen({ service, today = () => new Date() }: Props) {
   const [editing, setEditing] = useState<number | null>(null);
   const [amounts, setAmounts] = useState<Amounts | null>(null);
   const [busy, setBusy] = useState(false);
+  // Details / Photo (D064): the photo stands in for the sheet; the category and Save stay.
+  const [showing, setShowing] = useState<'details' | 'photo'>('details');
+  const hasPhoto = loaded?.receipt.hasPhoto === true;
+  const loadPhoto = useCallback(() => scan.photo(id), [scan, id]);
 
   useEffect(() => {
     let active = true;
@@ -148,30 +153,42 @@ export function ReviewScreen({ service, today = () => new Date() }: Props) {
 
       {loaded && draft ? (
         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 30 }]} keyboardShouldPersistTaps="handled">
-          <ReceiptSheet
-            draft={draft}
-            checks={checksFor({ ...loaded.receipt, lines: draft.lines })}
-            problems={problems}
-            invoiceNumber={loaded.invoiceNumber}
-            lbpPerUsd={loaded.lbpPerUsd}
-            readCurrency={loaded.receipt.currency}
-            onCurrency={(currency) => {
-              if (draft.currency === currency) return;
-              // Back to the currency last read or typed in: those amounts exactly, not a converted round trip.
-              if (amounts && currency === amounts.currency) change({ ...amounts });
-              else change(convertDraft(draft, currency, Number.parseFloat(loaded.lbpPerUsd) || 0));
-            }}
-            allItems={allItems}
-            onAllItems={() => setAllItems(true)}
-            editing={editing}
-            onEditing={setEditing}
-            onLine={(index, patch) => change({ lines: editLine(draft, index, patch).lines })}
-            onRemove={(index) => {
-              setEditing(null);
-              change({ lines: removeLine(draft, index).lines });
-            }}
-            onChange={change}
-          />
+          {hasPhoto ? <ShowingSwitch value={showing} onChange={setShowing} /> : null}
+          {hasPhoto && showing === 'photo' ? (
+            <View style={styles.photoPlace}>
+              <ZoomablePhoto load={loadPhoto} label="Photo of the receipt you scanned" style={styles.photo} testID="review-photo" />
+              {canPinchToZoom ? (
+                <AppText font="mono" size={11.5} color="cameraHint" style={styles.photoHint}>
+                  Pinch to zoom
+                </AppText>
+              ) : null}
+            </View>
+          ) : (
+            <ReceiptSheet
+              draft={draft}
+              checks={checksFor({ ...loaded.receipt, lines: draft.lines })}
+              problems={problems}
+              invoiceNumber={loaded.invoiceNumber}
+              lbpPerUsd={loaded.lbpPerUsd}
+              readCurrency={loaded.receipt.currency}
+              onCurrency={(currency) => {
+                if (draft.currency === currency) return;
+                // Back to the currency last read or typed in: those amounts exactly, not a converted round trip.
+                if (amounts && currency === amounts.currency) change({ ...amounts });
+                else change(convertDraft(draft, currency, Number.parseFloat(loaded.lbpPerUsd) || 0));
+              }}
+              allItems={allItems}
+              onAllItems={() => setAllItems(true)}
+              editing={editing}
+              onEditing={setEditing}
+              onLine={(index, patch) => change({ lines: editLine(draft, index, patch).lines })}
+              onRemove={(index) => {
+                setEditing(null);
+                change({ lines: removeLine(draft, index).lines });
+              }}
+              onChange={change}
+            />
+          )}
 
           <View style={styles.category}>
             <View style={styles.between}>
@@ -203,6 +220,36 @@ export function ReviewScreen({ service, today = () => new Date() }: Props) {
         </ScrollView>
       ) : null}
     </KeyboardAvoidingView>
+  );
+}
+
+/** Details / Photo above the sheet (D064), drawn like the USD / LBP switch. */
+function ShowingSwitch({ value, onChange }: { value: 'details' | 'photo'; onChange: (value: 'details' | 'photo') => void }) {
+  const choices = [
+    { value: 'details', label: 'Details' },
+    { value: 'photo', label: 'Photo' },
+  ] as const;
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel="What to show" style={[styles.smallTrack, styles.showing]}>
+      {choices.map((choice) => {
+        const chosen = choice.value === value;
+        return (
+          <Pressable
+            key={choice.value}
+            accessibilityRole="tab"
+            accessibilityLabel={choice.label}
+            accessibilityState={{ selected: chosen }}
+            onPress={() => onChange(choice.value)}
+            style={[styles.smallSegment, styles.showingSegment, chosen ? styles.smallChosen : null]}
+            testID={`showing-${choice.value}`}
+          >
+            <AppText weight={chosen ? 600 : 500} size={13} color={chosen ? 'ink' : 'inkSoft'}>
+              {choice.label}
+            </AppText>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -501,7 +548,12 @@ const styles = StyleSheet.create({
   itemCell: { flex: 1, minWidth: 0, justifyContent: 'center', paddingVertical: 3, paddingRight: 8 },
   numberCell: { justifyContent: 'center', alignItems: 'flex-end', borderLeftWidth: 1, borderLeftColor: colors.ruleSoft, paddingRight: 2 },
   qty: { width: 58 },
-  amount: { width: 70 },
+  amount: { width: 86 }, // fits a pound amount such as "1,800,000" on one line (D064)
+  showing: { marginTop: 6, marginHorizontal: 14 },
+  showingSegment: { minHeight: 34 },
+  photoPlace: { marginTop: 10, marginHorizontal: 14 },
+  photo: { height: 508 },
+  photoHint: { position: 'absolute', bottom: 12, left: 0, right: 0, textAlign: 'center' },
   lineEditor: { gap: 4, paddingTop: 10, paddingBottom: 4 },
   amountField: { width: 110 },
   remove: { minHeight: touchTarget, justifyContent: 'center', alignSelf: 'flex-start' },

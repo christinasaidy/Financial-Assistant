@@ -116,8 +116,16 @@ function sendForm(
   });
 }
 
+/** An address the phone loads by itself, such as an <Image>'s source, with the headers it must send. */
+export type LoadSource = { uri: string; headers: Record<string, string> };
+
 export type HttpClient = {
   request<T>(path: string, options?: RequestOptions): Promise<T>;
+  /**
+   * Where a signed-in GET of `path` goes, with the session's token, for something the phone loads itself (a photo).
+   * Waits for the token like a request does: it is refreshed first when it is about to expire.
+   */
+  source(path: string): Promise<LoadSource>;
 };
 
 /**
@@ -221,6 +229,12 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
 
       if (!response.ok) throw new ApiError(response.status, detailFrom(parsed, response.status), parsed);
       return parsed as T;
+    },
+
+    async source(path: string): Promise<LoadSource> {
+      const baseUrl = typeof config.baseUrl === 'function' ? config.baseUrl() : config.baseUrl;
+      const token = await config.getToken();
+      return { uri: buildUrl(baseUrl, path, undefined), headers: token ? { Authorization: `Bearer ${token}` } : {} };
     },
   };
 }

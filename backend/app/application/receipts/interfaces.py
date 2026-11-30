@@ -114,7 +114,8 @@ class FileStorage(Protocol):
     def save(self, user_id: int, content: bytes, extension: str) -> str:
         """Store the file and return the path to keep in the database."""
 
-    def read(self, path: str) -> bytes: ...
+    def read(self, path: str) -> bytes:
+        """The file's bytes. Raises FileNotFoundError when nothing is stored at this path."""
 
     def delete(self, path: str) -> None: ...
 
