@@ -379,13 +379,14 @@ describe('merchant logos (D078)', () => {
     expect(screen.queryByTestId('receipt-logo', { includeHiddenElements: true })).toBeNull();
   });
 
-  it('keeps every shop name lined up on the Receipts tab: a logo, or an empty space', async () => {
+  it('shows a matched shop’s logo on the Receipts tab, and nothing in its place for the others', async () => {
     const repository = new FakeReceiptsRepository();
     const spinneys = repository.byId.get(31);
     if (spinneys) spinneys.merchant = 'Spinneys Lebanon';
     await renderReceipts(repository);
     await waitFor(() => expect(screen.getByTestId('receipt-31')).toBeTruthy());
     expect(screen.getByTestId('receipt-31-logo', { includeHiddenElements: true })).toBeTruthy();
-    expect(screen.getByTestId('receipt-30-slot')).toBeTruthy();
+    expect(screen.queryByTestId('receipt-30-logo', { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByTestId('receipt-30-tile', { includeHiddenElements: true })).toBeNull();
   });
 });

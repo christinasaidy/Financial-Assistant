@@ -30,8 +30,6 @@ export type ReceiptRowProps = {
   tileInk?: ColorName;
   /** The catalogue merchant (D078): its logo on a paper tile, in the tile's place; the initial tile if it cannot load. */
   logo?: string | null;
-  /** The Receipts tab (D078): keep the tile's space empty when there is no logo, so every shop name lines up. */
-  tileSlot?: boolean;
   /** What VoiceOver says a tap does; "Opens the receipt" unless given. */
   hint?: string;
   onPress?: () => void;
@@ -56,25 +54,22 @@ export function ReceiptRow({
   subInk = 'ink',
   tileInk,
   logo = null,
-  tileSlot = false,
   hint = 'Opens the receipt',
   onPress,
   testID,
 }: ReceiptRowProps) {
   const soft = on === 'paper' ? 'inkSoft' : 'inkMuted';
   const subline = [subLead, sub].filter(Boolean).join(' · ') || null;
-  // The shop's initial in its ink (Home, D070), or an empty space that keeps names aligned (Receipts tab, D078).
+  // The shop's initial in its ink (Home, D070); elsewhere a shop without a logo has no tile and no space (D078).
   const initialTile = tileInk ? (
     <View style={[styles.tile, { backgroundColor: inkTint(tileInk) }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={testID ? `${testID}-tile` : undefined}>
       <AppText weight={600} size={14} color={tileInk}>
         {initial(name)}
       </AppText>
     </View>
-  ) : tileSlot ? (
-    <View style={styles.slot} testID={testID ? `${testID}-slot` : undefined} />
   ) : null;
   const row = (
-    <View style={[styles.row, tileInk || logo || tileSlot ? styles.withTile : null, on === 'paper' ? styles.paperRow : null, matches.length > 0 ? styles.withMatches : null]}>
+    <View style={[styles.row, tileInk || logo ? styles.withTile : null, on === 'paper' ? styles.paperRow : null, matches.length > 0 ? styles.withMatches : null]}>
       <View style={styles.date}>
         <AppText font="mono" weight={500} size={18} style={styles.day}>
           {day}
@@ -158,7 +153,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58 },
   withTile: { gap: 12 },
   tile: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  slot: { width: 32, height: 32 },
   withMatches: { paddingVertical: 10 },
   paperRow: { minHeight: 60 },
   date: { width: 36, alignItems: 'center', gap: 3 },

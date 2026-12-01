@@ -60,9 +60,9 @@ describe('a receipt row with a logo', () => {
     expect(screen.getByTestId('row-tile', { includeHiddenElements: true })).toBeTruthy();
   });
 
-  it('keeps an empty space on the Receipts tab when there is no logo, so names line up', async () => {
-    await render(<ReceiptRow {...row} on="paper" logo={null} tileSlot />);
-    expect(screen.getByTestId('row-slot')).toBeTruthy();
+  it('leaves no space on the Receipts tab when there is no logo', async () => {
+    await render(<ReceiptRow {...row} on="paper" logo={null} />);
+    expect(screen.queryByTestId('row-logo', { includeHiddenElements: true })).toBeNull();
     expect(screen.queryByTestId('row-tile', { includeHiddenElements: true })).toBeNull();
   });
 });

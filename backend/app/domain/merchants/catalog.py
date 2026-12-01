@@ -1,6 +1,7 @@
 """The merchants whose logos the app shows (D078), from Christina's merchant catalogue (Fatourati-Merchant-Catalog.pdf,
-2026-12-01). She checked that logo.dev finds each one by this exact name, so the name is what the app looks the logo
-up with (img.logo.dev/name/...). A shop that is not in the catalogue keeps its initial tile.
+2026-12-01), and the ones she added since (Carrefour). She checked that logo.dev finds each one by this exact name, so
+the name is what the app looks the logo up with (img.logo.dev/name/...). A shop that is not in the catalogue keeps its
+initial tile.
 """
 
 MERCHANTS: tuple[str, ...] = (
@@ -32,8 +33,8 @@ MERCHANTS: tuple[str, ...] = (
     "Under Armour", "Reebok", "ASICS", "The North Face", "Timberland", "Crocs", "Birkenstock", "ALDO",
     "Steve Madden", "Parfois", "Sunglass Hut",
     # Lebanese retail, grocery and electronics
-    "Spinneys Lebanon", "Le Charcutier", "Fahed Supermarket", "Bou Khalil", "Happy", "Metro Superstore", "Tawfeer",
-    "ABC Lebanon", "Maliks", "Khoury Home", "M2 Multimedia Megastore", "Feel22", "iSTYLE", "Sports 4 Ever",
+    "Spinneys Lebanon", "Carrefour", "Le Charcutier", "Fahed Supermarket", "Bou Khalil", "Happy", "Metro Superstore",
+    "Tawfeer", "ABC Lebanon", "Maliks", "Khoury Home", "M2 Multimedia Megastore", "Feel22", "iSTYLE", "Sports 4 Ever",
     "Khan Al Saboun",
     # Subscriptions & everyday spending: TV, movies and sports
     "beIN SPORTS", "beIN CONNECT", "TOD", "Netflix", "Shahid", "OSN+", "Disney+", "Amazon Prime Video", "Apple TV+",

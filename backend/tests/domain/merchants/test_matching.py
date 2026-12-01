@@ -7,7 +7,7 @@ from app.domain.merchants.matching import EVERYDAY_WORDS, merchant_for
 
 
 def test_the_catalogue_has_each_merchant_once():
-    assert len(MERCHANTS) == len(set(MERCHANTS)) == 246
+    assert len(MERCHANTS) == len(set(MERCHANTS)) == 247
 
 
 @pytest.mark.parametrize(
@@ -27,6 +27,10 @@ def test_the_catalogue_has_each_merchant_once():
         ("ALFA", "Alfa Lebanon"),
         ("Happy", "Happy"),  # an everyday word, but the whole name
         ("Subway Hamra", "Subway"),
+        ("Claude Max", "Claude"),  # her case: a plan after the name
+        ("Carrefour City Center", "Carrefour"),
+        ("Mango ABC", "Mango"),
+        ("Zoom Pro", "Zoom"),
     ],
 )
 def test_a_shop_finds_its_merchant(shop, merchant):
@@ -35,7 +39,7 @@ def test_a_shop_finds_its_merchant(shop, merchant):
 
 @pytest.mark.parametrize(
     "shop",
-    ["Happy Burger", "Mango Juice Bar", "Cafe Babel Tower", "Abou Rami", "Generator (ishtirak)", "Charcutier Aoun", "", None],
+    ["Happy Burger", "Mounir Grill House", "Cafe Babel Tower", "Abou Rami", "Generator (ishtirak)", "Charcutier Aoun", "", None],
 )
 def test_a_shop_not_in_the_catalogue_keeps_its_initials(shop):
     assert merchant_for(shop) is None

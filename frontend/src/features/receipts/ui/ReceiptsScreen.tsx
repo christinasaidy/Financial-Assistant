@@ -247,7 +247,6 @@ function MonthRoll({ data, filter, onFilter, today, onOpen, subscriptions, onOpe
                   hint="Opens the subscription"
                   onPress={() => onOpenSubscription(item.id)}
                   logo={item.merchant}
-                  tileSlot
                   testID={`receipts-subscription-${item.id}`}
                 />
               );
@@ -284,7 +283,6 @@ function MonthRoll({ data, filter, onFilter, today, onOpen, subscriptions, onOpe
                     approx={listApprox(receipt)}
                     onPress={() => onOpen(receipt.id)}
                     logo={receipt.merchant}
-                    tileSlot
                     testID={`receipt-${receipt.id}`}
                   />
                 );
@@ -371,7 +369,6 @@ function SearchResults({ service, query, onSuggest, onOpen }: SearchProps) {
                       matches={matchLines(receipt)}
                       onPress={() => onOpen(receipt.id)}
                       logo={receipt.merchant}
-                      tileSlot
                       testID={`found-${receipt.id}`}
                     />
                   );

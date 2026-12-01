@@ -1326,11 +1326,11 @@ considered, so the reasoning can be explained later.
 
 - **Status:** Accepted, 2026-12-01.
   - **The request:** Christina asked for merchants' logos instead of initials, from logo.dev, for a catalogue of 246
-    merchants she made (Fatourati-Merchant-Catalog.pdf). She checked that logo.dev finds each one by its name, and
+    merchants she made (Fatourati-Merchant-Catalog.pdf); she added Carrefour after. She checked that logo.dev finds each one by its name, and
     her free plan has 500,000 requests.
   - **Options for the tile:** a paper tile, the logo filling the tile, or round. She chose the paper tile.
   - **Options for unmatched rows on the Receipts tab:** keep an empty space, no space, or initials. She chose the
-    empty space.
+    empty space, then, after trying it on the phone, no space (2026-12-01).
   - **Options for a receipt's page:** beside the shop name, or small on the top line. She chose beside the name.
 - **Decision:**
   - **The catalogue** is in the backend (`app/domain/merchants`), with the names exactly as she checked them.
@@ -1338,7 +1338,9 @@ considered, so the reasoning can be explained later.
     "&" as "and", "+" as "plus". The rules:
     - a name of two words or more matches anywhere in the shop name;
     - a one-word name matches only as the first word;
-    - a one-word name that is an everyday word (Happy, Mango, Gap...) matches only the whole shop name;
+    - a one-word name that is an ordinary word or a person's name (Happy, Enab, Babel, Mounir, Loris, Reserved)
+      matches only the whole shop name; brand words (Claude, Zoom, Mango...) match as the first word, so "Claude
+      Max" finds Claude;
     - "Lebanon" at the end may be left out;
     - the longest match wins.
   - Each receipt and subscription carries its `merchant` (or null).
@@ -1351,7 +1353,7 @@ considered, so the reasoning can be explained later.
     - On Home (Recent receipts, Coming up), the logo takes the initial tile's place, and the initial tile comes back
       if it cannot load.
     - On the Receipts tab (the roll, search results, the Subscriptions list), a matched shop shows its logo, and the
-      others keep an empty space so names line up.
+      others stay as they were, with no space kept for one.
     - On a receipt's page and a subscription's page, the logo sits beside the name, and there is nothing for an
       unmatched shop.
 - **Consequences:**

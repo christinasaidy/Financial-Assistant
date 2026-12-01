@@ -6,8 +6,8 @@ as "and" and "+" as "plus" ("Pull&Bear" is "Pull and Bear", "Disney+" is "Disney
 - A catalogue name of two words or more matches when its words appear together anywhere in the shop's name.
 - A one-word name ("Spinneys", "Zara") matches only as the shop's first word, so "Cafe Babel Tower" does not borrow a
   logo by chance; "Spinneys Achrafieh" and "Zara ABC" still match.
-- A one-word name that is also an everyday word (Happy, Mango, Gap...: EVERYDAY_WORDS) matches only the whole shop
-  name, so "Happy Burger" and "Mango Juice Bar" keep their initials.
+- A one-word name that is also an ordinary word or a person's name (Happy, Enab, Mounir...: EVERYDAY_WORDS) matches
+  only the whole shop name, so "Happy Burger" keeps its initials while "Claude Max" finds Claude.
 - A catalogue name ending in "Lebanon" also matches without it ("Spinneys Lebanon" for "Spinneys Achrafieh").
 - The longest match wins ("Em Sherif Café" over "Em Sherif"), and an exact match beats both.
 None when nothing matches: the shop keeps its initial tile.
@@ -24,10 +24,9 @@ _NOT_WORD = re.compile(r"[^0-9a-z]+")
 _DROPPED = re.compile(r"[’'`.]")  # McDonald's -> mcdonalds, Booking.com -> bookingcom
 _COUNTRY = ("lebanon",)
 # One-word catalogue names that are also everyday words: they match only the whole shop name.
-EVERYDAY_WORDS = frozenset(
-    {"happy", "babel", "enab", "loris", "mounir", "gap", "guess", "mango", "diesel", "reserved", "steam", "zoom", "claude",
-     "notion"}
-)  # fmt: skip
+# Kept short (Christina, 2026-12-01: "Claude Max" must find Claude): only ordinary words and people's names, which
+# often start other shops' names.
+EVERYDAY_WORDS = frozenset({"happy", "enab", "babel", "mounir", "loris", "reserved"})
 
 
 def words(name: str) -> tuple[str, ...]:
