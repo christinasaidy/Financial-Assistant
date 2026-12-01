@@ -1367,6 +1367,43 @@ considered, so the reasoning can be explained later.
   - The free plan's credit link to logo.dev is needed only for a commercial project, on its website or store
     listing.
 
+## D079: The monthly summary email, sent from the assistant
+
+- **Status:** Accepted, 2026-12-01.
+  - **The request:** Christina asked for a Standard assistant tool that emails a summary of a month ("email me a
+    summary of my spending for this month"), sent with Resend.
+  - **Options for the email (a canvas of three):**
+    - E1, the invoice: Home's paper, header and budget table.
+    - E2, a till slip: one narrow monospace receipt.
+    - E3, a letter: a few sentences, then a short table.
+    - She chose E1.
+  - **Options for sending:**
+    - C1: send right away and say so.
+    - C2: ask first with the Yes / No chips (D077).
+    - She chose C1. It only ever goes to her own address, so there is nothing to undo.
+- **Decision:**
+  - **The email (E1):**
+    - The ف tile and "Fatourati" on the grey.
+    - A paper sheet with SUMMARY and the month.
+    - "Billed to <first name>", the month's total in dollars, and the change from the month before.
+    - Home's fine print (dollars + pounds · rate) and the number of receipts.
+    - Then four parts, each shown only when it has something: Budgets (each with its ink, budget, spent, left or
+      over, and the bar: ink, then red past the limit, as D071), Everything else (categories without a budget), Where
+      you spent most (the top four shops), and Coming up (the next two subscription payments).
+    - A line saying she asked for it, and that Fatourati emails only when asked.
+  - **Built for email apps:**
+    - Tables with inline styles in the phone's own fonts, since web fonts are not loaded.
+    - The ف is a letter in a cobalt cell, not an image, so there is nothing to block.
+    - A plain-text copy goes with it.
+  - **Where it goes:**
+    - Only to the address the user signed in with; the tool has no address field.
+    - At most 5 a day per user.
+    - A month with no confirmed receipts is not sent, and neither is a month that has not started.
+- **Consequences:**
+  - Without a domain verified on Resend, the sender is Resend's test address, and Resend delivers only to the
+    Resend account owner's address. Other users need a verified domain first.
+  - The email's figures come from the same services as Home, the Budgets screen and the Subscriptions page.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

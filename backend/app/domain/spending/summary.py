@@ -127,3 +127,37 @@ def category_purchases(receipts: Sequence[Receipt], category_id: int) -> list[Ca
         elif receipt.primary_category_id == category_id:
             found.append(CategoryPurchase(receipt, receipt.total, 0))
     return sorted(found, key=lambda item: (item.receipt.receipt_date or date.min, item.receipt.id), reverse=True)
+
+
+@dataclass(frozen=True)
+class ShopSpending:
+    """One shop's part of a month (the summary email's "Where you spent most")."""
+
+    name: str  # as printed on its most recent receipt
+    receipts: int
+    amount: Decimal  # every receipt converted into one currency, each at its own saved rate, rounded to cents
+
+
+def top_shops(
+    receipts: Sequence[Receipt], currency: Currency, fallback_lbp_per_usd: Decimal, limit: int
+) -> list[ShopSpending]:
+    """The shops with the most spending, largest first. Receipts with no shop name or no total are left out; the
+    same shop written with other capitals or spaces is one shop."""
+    totals: dict[str, Decimal] = defaultdict(Decimal)
+    counts: dict[str, int] = defaultdict(int)
+    names: dict[str, tuple[date, int, str]] = {}
+    for receipt in receipts:
+        name = " ".join((receipt.vendor_name or "").split())
+        if not name or receipt.total is None or receipt.currency is None:
+            continue
+        key = name.casefold()
+        converted = convert_receipt(receipt, currency, fallback_lbp_per_usd)
+        totals[key] += converted.total or Decimal(0)
+        counts[key] += 1
+        seen = (receipt.receipt_date or date.min, receipt.id, name)
+        if key not in names or seen[:2] > names[key][:2]:
+            names[key] = seen
+    shops = [ShopSpending(names[key][2], counts[key], total.quantize(CENT, ROUND_HALF_UP))
+             for key, total in totals.items()]  # fmt: skip
+    shops.sort(key=lambda shop: (-shop.amount, shop.name.casefold()))
+    return shops[:limit]

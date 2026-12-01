@@ -33,7 +33,10 @@ refused), it reuses the services the screens use, and its output is bounded. The
   (one of the user's) and saves nothing; the answer must show the shop and the amount. confirm_receipt saves it as
   the hand form does (D069), with a one-time key so confirming twice saves once (D072); one that repeats is saved
   as a receipt and its subscription together (SubscriptionService.create_paid).
-These are the only writes: memories, budgets, new categories and receipts added by hand, nothing else.
+- email_summary (2026-12-01, look E1): email the user a summary of one month, right away (C1: it goes only to the
+  address they signed in with, so nothing needs confirming), through EmailService, at most a few a day.
+These are the only writes: memories, budgets, new categories and receipts added by hand, nothing else; the only
+thing sent anywhere is that summary email, to the user themself.
 
 Results are JSON text for the model. Amounts stay exact (Decimal written as text), never rounded here.
 """
@@ -64,6 +67,7 @@ from app.application.assistant.memory_service import MemoryService, MemorySource
 from app.application.budgets.budget_service import BudgetService
 from app.application.budgets.dtos import SetBudgetRequest
 from app.application.categories.category_service import CategoryService
+from app.application.email.email_service import EmailService
 from app.application.receipts.dtos import ConfirmReceiptRequest
 from app.application.receipts.receipt_service import ReceiptService
 from app.application.shared.unit_of_work import UnitOfWorkFactory
@@ -91,6 +95,7 @@ from app.domain.assistant.prompt import UserNames
 from app.domain.budgets.budget import validate_limit
 from app.domain.budgets.errors import InvalidBudget
 from app.domain.categories.errors import CategoryAlreadyExists, InvalidCategory
+from app.domain.email.errors import EmailError
 from app.domain.receipts.errors import InvalidReceipt, ReceiptNotFound
 from app.domain.receipts.receipt import ReceiptLine
 from app.domain.shared.currency import Currency
@@ -100,7 +105,7 @@ from app.domain.subscriptions.subscription import Repeats, SubscriptionValues
 
 logger = logging.getLogger(__name__)
 
-TOOLS_VERSION = "standard-tools-2026-12-01.3"  # saved with every Standard answer, like the prompt's version
+TOOLS_VERSION = "standard-tools-2026-12-01.4"  # saved with every Standard answer, like the prompt's version
 _AMOUNT = re.compile(r"\d{1,13}(\.\d{1,2})?")  # a budget amount as the model writes it: digits, no separators
 MAX_RESULT_ROWS = 50  # rows of a query result shown to the model (the runner itself keeps at most 200)
 MAX_RESULT_CHARACTERS = 12_000
@@ -141,6 +146,7 @@ class ToolOutcome:
     category_written: bool = False  # a confirmed new category was created
     receipt_proposal: ReceiptProposal | None = None  # a receipt this answer asks the user to confirm (D076)
     receipt_written: bool = False  # a confirmed receipt was saved
+    email_sent: bool = False  # a summary email was sent
 
 
 def _schema(properties: dict, required: Sequence[str]) -> dict:
@@ -292,6 +298,13 @@ SPECS = (
         ),
     ),
     ToolSpec(
+        "email_summary",
+        "Email the user a summary of one month's spending (total, budgets, categories, top shops, subscriptions "
+        "coming up), right away, to the address they signed in with: the only address it can go to. year/month is "
+        "this month or an earlier one. Returns whether it was sent, with the month's total and receipt count.",
+        _schema({"year": _YEAR, "month": _MONTH}, ["year", "month"]),
+    ),
+    ToolSpec(
         "save_memory",
         "Save something the user explicitly asked you to remember. kind preference: how to answer them (text is the "
         'preference as a short sentence; alias, target_kind and target_name are ""). kind alias: their own name for '
@@ -347,6 +360,7 @@ class StandardTools:
         memories: MemoryService | None = None,
         subscriptions: SubscriptionService | None = None,
         categories: CategoryService | None = None,
+        emails: EmailService | None = None,
     ) -> None:
         self._uow = uow
         self._guard = guard
@@ -359,6 +373,7 @@ class StandardTools:
         self._memories = memories
         self._subscriptions = subscriptions
         self._categories = categories
+        self._emails = emails
         self._handlers = {
             "query_receipts": self._query_receipts,
             "find_names": self._find_names,
@@ -372,6 +387,7 @@ class StandardTools:
             "confirm_category": self._confirm_category,
             "propose_receipt": self._propose_receipt,
             "confirm_receipt": self._confirm_receipt,
+            "email_summary": self._email_summary,
             "save_memory": self._save_memory,
             "update_memory": self._update_memory,
             "forget_memory": self._forget_memory,
@@ -397,7 +413,7 @@ class StandardTools:
             except (UnsafeQuery, QueryRejected, QueryFailed) as exc:
                 outcome = _error(str(exc), sources_listed=False)
             except (InvalidMemory, MemoryNotFound, TooManyMemories, InvalidBudget, InvalidCategory,
-                    CategoryAlreadyExists, InvalidReceipt, InvalidSubscription) as exc:
+                    CategoryAlreadyExists, InvalidReceipt, InvalidSubscription, EmailError) as exc:
                 outcome = _error(str(exc), sources_listed=None)
             except Exception as exc:  # a bug or the database down: the model is told, the turn goes on
                 logger.exception("Standard tool %s failed", call.name)
@@ -796,6 +812,25 @@ class StandardTools:
         if len(what) > MAX_SHOP_LENGTH:
             return _error(f"what must be at most {MAX_SHOP_LENGTH} characters", sources_listed=None)
         return ReceiptProposal(shop, paid_on, currency, amount, categories[name], name, what, args["repeats"])
+
+    def _email_summary(self, user_id: int, args: dict, context: ToolContext) -> ToolOutcome:
+        if self._emails is None:
+            return _error("Email is not set up on this server, so nothing can be emailed", sources_listed=None)
+        problem = _check_month(args["year"], args["month"])
+        if problem:
+            return _error(problem, sources_listed=None)
+        sent = self._emails.send_month_summary(user_id, args["year"], args["month"], context.today)
+        payload = {
+            "sent": True,
+            "month": sent.month.strftime("%Y-%m"),
+            "total_in_usd": _json_value(sent.total_usd),
+            "receipt_count": sent.receipt_count,
+            "sent_to": "the email address the user signed in with",
+            "note": "Tell the user it is sent to the address they signed in with, with the month and its total. "
+            "Never write out the address.",
+        }  # fmt: skip
+        return ToolOutcome(_json(payload), False, (payload,), (), None, {"email": "sent", "month": payload["month"]},
+                           email_sent=True)  # fmt: skip
 
     def _propose_receipt(self, user_id: int, args: dict, context: ToolContext) -> ToolOutcome:
         proposal = self._receipt_proposal(user_id, args, context)

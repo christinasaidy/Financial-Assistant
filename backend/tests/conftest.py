@@ -17,3 +17,10 @@ def _no_microsoft_graph_calls(monkeypatch):
     """No test deletes anyone in the real Entra tenant (or may be billed for it): sign-in deletion is off whatever
     backend/.env says. Tests pass a FakeSignInAccounts to AuthService instead."""
     monkeypatch.setenv("ENTRA_DELETION_CLIENT_SECRET", "")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_emails(monkeypatch):
+    """No test sends a real email through Resend: summary emails are off whatever backend/.env says. Tests that
+    email pass a FakeEmailSender to build_container instead."""
+    monkeypatch.setenv("RESEND_API_KEY", "")

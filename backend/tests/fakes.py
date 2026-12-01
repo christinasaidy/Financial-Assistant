@@ -250,3 +250,14 @@ def calls(*tool_calls: tuple[str, str, dict], usage: ModelUsage | None = ModelUs
     """A model reply asking for tools: (id, name, input) each."""
     parts = tuple(ToolCall(call_id, name, args) for call_id, name, args in tool_calls)
     return ChatResponse(parts, "tool_use", "fake-sonnet", usage, "req_tools", ("provider", tool_calls))
+
+
+class FakeEmailSender:
+    """Stands in for Resend: keeps every email it was asked to send, sends nothing."""
+
+    def __init__(self) -> None:
+        self.sent: list[dict[str, str]] = []
+
+    def send(self, to: str, subject: str, html: str, text: str) -> str:
+        self.sent.append({"to": to, "subject": subject, "html": html, "text": text})
+        return f"fake-{len(self.sent)}"

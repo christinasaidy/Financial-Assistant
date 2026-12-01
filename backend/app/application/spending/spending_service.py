@@ -1,10 +1,22 @@
 from decimal import Decimal
 
 from app.application.shared.unit_of_work import UnitOfWorkFactory
-from app.application.spending.dtos import CategoryAmount, CurrencySummary, MonthlySummary
+from app.application.spending.dtos import (
+    CategoryAmount,
+    CurrencySummary,
+    MonthlySummary,
+)
 from app.domain.receipts.status import ReceiptStatus
 from app.domain.shared.currency import Currency
-from app.domain.spending.summary import Breakdown, breakdown, combined_breakdown, month_range, rounded
+from app.domain.spending.summary import (
+    Breakdown,
+    ShopSpending,
+    breakdown,
+    combined_breakdown,
+    month_range,
+    rounded,
+    top_shops,
+)
 
 UNCATEGORIZED = "Uncategorized"
 
@@ -43,3 +55,10 @@ class SpendingService:
             ),
             current_lbp_per_usd=self._default_lbp_per_usd,
         )
+
+    def top_shops(self, user_id: int, year: int, month: int, limit: int) -> list[ShopSpending]:
+        """The month's shops with the most confirmed spending, in dollars, largest first (the summary email)."""
+        start, end = month_range(year, month)
+        with self._uow(user_id) as work:
+            receipts = work.receipts.list_confirmed_between(start, end)
+        return top_shops(receipts, Currency.USD, self._default_lbp_per_usd, limit)

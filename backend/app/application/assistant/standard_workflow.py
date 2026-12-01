@@ -83,6 +83,12 @@ _BUDGET_CLAIM = re.compile(
     re.IGNORECASE,
 )
 # An answer saying a receipt was added or saved (English only, as above). "Should I add it?" is not a claim (D076).
+# "I've emailed you", "it's on its way", "sent it to your inbox": only after email_summary succeeded.
+_EMAIL_CLAIM = re.compile(
+    r"\b(i'?ve|i have)\s+(just\s+)?(sent|emailed)\b|\bemailed\s+(you|it)\b|\bon its way\b|"
+    r"\b(summary|email|it)\s+(is|has been|was)\s+(now\s+)?sent\b|\bsent (it|you|the summary)\b",
+    re.IGNORECASE,
+)
 _RECEIPT_CLAIM = re.compile(
     r"\b(i'?ve|i have)\s+(now\s+)?(added|saved|logged|recorded)\b|\b(receipt|it)\s+(is|has been|was)\s+(now\s+)?"
     r"(added|saved|logged|recorded)\b",
@@ -235,6 +241,8 @@ class StandardWorkflow:
         if _RECEIPT_CLAIM.search(text) and not run.receipt_written and not run.category_written:
             found.append("it says a receipt was added, but confirm_receipt did not succeed (propose_receipt saves "
                          "nothing: ask the user to confirm)")  # fmt: skip
+        if _EMAIL_CLAIM.search(text) and not run.email_sent:
+            found.append("it says an email was sent, but email_summary did not succeed")
         for category in run.category_proposals:  # the user must see the name they are asked to confirm
             if category.name.casefold() not in text.casefold():
                 found.append(f"it asks to confirm a new category without showing its name ({category.name!r})")
@@ -335,6 +343,10 @@ class _Run:
     @property
     def receipt_written(self) -> bool:
         return any(o.receipt_written and not o.is_error for o in self._outcomes)
+
+    @property
+    def email_sent(self) -> bool:
+        return any(o.email_sent and not o.is_error for o in self._outcomes)
 
     @property
     def receipt_proposals(self) -> list:

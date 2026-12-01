@@ -223,6 +223,9 @@ class ProfileRepository(Protocol):
     def gender(self) -> Gender | None:
         """The gender the signed-in user chose at sign-up (None for accounts made before it was asked)."""
 
+    def contact(self) -> tuple[str | None, str | None]:
+        """The signed-in user's email address and first name, from their sign-in (either may be None)."""
+
 
 class ConversationRepository(Protocol):
     def create(self, title: str, mode: AssistantMode = DEFAULT_MODE) -> int: ...
