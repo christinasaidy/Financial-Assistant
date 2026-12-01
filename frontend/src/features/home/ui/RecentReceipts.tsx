@@ -68,7 +68,8 @@ function Row({ receipt, onOpen }: { receipt: RecentReceipt; onOpen: (id: number)
       subLead={receipt.category}
       subInk={categoryInk(receipt.category)}
       sub={itemCountWords(receipt.itemCount)}
-      tileInk={categoryInk(receipt.category)}
+      tile
+      logo={receipt.merchant}
       amount={receiptAmount(receipt)}
       approx={receiptApproxUsd(receipt)}
       onPress={() => onOpen(receipt.id)}

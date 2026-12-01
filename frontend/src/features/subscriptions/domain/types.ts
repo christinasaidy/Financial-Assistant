@@ -22,6 +22,8 @@ export type Subscription = {
   remindDays: RemindDays;
   /** What it costs a month, in its own currency. */
   monthlyShare: string;
+  /** The catalogue merchant, for its logo (D078). */
+  merchant?: string | null;
 };
 
 export type SubscriptionList = {

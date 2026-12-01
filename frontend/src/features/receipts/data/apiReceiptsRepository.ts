@@ -28,6 +28,8 @@ export type ReceiptSummaryDto = {
   /** Missing from an older backend: no photo then. */
   has_photo?: boolean;
   created_at: string;
+  /** The catalogue merchant, for its logo (D078); missing from an older backend. */
+  merchant?: string | null;
 };
 
 export type LineDto = {
@@ -78,6 +80,7 @@ export function toSummary(dto: ReceiptSummaryDto): ReceiptSummary {
     createdAt: dto.created_at,
     hasPhoto: dto.has_photo === true,
     hasFile: dto.has_file,
+    merchant: dto.merchant ?? null,
   };
 }
 

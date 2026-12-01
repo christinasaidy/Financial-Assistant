@@ -246,6 +246,8 @@ function MonthRoll({ data, filter, onFilter, today, onOpen, subscriptions, onOpe
                   approx={approxText(item, subscriptions.lbpPerUsd)}
                   hint="Opens the subscription"
                   onPress={() => onOpenSubscription(item.id)}
+                  tile
+                  logo={item.merchant}
                   testID={`receipts-subscription-${item.id}`}
                 />
               );
@@ -281,6 +283,8 @@ function MonthRoll({ data, filter, onFilter, today, onOpen, subscriptions, onOpe
                     amount={listAmount(receipt)}
                     approx={listApprox(receipt)}
                     onPress={() => onOpen(receipt.id)}
+                    tile
+                    logo={receipt.merchant}
                     testID={`receipt-${receipt.id}`}
                   />
                 );
@@ -366,6 +370,8 @@ function SearchResults({ service, query, onSuggest, onOpen }: SearchProps) {
                       approx={listApprox(receipt)}
                       matches={matchLines(receipt)}
                       onPress={() => onOpen(receipt.id)}
+                      tile
+                      logo={receipt.merchant}
                       testID={`found-${receipt.id}`}
                     />
                   );

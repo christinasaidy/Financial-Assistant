@@ -355,3 +355,39 @@ describe('deleting a receipt (D074)', () => {
     expect(router.getPathname()).toBe('/receipt/31');
   });
 });
+
+describe('merchant logos (D078)', () => {
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_LOGO_DEV_TOKEN = 'pk_test_key';
+  });
+  afterEach(() => {
+    delete process.env.EXPO_PUBLIC_LOGO_DEV_TOKEN;
+  });
+
+  it('puts a matched shop’s logo beside its name on its page, and the paper letter tile for an unmatched one', async () => {
+    const repository = new FakeReceiptsRepository();
+    const spinneys = repository.byId.get(31);
+    if (spinneys) spinneys.merchant = 'Spinneys Lebanon';
+    await renderReceipts(repository, '/receipt/31');
+    await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
+    expect(screen.getByTestId('receipt-logo', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('has no logo on the page of a shop that is not in the catalogue', async () => {
+    await renderReceipts(new FakeReceiptsRepository(), '/receipt/30');
+    await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
+    expect(screen.queryByTestId('receipt-logo', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByTestId('receipt-tile', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('shows a matched shop’s logo on the Receipts tab, and the paper letter tile for the others (look B)', async () => {
+    const repository = new FakeReceiptsRepository();
+    const spinneys = repository.byId.get(31);
+    if (spinneys) spinneys.merchant = 'Spinneys Lebanon';
+    await renderReceipts(repository);
+    await waitFor(() => expect(screen.getByTestId('receipt-31')).toBeTruthy());
+    expect(screen.getByTestId('receipt-31-logo', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByTestId('receipt-30-logo', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByTestId('receipt-30-tile', { includeHiddenElements: true })).toBeTruthy();
+  });
+});

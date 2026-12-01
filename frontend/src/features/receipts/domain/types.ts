@@ -44,6 +44,8 @@ export type ReceiptSummary = {
   hasPhoto: boolean;
   /** A file was kept for it (a photo or a PDF); none for a receipt added by hand (D069). */
   hasFile: boolean;
+  /** The catalogue merchant the shop is, for its logo (D078); null keeps the initials. */
+  merchant?: string | null;
 };
 
 /** Where a receipt's photo loads from: an address and the headers to send with it. */
@@ -66,6 +68,8 @@ export type ListedReceipt = {
   itemCount: number;
   /** The rate for "≈ $": the receipt's own, else today's. */
   lbpPerUsd: string;
+  /** The catalogue merchant, for its logo (D078). */
+  merchant?: string | null;
 };
 
 /** A receipt the search found (GET /receipts/search), ready to show. */

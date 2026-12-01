@@ -5,7 +5,12 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
-from app.application.receipts.dtos import ConfirmReceiptRequest, ReceiptSearch, ReceiptView
+from app.application.receipts.dtos import (
+    ConfirmReceiptRequest,
+    ReceiptSearch,
+    ReceiptView,
+)
+from app.domain.merchants.matching import merchant_for
 from app.domain.receipts.files import is_photo
 from app.domain.receipts.receipt import Receipt, ReceiptLine
 
@@ -81,6 +86,7 @@ class ReceiptSummaryOut(BaseModel):
     has_file: bool
     has_photo: bool  # a photo the app can show at GET /receipts/{id}/photo (not a PDF, not typed in by hand)
     created_at: datetime
+    merchant: str | None = None  # the catalogue merchant the shop is, for its logo (D078); None keeps the initials
 
     @classmethod
     def from_receipt(cls, receipt: Receipt) -> "ReceiptSummaryOut":
@@ -116,6 +122,7 @@ def _summary_fields(receipt: Receipt) -> dict[str, object]:
         "has_file": receipt.file_path is not None,
         "has_photo": is_photo(receipt.file_path),
         "created_at": receipt.created_at,
+        "merchant": merchant_for(receipt.vendor_name),
     }
 
 

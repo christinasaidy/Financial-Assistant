@@ -44,6 +44,7 @@ describe('HomeService.loadOverview', () => {
         itemCount: 9,
         category: 'Groceries',
         lbpPerUsd: november.lbpPerUsd,
+        merchant: null,
       },
       {
         id: 30,
@@ -55,6 +56,7 @@ describe('HomeService.loadOverview', () => {
         itemCount: 2,
         category: 'Eating out',
         lbpPerUsd: '89500.00',
+        merchant: null,
       },
       {
         id: 29,
@@ -66,6 +68,7 @@ describe('HomeService.loadOverview', () => {
         itemCount: 1,
         category: null,
         lbpPerUsd: november.lbpPerUsd,
+        merchant: null,
       },
     ]);
   });

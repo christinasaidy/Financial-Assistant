@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.application.subscriptions.subscription_service import SubscriptionDetail
+from app.domain.merchants.matching import merchant_for
 from app.domain.shared.currency import Currency
 from app.domain.subscriptions.subscription import (
     Answer,
@@ -56,6 +57,7 @@ class SubscriptionOut(BaseModel):
     remind_days: int | None
     monthly_share: Decimal  # what it costs a month, in its own currency (a weekly one 52/12 times, a yearly one /12)
     created_at: datetime
+    merchant: str | None = None  # the catalogue merchant it is, for its logo (D078); None keeps the initials
 
     @classmethod
     def from_subscription(cls, item: Subscription, monthly_share: Decimal) -> "SubscriptionOut":
@@ -70,6 +72,7 @@ class SubscriptionOut(BaseModel):
             remind_days=item.remind_days,
             monthly_share=monthly_share.quantize(Decimal("0.01")),
             created_at=item.created_at,
+            merchant=merchant_for(item.name),
         )
 
 

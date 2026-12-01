@@ -99,7 +99,6 @@ export function HomeScreen({ service, subscriptions, notifications, today = () =
                 onSeeAll={() => router.navigate('/subscriptions')}
                 onOpen={(id) => router.navigate({ pathname: '/subscription/[id]', params: { id: String(id) } })}
                 onAdd={() => router.navigate('/subscription-form')}
-                categoryNames={state.overview.categoryNames}
               />
             ) : null}
             <RecentReceipts

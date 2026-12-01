@@ -56,6 +56,7 @@ export class ReceiptsService {
             category: summary.categoryId === null ? null : (names.get(summary.categoryId) ?? null),
             itemCount: full.lines.length,
             lbpPerUsd: summary.lbpPerUsd ?? lbpPerUsd,
+            merchant: summary.merchant ?? null,
           };
         }),
       );
@@ -89,6 +90,7 @@ export class ReceiptsService {
                   category: hit.categoryId === null ? null : (names.get(hit.categoryId) ?? null),
                   itemCount: hit.itemCount,
                   lbpPerUsd: hit.lbpPerUsd ?? '',
+                  merchant: hit.merchant ?? null,
                   matchedLines: hit.matchedLines,
                   amount: hit.amount,
                 },

@@ -1322,6 +1322,51 @@ considered, so the reasoning can be explained later.
   - "Yes" is English, so the reply to it comes in English even in an Arabizi conversation (the reply follows the
     latest message's language).
 
+## D078: Merchant logos from logo.dev, on a paper tile
+
+- **Status:** Accepted, 2026-12-01.
+  - **The request:** Christina asked for merchants' logos instead of initials, from logo.dev, for a catalogue of 246
+    merchants she made (Fatourati-Merchant-Catalog.pdf); she added Carrefour and Atyab Farooj and took out Barbar after. She checked that logo.dev finds each one by its name, and
+    her free plan has 500,000 requests.
+  - **Options for the tile:** a paper tile, the logo filling the tile, or round. She chose the paper tile.
+  - **Options for unmatched rows on the Receipts tab:** keep an empty space, no space, or initials. She chose the
+    empty space, then, after trying it on the phone, no space; then, from a mockup of five looks (empty space, no
+    space, a paper letter tile, an ink letter tile, no tiles), B: the paper letter tile (2026-12-01).
+  - **Options for a receipt's page:** beside the shop name, or small on the top line. She chose beside the name.
+    For a shop without a logo (nothing, a paper letter tile, an ink letter tile) she chose B, the paper letter tile,
+    and asked for the same on Home in place of D070's ink letter tiles.
+- **Decision:**
+  - **The catalogue** is in the backend (`app/domain/merchants`), with the names exactly as she checked them.
+  - **Matching** compares a receipt's shop name with the catalogue as words: no case, no accents, no apostrophes,
+    "&" as "and", "+" as "plus". The rules:
+    - a name of two words or more matches anywhere in the shop name;
+    - a one-word name matches only as the first word of the name, or of a part after " - ", "|", "/" or ","
+      ("Jnah - Dunkin" finds Dunkin');
+    - a one-word name that is an ordinary word or a person's name (Happy, Enab, Babel, Mounir, Loris, Reserved)
+      matches only the whole shop name; brand words (Claude, Zoom, Mango...) match as the first word, so "Claude
+      Max" finds Claude;
+    - "Lebanon" at the end may be left out;
+    - the longest match wins.
+  - Each receipt and subscription carries its `merchant` (or null).
+  - **The app loads the logo** from `img.logo.dev/name/<merchant>` with the publishable key
+    (`EXPO_PUBLIC_LOGO_DEV_TOKEN`), as a PNG at twice its size, with `fallback=404`, so an unknown name falls back
+    instead of showing a made-up monogram. Only the merchant's name leaves the phone.
+  - **The tile:** the logo at 70% of the tile, centred on a clean-paper square with a hairline chip-grey edge and
+    the initial tile's corners: 32 px in rows, 40 px beside a name.
+  - **Where it shows:**
+    - **Look B, everywhere a shop has a tile:** the logo on the paper tile, or, for a shop not in the catalogue or a
+      logo that cannot load, the shop's first letter on the same paper tile, 600 weight in the cap-label grey (14 px
+      in a 32 px tile, 18 px in a 40 px one). One kind of tile, so the logos are the only colour in it.
+    - Home (Recent receipts, Coming up) and the Receipts tab (the roll, search results, the Subscriptions list):
+      32 px after the date. This replaces D070's letter tiles in the category ink; the category keeps its ink in
+      the row's second line on Home.
+    - A receipt's page and a subscription's page: 40 px beside the name.
+    - The other lists (a budget's purchases, a subscription's payments) stay without tiles.
+- **Consequences:**
+  - Without the key, no logo is asked for, and everything looks as before.
+  - The free plan's credit link to logo.dev is needed only for a commercial project, on its website or store
+    listing.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

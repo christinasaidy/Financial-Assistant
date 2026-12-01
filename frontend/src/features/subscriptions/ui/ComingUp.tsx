@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-import { categoryInk, colors } from '@/shared/theme';
+import { colors } from '@/shared/theme';
 import { AppText, DashedLine, ReceiptRow, TextLink } from '@/shared/ui';
 
 import { comingUp, isDueSoon, type SubscriptionList } from '../domain';
@@ -11,8 +11,6 @@ type Props = {
   today: Date;
   onSeeAll: () => void;
   onOpen: (id: number) => void;
-  /** Category names by id, for each row's tile ink (D070); without it every tile takes the Subscriptions ink. */
-  categoryNames?: ReadonlyMap<number, string>;
   /** Opens the form for a new subscription, from the invite shown while there are none (D066). */
   onAdd: () => void;
 };
@@ -22,7 +20,7 @@ type Props = {
  * recent receipts, the subline in cobalt when one is due within its reminder. While there are none, a quiet invite
  * to add the first one (D066): without it the Subscriptions page could not be reached.
  */
-export function ComingUp({ list, today, onSeeAll, onOpen, onAdd, categoryNames }: Props) {
+export function ComingUp({ list, today, onSeeAll, onOpen, onAdd }: Props) {
   const next = comingUp(list.subscriptions);
   if (list.subscriptions.length === 0) return <Invite onAdd={onAdd} />;
   if (next.length === 0) return null;
@@ -48,7 +46,8 @@ export function ComingUp({ list, today, onSeeAll, onOpen, onAdd, categoryNames }
               subStrong={isDueSoon(item, today)}
               amount={amountText(item)}
               approx={approxText(item, list.lbpPerUsd)}
-              tileInk={categoryInk(item.categoryId === null ? null : (categoryNames?.get(item.categoryId) ?? 'Subscriptions'))}
+              tile
+              logo={item.merchant}
               hint="Opens the subscription"
               onPress={() => onOpen(item.id)}
               testID={`coming-up-${item.id}`}
