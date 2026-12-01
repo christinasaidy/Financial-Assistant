@@ -1,18 +1,20 @@
 """The answering rules (exact names, the date) and the sources query. Decisions approved by the user on 2026-11-03;
 do not change an expected value to make a test pass. Nothing here runs SQL: the integration tests do."""
 
+import re
 from datetime import date
 
 import pytest
 
 from app.domain.assistant.errors import QueryRejected
-from app.domain.assistant.prompt import UserNames
+from app.domain.assistant.prompt import Gender, UserNames
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
 
 TODAY = date(2026, 11, 3)
 NAMES = UserNames(items=["laban", "water", "water heater", "bread"], vendors=["Spinneys", "Carrefour"],
-                  categories=["Groceries", "Dining", "Uncategorized", "Tax, discounts & rounding"])  # fmt: skip
+                  categories=["Groceries", "Dining", "Uncategorized", "Tax, discounts & rounding"],
+                  brands=["taanayel", "brazilian", "almarai"])  # fmt: skip
 rules = SqlGlotQueryRules()
 guard = SqlGlotGuard()
 
@@ -98,6 +100,33 @@ def test_names_the_user_does_not_have_are_refused(sql, message):
         prepared(sql)
 
 
+@pytest.mark.parametrize(
+    ("sql", "message"),
+    [
+        ("SELECT SUM(line_total) FROM purchases WHERE brand = 'barilla'", "'barilla' is not one of the user's brands"),
+        ("SELECT SUM(line_total) FROM purchases WHERE brand = 'Almarai'", "'Almarai' is not one of the user's brands"),
+        ("SELECT SUM(line_total) FROM purchases WHERE brand IN ('taanayel', 'barilla')",
+         "'barilla' is not one of the user's brands"),
+        ("SELECT SUM(line_total) FROM purchases WHERE brand <> 'barilla'", "'barilla' is not one of the user's brands"),
+        ("SELECT SUM(line_total) FROM purchases WHERE brand ILIKE '%almar%'",
+         "Brand names must match exactly: use brand = '<name>' with a name from the list"),
+        ("SELECT SUM(line_total) FROM purchases WHERE lower(brand) = 'almarai'", "Compare brand with a name exactly"),
+    ],
+)
+def test_a_brand_the_user_does_not_have_is_refused_like_the_other_names(sql, message):  # 2026-11-30
+    with pytest.raises(QueryRejected, match=message):
+        prepared(sql)
+
+
+def test_a_user_with_no_brands_is_refused_every_brand_and_keeps_every_other_query():
+    none = UserNames(items=["bread"], vendors=["Spinneys"], categories=["Groceries"])  # brands=()
+    with pytest.raises(QueryRejected, match="'taanayel' is not one of the user's brands"):
+        rules.prepare(guard.check("SELECT SUM(line_total) FROM purchases WHERE brand = 'taanayel'"), none, TODAY)
+    rules.prepare(guard.check("SELECT SUM(line_total) FROM purchases WHERE item_name = 'bread'"), none, TODAY)
+    rules.prepare(guard.check("SELECT brand, SUM(line_total) FROM purchases WHERE brand IS NOT NULL GROUP BY brand"),
+                  none, TODAY)  # fmt: skip
+
+
 def test_names_wrapped_in_a_function_are_refused():
     with pytest.raises(QueryRejected, match="without functions"):
         prepared("SELECT SUM(total) FROM receipts WHERE lower(vendor) = 'spinneys'")
@@ -115,7 +144,9 @@ def test_counting_shops_is_not_comparing_a_name():  # found 2026-11-15 with the 
         "SELECT SUM(line_total) FROM purchases WHERE item_name IN ('laban', 'bread') AND vendor <> 'Carrefour'",
         "SELECT SUM(amount) FROM category_spending WHERE category = 'Tax, discounts & rounding'",
         "SELECT SUM(amount) FROM category_spending WHERE category = 'Uncategorized'",
-        "SELECT SUM(line_total) FROM purchases WHERE brand = 'taanayel'",  # brands have no list
+        "SELECT SUM(line_total) FROM purchases WHERE brand = 'taanayel'",  # a listed brand (2026-11-30)
+        "SELECT SUM(line_total) FROM purchases WHERE brand IN ('taanayel', 'almarai')",
+        "SELECT SUM(line_total) FROM purchases WHERE brand IS NOT NULL",
         "SELECT p.vendor FROM purchases p JOIN receipts r ON r.receipt_id = p.receipt_id AND r.vendor = p.vendor",
     ],
 )
@@ -228,6 +259,7 @@ def dates_checked(where: str, asked: str) -> None:
     [
         (YESTERDAY, "shu dafa3et 3al dekhan mberha"),
         (YESTERDAY, "How much did I spend on Monday?"),
+        (YESTERDAY, "how much did i spend on salad yday?"),  # texting (pre-flight, 2026-11-24)
         ("receipt_date = '2026-11-02'", "adde sraft nhar el tanayn"),
         (YESTERDAY, "adde sraft mbere7? bas bi Spinneys?"),  # a follow-up: its earlier question, then the question
         (OCTOBER_2026, "How much did I spend in October?"),
@@ -262,6 +294,77 @@ def test_a_range_of_months_is_left_alone():  # only a single named month is chec
     dates_checked("receipt_date >= '2025-03-01' AND receipt_date < '2025-06-01'", "adde sraft men adar la ayyar")
 
 
+# --- C1 (2026-11-25): "today" made up (B44), and "mn shahrein" (her ruling: that month, two months ago) ---
+
+TODAY_ONLY = "receipt_date = CURRENT_DATE"
+
+
+@pytest.mark.parametrize("asked", ["wayn aam bi tiro mosriyete? nsa7ne shu aaml", "how much did I spend on bread?"])
+def test_today_is_refused_when_the_question_does_not_mention_it(asked):  # B44
+    with pytest.raises(QueryRejected, match="The question does not mention today"):
+        dates_checked(TODAY_ONLY, asked)
+
+
+@pytest.mark.parametrize("asked", ["shu jebet lyom?", "aday dafa3na lyawm?", "shu jebet lyum", "how much did I spend today?", "aday sarafet el yom",
+                                   "adde sraft nhar el taleta"])  # 3 November 2026 is a Tuesday
+def test_today_named_is_allowed(asked):
+    dates_checked(TODAY_ONLY, asked)
+
+
+SEPTEMBER_2026 = "receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'"
+LAST_TWO_MONTHS = "receipt_date >= CURRENT_DATE - INTERVAL '2 months' AND receipt_date <= CURRENT_DATE"
+
+
+def test_mn_shahrein_alone_is_the_month_two_months_ago():  # her chat, item 13
+    with pytest.raises(QueryRejected, match="the month 2 months ago \\(September 2026\\), not the last 2 months: use "
+                                            "receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'"):  # fmt: skip
+        dates_checked(LAST_TWO_MONTHS, "aday sarafet masare mn shahrein")
+    with pytest.raises(QueryRejected, match="the month 2 months ago"):  # no date at all is not it either
+        rules.check_dates(prepared("SELECT SUM(total) FROM receipts"), "aday sarafet masare mn shahrein", TODAY)
+    dates_checked(SEPTEMBER_2026, "aday sarafet masare mn shahrein")
+    dates_checked("receipt_date >= '2026-08-01' AND receipt_date < '2026-09-01'", "shu jebet mn 3 oshhor?")
+
+
+@pytest.mark.parametrize("asked", ["aday sarafet mn shahrein la hala2", "aday sarafet ekher shahrein",
+                                   "aday sarafet mn shahrein la hadit hala2",  # her "la hadit hala2" (2026-11-22)
+                                   "aday sarafet bel shahrein el ekhrin", "how much did I spend in the last 2 months"])
+def test_the_last_two_months_are_left_alone(asked):
+    dates_checked(LAST_TWO_MONTHS, asked)
+
+
+def test_only_the_new_question_says_mn_shahrein():  # an earlier question's "mn shahrein" was answered there
+    dates_checked(OCTOBER_2026, "aday sarafet mn shahrein\nw el shaher el madi?")
+
+
+# "mn jem3ten" alone is the week two weeks ago, like "mn shahrein" (her ruling, 2026-11-26). Weeks start on Monday,
+# as date_trunc('week') does: today, Tuesday 3 November 2026, is in the week of 2 November.
+LAST_TWO_WEEKS = "receipt_date >= CURRENT_DATE - INTERVAL '2 weeks' AND receipt_date <= CURRENT_DATE"
+WEEK_OF_19_OCTOBER = "receipt_date >= '2026-10-19' AND receipt_date < '2026-10-26'"
+
+
+@pytest.mark.parametrize("asked", ["aday sarafet mn jem3ten?", "shu jebet men jeme3tein", "adde dafa3et mn jem3ten"])
+def test_mn_jem3ten_alone_is_the_week_two_weeks_ago(asked):
+    with pytest.raises(QueryRejected, match="the week 2 weeks ago \\(19 to 25 October 2026\\), not the last 2 weeks: "
+                                            "use receipt_date >= '2026-10-19' AND receipt_date < '2026-10-26'"):  # fmt: skip
+        dates_checked(LAST_TWO_WEEKS, asked)
+    dates_checked(WEEK_OF_19_OCTOBER, asked)
+    dates_checked("receipt_date >= date_trunc('week', CURRENT_DATE) - INTERVAL '2 weeks' AND receipt_date < "
+                  "date_trunc('week', CURRENT_DATE) - INTERVAL '1 week'", asked)  # fmt: skip
+
+
+def test_mn_three_weeks_alone_is_that_week():
+    with pytest.raises(QueryRejected, match="the week 3 weeks ago \\(12 to 18 October 2026\\)"):
+        dates_checked(LAST_TWO_WEEKS, "shu jebet mn tlet jema3?")
+    dates_checked("receipt_date >= '2026-10-12' AND receipt_date < '2026-10-19'", "shu jebet mn 3 jema3?")
+
+
+@pytest.mark.parametrize("asked", ["aday sarafet mn jem3ten la hala2", "aday sarafet ekher jem3ten",
+                                   "aday sarafet bel jem3ten el ekhrin", "how much did I spend in the last 2 weeks",
+                                   "aday sarafet hal jem3ten"])  # fmt: skip
+def test_the_last_two_weeks_are_left_alone(asked):
+    dates_checked(LAST_TWO_WEEKS, asked)
+
+
 # --- What the query looked at, shown under the answer (approved 2026-11-14). Today is Tuesday 3 November 2026. ---
 
 THIS_MONTH_SQL = ("receipt_date >= date_trunc('month', CURRENT_DATE) "
@@ -269,7 +372,7 @@ THIS_MONTH_SQL = ("receipt_date >= date_trunc('month', CURRENT_DATE) "
 LAST_MONTH_SQL = ("receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' "
                   "AND receipt_date < date_trunc('month', CURRENT_DATE)")  # fmt: skip
 NAMES_TOO = UserNames(items=["laban", "bread", "coffee"], vendors=["Spinneys", "Carrefour"],
-                      categories=["Groceries", "Dining"])  # fmt: skip
+                      categories=["Groceries", "Dining"], brands=["brazilian"])  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -311,3 +414,41 @@ def test_this_week_runs_monday_to_sunday():
            "AND receipt_date < date_trunc('week', CURRENT_DATE) + INTERVAL '1 week' GROUP BY currency")  # fmt: skip
     assert rules.describe(rules.prepare(guard.check(sql), NAMES_TOO, TODAY)) == (
         "Looked at: all your spending, 2–8 November 2026")
+
+
+# --- C1 (2026-11-25): a repair after a missing column names the view that has it ("aya mat3am reht eendo ekher mara":
+# the retry dropped the category instead of moving to category_spending) ---
+
+
+def test_a_missing_column_names_the_view_that_has_it():
+    hint = rules.failure_hint("SELECT receipt_date, vendor FROM receipts WHERE category = 'Dining' ORDER BY receipt_date "
+                              "DESC LIMIT 1", 'column "category" does not exist')  # fmt: skip
+    assert hint == ('column "category" does not exist: receipts has no category column; category is in '
+                    "category_spending and purchases: query category_spending instead, keeping every other condition "
+                    "of the question")  # fmt: skip
+    assert "query purchases instead" in rules.failure_hint("SELECT SUM(total) FROM receipts WHERE item_name = 'rice'",
+                                                           "column r.item_name does not exist")  # fmt: skip
+
+
+def test_other_errors_are_passed_on_as_they_are():
+    assert rules.failure_hint("SELECT 1/0 FROM receipts", "division by zero") == "division by zero"
+    assert "no view has a colour column" in rules.failure_hint("SELECT colour FROM purchases",
+                                                               'column "colour" does not exist')  # fmt: skip
+
+
+def test_the_views_columns_are_the_ones_the_prompt_lists():
+    from app.domain.assistant.prompt import INSTRUCTIONS
+    from app.infrastructure.sql.query_rules import _VIEW_COLUMNS
+
+    for view, columns in _VIEW_COLUMNS.items():
+        listed = re.search(rf"^{view}\(([^)]*)\)", INSTRUCTIONS, re.MULTILINE).group(1)
+        assert frozenset(c.strip() for c in listed.split(",")) == columns
+
+
+@pytest.mark.parametrize("form", ["clarify", "reply"])
+@pytest.mark.parametrize("gender", list(Gender))
+def test_her_not_found_sentence_for_a_shop_is_accepted_for_every_gender(form, gender):
+    """2026-11-30: "ma la2et fawatir bhal esem." appears as an earlier assistant turn and may be written again."""
+    sentence = "ma la2et fawatir bhal esem."
+    assert rules.check_reply(form, sentence, "adesh sarafet 3and Zorba?", [], gender) == sentence
+    rules.check_question_back("CLARIFY: " + sentence, "adesh sarafet 3and Zorba?", [], NAMES)

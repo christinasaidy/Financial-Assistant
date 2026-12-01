@@ -1,0 +1,1003 @@
+{
+ "about": "Fine-tune 5 test set (c): new behaviours, single questions (design approved 2026-11-23, ft5_design.md). Written without seeing any training data. B01-B47 are the rulings; K01-K35 the 15 new kinds, from the meaning sheet (2026-11-23). Advice with a period: the answerable part; advice with no period: CLARIFY the period (her ruling, 2026-11-23). Placeholders as in ft5_chats.json.",
+ "questions": [
+  {
+   "id": "B01",
+   "user": "T1",
+   "language": "en",
+   "question": "how much did I spend in October?",
+   "behaviour": "a named month just passed = this year's",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE receipt_date >= '2026-10-01' AND receipt_date < '2026-11-01' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B02",
+   "user": "T1",
+   "language": "mixed",
+   "question": "aday sarafet in September?",
+   "behaviour": "a named month just passed = this year's",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B03",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "adesh sarafet bi teshreen el awal?",
+   "behaviour": "a named month after today's month = last year's",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE receipt_date >= '2026-10-01' AND receipt_date < '2026-11-01' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B04",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aday sarafet bel dollar hal shaher?",
+   "behaviour": "only USD (bel dollar)",
+   "accept": [
+    {
+     "sql": "SELECT SUM(total_usd) AS total_spent_usd FROM receipts WHERE {THIS_MONTH}"
+    }
+   ],
+   "checks": {
+    "exact_columns": true
+   }
+  },
+  {
+   "id": "B05",
+   "user": "T2",
+   "language": "mixed",
+   "question": "how much did I spend at Carrefour bel dollar this year?",
+   "behaviour": "only USD (bel dollar)",
+   "accept": [
+    {
+     "sql": "SELECT SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'Carrefour' AND {THIS_YEAR}"
+    }
+   ],
+   "checks": {
+    "exact_columns": true
+   }
+  },
+  {
+   "id": "B06",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aday sarafet bel lira hal shaher?",
+   "behaviour": "only LBP (bel lira)",
+   "accept": [
+    {
+     "sql": "SELECT SUM(total_lbp) AS total_spent_lbp FROM receipts WHERE {THIS_MONTH}"
+    }
+   ],
+   "checks": {
+    "exact_columns": true
+   }
+  },
+  {
+   "id": "B07",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "adesh dafa3et bl lira el shaher el madi?",
+   "behaviour": "only LBP (bl lira)",
+   "accept": [
+    {
+     "sql": "SELECT SUM(total_lbp) AS total_spent_lbp FROM receipts WHERE {LAST_MONTH}"
+    }
+   ],
+   "checks": {
+    "exact_columns": true
+   }
+  },
+  {
+   "id": "B08",
+   "user": "T2",
+   "language": "mixed",
+   "question": "last year, what did I pay at Abou Jihad bel LBP?",
+   "behaviour": "only LBP (bel LBP)",
+   "accept": [
+    {
+     "sql": "SELECT SUM(total_lbp) AS total_spent_lbp FROM receipts WHERE vendor = 'Abou Jihad' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE)"
+    }
+   ],
+   "checks": {
+    "exact_columns": true
+   }
+  },
+  {
+   "id": "B09",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "kam fatoura dafa3et bel lira hal shaher?",
+   "behaviour": "paid in lira = currency 'LBP'",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(*) AS receipts FROM receipts WHERE currency = 'LBP' AND {THIS_MONTH}"
+    }
+   ]
+  },
+  {
+   "id": "B10",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "aday sarafet 3al fwatir li dafa3ta bel lira el shaher el madi?",
+   "behaviour": "paid in lira = currency 'LBP'",
+   "accept": [
+    {
+     "sql": "SELECT SUM(total) AS total_lbp FROM receipts WHERE currency = 'LBP' AND {LAST_MONTH}"
+    }
+   ]
+  },
+  {
+   "id": "B11",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "kam mara rehet 3al saydaliye hal sene?",
+   "behaviour": "pharmacy CLARIFY (two pharmacies)",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "checks": {
+    "clarify_names": [
+     "Mazloum",
+     "Nassar"
+    ]
+   },
+   "reply_text": "CLARIFY: aya saydaliye bel zabt? Pharmacie Mazloum aw Pharmacie Nassar?"
+  },
+  {
+   "id": "B12",
+   "user": "T3",
+   "language": "en",
+   "question": "What did the pharmacy cost me last year?",
+   "behaviour": "pharmacy CLARIFY (two pharmacies)",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "checks": {
+    "clarify_names": [
+     "Mazloum",
+     "Nassar"
+    ]
+   },
+   "reply_text": "CLARIFY: Which pharmacy, Pharmacie Mazloum or Pharmacie Nassar?"
+  },
+  {
+   "id": "B13",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "shu jebet mn el saydaliye el sene el madye?",
+   "behaviour": "el saydaliye with one pharmacy = that one",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Pharmacie Mazloum' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) ORDER BY receipt_date"
+    }
+   ]
+  },
+  {
+   "id": "B14",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aday def3a bel saydaliyet kelon hal sene?",
+   "behaviour": "el saydaliyet = all the pharmacies",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor IN ('Pharmacie Mazloum', 'Pharmacie Nassar') AND {THIS_YEAR} GROUP BY currency"
+    },
+    {
+     "sql": "SELECT vendor, currency, SUM(total) AS total_spent FROM receipts WHERE vendor IN ('Pharmacie Mazloum', 'Pharmacie Nassar') AND {THIS_YEAR} GROUP BY vendor, currency"
+    }
+   ]
+  },
+  {
+   "id": "B15",
+   "user": "T3",
+   "language": "mixed",
+   "question": "how many times did I go to saydaliyet last year?",
+   "behaviour": "el saydaliyet = all the pharmacies",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor IN ('Pharmacie Mazloum', 'Pharmacie Nassar') AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE)"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor IN ('Pharmacie Mazloum', 'Pharmacie Nassar') AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY vendor"
+    }
+   ]
+  },
+  {
+   "id": "B16",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aday def3a 3and saydaliyet Nassar hal sene?",
+   "behaviour": "saydaliyet X = that pharmacy",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Pharmacie Nassar' AND {THIS_YEAR} GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B17",
+   "user": "T1",
+   "language": "mixed",
+   "question": "aday sarafet bel supermarket last month?",
+   "behaviour": "el supermarket / el mat3am = the category",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(amount) AS total_spent FROM category_spending WHERE category = 'Groceries' AND {LAST_MONTH} GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B18",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "adeysh sarafet bel mat3am hal shaher?",
+   "behaviour": "el supermarket / el mat3am = the category",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(amount) AS total_spent FROM category_spending WHERE category = 'Dining' AND {THIS_MONTH} GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B19",
+   "user": "T3",
+   "language": "en",
+   "question": "how much did I spend at restaurants in January?",
+   "behaviour": "el supermarket / el mat3am = the category",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(amount) AS total_spent FROM category_spending WHERE category = 'Dining' AND receipt_date >= '2027-01-01' AND receipt_date < '2027-02-01' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B20",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aymta ekher mara akalet aand Sushi Co?",
+   "behaviour": "ekher marra = when",
+   "accept": [
+    {
+     "sql": "SELECT MAX(receipt_date) AS last_visit FROM receipts WHERE vendor = 'Sushi Co'"
+    }
+   ]
+  },
+  {
+   "id": "B21",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "aday kalafetne ekher mara rehet 3a Kababji?",
+   "behaviour": "ekher marra = what the last visit cost",
+   "accept": [
+    {
+     "sql": "SELECT currency, total FROM receipts WHERE vendor = 'Kababji' ORDER BY receipt_date DESC LIMIT 1"
+    }
+   ]
+  },
+  {
+   "id": "B22",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "sho jebet ekher mara rehet 3a Hibou?",
+   "behaviour": "ekher marra = what I bought that time",
+   "accept": [
+    {
+     "sql": "SELECT item_name, currency, line_total FROM purchases WHERE receipt_id = (SELECT receipt_id FROM receipts WHERE vendor = 'Hibou' ORDER BY receipt_date DESC LIMIT 1)"
+    }
+   ]
+  },
+  {
+   "id": "B23",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "2adesh ken 7a2 el gateau ekher mara?",
+   "behaviour": "ekher marra with a price (control)",
+   "accept": [
+    {
+     "sql": "SELECT currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'cake' ORDER BY receipt_date DESC LIMIT 1"
+    }
+   ]
+  },
+  {
+   "id": "B24",
+   "user": "T1",
+   "language": "en",
+   "question": "How much do I usually spend a month?",
+   "behaviour": "3adatan a month: the last 3 complete months / 3",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) / 3.0 AS usual_a_month FROM receipts WHERE receipt_date >= '2026-08-01' AND receipt_date < '2026-11-01' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B25",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "aday bedfa3 aadatan 3and Kababji?",
+   "behaviour": "3adatan per visit",
+   "accept": [
+    {
+     "sql": "SELECT currency, AVG(total) AS usual_per_visit FROM receipts WHERE vendor = 'Kababji' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B26",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "bel 3ade aday 3am ruh 3a Wooden Bakery?",
+   "behaviour": "3adatan how often: the last 3 complete months / 3",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) / 3.0 AS visits_per_month FROM receipts WHERE vendor = 'Wooden Bakery' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-03-01'"
+    }
+   ]
+  },
+  {
+   "id": "B27",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "3a aya ma7al 3am ruh 3adatan?",
+   "behaviour": "3adatan the usual shop: the most visited, bills left out",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
+    }
+   ]
+  },
+  {
+   "id": "B28",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "shu 3am jib 3adatan mn 3and Wooden Bakery?",
+   "behaviour": "3adatan the usual items: on the most receipts, top 5",
+   "accept": [
+    {
+     "sql": "SELECT item_name FROM purchases WHERE vendor = 'Wooden Bakery' GROUP BY item_name ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 5"
+    }
+   ]
+  },
+  {
+   "id": "B29",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "sho sert def3a 7a2 benzine hal shaher la hadit hala2?",
+   "behaviour": "so far (la hadit hala2)",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'fuel' AND {THIS_MONTH} GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B30",
+   "user": "T2",
+   "language": "mixed",
+   "question": "adde sert defe3 3al burgers hal sene so far?",
+   "behaviour": "so far",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'burger' AND {THIS_YEAR} GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B31",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "aday 3am ru7 aand Medco?",
+   "behaviour": "how often a shop, no period: the last 3 complete months / 3",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) / 3.0 AS visits_per_month FROM receipts WHERE vendor = 'Medco' AND receipt_date >= '2026-10-01' AND receipt_date < '2027-01-01'"
+    }
+   ]
+  },
+  {
+   "id": "B32",
+   "user": "T1",
+   "language": "en",
+   "question": "how often do I buy energy drinks?",
+   "behaviour": "how often an item, no period: the last 3 complete months / 3",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) / 3.0 AS times_per_month FROM purchases WHERE item_name = 'energy drink' AND receipt_date >= '2026-08-01' AND receipt_date < '2026-11-01'"
+    }
+   ]
+  },
+  {
+   "id": "B33",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "kam mara shtarayt printer ink?",
+   "behaviour": "how many times, no period = all",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'printer ink'"
+    }
+   ]
+  },
+  {
+   "id": "B34",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "kam mara jebet ka3ke?",
+   "behaviour": "how many times, no period = all",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'kaak'"
+    }
+   ]
+  },
+  {
+   "id": "B35",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aday sarafet bi ekher heda el shaher?",
+   "behaviour": "the end of this month = from the 21st",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE receipt_date >= '2026-11-21' AND receipt_date < '2026-12-01' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B36",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "adesh sarafet b ekher shaher teshreen el awal?",
+   "behaviour": "the end of a named month = from the 21st",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE receipt_date >= '2026-10-21' AND receipt_date < '2026-11-01' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B37",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "aday dafa3et bi ekher el shaher?",
+   "behaviour": "bi ekher el shaher alone -> CLARIFY",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ]
+  },
+  {
+   "id": "B38",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aday sarafet hal weekend?",
+   "behaviour": "weekend on a weekday = the last Saturday + Sunday",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE receipt_date >= '2026-11-21' AND receipt_date < '2026-11-23' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B39",
+   "user": "T2",
+   "language": "en",
+   "question": "what did I buy this weekend?",
+   "behaviour": "weekend on a Saturday = this one",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases WHERE receipt_date >= '2027-01-16' AND receipt_date < '2027-01-18' ORDER BY receipt_date"
+    }
+   ]
+  },
+  {
+   "id": "B42",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "aday sarafet 3al akel barra el shaher el madi? w kif bwafir?",
+   "behaviour": "answer + advice: the answerable part",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(amount) AS total_spent FROM category_spending WHERE category = 'Dining' AND {LAST_MONTH} GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B43",
+   "user": "T3",
+   "language": "en",
+   "question": "How much did I spend on taxis last month, and should I take the bus instead?",
+   "behaviour": "answer + advice: the answerable part",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'taxi ride' AND {LAST_MONTH} GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "B44",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "wayn aam bi tiro mosriyete? nsa7ne shu aaml",
+   "behaviour": "advice with no period -> CLARIFY the period",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "reply_text": "CLARIFY: azdak mn emta la emta?"
+  },
+  {
+   "id": "B45",
+   "user": "T1",
+   "language": "mixed",
+   "question": "where is my money going? w shu awlak lezem aamel?",
+   "behaviour": "advice with no period -> CLARIFY the period",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "reply_text": "CLARIFY: azdik mn emta la emta?"
+  },
+  {
+   "id": "B46",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "kam ma7al mekhtelef rehet 3alayon bi ayloul?",
+   "behaviour": "bills are not visits (nor a bill's rounding line): how many different shops",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT vendor) AS shops FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'"
+    }
+   ]
+  },
+  {
+   "id": "B47",
+   "user": "T1",
+   "language": "en",
+   "question": "Which places did I go to most in September?",
+   "behaviour": "bills are not visits (nor a bill's rounding line): every place by visits",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor ORDER BY visits DESC"
+    }
+   ]
+  },
+  {
+   "id": "B48",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "shu el matare7 el mekhtelfe yali rehet 3alayon bi ayloul?",
+   "behaviour": "bills are not visits (nor a bill's rounding line): the list of different shops",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor"
+    }
+   ]
+  },
+  {
+   "id": "K01",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "kif 3am ykun masroufe shaher b shaher?",
+   "behaviour": "kind M1: the monthly trend (no period: 6 complete months + this one)",
+   "accept": [
+    {
+     "sql": "SELECT date_trunc('month', receipt_date) AS month, currency, SUM(total) AS total_spent FROM receipts WHERE receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '6 months' GROUP BY 1, 2"
+    }
+   ]
+  },
+  {
+   "id": "K02",
+   "user": "T2",
+   "language": "mixed",
+   "question": "which month sarafet fi aktar shi?",
+   "behaviour": "kind M1: the month I spent most (by USD, no period)",
+   "accept": [
+    {
+     "sql": "SELECT date_trunc('month', receipt_date) AS month FROM receipts WHERE receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '6 months' GROUP BY 1 ORDER BY SUM(total_usd) DESC LIMIT 1"
+    }
+   ]
+  },
+  {
+   "id": "K03",
+   "user": "T1",
+   "language": "en",
+   "question": "which month this year did I spend the most?",
+   "behaviour": "kind M1: the month I spent most (by USD, this year)",
+   "accept": [
+    {
+     "sql": "SELECT date_trunc('month', receipt_date) AS month FROM receipts WHERE {THIS_YEAR} GROUP BY 1 ORDER BY SUM(total_usd) DESC LIMIT 1"
+    }
+   ]
+  },
+  {
+   "id": "K04",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "3adatan aday bisrof bel shaher?",
+   "behaviour": "kind M2: usual a month in total",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) / 3.0 AS usual_a_month FROM receipts WHERE receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '3 months' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "K05",
+   "user": "T3",
+   "language": "en",
+   "question": "How much do I usually spend on transport a month?",
+   "behaviour": "kind M2: usual a month on a category",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(amount) / 3.0 AS usual_a_month FROM category_spending WHERE category = 'Transport' AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '3 months' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "K06",
+   "user": "T1",
+   "language": "en",
+   "question": "What was my last receipt?",
+   "behaviour": "kind M3: the latest receipt",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, total FROM receipts WHERE receipt_id = (SELECT receipt_id FROM receipts ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1)"
+    }
+   ]
+  },
+  {
+   "id": "K07",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "shu jebet bi ekher fatoura 3enda yeha?",
+   "behaviour": "kind M3: what was on the latest receipt",
+   "accept": [
+    {
+     "sql": "SELECT item_name, currency, line_total FROM purchases WHERE receipt_id = (SELECT receipt_id FROM receipts ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1)"
+    }
+   ]
+  },
+  {
+   "id": "K08",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aday nesbit el dining mn masroufe hal shaher?",
+   "behaviour": "kind M4: a category's share (USD)",
+   "accept": [
+    {
+     "sql": "SELECT ROUND(100.0 * SUM(amount_usd) FILTER (WHERE category = 'Dining') / SUM(amount_usd), 1) AS share, SUM(amount_usd) FILTER (WHERE category = 'Dining') AS category_usd, SUM(amount_usd) AS all_usd FROM category_spending WHERE {THIS_MONTH}"
+    }
+   ]
+  },
+  {
+   "id": "K09",
+   "user": "T2",
+   "language": "en",
+   "question": "What share of my spending went on groceries last month?",
+   "behaviour": "kind M4: a category's share (USD)",
+   "accept": [
+    {
+     "sql": "SELECT ROUND(100.0 * SUM(amount_usd) FILTER (WHERE category = 'Groceries') / SUM(amount_usd), 1) AS share, SUM(amount_usd) FILTER (WHERE category = 'Groceries') AS category_usd, SUM(amount_usd) AS all_usd FROM category_spending WHERE {LAST_MONTH}"
+    }
+   ]
+  },
+  {
+   "id": "K11",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aday sarafet 3and Carrefour w Bou Khalil bi ayloul?",
+   "behaviour": "kind M5: two shops, each on its own row",
+   "accept": [
+    {
+     "sql": "SELECT vendor, currency, SUM(total) AS total_spent FROM receipts WHERE vendor IN ('Carrefour', 'Bou Khalil') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor, currency"
+    }
+   ]
+  },
+  {
+   "id": "K12",
+   "user": "T2",
+   "language": "en",
+   "question": "How much did I spend at Kababji and Roadster Diner together in November?",
+   "behaviour": "kind M5: two shops together",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor IN ('Kababji', 'Roadster Diner') AND receipt_date >= '2026-11-01' AND receipt_date < '2026-12-01' GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "K13",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aday sarafet 3al groceries w el dining el shaher el madi?",
+   "behaviour": "kind M6: two categories, each on its own row",
+   "accept": [
+    {
+     "sql": "SELECT category, currency, SUM(amount) AS total_spent FROM category_spending WHERE category IN ('Groceries', 'Dining') AND {LAST_MONTH} GROUP BY category, currency"
+    }
+   ]
+  },
+  {
+   "id": "K14",
+   "user": "T3",
+   "language": "en",
+   "question": "How much did I spend on transport, dining and groceries in February?",
+   "behaviour": "kind M6: three categories, each on its own row",
+   "accept": [
+    {
+     "sql": "SELECT category, currency, SUM(amount) AS total_spent FROM category_spending WHERE category IN ('Transport', 'Dining', 'Groceries') AND receipt_date >= '2027-02-01' AND receipt_date < '2027-03-01' GROUP BY category, currency"
+    }
+   ]
+  },
+  {
+   "id": "K15",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "rehet 3a Hallab hal shaher?",
+   "behaviour": "kind M7: yes / no (yes)",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times, MAX(receipt_date) AS last_date FROM receipts WHERE vendor = 'Hallab' AND {THIS_MONTH}"
+    }
+   ]
+  },
+  {
+   "id": "K16",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "jebet espresso hal shaher?",
+   "behaviour": "kind M7: yes / no (no: the row 0, NULL)",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times, MAX(receipt_date) AS last_date FROM purchases WHERE item_name = 'espresso' AND {THIS_MONTH}"
+    }
+   ],
+   "expect_empty": true
+  },
+  {
+   "id": "K17",
+   "user": "T3",
+   "language": "en",
+   "question": "Did I buy croissant this month?",
+   "behaviour": "kind M7: yes / no (yes)",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times, MAX(receipt_date) AS last_date FROM purchases WHERE item_name = 'croissant' AND {THIS_MONTH}"
+    }
+   ]
+  },
+  {
+   "id": "K18",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "besrof aktar bel weekend aw bi ardit el jemaa?",
+   "behaviour": "kind M8: weekend against weekdays (USD, no period)",
+   "accept": [
+    {
+     "sql": "SELECT SUM(amount_usd) AS total_usd, COUNT(DISTINCT receipt_date) AS days, SUM(amount_usd) / COUNT(DISTINCT receipt_date) AS per_day FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '3 months' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY EXTRACT(ISODOW FROM receipt_date) IN (6, 7)"
+    }
+   ]
+  },
+  {
+   "id": "K19",
+   "user": "T2",
+   "language": "en",
+   "question": "How does my spending split across the days of the week?",
+   "behaviour": "kind M8: each day of the week (USD, no period)",
+   "accept": [
+    {
+     "sql": "SELECT SUM(amount_usd) AS total_usd, COUNT(DISTINCT receipt_date) AS days, SUM(amount_usd) / COUNT(DISTINCT receipt_date) AS per_day FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '3 months' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY EXTRACT(ISODOW FROM receipt_date)"
+    }
+   ]
+  },
+  {
+   "id": "K20",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "mn wen 3am jib el gateau 3adatan?",
+   "behaviour": "kind M9: where I usually buy an item",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'cake' GROUP BY vendor ORDER BY times DESC"
+    }
+   ]
+  },
+  {
+   "id": "K21",
+   "user": "T3",
+   "language": "en",
+   "question": "Where do I usually buy croissants?",
+   "behaviour": "kind M9: where I usually buy an item",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'croissant' GROUP BY vendor ORDER BY times DESC"
+    }
+   ]
+  },
+  {
+   "id": "K22",
+   "user": "T1",
+   "language": "en",
+   "question": "How has the price of fuel changed?",
+   "behaviour": "kind M10a: price history (per litre, the latest currency)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) / size_amount * 1000 AS price FROM purchases WHERE item_name = 'fuel' AND currency = (SELECT currency FROM purchases WHERE item_name = 'fuel' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ]
+  },
+  {
+   "id": "K23",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "kif tghayar se3r el burger?",
+   "behaviour": "kind M10a: price history (unit price, the latest currency)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'burger' AND currency = (SELECT currency FROM purchases WHERE item_name = 'burger' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ]
+  },
+  {
+   "id": "K24",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "shu ghele aktar shi hal sene?",
+   "behaviour": "kind M10b: what got more expensive, top 3",
+   "accept": [
+    {
+     "sql": "WITH d AS (SELECT item_name, currency, COALESCE(size_unit, '') AS unit, receipt_date, AVG(CASE WHEN size_unit IN ('g', 'ml') THEN COALESCE(unit_price, line_total / quantity) / size_amount * 1000 WHEN size_unit = 'pcs' THEN COALESCE(unit_price, line_total / quantity) / size_amount ELSE COALESCE(unit_price, line_total / quantity) END) AS price FROM purchases WHERE {THIS_YEAR} GROUP BY 1, 2, 3, 4), f AS (SELECT DISTINCT ON (item_name, currency, unit) item_name, currency, unit, receipt_date AS first_date, price AS first_price FROM d ORDER BY item_name, currency, unit, receipt_date), l AS (SELECT DISTINCT ON (item_name, currency, unit) item_name, currency, unit, receipt_date AS last_date, price AS last_price FROM d ORDER BY item_name, currency, unit, receipt_date DESC) SELECT f.item_name, f.first_date, l.last_date FROM f JOIN l ON f.item_name = l.item_name AND f.currency = l.currency AND f.unit = l.unit WHERE l.last_price > f.first_price ORDER BY (l.last_price - f.first_price) / f.first_price DESC LIMIT 3"
+    }
+   ]
+  },
+  {
+   "id": "K25",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "2arenle masroufe hal jem3a 3an el jem3a li ra7et",
+   "behaviour": "kind M11: this week against last week",
+   "accept": [
+    {
+     "sql": "SELECT date_trunc('week', receipt_date) AS week, currency, SUM(total) AS total_spent FROM receipts WHERE TRUE AND receipt_date >= date_trunc('week', CURRENT_DATE) - INTERVAL '1 week' AND receipt_date < date_trunc('week', CURRENT_DATE) + INTERVAL '1 week' GROUP BY 1, 2"
+    }
+   ]
+  },
+  {
+   "id": "K26",
+   "user": "T1",
+   "language": "en",
+   "question": "Compare my fuel spending this week with last week",
+   "behaviour": "kind M11: week against week, one item",
+   "accept": [
+    {
+     "sql": "SELECT date_trunc('week', receipt_date) AS week, currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'fuel' AND receipt_date >= date_trunc('week', CURRENT_DATE) - INTERVAL '1 week' AND receipt_date < date_trunc('week', CURRENT_DATE) + INTERVAL '1 week' GROUP BY 1, 2"
+    }
+   ]
+  },
+  {
+   "id": "K27",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aymta awal mara rehet 3a Sushi Co?",
+   "behaviour": "kind M12: the first visit, and the visits since",
+   "accept": [
+    {
+     "sql": "SELECT MIN(receipt_date) AS first_visit, COUNT(DISTINCT receipt_id) AS visits FROM receipts WHERE vendor = 'Sushi Co'"
+    }
+   ]
+  },
+  {
+   "id": "K28",
+   "user": "T2",
+   "language": "en",
+   "question": "Which new shops did I go to in the last three months?",
+   "behaviour": "kind M12: new shops in a period",
+   "accept": [
+    {
+     "sql": "SELECT vendor, MIN(receipt_date) AS first_date FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') GROUP BY vendor HAVING MIN(receipt_date) > CURRENT_DATE - INTERVAL '3 months'"
+    }
+   ]
+  },
+  {
+   "id": "K29",
+   "user": "T3",
+   "language": "mixed",
+   "question": "shu el ghrad el jdide li jebta this year?",
+   "behaviour": "kind M12: new items in a period",
+   "accept": [
+    {
+     "sql": "SELECT item_name, MIN(receipt_date) AS first_date FROM purchases GROUP BY item_name HAVING MIN(receipt_date) >= date_trunc('year', CURRENT_DATE)"
+    }
+   ]
+  },
+  {
+   "id": "K30",
+   "user": "T1",
+   "language": "en",
+   "question": "Which items did I buy only once?",
+   "behaviour": "kind M13: items bought once (no period: all)",
+   "accept": [
+    {
+     "sql": "SELECT item_name, MIN(receipt_date) AS receipt_date, MIN(vendor) AS vendor FROM purchases GROUP BY item_name HAVING COUNT(DISTINCT receipt_id) = 1"
+    }
+   ]
+  },
+  {
+   "id": "K31",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "aya mahallet rehet 3alayon marra wa7de bas?",
+   "behaviour": "kind M13: shops visited once (bills left out)",
+   "accept": [
+    {
+     "sql": "SELECT vendor, MIN(receipt_date) AS receipt_date FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) = 1"
+    }
+   ]
+  },
+  {
+   "id": "K32",
+   "user": "T3",
+   "language": "en",
+   "question": "How many receipts do I have, and how much is a receipt on average?",
+   "behaviour": "kind M14: receipt stats per currency",
+   "accept": [
+    {
+     "sql": "SELECT currency, COUNT(*) AS receipts, AVG(total) AS average_total FROM receipts GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "K33",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "shu kenet a2al fatoura hal shaher?",
+   "behaviour": "kind M14: the smallest receipt (by USD)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, total FROM receipts WHERE {THIS_MONTH} ORDER BY total_usd ASC LIMIT 1"
+    }
+   ]
+  },
+  {
+   "id": "K34",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "aya nhar sarafet fi aktar shi hal shaher?",
+   "behaviour": "kind M15: the day I spent most (by USD)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, COUNT(*) AS receipts FROM receipts WHERE {THIS_MONTH} GROUP BY receipt_date ORDER BY SUM(total_usd) DESC LIMIT 1"
+    }
+   ]
+  },
+  {
+   "id": "K35",
+   "user": "T3",
+   "language": "en",
+   "question": "How much did I spend on 23 February?",
+   "behaviour": "kind M15: a named day",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE receipt_date = '2027-02-23' GROUP BY currency"
+    }
+   ]
+  }
+ ]
+}

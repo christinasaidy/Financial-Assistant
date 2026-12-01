@@ -1,0 +1,24 @@
+{
+ "about": "The held-out test lives outside the repo, in Desktop/fyp_blind/. These are its files' hashes on the day they were frozen, before fine-tune 6 was trained, so the write-up can show they were not changed afterwards. Run: python -m research.evaluation.ft5_run --held-out <file>.",
+ "frozen": "2026-11-28",
+ "files": {
+  "held_out.json": {
+   "part": "A: her own lines for 14 situations",
+   "sha256": "84eb539cdc5e0bc25952111eed256f1f56c428766dc74e240a50d4c6e24b11f4",
+   "questions": 39,
+   "chat_turns": 2
+  },
+  "held_out_b.json": {
+   "part": "B: 200 public Lebanese Arabizi tweets, never a query",
+   "sha256": "55e8ef8de8c920a78f4bdb60ec5649f3b0ff530d26ff197b39c26878a1e89244",
+   "questions": 200,
+   "chat_turns": 0
+  },
+  "held_out_c.json": {
+   "part": "C: fine-tune 5's right answers, respelled as the test exports' two people write",
+   "sha256": "4c0711b5b4cc1ae4608e8fd64ceb02809105f2d59a18ddc10bf77fa3b813a879",
+   "questions": 15,
+   "chat_turns": 23
+  }
+ }
+}

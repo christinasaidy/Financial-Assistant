@@ -54,13 +54,13 @@ def test_the_data_catches_the_tempting_wrong_queries(settings):
         "P01": "SELECT currency, SUM(total) AS total_spent FROM receipts GROUP BY currency",  # no date filter
         "P04": "SELECT currency, SUM(total) AS total_spent FROM receipts "
                "WHERE receipt_date >= CURRENT_DATE - INTERVAL '7 days' GROUP BY currency",  # last 7 days
-        "P18": MONEY.format(where="item_name IN ('water', 'water heater')"),
+        "P18": "SELECT currency, SUM(unit_price) AS total_spent FROM purchases WHERE item_name = 'water' "
+               "GROUP BY currency",  # the unit prices added up, not what was paid
         "P22": MONEY.format(where="item_name IN ('milk', 'milk powder') AND receipt_date >= '2026-10-01' "
                                   "AND receipt_date < '2026-11-01'"),
-        "P23": MONEY.format(where="item_name IN ('tea', 'iced tea')"),
+        "P19": MONEY.format(where="item_name IN ('water heater', 'water')"),  # the question names "water" inside
         "P24": MONEY.format(where="item_name = 'spaghetti'"),  # any brand
         "P32": "SELECT COUNT(*) FROM purchases WHERE item_name = 'manakish'",  # lines, not receipts
-        "P37": MONEY.format(where="item_name IN ('chicken', 'chicken shawarma')"),
     }  # fmt: skip
     right_in_another_shape = {
         "P06": "SELECT currency, SUM(amount) AS spent, SUM(amount_usd) AS spent_usd FROM category_spending "
@@ -70,9 +70,17 @@ def test_the_data_catches_the_tempting_wrong_queries(settings):
                "AND receipt_date < '2026-11-01' GROUP BY 1, 2",
     }  # fmt: skip
     refused_twice = {"P16": "SELECT SUM(line_total) FROM purchases WHERE item_name ILIKE '%laban%'"}
-    reports = evaluated(settings, ScriptedModel({**wrong, **right_in_another_shape, **refused_twice}))
+    # Since the assistant checks (2026-11-26) the app itself asks back when the query adds an item the question
+    # does not name, so these never reach the scorer as a wrong result (P18's, P23's and P37's tempting mistakes
+    # before). For P37 ("adde sraft 3al djej?") asking back is the right answer.
+    asked_back_by_the_app = {"P23": MONEY.format(where="item_name IN ('tea', 'iced tea')"),
+                             "P37": MONEY.format(where="item_name IN ('chicken', 'chicken shawarma')")}
+    reports = evaluated(settings, ScriptedModel({**wrong, **right_in_another_shape, **refused_twice,
+                                                 **asked_back_by_the_app}))
 
     assert {qid: reports[qid].score.reason for qid in wrong} == dict.fromkeys(wrong, "wrong result")
+    assert reports["P23"].score.reason == "asked a clarifying question instead of answering"
+    assert reports["P37"].score.correct
     assert all(reports[qid].score.correct for qid in right_in_another_shape)
     assert reports["P16"].score.reason.startswith("failed: Item names must match exactly")
     assert len(reports["P16"].outcome.attempts) == 2
@@ -96,7 +104,8 @@ def test_every_result_records_the_code_it_measured():
 
 
 def test_the_summary_lists_what_went_wrong(settings):
-    reports = evaluated(settings, ScriptedModel({"P18": MONEY.format(where="item_name IN ('water', 'water heater')")}))
+    reports = evaluated(settings, ScriptedModel({"P18": "SELECT currency, SUM(unit_price) AS total_spent FROM purchases "
+                                                        "WHERE item_name = 'water' GROUP BY currency"}))
     text_ = run.summary(list(reports.values()), "scripted")
     assert "Correct: 46/47   on the first try: 46/47" in text_  # counts, not %: approved 2026-11-05
     assert "P18 [en, item] wrong result: How much did I spend on water?" in text_

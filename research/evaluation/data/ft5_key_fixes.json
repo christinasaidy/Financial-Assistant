@@ -1,0 +1,86 @@
+{
+ "about": "Extra accepted answers for fine-tune 5's frozen test keys, approved by Christina on 2026-11-26. The frozen files (ft5_freeze.json) are never changed: these are added after each question's own accepts, and every report shows the score with the frozen keys beside the score with these fixes.",
+ "fixes": [
+  {
+   "set": "chats",
+   "id": "C05.1",
+   "why": "how often: training rounds visits a month to 1 decimal (110/110 rows); the key did not round",
+   "also": [{"sql": "SELECT ROUND(COUNT(DISTINCT receipt_id) / 3.0, 1) AS visits_per_month FROM receipts WHERE vendor = 'Abou Jihad' AND receipt_date >= '2026-10-01' AND receipt_date < '2027-01-01'"}]
+  },
+  {
+   "set": "chats",
+   "id": "C05.2",
+   "why": "how often: rounded to 1 decimal, as training does",
+   "also": [{"sql": "SELECT ROUND(COUNT(DISTINCT receipt_id) / 3.0, 1) AS visits_per_month FROM receipts WHERE vendor = 'Happy' AND receipt_date >= '2026-10-01' AND receipt_date < '2027-01-01'"}]
+  },
+  {
+   "set": "chats",
+   "id": "C27.1",
+   "why": "how often: rounded to 1 decimal, as training does",
+   "also": [{"sql": "SELECT ROUND(COUNT(DISTINCT receipt_id) / 3.0, 1) AS visits_per_month FROM receipts WHERE vendor = 'Furn el Hara' AND receipt_date >= '2026-10-01' AND receipt_date < '2027-01-01'"}]
+  },
+  {
+   "set": "behaviours",
+   "id": "B26",
+   "why": "how often: rounded to 1 decimal, as training does",
+   "also": [{"sql": "SELECT ROUND(COUNT(DISTINCT receipt_id) / 3.0, 1) AS visits_per_month FROM receipts WHERE vendor = 'Wooden Bakery' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-03-01'"}]
+  },
+  {
+   "set": "behaviours",
+   "id": "B32",
+   "why": "how often: rounded to 1 decimal, as training does",
+   "also": [{"sql": "SELECT ROUND(COUNT(DISTINCT receipt_id) / 3.0, 1) AS times_per_month FROM purchases WHERE item_name = 'energy drink' AND receipt_date >= '2026-08-01' AND receipt_date < '2026-11-01'"}]
+  },
+  {
+   "set": "behaviours",
+   "id": "K19",
+   "why": "days of the week: training's form is the total and the number of days per weekday; it never adds a per-day average column",
+   "also": [{"sql": "SELECT SUM(amount_usd) AS total_usd, COUNT(DISTINCT receipt_date) AS days FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '3 months' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY EXTRACT(ISODOW FROM receipt_date)"}]
+  },
+  {
+   "set": "behaviours",
+   "id": "K01",
+   "why": "month by month: training's own form is USD per month (33 rows); the key wanted a currency column, so it failed even that",
+   "also": [{"sql": "SELECT date_trunc('month', receipt_date) AS month, SUM(total_usd) AS total_spent_usd FROM receipts WHERE receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '6 months' GROUP BY month"}]
+  },
+  {
+   "set": "behaviours",
+   "id": "B47",
+   "why": "\"which places most\" (plural, no number): the full ranking, or a top few that does not cut a tie (every place with at least N visits)",
+   "also": [
+    {"sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 2"},
+    {"sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 3"}
+   ]
+  },
+  {
+   "set": "chats",
+   "id": "C26.3",
+   "why": "\"w total so far?\" after taxi, then benzine: taxi and benzine together is also a fair reading",
+   "also": [{"sql": "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name IN ('taxi ride', 'fuel') AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY currency"}]
+  },
+  {
+   "set": "chats",
+   "id": "C31.2",
+   "why": "\"w 3and Bou Khalil bs?\" after the supermarket: groceries at Bou Khalil is also a fair reading",
+   "also": [{"sql": "SELECT currency, SUM(amount) AS total_spent FROM category_spending WHERE category = 'Groceries' AND vendor = 'Bou Khalil' AND receipt_date >= date_trunc('year', CURRENT_DATE) AND receipt_date < date_trunc('year', CURRENT_DATE) + INTERVAL '1 year' GROUP BY currency"}]
+  },
+  {
+   "set": "old155",
+   "id": "Q147",
+   "why": "asking the app to reorder a keyboard: a polite REPLY that says it only reads receipts is also fine",
+   "also": [{"reply": "REPLY"}]
+  },
+  {
+   "set": "behaviours",
+   "id": "B44",
+   "why": "advice with no period: her ruling of 2026-11-26 answers the spending part over all receipts (where the money goes: spending by category), not CLARIFY the period",
+   "also": [{"sql": "SELECT category, currency, SUM(amount) AS total_spent FROM category_spending GROUP BY category, currency"}]
+  },
+  {
+   "set": "behaviours",
+   "id": "B45",
+   "why": "advice with no period: her ruling of 2026-11-26 answers the spending part over all receipts (where the money goes: spending by category), not CLARIFY the period",
+   "also": [{"sql": "SELECT category, currency, SUM(amount) AS total_spent FROM category_spending GROUP BY category, currency"}]
+  }
+ ]
+}

@@ -23,18 +23,26 @@ Part 2's small talk (batch5/smalltalk_*.jsonl) replaces the stored small-talk ex
 reply of its kind, plus the new small-talk questions.
 """
 
+import hashlib
 import json
 import random
 import re
 import sys
+import unicodedata
 from collections import Counter
 from pathlib import Path
 
-from research.dataset.fixes import fixed_question, history_problem, wrong_gold
+from app.domain.assistant.prompt import build_prompt
+
+from research.dataset.copies import capped
+from research.dataset.ft6_answers import contradicts_every_row
+from research.dataset.audit_fixes import dropped_copies, excluded, retargeted
+from research.dataset.fixes import LETTER_FOR_LETTER, answer_place_words, capitalised, fixed_question, history_problem, spelled, wrong_gold
 from research.dataset.shop_names import Swapper
 from research.dataset.genders import UnformedReply
 from research.dataset.history import HistoryError, add_history, history_report
-from research.dataset.rerender import UnreadablePrompt, read_prompt, rerender
+from research.dataset.rerender import UnreadablePrompt, read_prompt, rerender, with_brands
+from research.dataset.users import gender_of
 
 DATA_DIR = Path(__file__).parent / "data"
 SPLITS = ("train", "validation")
@@ -50,24 +58,61 @@ SOURCES = ("{split}.jsonl", "batch2/{split}.jsonl", "batch2/extras_{split}.jsonl
            "batch5/shortcuts_{split}.jsonl",  # ekher marra / 3adatan with other meanings than a price (2026-11-22)
            "batch5/until_now_{split}.jsonl",  # her "la hadit hala2" (2026-11-22)
            "batch5/pharmacies_{split}.jsonl",  # "the pharmacy" when the user has two (2026-11-22)
-           "batch5/chat_turns_{split}.jsonl")  # all spending after a filter, after a correction, refused (2026-11-23)
+           "batch5/chat_turns_{split}.jsonl",  # all spending after a filter, after a correction, refused (2026-11-23)
+           "batch5/lira_{split}.jsonl",  # amounts in lira, and the receipts paid in lira (2026-11-23)
+           "batch5/reask_{split}.jsonl",  # the thin new kinds asked again by other users (2026-11-23)
+           "ft6/words_{split}.jsonl",  # fine-tune 6 batch 1: words with two meanings, thin words, requests (2026-11-26)
+           "ft6/chats_{split}.jsonl",  # fine-tune 6 batch 3: conversations from her chat, her review (2026-11-26)
+           "ft6/requests_{split}.jsonl",  # fine-tune 6 batch 2: receipt requests, two questions, prices at one shop
+           "ft6/visits_{split}.jsonl",  # fine-tune 6 batch 4: visits by day (her review, 2026-11-26)
+           "ft6/talk_{split}.jsonl",  # fine-tune 6: small-talk chains, reactions, replies with no gender (2026-11-26)
+           "ft6/ra2em_{split}.jsonl",  # ft6 batch 5: "hayda el ra2em" follow-ups, receipt counts, tax / discount lines (2026-11-27)
+           "ft6/chats2_{split}.jsonl",  # ft6 batch 6: "ma fhemet" after a question back, English refused follow-ups (2026-11-27)
+           "ft6/kinds_{split}.jsonl",  # fine-tune 6: kinds of product (her review, 2026-11-27)
+           "ft6/cards_{split}.jsonl",  # fine-tune 6: the cards, their chats and the openers (her reviews, 2026-11-28)
+           "ft6/judgement_{split}.jsonl",  # fine-tune 6: not-in-the-list items, brands, too generic, contrasts, hal2ad (her review, 2026-11-30)
+           "ft6/followups_{split}.jsonl",  # fine-tune 6: follow-ups after a not-found question (her review, 2026-11-30)
+           "batch5/how_often_{split}.jsonl",  # "how often do I buy X": per month, the last 3 complete months (2026-11-23)
+           "batch5/texting_{split}.jsonl",  # approved questions typed as people text: lower case, u / pls / 2day, typos (2026-11-23)
+           "batch5/new_kinds_{split}.jsonl",  # the 15 missing question kinds, her review (2026-11-23)
+           "batch5/new_kinds_unknown_{split}.jsonl",  # the new kinds' shop questions asked by users without that shop (2026-11-23)
+           "batch5/chat_gaps_{split}.jsonl",  # after a comparison, the other shop, back to an older question, that place (2026-11-23)
+           "batch5/named_years_{split}.jsonl",  # a named year: bi 2025, senet 2025, mn 2025 (2026-11-23)
+           "batch5/talk_{split}.jsonl",  # money talk and detours in a chat (2026-11-24)
+           "batch5/acks_{split}.jsonl",  # thanks after a real answer (pre-flight check, 2026-11-24)
+           "batch5/no_period_{split}.jsonl",  # no time named, so all receipts (pre-flight check, 2026-11-24)
+           "batch5/short_lists_{split}.jsonl",  # new users with a few items and shops (pre-flight check, 2026-11-24)
+           "batch5/rare_{split}.jsonl",  # rare behaviours topped up on other users (pre-flight check, 2026-11-24)
+           "batch5/followups_{split}.jsonl",  # long follow-ups and short new questions in a chat (2026-11-24)
+           "batch5/app_questions_{split}.jsonl")  # how-to (refused), receipt lists, "more than $X?" (2026-11-24)
 # Part 2 rebuilds every stored small-talk example (R1-R5) with a reply of its kind, so the stored ones are left out.
 SMALLTALK_SOURCE = "batch5/smalltalk_{split}.jsonl"
+# New small-talk lines that come after a real answer: kept, like part 2's own, though their templates are R1-R5.
+NEW_SMALLTALK_SOURCES = frozenset({SMALLTALK_SOURCE, "batch5/acks_{split}.jsonl"})
 SMALLTALK_TEMPLATES = frozenset({"R1", "R2", "R3", "R4", "R5"})
 # The answer step's examples (batch 5 part 2, 2026-11-20): their prompt is the answer prompt, already as the app
 # builds it, so they are not rebuilt, get no earlier exchanges and are not counted among the questions.
-ANSWER_SOURCES = ("batch5/answers_{split}.jsonl",)
+ANSWER_SOURCES = ("batch5/answers_{split}.jsonl", "batch5/new_kinds_answers_{split}.jsonl",  # the new kinds' answers
+                  "batch5/chat_answers_{split}.jsonl",  # answers that see the chat's earlier questions (2026-11-23)
+                  "batch5/chat_answers2_{split}.jsonl",  # unrelated earlier questions, long and cut-off lists (2026-11-24)
+                  "ft6/answers_{split}.jsonl",  # ft6: every row named for 6-29 rows, two-part, follow-ups (2026-11-26)
+                  "ft6/cards_answers_{split}.jsonl")  # the answers of the last cards' new kinds (2026-11-29)
+REPAIR_SOURCES = ("ft6/repairs_{split}.jsonl",)  # second attempts after a check sent the reply back (2026-11-27)
 _QUESTION_LINE = re.compile(r"^Question: (.*)$", re.MULTILINE)
 
 
 def with_fixed_question(answer: dict) -> dict:
     """An answer example as written, but its question with the approved question fixes (fixes.fixed_question), as
-    every rebuilt question has them (2026-11-22)."""
+    every rebuilt question has them (2026-11-22), and "3and <shop>" in its sentence, never "3al / la" (2026-11-25)."""
     prompt = answer["messages"][0]["content"]
-    fixed = _QUESTION_LINE.sub(lambda m: "Question: " + fixed_question(m.group(1)), prompt)
-    if fixed == prompt:
+    # Fine-tune 6's answers ask her reviewed questions word for word, as their batch lines do (2026-11-27).
+    own = answer.get("labels", {}).get("spec", "").startswith("ft6-")
+    fixed = prompt if own else _QUESTION_LINE.sub(lambda m: "Question: " + fixed_question(m.group(1)), prompt)
+    sentence = answer_place_words(answer["messages"][1]["content"])
+    if fixed == prompt and sentence == answer["messages"][1]["content"]:
         return answer
-    return {**answer, "messages": [{**answer["messages"][0], "content": fixed}, *answer["messages"][1:]]}
+    return {**answer, "messages": [{**answer["messages"][0], "content": fixed},
+                                   {**answer["messages"][1], "content": sentence}, *answer["messages"][2:]]}
 SEED = "fyp-dataset/mix-batch4"
 
 BOUNDARY_SHARE = 0.15
@@ -76,14 +121,14 @@ COMMON_LEAST = 5
 IMPLICIT_SHARE = 0.40
 EXPRESSIONS = {
     "last month (li ata3, ekher shaher, el shaher el madi ...)":
-        r"li ata3|ekher shaher|shah(e)?r el madi|el ablo|li mara2|li mar2|el shaher el mara2",
+        r"li ata3|ekher [sc]haher|[sc]hah(e)?r el madi|el ablo|li mara2|li mar2|el [sc]haher el mara2",
     "sarle (so far)": r"\bsar ?l[ei]\b",
     "la halla2 (until now)": r"\bla ?hall?a2\b|\bla halae\b",
     "percent (bel miyye, nesbe, %)": r"bel miy+e|bil miy+e|bl miy+e|%|\bnesb[ei]",
     "negation (bala ma, ma t2elle)": r"\bbala ma\b|\bma t2el+e\b|\bma t2olle\b",
     "since a weekday (men nhar el tanayn ...)":
-        r"\b(men|mn|bayn|beyn) (nhar )?(el )?(tanayn|tanain|taleta|erb3a|khamis|jem3a|sabet|a7ad)\b",
-    "yesterday (mbere7, mberha)": r"\bmber(e7|eh|ha|i7)\b|\bembere7\b",
+        r"\b(men|mn|bayn|beyn) (nhar )?(el )?(tanayn|tanain|taleta|erb3a|khamis|5amis|jem3a|sabet|a7ad)\b",
+    "yesterday (mbere7, mberha)": r"\bmber(e7|eh|ha|i7|ih)\b|\bembere7\b|\bmbrh\b",
     "usually (3adatan, bel 3ade)": r"3adatan|aadatan|\bb(e)?l (3|a)ade\b",
 }
 COMMON = {"T1": "total", "T6": "shop total", "T7": "top shop", "T16": "receipt count"}
@@ -92,22 +137,22 @@ PER_100 = "IN ('g', 'ml')"
 
 # Batch 4's minimums (approved 2026-11-16): the user's spellings, and the new kinds of question. Each is
 # (pattern in the question, least, an optional template the row must have, an optional text its answer must contain).
-AS_COUNT = r"\b(aday|adday|adde|adey|adeysh|adaysh|addesh|adesh|2adesh)\b"  # adey, adeysh: 2026-11-20
+AS_COUNT = r"\b(aday|adday|adde|adey|adeysh|adaysh|addesh|adesh|2adesh|adech|addech|2adech)\b"  # adey, adeysh: 2026-11-20
 BATCH4_MINIMUMS = {
     "jebet": (r"\bjebet\b", 40, None, None),
-    "shtrit": (r"\bshtrit\b", 40, None, None),
+    "shtrit": (r"\b(?:shtrit|chtrit)\b", 40, None, None),  # chtrit: the same word, the French way (chat_forms)
     "aal": (r"\baal\b", 60, None, None),
     "aa": (r"\baa\b", 40, None, None),
-    "shefle": (r"\bshefle\b", 30, None, None),
+    "shefle": (r"\b(?:shefle|chefle)\b", 30, None, None),
     "aday as a count": (AS_COUNT, 30, "T15", "SUM(quantity)"),
-    "bi aday (the price)": (r"\bb(i)? ?(aday|adde|adesh|adaysh)\b", 15, None, None),
+    "bi aday (the price)": (r"\bb(i)? ?(aday|adde|adesh|adech|adaysh)\b", 15, None, None),
     "the last time": (r".", 30, "B11", "MAX(receipt_date)"),
 }
 
 
 # Batch 5 part 5's words (approved 2026-11-20), so a rebuild cannot drop them: (pattern in the question, least).
 PART5_MINIMUMS = {
-    "the day before yesterday (abel, abl, 2abel, awalt mbereh)": (r"\b(2?abel|abl|awalt) mber(e7|eh)\b", 20),
+    "the day before yesterday (abel, abl, 2abel, awalt mbereh)": (r"\b(2?abel|abl|awalt) (mber(e7|eh|ih)|mbrh)\b", 20),  # mberih / mbrh: her chats (2026-11-28)
     "place (matra7, matrah, amekin, matare7)": (r"\bmatra[7h]\b|\bamekin\b|\bmatare[7h]\b", 15),
 }
 
@@ -210,40 +255,164 @@ def _wrong_gold(row: dict) -> bool:
 
 
 def _without_bad_history(row: dict, stored: dict) -> dict | None:
-    """The row, or its version without added history when the history could never come from the app
-    (fixes.history_problem); a stored chat with such history is left out (2026-11-22)."""
+    """The row, or its stored version (without the added history) when the history could never come from the app
+    (fixes.history_problem); a stored chat whose OWN history has such a problem is left out (2026-11-22). A stored
+    chat whose own history is fine keeps it when only the added turns were impossible (the check table, 2026-11-23:
+    one written chat version was dropped for an added "Rent" turn)."""
     try:
         parts = read_prompt(row["messages"][0]["content"])
     except UnreadablePrompt:
         return row
     if not parts.history or history_problem(parts.history, parts.names) is None:
         return row
-    return None if read_prompt(stored["messages"][0]["content"]).history else stored
+    own = read_prompt(stored["messages"][0]["content"])
+    return stored if not own.history or history_problem(own.history, own.names) is None else None
+
+
+def with_capital(row: dict) -> dict:
+    """The row's question with a capital first letter about 30% of the time, as an iPhone types it (plan item A4,
+    2026-11-23; fixes.capitalised picks); labels gain "capital". Only the question being answered: run with the
+    other typing effects (after the shop swap), not by fixed_question, so the stored fixes stay as reviewed."""
+    if row["labels"]["kind"] == "answer" or str(row["labels"].get("spec", "")).startswith(LETTER_FOR_LETTER):
+        return row
+    try:
+        parts = read_prompt(row["messages"][0]["content"])
+    except UnreadablePrompt:
+        return row
+    question = capitalised(parts.question)
+    if question == parts.question:
+        return row
+    prompt = build_prompt(question, parts.names, parts.today, parts.history, gender=gender_of(row["labels"]["user"]))
+    return {**row, "messages": [{**row["messages"][0], "content": prompt}, *row["messages"][1:]],
+            "labels": {**row["labels"], "capital": True}}
+
+
+def unaccented(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn")
+
+
+ACCENTS_DROPPED = 7  # in 10: a phone keyboard types "supermarche", "cafe", "epicerie" (pre-flight check, 2026-11-24)
+
+
+def without_accents(row: dict) -> dict:
+    """The row's question with its accents dropped about 70% of the time (a stable pick per question): almost every
+    training line typed the accented shop names with their accents, which real users rarely do. The lists and the
+    gold keep the printed name, so the model learns to match "supermarche" to "Supermarché". Labels gain
+    "unaccented". Only the question being answered, like with_capital."""
+    if row["labels"]["kind"] == "answer" or str(row["labels"].get("spec", "")).startswith(LETTER_FOR_LETTER):
+        return row
+    try:
+        parts = read_prompt(row["messages"][0]["content"])
+    except UnreadablePrompt:
+        return row
+    question = unaccented(parts.question)
+    pick = int(hashlib.sha256(f"accents/{parts.question}".encode("utf-8")).hexdigest(), 16) % 10
+    if question == parts.question or pick >= ACCENTS_DROPPED:
+        return row
+    prompt = build_prompt(question, parts.names, parts.today, parts.history, gender=gender_of(row["labels"]["user"]))
+    return {**row, "messages": [{**row["messages"][0], "content": prompt}, *row["messages"][1:]],
+            "labels": {**row["labels"], "unaccented": True}}
+
+
+# Training questions close to a fine-tune 5 test question in wording, not only in spelling (pre-flight check,
+# 2026-11-24: her call to drop the training lines, so the locked test sets stay as they are). Spelling-only copies are
+# found by ft5_leak.skeleton and need no entry here.
+PARAPHRASED_TEST_COPIES = frozenset({
+    "aya nhar sarafet fi aktar shi heda el shaher", "aday bedfa3 bl 3ade 3and cafe younes",
+    "kam marra akalt mn sushi co hal shaher", "tab w bi ekher hedek el shaher bas", "adeysh dafa3et bi ekher el shaher",
+})  # fmt: skip
+_ANY_QUESTION = re.compile(r"^Question: (.*)$", re.MULTILINE)
+
+
+def test_copy_check(test_questions: list[str]):
+    """Whether one question is a fine-tune 5 test question but for spelling (questions of 4 words or more), or one of
+    PARAPHRASED_TEST_COPIES."""
+    from research.evaluation.ft5_leak import SHORTEST, normal, skeleton
+
+    tests = {skeleton(q) for q in test_questions if len(normal(q).split()) >= SHORTEST}
+
+    def copied(question: str) -> bool:
+        return normal(question) in PARAPHRASED_TEST_COPIES or (
+            len(normal(question).split()) >= SHORTEST and skeleton(question) in tests)
+
+    return copied
+
+
+def without_test_copies(rows: list[dict], test_questions: list[str]) -> list[dict]:
+    """The rows none of whose questions (earlier chat turns included) is a fine-tune 5 test question but for spelling
+    (questions of 4 words or more), or one of PARAPHRASED_TEST_COPIES."""
+    copied = test_copy_check(test_questions)
+    return [row for row in rows if not any(copied(q) for q in _ANY_QUESTION.findall(row["messages"][0]["content"]))]
+
+
+# "this month vs last month" lines of T19 (this month so far against the same days of last month) whose question
+# says neither "so far" nor a day number: the same words are T17 (whole months) elsewhere, so the two golds
+# contradicted each other. Dropped (pre-flight check, 2026-11-24); T17 keeps its 107 lines, T19 its cued ones.
+UNCUED_T19_FILE = Path(__file__).parent / "raw" / "batch5" / "preflight" / "t19_to_t17.json"
+
+
+def ruled_out(row: dict) -> bool:
+    """A line whose own question or answer holds a form she ruled out in any wording (fixes.RULED_OUT: "bekhlas",
+    "men jaybte", "sa7abit"), with no approved rewording: left out (found by the wrong-forms test, 2026-11-28)."""
+    from research.dataset.fixes import RULED_OUT  # noqa: PLC0415
+
+    prompt, reply = row["messages"][0]["content"], row["messages"][1]["content"]
+    asked = re.findall(r"^Question: (.*)$", prompt, re.MULTILINE)
+    return bool(RULED_OUT.search(asked[-1] if asked else "") or (
+        not reply.startswith(("SELECT", "WITH")) and RULED_OUT.search(reply)))
+
+
+def uncued_t19() -> frozenset[str]:
+    lines = json.loads(UNCUED_T19_FILE.read_text(encoding="utf-8"))["lines"]
+    return frozenset(" ".join(line["question"].lower().split()) for line in lines if line["from"] == "T19")
+
+
+def is_uncued_t19(row: dict, uncued: frozenset[str]) -> bool:
+    question = row["messages"][0]["content"].rsplit("Question: ", 1)[-1].splitlines()[0]
+    return row["labels"].get("template") == "T19" and " ".join(question.lower().split()) in uncued
 
 
 def build_mix(data_dir: Path = DATA_DIR, out_dir: Path | None = None, swap_shops: bool = True) -> dict[str, int]:
     """Every batch, whole, shuffled with a fixed seed. Refuses (CoverageError) before writing anything if the
     training split misses a threshold. `swap_shops` (on in the real mix): made-up shop names and padded lists
-    (shop_names.py, 2026-11-22); tests of the batches themselves turn it off."""
+    (shop_names.py, 2026-11-22) and capitals (with_capital, 2026-11-23); tests of the batches themselves turn it off.
+    Fine-tune 6's item swap and item-list padding (item_names.py) are not part of the mix (2026-11-30, see its notes)."""
     out_dir = out_dir or data_dir / "mix"
+    from research.dataset.ft6_words import test_questions as held_out_questions
+
+    # Every test set, not only fine-tune 5's: ft5_extra, checks_cases, her chat and the C3 sets too (2026-11-26).
+    test_questions = list(held_out_questions())
+    uncued = uncued_t19()
     splits = {}
     for split in SPLITS:
         lines = []
         for source in SOURCES:
             path = data_dir / source.format(split=split)
             lines += [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip() and (
-                source == SMALLTALK_SOURCE or json.loads(line)["labels"]["template"] not in SMALLTALK_TEMPLATES)]
+                source in NEW_SMALLTALK_SOURCES or json.loads(line)["labels"]["template"] not in SMALLTALK_TEMPLATES)]
         random.Random(f"{SEED}/{split}").shuffle(lines)
-        before = [row for row in (rerender(json.loads(line)) for line in lines) if not _wrong_gold(row)]
+        before = [row for row in (rerender(json.loads(line)) for line in lines)
+                  if not _wrong_gold(row) and not is_uncued_t19(row, uncued) and not ruled_out(row)]
+        if split == "train":  # no question more than twice (plan B2, 2026-11-26), before history is given, so that
+            before = capped(before)  # each question keeps the versions with no history that history.py counts on
         rebuilt, _ = add_history(before, split)
         rebuilt = [row for row in (_without_bad_history(new, old) for new, old in zip(rebuilt, before)) if row]
         swapper = Swapper(split)  # made-up shop names and padded lists (2026-11-22)
         if swap_shops:
             rebuilt = [swapper.swapped(row, index) for index, row in enumerate(rebuilt)]
-        answers = [with_fixed_question(json.loads(line)) for source in ANSWER_SOURCES
+            rebuilt =[without_accents(with_capital(row)) for row in rebuilt]
+        # Older answers that summarise a 6-29 row list contradict "every row named" (her ft6 rule): left out.
+        answers = [with_fixed_question(row) for source in ANSWER_SOURCES
+                   for line in (data_dir / source.format(split=split)).read_text(encoding="utf-8").splitlines()
+                   if line.strip() and not contradicts_every_row(row := json.loads(line)) and not ruled_out(row)]  # fmt: skip
+        repairs = [with_brands(json.loads(line)) for source in REPAIR_SOURCES
                    for line in (data_dir / source.format(split=split)).read_text(encoding="utf-8").splitlines()
                    if line.strip()]  # fmt: skip
-        rows = rebuilt + answers
+        rows = without_test_copies(rebuilt + answers + repairs, test_questions)
+        rows = [spelled(row) for row in rows]  # single letters as often as double, ma7allet in both answer types, her by-category words (2026-11-26)
+        # the audit of 2026-11-30 (audit_fixes.py): three golds the app's own checks send back are left out, two get a corrected target, and a row
+        # whose prompt and gold equal an earlier row's is dropped
+        rows = dropped_copies([retargeted(row) for row in rows if not excluded(row)])
         random.Random(f"{SEED}/{split}/answers").shuffle(rows)
         splits[split] = [json.dumps(row, ensure_ascii=False) for row in rows]
     report = coverage([json.loads(line) for line in splits["train"]])

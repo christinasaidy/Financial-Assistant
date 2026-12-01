@@ -23,7 +23,7 @@ from tests.integration.test_assistant_sql import (  # noqa: F401 (fixtures)
 PER_LITRE = f"{UNIT_PRICE} / size_amount * 1000"
 NAMES = UserNames(items=["chicken", "tawouk", "fuel", "labneh", "shampoo", "bread"],
                   vendors=["Spinneys", "Carrefour", "Happy", "Roadster Diner", "Kababji", "Total", "Foodies", "Coop"],
-                  categories=["Groceries", "Dining", "Transport"])  # fmt: skip
+                  categories=["Groceries", "Dining", "Transport"], brands=["dove"])  # fmt: skip
 
 
 @pytest.mark.parametrize(

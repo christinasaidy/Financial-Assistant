@@ -153,7 +153,14 @@ def test_a_price_question_back_takes_the_users_gender():
 
 
 def test_the_part_4_rules_are_in_the_prompt_and_older_prompts_still_rebuild():
-    assert PART4_RULES in INSTRUCTIONS and PART4_PERIOD_RULE in INSTRUCTIONS
+    # the new kinds (her decisions, 2026-11-23) reworded part 4's last line ("My last receipt"): with today's changed
+    # lines taken back (rerender.CHANGED_RULES), the stored block is there word for word
+    from research.dataset.rerender import CHANGED_RULES
+
+    taken_back = INSTRUCTIONS
+    for before, now in reversed(CHANGED_RULES):
+        taken_back = taken_back.replace(now, before, 1)
+    assert PART4_RULES in taken_back and PART4_PERIOD_RULE in taken_back  # teshreen el awal in the example too
     without = without_batch5_lines(INSTRUCTIONS)
     assert "aghla fatoura" not in without and "bi ekher heda el shaher" not in without
 

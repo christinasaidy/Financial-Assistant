@@ -40,7 +40,8 @@ def encode(pair: Pair, prefix: Callable[[str], str], tokenize: Callable[[str], l
     return {"input_ids": prompt_ids + reply_ids, "labels": [IGNORE] * len(prompt_ids) + reply_ids}
 
 
-MAX_LENGTH = 6144  # tokens; batch 5 chats carry up to 6 earlier exchanges (changed requirement, 2026-11-17)
+MAX_LENGTH = 8192  # tokens; batch 5 chats carry up to 6 earlier exchanges (2026-11-17); 6,144 was too few for
+# fine-tune 5's longest chats (about 3.5 characters a token, pre-flight 2026-11-24); vLLM serves up to 16,384
 
 
 class TooLong(ValueError):
@@ -95,10 +96,11 @@ CHECKPOINT_EVERY = 100  # steps; about 30 minutes, the most a crash or a dropped
 
 
 def checkpoint_settings(max_steps: int) -> dict:
-    """A real run saves every 100 steps and keeps the last two; a short check run (max_steps >= 0) saves nothing."""
+    """A real run saves every 100 steps and keeps them all, so the end of epoch 1 is there to fall back on (each is
+    small: the adapter and its optimiser state); a short check run (max_steps >= 0) saves nothing."""
     if max_steps >= 0:
         return {"save_strategy": "no"}
-    return {"save_strategy": "steps", "save_steps": CHECKPOINT_EVERY, "save_total_limit": 2}
+    return {"save_strategy": "steps", "save_steps": CHECKPOINT_EVERY, "save_total_limit": None}
 
 
 def latest_checkpoint(folder: Path) -> str | None:

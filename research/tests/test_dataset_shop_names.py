@@ -25,7 +25,10 @@ def _row(question: str, reply: str, vendors=None) -> dict:
 
 
 def _mix_rows(split="train"):
-    return [json.loads(line) for line in (mix.DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines()]
+    """The mix's rows the swap can touch: not the second-attempt rows (labels "repair", 2026-11-27), whose prompt is
+    the app's repair prompt and is never swapped."""
+    rows = [json.loads(line) for line in (mix.DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines()]
+    return [row for row in rows if not row["labels"].get("repair")]
 
 
 def test_the_held_out_names_are_never_in_a_training_pool():
@@ -79,11 +82,17 @@ def test_the_shop_total_is_swapped_only_where_it_is_written_as_the_shop(monkeypa
 
 
 def test_the_list_is_padded_to_20_100_never_with_a_pharmacy_or_a_kind_the_example_names():
-    for index in range(30):
+    kept = 0
+    for index in range(60):
         new = shop_names.Swapper("train").swapped(_row("aday sarafet 3and Spinneys?", "SELECT 1 WHERE vendor = 'Spinneys'"), index)
         vendors = read_prompt(new["messages"][0]["content"]).names.vendors
         added = [v for v in vendors if v not in NAMES.vendors and v not in new["labels"]["shop_swap"].values()]
-        assert 20 <= len(vendors) <= 100 and len(added) == new["labels"]["padded"]
+        assert len(added) == new["labels"]["padded"]
+        if shop_names.unpadded("train", index):  # the user's own list, as the app shows a new user (A5, 2026-11-23)
+            kept += 1
+            assert added == [] and len(vendors) == len(NAMES.vendors)
+            continue
+        assert 20 <= len(vendors) <= 100
         assert not any(v.startswith("Pharmacie") for v in added)
         assert not set(added) & set(shop_names.POOLS["supermarket"])  # the kind the question names
 
@@ -97,12 +106,15 @@ def test_answers_and_unreadable_rows_are_left_as_they_are():
 # --- the built mix ---
 
 
-def test_in_the_mix_every_list_is_20_to_100_and_every_sql_shop_is_in_its_list():
-    for row in _mix_rows():
-        if row["labels"]["kind"] == "answer":
-            continue
+def test_in_the_mix_every_list_is_20_to_100_or_kept_and_every_sql_shop_is_in_its_list():
+    rows = [r for r in _mix_rows() if r["labels"]["kind"] != "answer"]
+    short = 0
+    for row in rows:
         parts = read_prompt(row["messages"][0]["content"])
-        assert 20 <= len(parts.names.vendors) <= 100
+        assert len(parts.names.vendors) <= 100
+        if len(parts.names.vendors) < 20:  # only a kept list (never padded) is shorter than 20
+            assert row["labels"].get("padded", 0) == 0, row["labels"].get("spec")
+            short += 1
         for shop in re.findall(r"vendor = '((?:[^']|'')*)'", row["messages"][1]["content"]):
             assert shop.replace("''", "'") in parts.names.vendors, (shop, row["labels"].get("spec"))
 
@@ -115,6 +127,8 @@ def test_in_the_mix_no_ask_back_only_shop_is_left_and_no_held_out_name_is_used()
             if row["labels"]["kind"] == "answer":
                 continue
             reply = row["messages"][1]["content"]
+            if row["labels"].get("spec") in shop_names.NOT_SWAPPED or str(row["labels"].get("spec", "")).startswith("rp-"):
+                continue  # the three rows that name the cinemas by a kind word are never swapped; a repair row is a second attempt
             assert not any(t.quoted(s) in reply or (reply.startswith("CLARIFY") and s in reply)
                            for s in shop_names.ASK_BACK_ONLY), reply  # fmt: skip
             for made_up in row["labels"]["shop_swap"].values():
@@ -129,8 +143,15 @@ def test_in_the_mix_about_30_percent_of_shop_examples_are_swapped_and_no_name_an
         for made_up in r["labels"]["shop_swap"].values():
             uses[made_up] = uses.get(made_up, 0) + 1
     assert max(uses.values()) <= 3 and len(uses) > 500
-    naming = [r for r in rows if r["labels"]["shop_swap"] or any(
-        t.quoted(s) in r["messages"][1]["content"] for s in shop_names.SHOPS if shop_names.SHOPS[s]["kind"] in shop_names.PRINTED)]
+    # A chat names a shop in its earlier replies too, as the swapper reads it (2026-11-24: counting only the last
+    # reply left unswapped chats out of the count, so more chats pushed the share to 50.5% while it was 40%).
+    printed = [s for s in shop_names.SHOPS if shop_names.SHOPS[s]["kind"] in shop_names.PRINTED]
+
+    def replies(r):
+        return [r["messages"][1]["content"], *(e.reply for e in read_prompt(r["messages"][0]["content"]).history)]
+
+    naming = [r for r in rows if r["labels"]["shop_swap"] or any(t.quoted(s) in reply for reply in replies(r)
+                                                                 for s in printed)]  # fmt: skip
     assert 0.25 < len(swapped) / len(naming) < 0.5
 
 
@@ -154,6 +175,7 @@ def test_the_real_mix_is_the_batch_mix_with_only_shops_swapped_and_lists_padded(
         mapping, padded = labels.pop("shop_swap"), labels.pop("padded")
         if mapping:
             labels.pop("lower_case")
+            labels.pop("capital", None)
         parts = read_prompt(row["messages"][0]["content"])
         if mapping:
             assert not any(t.quoted(shop) in row["messages"][1]["content"] for shop in mapping)
@@ -161,9 +183,12 @@ def test_the_real_mix_is_the_batch_mix_with_only_shops_swapped_and_lists_padded(
         vendors = [v for v in parts.names.vendors if v not in made_up]
         assert len(parts.names.vendors) - len(vendors) == padded
         question = parts.question
+        if labels.pop("capital", False):  # the capital stage (mix.with_capital, 2026-11-23), undone first
+            question = question[0].lower() + question[1:]
         for name in labels.pop("lower_case"):
             question = re.sub(rf"(?<![\w']){re.escape(name.lower())}(?![\w'])", lambda _, n=name: n, question)
-        names = UserNames(items=parts.names.items, vendors=vendors, categories=parts.names.categories)
+        names = UserNames(items=parts.names.items, vendors=vendors, categories=parts.names.categories,
+                         brands=parts.names.brands)
         prompt = build_prompt(question, names, parts.today, parts.history, gender=gender_of(labels["user"]))
         restored = {**row, "messages": [{**row["messages"][0], "content": prompt}, row["messages"][1]], "labels": labels}
         assert json.dumps(restored, ensure_ascii=False) in plain
@@ -222,3 +247,31 @@ def test_a_shop_name_that_is_also_a_word_is_never_lower_cased(monkeypatch):
     monkeypatch.setattr(shop_names, "LOWER_SHARE", 1.0)
     row = _row("total masroufe 3and Total?", "SELECT 1 FROM receipts WHERE vendor = 'Total'")
     assert read_prompt(shop_names.Swapper("train").swapped(row, 0)["messages"][0]["content"]).question == "total masroufe 3and Total?"
+
+
+def test_about_15_percent_of_rows_keep_the_users_own_list_by_their_own_draw():
+    share = sum(shop_names.unpadded("train", i) for i in range(4000)) / 4000
+    assert 0.13 <= share <= 0.17
+    assert [shop_names.unpadded("train", i) for i in range(50)] != [shop_names.unpadded("validation", i) for i in range(50)]
+
+
+
+def test_about_30_percent_of_questions_get_a_capital_first_letter_and_nothing_else_changes():
+    sql = "SELECT 1 WHERE vendor = 'Spinneys'"
+    rows = [_row(f"aday sarafet 3and Spinneys {i}?", sql) for i in range(600)]
+    new = [mix.with_capital(r) for r in rows]
+    questions = [read_prompt(r["messages"][0]["content"]).question for r in new]
+    assert 0.24 <= sum(q[0] == "A" for q in questions) / len(questions) <= 0.36
+    for old, row, q in zip(rows, new, questions):
+        assert q[1:] == read_prompt(old["messages"][0]["content"]).question[1:]
+        assert row["messages"][1] == old["messages"][1]
+        assert row["labels"].get("capital", False) == (q[0] == "A")
+        if q[0] == "A":  # the prompt is the same prompt with only that letter changed
+            assert row["messages"][0]["content"].replace(q, "a" + q[1:]) == old["messages"][0]["content"]
+
+
+def test_in_the_mix_about_30_percent_of_lower_case_questions_start_with_a_capital():
+    rows = [r for r in _mix_rows() if r["labels"]["kind"] != "answer"]
+    capital = [r for r in rows if r["labels"].get("capital")]
+    lower = [r for r in rows if read_prompt(r["messages"][0]["content"]).question[:1].islower()]
+    assert 0.25 <= len(capital) / (len(capital) + len(lower)) <= 0.35

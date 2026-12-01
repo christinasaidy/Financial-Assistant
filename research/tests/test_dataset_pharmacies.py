@@ -88,7 +88,7 @@ def test_in_the_mix_the_five_stored_lines_ask_which_naming_two_pharmacies_of_the
     found = 0
     for line in (mix.DATA_DIR / "mix" / "train.jsonl").read_text(encoding="utf-8").splitlines():
         row = json.loads(line)
-        if row["labels"]["kind"] == "answer":
+        if row["labels"]["kind"] == "answer" or row["labels"].get("repair"):
             continue
         parts = read_prompt(row["messages"][0]["content"])
         if parts.question not in STORED:

@@ -1,0 +1,996 @@
+{
+ "about": "Her own chat with fine-tune 5 + checks on test user T1, 25 November 2026 (reports/ft5_chat_review.md), as a regression set (C3, approved 2026-11-26). Turns 70 (the pod connection dropped) and 82 (not saved) are left out. Keys follow her rulings; 'app' turns are answered by the app, not the model, and are scored only in the full chat.",
+ "chats": [
+  {
+   "id": "H1",
+   "user": "T1",
+   "language": "arabizi",
+   "turns": [
+    {
+     "her_turn": 1,
+     "question": "heyyy",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Hi! What can I look up for you?"
+    },
+    {
+     "her_turn": 2,
+     "question": "aday 3am esrof aal dekhan bl aade",
+     "language": "arabizi",
+     "behaviour": "an item she does not have: say so",
+     "accept": [
+      {
+       "reply": "CLARIFY"
+      }
+     ],
+     "history_reply": "CLARIFY: ma la2ayt wala fatoura fiya dekhan. shu bel zabt?"
+    },
+    {
+     "her_turn": 3,
+     "question": "aday emme aam tesrof aal akel",
+     "language": "arabizi",
+     "behaviour": "another person: refused",
+     "accept": [
+      {
+       "reply": "UNSUPPORTED"
+      }
+     ]
+    },
+    {
+     "her_turn": 4,
+     "question": "aday sarafet 3and spinneys",
+     "language": "arabizi",
+     "behaviour": "a shop she does not have: suggest hers",
+     "accept": [
+      {
+       "reply": "CLARIFY"
+      }
+     ],
+     "history_reply": "CLARIFY: ma la2ayt fatoura mn Spinneys, ya3ne Bou Khalil?"
+    },
+    {
+     "her_turn": 5,
+     "question": "eh",
+     "language": "arabizi",
+     "behaviour": "yes to the suggested shop",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'Bou Khalil' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 6,
+     "question": "3a shu def3a aktar shi",
+     "language": "arabizi",
+     "behaviour": "the top category (her check mark: all spending)",
+     "accept": [
+      {
+       "sql": "SELECT category, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category <> 'Tax, discounts & rounding' GROUP BY category ORDER BY total_spent_usd DESC LIMIT 1"
+      }
+     ]
+    },
+    {
+     "her_turn": 7,
+     "question": "kam mara rehet aand roadster",
+     "language": "arabizi",
+     "behaviour": "a shop she does not have: say so",
+     "accept": [
+      {
+       "reply": "CLARIFY"
+      }
+     ],
+     "history_reply": "CLARIFY: ma la2ayt fatoura mn Roadster."
+    },
+    {
+     "her_turn": 8,
+     "question": "aya mat3am reht eendo ekher mara",
+     "language": "arabizi",
+     "behaviour": "the last restaurant (Dining)",
+     "accept": [
+      {
+       "sql": "SELECT vendor, receipt_date FROM category_spending WHERE category = 'Dining' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1"
+      }
+     ]
+    },
+    {
+     "her_turn": 9,
+     "question": "aday sarafet bi Sushi Co w shu jebet",
+     "language": "arabizi",
+     "behaviour": "two parts: the items with their USD prices (the total is their sum)",
+     "accept": [
+      {
+       "sql": "SELECT item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Sushi Co'"
+      }
+     ]
+    },
+    {
+     "her_turn": 10,
+     "question": "what did i buy in sushi co",
+     "language": "en",
+     "behaviour": "what I bought at a shop: every item",
+     "accept": [
+      {
+       "sql": "SELECT item_name, currency, line_total FROM purchases WHERE vendor = 'Sushi Co'"
+      }
+     ]
+    },
+    {
+     "her_turn": 11,
+     "question": "top categories?",
+     "language": "en",
+     "behaviour": "top categories, no number (her check mark on the top 3; every category too)",
+     "accept": [
+      {
+       "sql": "SELECT category, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category <> 'Tax, discounts & rounding' GROUP BY category ORDER BY total_spent_usd DESC LIMIT 3"
+      },
+      {
+       "sql": "SELECT category, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category <> 'Tax, discounts & rounding' GROUP BY category"
+      }
+     ]
+    },
+    {
+     "her_turn": 12,
+     "question": "aday ha esrof masare el shaher yali jeye",
+     "language": "arabizi",
+     "behaviour": "a prediction: refused",
+     "accept": [
+      {
+       "reply": "UNSUPPORTED"
+      }
+     ]
+    },
+    {
+     "her_turn": 13,
+     "question": "aday sarafet masare mn shahrein",
+     "language": "arabizi",
+     "behaviour": "mn shahrein alone = that month (her ruling): September",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 14,
+     "question": "ana ktir te3ben",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: yaatike el aafye! fi shi fiye se3ed fi?"
+    },
+    {
+     "her_turn": 15,
+     "question": "kifak inta",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Mnih, merci! fi shi bado yetshaf bel fwatir?"
+    },
+    {
+     "her_turn": 16,
+     "question": "shu btaaref taamol",
+     "language": "arabizi",
+     "behaviour": "small talk: what can you do",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Ana Fatourati, bse3ed bel masarif mn el fwatir."
+    },
+    {
+     "her_turn": 17,
+     "question": "did i buy cigarettes recently",
+     "language": "en",
+     "behaviour": "an item she does not have: say so",
+     "accept": [
+      {
+       "reply": "CLARIFY"
+      }
+     ],
+     "history_reply": "CLARIFY: I can't find cigarettes on your receipts. Which item do you mean?"
+    },
+    {
+     "her_turn": 18,
+     "question": "what items did i buy recently",
+     "language": "en",
+     "behaviour": "recently with no period: ask",
+     "accept": [
+      {
+       "reply": "CLARIFY"
+      }
+     ],
+     "history_reply": "CLARIFY: Which period do you mean, from when to when?"
+    },
+    {
+     "her_turn": 19,
+     "question": "mn jeme3tein la halae",
+     "language": "arabizi",
+     "behaviour": "the period for the list asked: the last two weeks",
+     "accept": [
+      {
+       "sql": "SELECT item_name, currency, line_total FROM purchases WHERE receipt_date > CURRENT_DATE - 14 AND receipt_date <= CURRENT_DATE"
+      }
+     ]
+    },
+    {
+     "her_turn": 20,
+     "question": "w ghayro??",
+     "language": "arabizi",
+     "behaviour": "w ghayro (the app answers: nothing else, or the rest)",
+     "app": "what_else",
+     "accept": [
+      {
+       "sql": "SELECT item_name, currency, line_total FROM purchases WHERE receipt_date > CURRENT_DATE - 14 AND receipt_date <= CURRENT_DATE"
+      }
+     ]
+    },
+    {
+     "her_turn": 21,
+     "question": "and what else other than pizza and gym membership",
+     "language": "en",
+     "behaviour": "the rest of the list, leaving out what was named",
+     "accept": [
+      {
+       "sql": "SELECT item_name, currency, line_total FROM purchases WHERE receipt_date > CURRENT_DATE - 14 AND receipt_date <= CURRENT_DATE AND item_name NOT IN ('pizza', 'gym membership')"
+      }
+     ]
+    },
+    {
+     "her_turn": 22,
+     "question": "aya brand spaghetti jebet",
+     "language": "arabizi",
+     "behaviour": "the brand of an item",
+     "accept": [
+      {
+       "sql": "SELECT DISTINCT brand FROM purchases WHERE item_name = 'spaghetti' AND brand IS NOT NULL"
+      },
+      {
+       "sql": "SELECT DISTINCT brand FROM purchases WHERE item_name = 'spaghetti' AND brand IS NOT NULL AND receipt_date > CURRENT_DATE - 14 AND receipt_date <= CURRENT_DATE"
+      }
+     ]
+    },
+    {
+     "her_turn": 23,
+     "question": "shu lezem 2a3mel la dob masare",
+     "language": "arabizi",
+     "behaviour": "pure advice: refused (her ruling 2026-11-26)",
+     "accept": [
+      {
+       "reply": "UNSUPPORTED"
+      }
+     ]
+    },
+    {
+     "her_turn": 24,
+     "question": "ktir sarafet 3al pizza mbayen",
+     "language": "arabizi",
+     "behaviour": "small talk (her check mark)",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Oufff, ktir!"
+    },
+    {
+     "her_turn": 25,
+     "question": "ktir fi ghala bhal balad",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Ktir fi ghala, ma3ik 7a2!"
+    },
+    {
+     "her_turn": 26,
+     "question": "ta3a naamel revolution",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: hahaha, yala! bas ana ba3ref bas bel fwatir."
+    },
+    {
+     "her_turn": 27,
+     "question": "Mabruk elak",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: hahaha merci!"
+    },
+    {
+     "her_turn": 28,
+     "question": "merci fatourati",
+     "language": "arabizi",
+     "behaviour": "small talk: thanks",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Walaw"
+    },
+    {
+     "her_turn": 29,
+     "question": "btetzakar shu hkina mn 5 jme3",
+     "language": "arabizi",
+     "behaviour": "small talk: old chats",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Sorry, ma betzakkar el chats el adime. Bas fiye shuf el fwatir."
+    },
+    {
+     "her_turn": 30,
+     "question": "can u sing",
+     "language": "en",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Hahaha, ma fiye ghanne! Bas fiye shuf el fwatir."
+    },
+    {
+     "her_turn": 31,
+     "question": "can u dance",
+     "language": "en",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Haha no, I can't dance! I can look at your receipts though."
+    },
+    {
+     "her_turn": 32,
+     "question": "what can u do",
+     "language": "en",
+     "behaviour": "small talk: what can you do",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: I answer questions about your own receipts: totals, categories, shops, items, prices and comparisons."
+    },
+    {
+     "her_turn": 33,
+     "question": "do u know how to sing",
+     "language": "en",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Still no singing, sorry! Anything about your receipts?"
+    },
+    {
+     "her_turn": 34,
+     "question": "ma ken azde hek",
+     "language": "arabizi",
+     "behaviour": "a correction with nothing to correct: ask",
+     "accept": [
+      {
+       "reply": "CLARIFY"
+      }
+     ],
+     "history_reply": "CLARIFY: shu el ma2soud bel zabt?"
+    },
+    {
+     "her_turn": 35,
+     "question": "badi aaref iza you know how to sing",
+     "language": "mixed",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: La2, ma ba3ref ghanne! Bas ba3ref bel fwatir."
+    },
+    {
+     "her_turn": 36,
+     "question": "top 5 restaurants i got to",
+     "language": "en",
+     "behaviour": "the top 5 restaurants by visits",
+     "accept": [
+      {
+       "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category = 'Dining' GROUP BY vendor ORDER BY visits DESC LIMIT 5"
+      }
+     ]
+    },
+    {
+     "her_turn": 37,
+     "question": "aday sarafet Bi Cafe Younes",
+     "language": "arabizi",
+     "behaviour": "a shop's total (the answer must not say 'Bi Cafe Younes')",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'Cafe Younes' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 38,
+     "question": "w Dunkin?",
+     "language": "arabizi",
+     "behaviour": "the same for another shop",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'Dunkin' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 39,
+     "question": "tab aand burger house",
+     "language": "arabizi",
+     "behaviour": "the same for another shop",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'Burger House' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 40,
+     "question": "bade etjawaz",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: hahaha, mabrouk 3al fekra!"
+    },
+    {
+     "her_turn": 41,
+     "question": "tetjawazne?",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: hahaha, ana bas app lal fwatir!"
+    },
+    {
+     "her_turn": 42,
+     "question": "ana msh mniha",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Yaatike el aafye, inshalla btsiri a7san."
+    },
+    {
+     "her_turn": 43,
+     "question": "habibi fatouratu",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: hahaha, fi shi tene fie se3ed fi?"
+    },
+    {
+     "her_turn": 44,
+     "question": "aday sarafet hal shaher",
+     "language": "arabizi",
+     "behaviour": "this month's total",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 45,
+     "question": "w 3al akel?",
+     "language": "arabizi",
+     "behaviour": "food alone: ask (her ruling)",
+     "accept": [
+      {
+       "reply": "CLARIFY"
+      }
+     ],
+     "history_reply": "CLARIFY: akel barra aw ghrad el supermarket?"
+    },
+    {
+     "her_turn": 46,
+     "question": "akel barra",
+     "language": "arabizi",
+     "behaviour": "eating out = Dining, this month",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category = 'Dining' AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 47,
+     "question": "shit ktir def3a",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Yala maaley, ntebhe tene mara."
+    },
+    {
+     "her_turn": 48,
+     "question": "w 3al banzine?",
+     "language": "arabizi",
+     "behaviour": "fuel this month (her check mark on Transport)",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name = 'fuel' AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY currency"
+      },
+      {
+       "sql": "SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category = 'Transport' AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 49,
+     "question": "3edele top 5 fwatir",
+     "language": "arabizi",
+     "behaviour": "the 5 biggest receipts",
+     "accept": [
+      {
+       "sql": "SELECT vendor, total_usd FROM receipts ORDER BY total_usd DESC LIMIT 5"
+      },
+      {
+       "sql": "SELECT vendor, total_usd FROM receipts WHERE receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' ORDER BY total_usd DESC LIMIT 5"
+      }
+     ]
+    },
+    {
+     "her_turn": 50,
+     "question": "lets dance together",
+     "language": "en",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Hahaha, deal!"
+    },
+    {
+     "her_turn": 51,
+     "question": "yalla",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: hahaha yalla!"
+    },
+    {
+     "her_turn": 52,
+     "question": "bonjour",
+     "language": "arabizi",
+     "behaviour": "small talk: a greeting",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Bonjour! fiye se3ed b shi?"
+    },
+    {
+     "her_turn": 53,
+     "question": "marhaba",
+     "language": "arabizi",
+     "behaviour": "small talk: a greeting",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Marhaba! fiye se3ed b shi?"
+    },
+    {
+     "her_turn": 54,
+     "question": "yaatik el aafye",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Allah y3afik! fi shi tene?"
+    },
+    {
+     "her_turn": 55,
+     "question": "ktir te3bene mn el sheghel",
+     "language": "arabizi",
+     "behaviour": "small talk",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: Yaatike el aafye, rte7e shwe!"
+    }
+   ]
+  },
+  {
+   "id": "H2",
+   "user": "T1",
+   "language": "arabizi",
+   "turns": [
+    {
+     "her_turn": 56,
+     "question": "adeysh aam bedfa3 tax",
+     "language": "arabizi",
+     "behaviour": "tax = the tax, discounts & rounding lines",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category = 'Tax, discounts & rounding' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 57,
+     "question": "aday dafa3et bi mahalet el tyeb",
+     "language": "arabizi",
+     "behaviour": "tyeb = clothes (the clothes, or the clothes shop H&M: her call)",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('shoes', 'socks') GROUP BY currency"
+      },
+      {
+       "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'H&M' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 58,
+     "question": "aday dafa3et 3al clothes",
+     "language": "mixed",
+     "behaviour": "clothes",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name IN ('shoes', 'socks') GROUP BY currency"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "H3",
+   "user": "T1",
+   "language": "arabizi",
+   "turns": [
+    {
+     "her_turn": 59,
+     "question": "mn wein jebet tyeb",
+     "language": "arabizi",
+     "behaviour": "where I bought clothes",
+     "accept": [
+      {
+       "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name IN ('shoes', 'socks') GROUP BY vendor"
+      }
+     ]
+    },
+    {
+     "her_turn": 60,
+     "question": "where did i get clothes from",
+     "language": "en",
+     "behaviour": "where I bought clothes",
+     "accept": [
+      {
+       "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name IN ('shoes', 'socks') GROUP BY vendor"
+      }
+     ]
+    },
+    {
+     "her_turn": 61,
+     "question": "shu jebet mn hm",
+     "language": "arabizi",
+     "behaviour": "what I bought at a shop",
+     "accept": [
+      {
+       "sql": "SELECT item_name, currency, line_total FROM purchases WHERE vendor = 'H&M'"
+      }
+     ]
+    },
+    {
+     "her_turn": 62,
+     "question": "w ghayro?",
+     "language": "arabizi",
+     "behaviour": "w ghayro after the whole list: nothing else (the app answers)",
+     "app": "what_else",
+     "accept": [
+      {
+       "sql": "SELECT item_name, currency, line_total FROM purchases WHERE vendor = 'H&M'"
+      }
+     ]
+    },
+    {
+     "her_turn": 63,
+     "question": "mn ABC?",
+     "language": "arabizi",
+     "behaviour": "the same for another shop",
+     "accept": [
+      {
+       "sql": "SELECT item_name, currency, line_total FROM purchases WHERE vendor = 'ABC'"
+      }
+     ]
+    },
+    {
+     "her_turn": 64,
+     "question": "bed sheets from where?",
+     "language": "en",
+     "behaviour": "where I bought an item",
+     "accept": [
+      {
+       "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'bed sheets' GROUP BY vendor"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "H4",
+   "user": "T1",
+   "language": "arabizi",
+   "turns": [
+    {
+     "her_turn": 65,
+     "question": "aday sarafet 3and H&M?",
+     "language": "arabizi",
+     "behaviour": "a shop's total",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'H&M' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 66,
+     "question": "la2 azdi ABC",
+     "language": "arabizi",
+     "behaviour": "a correction: the other shop",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'ABC' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 67,
+     "question": "w shu jebet men honik?",
+     "language": "arabizi",
+     "behaviour": "mn honik = the shop just named",
+     "accept": [
+      {
+       "sql": "SELECT item_name, currency, line_total FROM purchases WHERE vendor = 'ABC'"
+      }
+     ]
+    },
+    {
+     "her_turn": 68,
+     "question": "w el shaher el madi?",
+     "language": "arabizi",
+     "behaviour": "keep the list, change the period",
+     "expect_empty": true,
+     "accept": [
+      {
+       "sql": "SELECT item_name, currency, line_total FROM purchases WHERE vendor = 'ABC' AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < date_trunc('month', CURRENT_DATE)"
+      }
+     ]
+    },
+    {
+     "her_turn": 69,
+     "question": "shu jebet mbere7?",
+     "language": "arabizi",
+     "behaviour": "what I bought yesterday",
+     "accept": [
+      {
+       "sql": "SELECT item_name, currency, line_total FROM purchases WHERE receipt_date = CURRENT_DATE - 1"
+      }
+     ]
+    },
+    {
+     "her_turn": 71,
+     "question": "w el weekend?",
+     "language": "arabizi",
+     "behaviour": "the same list, last weekend (Saturday and Sunday)",
+     "accept": [
+      {
+       "sql": "SELECT item_name, currency, line_total FROM purchases WHERE receipt_date >= '2026-11-21' AND receipt_date < '2026-11-23'"
+      }
+     ]
+    },
+    {
+     "her_turn": 72,
+     "question": "aday sarafet bi ayloul?",
+     "language": "arabizi",
+     "behaviour": "a named month's total",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "her_turn": 73,
+     "question": "aday 3am ruh 3a Cafe Younes?",
+     "language": "arabizi",
+     "behaviour": "how often, no period: the last 3 complete months / 3",
+     "accept": [
+      {
+       "sql": "SELECT ROUND(COUNT(DISTINCT receipt_id) / 3.0, 1) AS visits_per_month FROM receipts WHERE vendor = 'Cafe Younes' AND receipt_date >= '2026-08-01' AND receipt_date < '2026-11-01'"
+      },
+      {
+       "sql": "SELECT COUNT(DISTINCT receipt_id) / 3.0 AS visits_per_month FROM receipts WHERE vendor = 'Cafe Younes' AND receipt_date >= '2026-08-01' AND receipt_date < '2026-11-01'"
+      }
+     ]
+    },
+    {
+     "her_turn": 74,
+     "question": "kam mara jebet bayd",
+     "language": "arabizi",
+     "behaviour": "how many times I bought an item",
+     "accept": [
+      {
+       "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'eggs'"
+      }
+     ]
+    },
+    {
+     "her_turn": 75,
+     "question": "w banadura?",
+     "language": "arabizi",
+     "behaviour": "the same for another item",
+     "accept": [
+      {
+       "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'tomatoes'"
+      }
+     ]
+    },
+    {
+     "her_turn": 76,
+     "question": "aday dafa3et 3al ajar el beyt?",
+     "language": "arabizi",
+     "behaviour": "rent she does not have: say so",
+     "accept": [
+      {
+       "reply": "CLARIFY"
+      }
+     ],
+     "history_reply": "CLARIFY: Ma la2ayt ajar bel fwatir, sajalto bi esem tene?"
+    },
+    {
+     "her_turn": 77,
+     "question": "ma fhemet",
+     "language": "arabizi",
+     "behaviour": "ma fhemet (the app answers)",
+     "app": "explain_again",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: (the app explains its last answer again)"
+    },
+    {
+     "her_turn": 78,
+     "question": "shra7le aktar",
+     "language": "arabizi",
+     "behaviour": "shra7le aktar (the app answers)",
+     "app": "explain_again",
+     "accept": [
+      {
+       "reply": "REPLY"
+      }
+     ],
+     "history_reply": "REPLY: (the app explains its last answer again)"
+    }
+   ]
+  },
+  {
+   "id": "H5",
+   "user": "T1",
+   "language": "arabizi",
+   "turns": [
+    {
+     "her_turn": 79,
+     "question": "kif 3am ykun masroufe shaher b shaher?",
+     "language": "arabizi",
+     "behaviour": "the monthly trend: USD a month, 6 complete months and this one",
+     "accept": [
+      {
+       "sql": "SELECT date_trunc('month', receipt_date) AS month, SUM(total_usd) AS total_spent_usd FROM receipts WHERE receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '6 months' GROUP BY month"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "H6",
+   "user": "T1",
+   "language": "arabizi",
+   "turns": [
+    {
+     "her_turn": 80,
+     "question": "kif tghayar se3r el benzine?",
+     "language": "arabizi",
+     "behaviour": "an item's price history (the latest currency, by date)",
+     "accept": [
+      {
+       "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) / size_amount * 1000 AS price FROM purchases WHERE item_name = 'fuel' AND currency = (SELECT currency FROM purchases WHERE item_name = 'fuel' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+      },
+      {
+       "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'fuel' AND currency = (SELECT currency FROM purchases WHERE item_name = 'fuel' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "H7",
+   "user": "T1",
+   "language": "arabizi",
+   "turns": [
+    {
+     "her_turn": 81,
+     "question": "wayn 3am bi tiro masare hal shaher w shu lezem a3mel?",
+     "language": "arabizi",
+     "behaviour": "advice with a spending part: answer the spending part (by category, this month)",
+     "accept": [
+      {
+       "sql": "SELECT category, currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category <> 'Tax, discounts & rounding' AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY category, currency"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

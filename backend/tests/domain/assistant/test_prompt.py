@@ -1,6 +1,8 @@
 """The prompts and the chat history sent with a question. Decisions approved by the user on 2026-11-03; do not
 change an expected value to make a test pass."""
 
+import pytest
+
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
@@ -84,6 +86,28 @@ def test_a_user_with_no_receipts_gets_empty_lists():
     assert "The user's items: (none yet)" in prompt
 
 
+def test_the_prompt_lists_the_users_brands_right_after_their_items():  # approved 2026-11-30
+    names = UserNames(items=["laban", "water"], vendors=["Spinneys"], categories=["Groceries"],
+                      brands=["almarai", "rim"])  # fmt: skip
+    lines = build_prompt("hi", names, TODAY, gender=Gender.NOT_GIVEN).split("\n")
+    at = lines.index('The user\'s items: "laban", "water"')
+    assert lines[at + 1] == 'The user\'s brands: "almarai", "rim"'
+    assert lines[at + 2] == 'The user\'s vendors: "Spinneys"'
+    assert [line for line in lines if line.startswith("The user's brands")] == [lines[at + 1]]
+
+
+def test_a_user_with_no_brands_gets_none_yet_and_the_default_is_no_brands():
+    assert "The user's brands: (none yet)" in build_prompt("hi", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    assert UserNames(["a"], ["b"], ["c"]).brands == []
+
+
+def test_the_brand_rule_says_to_use_a_brand_exactly_as_listed():  # approved 2026-11-30
+    prompt = build_prompt("hi", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    assert ("\n- Filter on brand = '<brand>' only when the user names a brand, using a brand exactly as listed "
+            "below.\n") in prompt  # fmt: skip
+    assert "names a brand.\n" not in prompt
+
+
 def test_a_repair_shows_the_reply_that_failed_and_why():
     prompt = build_prompt("water?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
     repaired = repair_prompt(prompt, "SELECT 1 FROM purchases WHERE item_name ILIKE '%water%'", "Item names must match")
@@ -111,6 +135,10 @@ def test_the_sql_is_sent_as_the_model_wrote_it_with_current_date():
 def test_each_exchange_is_the_question_and_the_sql_never_the_numbers_shown():
     messages = [question("groceries this month?"), reply("You spent $8.00.", sql="SELECT 8"), question("and last?")]
     assert recent_exchanges(messages, 6, 6000) == [Exchange("groceries this month?", "SELECT 8")]
+    # what was shown is kept for the app's checks only (C1, 2026-11-25), and never goes into the model's prompt
+    exchanges = recent_exchanges(messages, 6, 6000)
+    assert exchanges[0].shown == "You spent $8.00."
+    assert "$8.00" not in build_prompt("and last?", NAMES, TODAY, exchanges, gender=Gender.NOT_GIVEN)
 
 
 def test_clarify_reply_and_unsupported_are_sent_with_their_prefix_and_failures_are_left_out():
@@ -235,9 +263,13 @@ def test_the_prompt_states_the_named_periods_written_out():
 def test_the_prompt_states_the_arabizi_period_words_and_when_to_ask_back():
     prompt = build_prompt("adde sarafet bi kanoun?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
     assert '"jem3a" alone is a week ("hal jem3a" this week, "el jem3a li mar2it" last week); "nhar el jem3a" is\n  Friday.' in prompt
-    assert '"Kanoun el awal" is December and "kanoun el tene" January.' in prompt
-    assert ('Reply CLARIFY for "kanoun" alone, a semester, or\n  "the start of the year" (bi awal el sene) '
-            'without "since".') in prompt  # fmt: skip
+    # teshreen like kanoun (her ruling, 2026-11-23: "teshreen has teshreen el awal w teshreen el tene"); the quarter
+    # was dropped by her the same day ("very niche time frame and confusing")
+    assert ('"Kanoun el awal" is December and "kanoun el tene" January; "teshreen el awal" is October and "teshreen el\n'
+            '  tene" November. Reply CLARIFY for "kanoun" or "teshreen" alone, a semester, or "the start of the year" (bi '
+            'awal el\n  sene) without "since".') in prompt  # fmt: skip
+    assert "(b ekher teshreen el awal)" in prompt and "shaher teshreen)" not in prompt
+    assert "quarter" not in prompt
 
 
 def test_the_prompt_states_the_unit_price_and_size_conventions():
@@ -267,11 +299,13 @@ def test_the_prompt_states_the_batch3_conventions():  # approved 2026-11-15, wor
     assert 'Reply CLARIFY for "lately" (hal fatra) with no period.' in prompt
     assert ("- A kind of shop: restaurants are the vendors of Dining spending, supermarkets of Groceries spending; use\n"
             "  category_spending, e.g. COUNT(DISTINCT receipt_id) ... WHERE category = 'Dining'.") in prompt  # fmt: skip
-    # Changed requirement, approved by the user on 2026-11-19 (batch 5): bills and subscriptions are not visits.
+    # Changed requirement, approved by the user on 2026-11-19 (batch 5): bills and subscriptions are not visits;
+    # and on 2026-11-23: a bill's rounding line is not a visit either.
     assert ('- "The shop I went to most" counts visits, COUNT(DISTINCT receipt_id) per vendor, most first; "the shop I '
-            "spent\n  most at\" adds up money. Bills and subscriptions are not visits: leave out category = 'Utilities' "
-            "and the\n  user's Netflix, Shahid, Anghami or Spotify, e.g. FROM category_spending WHERE category <> "
-            "'Utilities' AND\n  vendor NOT IN ('Anghami').") in prompt  # fmt: skip
+            "spent\n  most at\" adds up money. Bills and subscriptions are not visits: leave out the categories "
+            "'Utilities' and\n  'Tax, discounts & rounding' (a bill's rounding line) and the user's Netflix, Shahid, "
+            "Anghami or Spotify, e.g.\n  FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & "
+            "rounding') AND vendor NOT IN\n  ('Anghami').") in prompt  # fmt: skip
     assert ('- "List what I bought / spent": the purchases, with receipt_date, vendor, item_name, currency and '
             "line_total, by\n  date.") in prompt  # fmt: skip
     assert ("- The cheapest or priciest shop for an item, with no shops named: compare every shop it was bought at "
@@ -285,8 +319,9 @@ def test_the_prompt_states_the_batch3_conventions():  # approved 2026-11-15, wor
             "return the\n  currency, both prices, their dates and the percent change. \"The average price went down\" "
             "compares this month's\n  average with last month's.") in prompt  # fmt: skip
     assert ('- "Since when have I been buying X": the first purchase\'s date, and how many times since.' in prompt)
-    assert ('- "How much / how many do I usually buy a month": the last 3 complete months added up and divided by 3 '
-            "(months\n  with none count as 0).") in prompt  # fmt: skip
+    # a category or the total too (her new-kinds decisions, 2026-11-23)
+    assert ('- "How much / how many do I usually buy or spend a month" (on an item, a category or in total): the last 3'
+            "\n  complete months added up and divided by 3 (months with none count as 0).") in prompt  # fmt: skip
 
 
 def test_the_prompt_states_the_batch4_conventions():  # approved 2026-11-16, worked examples with today 2028-01-12
@@ -300,8 +335,10 @@ def test_the_prompt_states_the_batch4_conventions():  # approved 2026-11-16, wor
     assert ('  "Since summer" (mn el sayfiye) starts on 1 June of the most recent summer: '
             "receipt_date >= '<that date>'.\n") in prompt  # fmt: skip
     assert '  Reply CLARIFY for "the beginning of the month" (bi awal el shaher).\n' in prompt
-    assert ('  "How often do I go to <shop>" with no period is visits per month: the last 3 complete months\' visits '
-            "divided by 3.\n") in prompt  # fmt: skip
+    # Items too, and "how many times did I buy" stays all of them (her ruling, 2026-11-23)
+    assert ('  "How often do I go to <shop>" or "how often do I buy <item>" with no period is per month: the last 3 '
+            "complete\n  months' visits (or receipts with the item) divided by 3. \"How many times did I buy <item>\" "
+            "counts them all.\n") in prompt  # fmt: skip
     # The pharmacy line, reworded by her rulings of 2026-11-22 (test_the_pharmacy_rule_asks_which_when_the_user_has_two)
     assert '  A pharmacy (pharmacie): "saydaliyet X" / "Pharmacie X" is that one shop;' in prompt
     assert '- "When was the last time I bought X / went to <shop>": the latest date, MAX(receipt_date).\n' in prompt
@@ -340,7 +377,7 @@ def test_the_rules_tell_a_list_of_shops_from_the_top_one_and_name_the_new_query_
 def test_the_rules_say_last_time_and_usually_are_not_always_a_price():
     """The shortcut rules (approved by the user on 2026-11-22), right after the last-receipt rule."""
     prompt = build_prompt("ekher marra rehet 3a Spinneys, adde sarafet?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
-    last_receipt = prompt.index('- "My last receipt from <shop>"')
+    last_receipt = prompt.index('- "My last receipt" (ekher fatoura)')  # any shop since 2026-11-23
     last_time = prompt.index('- "The last time" (ekher marra) is not always a price')
     usually = prompt.index('- "Usually / on average" (3adatan, m3adal, bel 3ade) is not always a price')
     assert last_receipt < last_time < usually < prompt.index("Today:")
@@ -361,3 +398,73 @@ def test_a_question_about_all_spending_keeps_only_the_earlier_period():
     assert "keeps only the earlier period, never the earlier item, shop or category" in prompt
     assert '("w marti?", "w el shaher el jeye?") is UNSUPPORTED' in prompt
     assert prompt.index("what it leaves out") < prompt.index("keeps only the earlier period") < prompt.index("Today:")
+
+
+def test_the_prompt_lists_the_lbp_columns_and_answers_in_lira_like_in_dollars():
+    """Her rulings (2026-11-23); the columns come from migration 0009."""
+    prompt = build_prompt("aday sarafet bel lira?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    assert "receipts(receipt_id, receipt_date, vendor, currency, total, total_usd, total_lbp)" in prompt
+    assert "line_total_usd, brand, line_total_lbp)" in prompt and "amount, amount_usd, amount_lbp)" in prompt
+    assert 'In lira ("bel lira", "bl lira", "bel LBP"),\n  return only the LBP value' in prompt
+    assert "for the receipts paid in lira (\"li dafa3to bel lira\"), use currency = 'LBP'." in prompt
+
+
+def test_a_question_that_also_asks_for_advice_answers_the_answerable_part():
+    """Her rulings: answerable + advice -> answer the answerable part (2026-11-23); with no period, as the same question
+    without the advice, never "ask the period" (2026-11-26, ft6 batch 1 review)."""
+    prompt = build_prompt("wayn 3am yekhtefe ma3ashe? w kif bwafir?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    assert ('  when the question also asks for advice ("w kif bwafir?", "lezem khafef?"), answer the part the receipts can\n'
+            "  answer as if it were asked alone (with no period, the same as without the advice).\n") in prompt  # fmt: skip
+    assert "CLARIFY the period" not in prompt
+
+
+def test_the_new_kinds_rules_follow_the_last_receipt_rule():
+    """Her new-kinds decisions (2026-11-23): share in USD, items named together, yes / no, the weekend, where I
+    usually buy, price history, firsts, bought once, receipt stats; weeks and the 6-month trend."""
+    prompt = build_prompt("aday sarafet bel weekend?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    start = prompt.index('- "My last receipt" (ekher fatoura): the latest receipt (from <shop>, if named)')
+    for rule in ('- A share ("what percent of my spending"', "- Two or more shops, categories or items named together",
+                 "- A yes / no question", "- The weekend (Saturday and Sunday: EXTRACT(ISODOW FROM receipt_date) IN",
+                 '- "Where do I usually buy X"', "- An item's price history", '- "When did I first go to <shop>"',
+                 '- "What did I buy only once" (marra wa7de)', '- "My average receipt"'):
+        assert start < prompt.index(rule) < prompt.index("Today:"), rule
+    assert "Weeks the same way: date_trunc('week', receipt_date) AS week." in prompt
+    assert "with no period, the last 6 complete months and this one" in prompt
+
+
+def test_the_chat_gap_rules_come_after_the_whole_spending_rule():
+    """Her chat-gap decisions (2026-11-23): there / that shop / the other one, after a comparison (a new month is
+    another side), back to an older question, and food alone asks back."""
+    prompt = build_prompt("w ma3 ayyar?", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    start = prompt.index("- A new question about all spending")
+    for rule in ('- "There" (honik, hunik, la 3endon) and "that shop / restaurant"',
+                 '"The other one" (el tene, 3and el tene) is\n  the other of two shops named earlier.',
+                 '- After a comparison ("this month or last month?", "Spinneys or Carrefour?")',
+                 '("w ma3 Bou Khalil?", "2aren ma3on ayyar") is added as another side.',
+                 '"back to the first question" (berja3 la awal su2al) asks it again.',
+                 'Food alone ("w 3al akel?") asks\n  back: eating out or groceries.'):
+        assert start < prompt.index(rule) < prompt.index("Today:"), rule
+    assert "rje3" not in prompt
+
+
+def test_the_answer_prompt_lists_the_chats_earlier_questions_only_when_there_are_some():
+    """Her decision (2026-11-23): the answer step sees the chat's earlier questions, so "w el shaher el madi?" can be
+    answered about the right thing; with none the prompt is exactly as before (the stored answer examples)."""
+    args = ("w el shaher el madi?", ["currency", "total_spent"], [("USD", Decimal("8.00"))], {}, None, False, TODAY)
+    alone = build_answer_prompt(*args, gender=Gender.NOT_GIVEN)
+    assert build_answer_prompt(*args, gender=Gender.NOT_GIVEN, earlier_questions=()) == alone
+    assert "Earlier questions" not in alone
+    chat = build_answer_prompt(*args, gender=Gender.NOT_GIVEN, earlier_questions=("aday sarafet 3al laban hal shaher?",))
+    assert ("Earlier questions in this chat (the question below may follow on from them; name what it is about):\n"
+            "- aday sarafet 3al laban hal shaher?\nQuestion: w el shaher el madi?\n") in chat  # fmt: skip
+    assert chat.replace("Earlier questions in this chat (the question below may follow on from them; name what it is "
+                        "about):\n- aday sarafet 3al laban hal shaher?\n", "") == alone  # fmt: skip
+
+
+@pytest.mark.parametrize("signed_up, said", [("female", "woman"), ("male", "man"), ("prefer_not_to_say", "not given"),
+                                             (None, "not given")])  # fmt: skip
+def test_the_sign_up_gender_becomes_the_prompts(signed_up, said):  # 2026-11-27
+    from app.domain.assistant.prompt import prompt_gender
+    from app.domain.users.user import Gender as UserGender
+
+    assert prompt_gender(UserGender(signed_up) if signed_up else None).value == said

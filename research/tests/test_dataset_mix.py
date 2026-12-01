@@ -6,8 +6,10 @@ from datetime import date
 
 import pytest
 
+from research.dataset.fixes import spelled
+
 from app.domain.assistant.prompt import Gender, UserNames, build_prompt
-from research.dataset import mix
+from research.dataset import history, mix
 from research.dataset.genders import PERIOD_QUESTIONS, UnformedReply
 from research.dataset.rerender import rerender, without_batch5_lines
 
@@ -75,8 +77,29 @@ def empty_batch5(data):
                      f"deciding_{split}.jsonl", f"corrections_{split}.jsonl", f"kinds_{split}.jsonl",
                      f"kinds_chats_{split}.jsonl", f"kinds_more_{split}.jsonl", f"months_{split}.jsonl",
                      f"shortcuts_{split}.jsonl", f"until_now_{split}.jsonl",
-                     f"pharmacies_{split}.jsonl", f"chat_turns_{split}.jsonl"):
+                     f"pharmacies_{split}.jsonl", f"chat_turns_{split}.jsonl",
+                     f"lira_{split}.jsonl", f"reask_{split}.jsonl", f"how_often_{split}.jsonl", f"texting_{split}.jsonl", f"new_kinds_{split}.jsonl", f"new_kinds_unknown_{split}.jsonl",
+                     f"chat_gaps_{split}.jsonl", f"named_years_{split}.jsonl", f"new_kinds_answers_{split}.jsonl",
+                     f"chat_answers_{split}.jsonl", f"talk_{split}.jsonl", f"acks_{split}.jsonl",
+                     f"no_period_{split}.jsonl", f"short_lists_{split}.jsonl",
+                     f"rare_{split}.jsonl", f"chat_answers2_{split}.jsonl",
+                     f"followups_{split}.jsonl", f"app_questions_{split}.jsonl"):
             (data / "batch5" / name).write_text("", encoding="utf-8")
+        (data / "ft6").mkdir(parents=True, exist_ok=True)  # fine-tune 6's batches (2026-11-26)
+        (data / "ft6" / f"words_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"chats_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"requests_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"visits_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"answers_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"talk_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"ra2em_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"repairs_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"chats2_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"kinds_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"cards_{split}.jsonl").write_text("", encoding="utf-8")
+        (data / "ft6" / f"judgement_{split}.jsonl").write_text("", encoding="utf-8")  # the judgement lines (2026-11-30)
+        (data / "ft6" / f"followups_{split}.jsonl").write_text("", encoding="utf-8")  # the follow-ups (2026-11-30)
+        (data / "ft6" / f"cards_answers_{split}.jsonl").write_text("", encoding="utf-8")  # the cards' answers (2026-11-29)
 
 
 _specs = iter(range(10**6))
@@ -111,9 +134,12 @@ def test_the_mix_takes_every_batch_and_refuses_a_failing_one(tmp_path):
                  data / "batch3" / "validation.jsonl", data / "batch4" / "validation.jsonl"):
         path.write_text(json.dumps(rows[0]) + "\n", encoding="utf-8")
     counts = mix.build_mix(data, data / "mix", swap_shops=False)  # the shop swap has its own tests (2026-11-22)
-    assert counts["train"] == len(rows) and counts["validation"] == 5
+    # the same row five times is one row (audit_fixes.dropped_copies: an exact copy of a prompt and its gold goes once)
+    assert counts["train"] == len(rows) and counts["validation"] == 1
+    # Changed requirement (2026-11-28): the mix also writes the older batches' questions with the chats' spellings,
+    # short forms and months (fixes.spelled -> chat_forms), so a line is its rebuilt form with that spread.
     assert sorted((data / "mix" / "train.jsonl").read_text(encoding="utf-8").splitlines()) == sorted(
-        json.dumps(rerender(r), ensure_ascii=False) for r in rows)
+        json.dumps(spelled(rerender(r)), ensure_ascii=False) for r in rows)
     (data / "batch3" / "train.jsonl").write_text("", encoding="utf-8")  # lose batch 3's clarify questions
     with pytest.raises(mix.CoverageError):
         mix.build_mix(data, data / "mix")
@@ -229,7 +255,8 @@ def test_the_mix_refuses_a_masculine_reply_with_no_approved_forms_and_writes_not
     assert not (data / "mix").exists()
 
 
-def test_the_mix_puts_earlier_exchanges_in_front_so_that_70_percent_of_chats_ignore_them(tmp_path):
+def test_the_mix_puts_earlier_exchanges_in_front_so_that_70_percent_of_chats_ignore_them(tmp_path, monkeypatch):
+    monkeypatch.setattr(history, "INDEPENDENT_SHARE", 0.70)  # worked out at 70%; the builder aims at 68% since 2026-11-23
     data = tmp_path / "data"
     rows = [stored(r, user=46) for r in balanced() + batch4_balanced() + part5_balanced()]
     for n, r in enumerate(rows):
@@ -330,15 +357,18 @@ def test_the_answers_join_the_mix_as_written_and_are_not_counted_as_questions(tm
     data = tmp_path / "data"
     rows = [stored(r) for r in balanced() + batch4_balanced() + part5_balanced()]
     write_batches(data, rows, rows[0])
-    answer = {"messages": [{"role": "user", "content": "You write the answer...\nQuestion: aday sarafet?"},
-                           {"role": "assistant", "content": "Sarafet $12.50 hal shaher."}],
-              "labels": {"template": "ANSWER", "kind": "answer", "language": "arabizi", "user": 1, "split": "train"}}
-    many = [answer] * 2000  # would push CLARIFY + UNSUPPORTED far under 15% if counted among the questions
+
+    def answer(n: int) -> dict:  # each its own (an exact copy goes once: audit_fixes.dropped_copies)
+        return {"messages": [{"role": "user", "content": f"You write the answer...\nQuestion: aday sarafet {n}?"},
+                             {"role": "assistant", "content": "Sarafet $12.50 hal shaher."}],
+                "labels": {"template": "ANSWER", "kind": "answer", "language": "arabizi", "user": 1, "split": "train"}}
+
+    many = [answer(n) for n in range(2000)]  # would push CLARIFY + UNSUPPORTED far under 15% if counted among the questions
     (data / "batch5" / "answers_train.jsonl").write_text("".join(json.dumps(a) + "\n" for a in many), encoding="utf-8")
     counts = mix.build_mix(data, data / "mix")
     assert counts["train"] == len(rows) + 2000
     built = [json.loads(line) for line in (data / "mix" / "train.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert sum(r == answer for r in built) == 2000  # not rebuilt, no earlier exchanges
+    assert sum(r in many for r in built) == 2000  # not rebuilt, no earlier exchanges
 
 
 def test_part5_words_go_through_the_mix_like_any_question(tmp_path):
@@ -351,7 +381,7 @@ def test_part5_words_go_through_the_mix_like_any_question(tmp_path):
     (data / "batch5" / "words_train.jsonl").write_text("".join(json.dumps(r) + "\n" for r in words), encoding="utf-8")
     mix.build_mix(data, data / "mix", swap_shops=False)  # the shop swap has its own tests (2026-11-22)
     built = (data / "mix" / "train.jsonl").read_text(encoding="utf-8")
-    assert all(json.dumps(rerender(r), ensure_ascii=False) in built for r in words)
+    assert all(json.dumps(spelled(rerender(r)), ensure_ascii=False) in built for r in words)  # with the spread (2026-11-28)
 
 
 def test_part2_small_talk_replaces_the_stored_small_talk(tmp_path):  # approved 2026-11-20
@@ -365,3 +395,47 @@ def test_part2_small_talk_replaces_the_stored_small_talk(tmp_path):  # approved 
     assert counts["train"] == len(rows) + 1
     built = (data / "mix" / "train.jsonl").read_text(encoding="utf-8")
     assert "Mnih, merci! bi shu se3dak?" in built and "hahaha" not in built
+
+
+def _row(prompt: str) -> dict:
+    return {"messages": [{"role": "user", "content": prompt}, {"role": "assistant", "content": "SELECT 1"}]}
+
+
+def test_a_line_copying_a_test_question_but_for_spelling_is_dropped_even_in_an_earlier_turn():
+    tests = ["ma fhemet, azdi el masrouf mesh el fwatir", "w el tene?"]
+    kept = _row("Earlier in this chat:\nQuestion: aday sarafet hal shaher?\nReply: SELECT 1\nQuestion: w el tene?")
+    first = _row("Question: Ma fhemet, azdi el masrouf msh el fwatir")
+    earlier = _row("Earlier in this chat:\nQuestion: ma fhemet azdi el masrouf msh el fwatir\nReply: SELECT 1\n"
+                   "Question: w hal shaher?")
+    worded = _row("Question: Aya nhar sarafet fi aktar shi heda el shaher?")  # in PARAPHRASED_TEST_COPIES
+    assert mix.without_test_copies([kept, first, earlier, worded], tests) == [kept]  # short follow-ups are kept
+
+
+def _asked(question: str) -> dict:
+    names = UserNames(["croissant"], ["Supermarché Rahme", "Spinneys"], ["Groceries"])
+    prompt = build_prompt(question, names, date(2026, 11, 24), (), gender=Gender.NOT_GIVEN)
+    return {"messages": [{"role": "user", "content": prompt}, {"role": "assistant", "content": "SELECT 1"}],
+            "labels": {"kind": "sql", "user": 1}}
+
+
+def test_most_accented_questions_lose_their_accents_and_the_lists_keep_the_printed_names():
+    questions = [f"aday sarafet bi Supermarché Rahme {n}?" for n in range(200)]
+    rows = [mix.without_accents(_asked(q)) for q in questions]
+    dropped = [r for r in rows if r["labels"].get("unaccented")]
+    assert 120 <= len(dropped) <= 160  # about 7 in 10
+    for row in dropped:
+        prompt = row["messages"][0]["content"]
+        assert "Question: aday sarafet bi Supermarche Rahme" in prompt and '"Supermarché Rahme"' in prompt
+    assert [mix.without_accents(_asked(q)) for q in questions] == rows  # the same pick every time
+    plain = _asked("aday sarafet bi Spinneys?")
+    assert mix.without_accents(plain) == plain
+
+
+def test_a_t19_comparison_with_no_so_far_cue_is_dropped_and_a_cued_one_kept():
+    uncued = mix.uncued_t19()
+    assert len(uncued) == 20 and "how much did i spend this month compared to last month?" in uncued  # 21 lines, one asked twice
+    row = _asked("How much did I spend this month compared to last month?")
+    assert mix.is_uncued_t19({**row, "labels": {**row["labels"], "template": "T19"}}, uncued)
+    assert not mix.is_uncued_t19({**row, "labels": {**row["labels"], "template": "T17"}}, uncued)
+    cued = _asked("adde sarafet hal shaher la halla2 w nafs el ayyem mn el shaher li mara2?")
+    assert not mix.is_uncued_t19({**cued, "labels": {**cued["labels"], "template": "T19"}}, uncued)

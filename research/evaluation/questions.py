@@ -80,7 +80,13 @@ def seed_names(path: Path = SEED_FILE, categories: tuple[str, ...] = ()) -> User
     items = sorted({line[0] for receipt in receipts for line in receipt["lines"]})
     vendors = sorted({receipt["vendor"] for receipt in receipts})
     used = {receipt["category"] for receipt in receipts}
-    return UserNames(items, vendors, sorted(used | set(categories)) + list(VIEW_CATEGORIES))
+    last: dict[str, str] = {}  # the brands, newest first then by name, as the app lists them
+    for receipt in receipts:
+        for line in receipt["lines"]:
+            if line[1]:
+                last[line[1]] = max(last.get(line[1], ""), receipt["date"])
+    brands = sorted(last, key=lambda brand: (tuple(-ord(c) for c in last[brand]), brand))
+    return UserNames(items, vendors, sorted(used | set(categories)) + list(VIEW_CATEGORIES), brands)
 
 
 def _question(entry: dict) -> PilotQuestion:

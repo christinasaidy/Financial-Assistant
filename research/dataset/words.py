@@ -27,7 +27,7 @@ import random
 import re
 import tempfile
 from collections import Counter
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
 from pathlib import Path
 
@@ -39,6 +39,7 @@ from research.dataset.batch2_build import _spec
 from research.dataset.checks import Version, near_duplicate, problems
 from research.dataset.rerender import read_prompt
 from research.dataset.templates import Spec, UserData
+from research.dataset.user_brands import brands_of
 from research.dataset.users import gender_of, make_user, remove_user, seed_user
 
 RAW_DIR = build.RAW_DIR / "batch5" / "words"
@@ -161,6 +162,7 @@ def _check(job_id: str, version: dict, spec: Spec, catalogue) -> None:
 
 def _example(question: str, language: str, names: UserNames, today: date, user: int, reply: str, labels: dict
              ) -> dict:  # fmt: skip
+    names = replace(names, brands=list(brands_of(user)))  # the user's own brands, as the app lists them (2026-11-30)
     prompt = build_prompt(question, names, today, (), gender=gender_of(user))
     return {"messages": [{"role": "user", "content": prompt}, {"role": "assistant", "content": reply}],
             "labels": {**labels, "language": language, "part": "words"}}

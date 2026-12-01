@@ -1,0 +1,1126 @@
+{
+ "about": "Fine-tune 6's unseen-item test, proposed (2026-11-29), not wired into scoring. Each pair is asked on T3 (items the model saw in training) and on T3I (the same receipts, the item renamed to one of the 40 held-out items, item_names.HELD_OUT_ITEMS); the gold is written once with T3's item and renamed by the loader, as ft5_names.json does for shops. Every question is one of ft5_names.json's or ft5_behaviours.json's approved frames with an item put in: English frames with the item's English name, Arabizi frames with her word (the review file's), or the English name when the item has none. Pairs tagged 'never bought' ask about an item the user does not have: CLARIFY on both sides.",
+ "control_user": "T3",
+ "held_out_user": "T3I",
+ "pairs": [
+  {
+   "id": "U01",
+   "frame": "N22",
+   "frame_from": "ft5_names.json",
+   "language": "arabizi",
+   "control_item": "popcorn",
+   "held_out_item": "candy",
+   "control": "aday dafa3et 3al popcorn 3and Carrefour?",
+   "held_out": "aday dafa3et 3al bonbon 3and Carrefour?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'popcorn' AND vendor = 'Carrefour' GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "her word",
+    "control: English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U02",
+   "frame": "N23",
+   "frame_from": "ft5_names.json",
+   "language": "arabizi",
+   "control_item": "car wash",
+   "held_out_item": "car maintenance",
+   "control": "2adesh ken 7a2 el ghasil el sayara 3and Car Spa ekher mara?",
+   "held_out": "2adesh ken 7a2 el seyyanet el sayara 3and Car Spa ekher mara?",
+   "accept": [
+    {
+     "sql": "SELECT currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'car wash' AND vendor = 'Car Spa' ORDER BY receipt_date DESC LIMIT 1"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U03",
+   "frame": "B23",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "walnuts",
+   "held_out_item": "cashews",
+   "control": "2adesh ken 7a2 el jawz ekher mara?",
+   "held_out": "2adesh ken 7a2 el kazou ekher mara?",
+   "accept": [
+    {
+     "sql": "SELECT currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'walnuts' ORDER BY receipt_date DESC LIMIT 1"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U04",
+   "frame": "B30",
+   "frame_from": "ft5_behaviours.json",
+   "language": "mixed",
+   "control_item": "tissues",
+   "held_out_item": "cling film",
+   "control": "adde sert defe3 3al kleenex hal sene so far?",
+   "held_out": "adde sert defe3 3al nylon hal sene so far?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'tissues' AND {THIS_YEAR} GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U05",
+   "frame": "B33",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "shirt",
+   "held_out_item": "coat",
+   "control": "kam mara shtarayt 2amis?",
+   "held_out": "kam mara shtarayt manto?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'shirt'"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U06",
+   "frame": "B34",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "sesame",
+   "held_out_item": "cumin",
+   "control": "kam mara jebet sesame?",
+   "held_out": "kam mara jebet kamoun?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'sesame'"
+    }
+   ],
+   "tags": [
+    "her word",
+    "control: English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U07",
+   "frame": "K16",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "carrots",
+   "held_out_item": "dates",
+   "control": "jebet jazar hal shaher?",
+   "held_out": "jebet balah hal shaher?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times, MAX(receipt_date) AS last_date FROM purchases WHERE item_name = 'carrots' AND {THIS_MONTH}"
+    }
+   ],
+   "tags": [
+    "her word"
+   ],
+   "expect_empty": true
+  },
+  {
+   "id": "U08",
+   "frame": "K20",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "hair dye",
+   "held_out_item": "dental floss",
+   "control": "mn wen 3am jib el sabghit sha3er 3adatan?",
+   "held_out": "mn wen 3am jib el khayt snen 3adatan?",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'hair dye' GROUP BY vendor ORDER BY times DESC"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U09",
+   "frame": "K23",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "fuel",
+   "held_out_item": "diesel",
+   "control": "kif tghayar se3r el benzin?",
+   "held_out": "kif tghayar se3r el mazout?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) / size_amount * 1000 AS price FROM purchases WHERE item_name = 'fuel' AND currency = (SELECT currency FROM purchases WHERE item_name = 'fuel' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U10",
+   "frame": "N22",
+   "frame_from": "ft5_names.json",
+   "language": "arabizi",
+   "control_item": "eyeglasses",
+   "held_out_item": "earrings",
+   "control": "aday dafa3et 3al naddarat 3and ABC?",
+   "held_out": "aday dafa3et 3al hala2 3and ABC?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'eyeglasses' AND vendor = 'ABC' GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U11",
+   "frame": "N23",
+   "frame_from": "ft5_names.json",
+   "language": "arabizi",
+   "control_item": "bulgur",
+   "held_out_item": "freekeh",
+   "control": "2adesh ken 7a2 el bulgur 3and Carrefour ekher mara?",
+   "held_out": "2adesh ken 7a2 el freeke 3and Carrefour ekher mara?",
+   "accept": [
+    {
+     "sql": "SELECT currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'bulgur' AND vendor = 'Carrefour' ORDER BY receipt_date DESC LIMIT 1"
+    }
+   ],
+   "tags": [
+    "her word",
+    "control: English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U12",
+   "frame": "B23",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "mouthwash",
+   "held_out_item": "hand sanitizer",
+   "control": "2adesh ken 7a2 el mouthwash ekher mara?",
+   "held_out": "2adesh ken 7a2 el m3a22em ekher mara?",
+   "accept": [
+    {
+     "sql": "SELECT currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'mouthwash' ORDER BY receipt_date DESC LIMIT 1"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U13",
+   "frame": "B30",
+   "frame_from": "ft5_behaviours.json",
+   "language": "mixed",
+   "control_item": "latte",
+   "held_out_item": "hot chocolate",
+   "control": "adde sert defe3 3al latte hal sene so far?",
+   "held_out": "adde sert defe3 3al chocolat chaud hal sene so far?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'latte' AND {THIS_YEAR} GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "her word",
+    "control: English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U14",
+   "frame": "B33",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "crepe",
+   "held_out_item": "knafeh",
+   "control": "kam mara shtarayt crepe?",
+   "held_out": "kam mara shtarayt knefe?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'crepe'"
+    }
+   ],
+   "tags": [
+    "her word",
+    "control: English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U15",
+   "frame": "B34",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "kafta",
+   "held_out_item": "makanek",
+   "control": "kam mara jebet kafta?",
+   "held_out": "kam mara jebet ma2ane2?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'kafta'"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U16",
+   "frame": "K16",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "grapes",
+   "held_out_item": "mango",
+   "control": "jebet 3inab hal shaher?",
+   "held_out": "jebet manga hal shaher?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times, MAX(receipt_date) AS last_date FROM purchases WHERE item_name = 'grapes' AND {THIS_MONTH}"
+    }
+   ],
+   "tags": [
+    "her word"
+   ],
+   "expect_empty": true
+  },
+  {
+   "id": "U17",
+   "frame": "K20",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "cucumber",
+   "held_out_item": "melon",
+   "control": "mn wen 3am jib el kheyar 3adatan?",
+   "held_out": "mn wen 3am jib el shamam 3adatan?",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'cucumber' GROUP BY vendor ORDER BY times DESC"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U18",
+   "frame": "K23",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "eggplant",
+   "held_out_item": "okra",
+   "control": "kif tghayar se3r el batenjen?",
+   "held_out": "kif tghayar se3r el bamye?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) / size_amount * 1000 AS price FROM purchases WHERE item_name = 'eggplant' AND currency = (SELECT currency FROM purchases WHERE item_name = 'eggplant' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U19",
+   "frame": "N22",
+   "frame_from": "ft5_names.json",
+   "language": "arabizi",
+   "control_item": "tomatoes",
+   "held_out_item": "peppers",
+   "control": "aday dafa3et 3al banadoura 3and Foodies?",
+   "held_out": "aday dafa3et 3al flayfle 3and Foodies?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'tomatoes' AND vendor = 'Foodies' GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U20",
+   "frame": "N23",
+   "frame_from": "ft5_names.json",
+   "language": "arabizi",
+   "control_item": "oil",
+   "held_out_item": "pomegranate molasses",
+   "control": "2adesh ken 7a2 el zayt 3and Hibou ekher mara?",
+   "held_out": "2adesh ken 7a2 el debs remmen 3and Hibou ekher mara?",
+   "accept": [
+    {
+     "sql": "SELECT currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'oil' AND vendor = 'Hibou' ORDER BY receipt_date DESC LIMIT 1"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U21",
+   "frame": "B23",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "light bulb",
+   "held_out_item": "screwdriver",
+   "control": "2adesh ken 7a2 el lambe ekher mara?",
+   "held_out": "2adesh ken 7a2 el mafak ekher mara?",
+   "accept": [
+    {
+     "sql": "SELECT currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'light bulb' ORDER BY receipt_date DESC LIMIT 1"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U22",
+   "frame": "B33",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "t-shirt",
+   "held_out_item": "skirt",
+   "control": "kam mara shtarayt tshirt?",
+   "held_out": "kam mara shtarayt tanoura?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 't-shirt'"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U23",
+   "frame": "B33",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "power bank",
+   "held_out_item": "smartphone",
+   "control": "kam mara shtarayt power bank?",
+   "held_out": "kam mara shtarayt telefon?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'power bank'"
+    }
+   ],
+   "tags": [
+    "her word",
+    "control: English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U24",
+   "frame": "B34",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "sushi",
+   "held_out_item": "soup",
+   "control": "kam mara jebet sushi?",
+   "held_out": "kam mara jebet shorba?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'sushi'"
+    }
+   ],
+   "tags": [
+    "her word",
+    "control: English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U25",
+   "frame": "K16",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "salt",
+   "held_out_item": "sumac",
+   "control": "jebet mele7 hal shaher?",
+   "held_out": "jebet souma2 hal shaher?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times, MAX(receipt_date) AS last_date FROM purchases WHERE item_name = 'salt' AND {THIS_MONTH}"
+    }
+   ],
+   "tags": [
+    "her word"
+   ],
+   "expect_empty": true
+  },
+  {
+   "id": "U26",
+   "frame": "K20",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "foul",
+   "held_out_item": "tomato paste",
+   "control": "mn wen 3am jib el foul 3adatan?",
+   "held_out": "mn wen 3am jib el rab banadoura 3adatan?",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'foul' GROUP BY vendor ORDER BY times DESC"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U27",
+   "frame": "K23",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "olive oil",
+   "held_out_item": "vinegar",
+   "control": "kif tghayar se3r el zeit zaytoun?",
+   "held_out": "kif tghayar se3r el khal?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) / size_amount * 1000 AS price FROM purchases WHERE item_name = 'olive oil' AND currency = (SELECT currency FROM purchases WHERE item_name = 'olive oil' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U28",
+   "frame": "N22",
+   "frame_from": "ft5_names.json",
+   "language": "arabizi",
+   "control_item": "wallet",
+   "held_out_item": "watch",
+   "control": "aday dafa3et 3al ma7faza 3and ABC?",
+   "held_out": "aday dafa3et 3al sa3a 3and ABC?",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'wallet' AND vendor = 'ABC' GROUP BY currency"
+    }
+   ],
+   "tags": [
+    "her word"
+   ]
+  },
+  {
+   "id": "U29",
+   "frame": "B23",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "electricity bill",
+   "held_out_item": "water bill",
+   "control": "2adesh ken 7a2 el electricity bill ekher mara?",
+   "held_out": "2adesh ken 7a2 el fatouret el may ekher mara?",
+   "accept": [
+    {
+     "sql": "SELECT currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'electricity bill' ORDER BY receipt_date DESC LIMIT 1"
+    }
+   ],
+   "tags": [
+    "her word",
+    "control: English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U30",
+   "frame": "B32",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "candles",
+   "held_out_item": "aluminum foil",
+   "control": "how often do I buy candles?",
+   "held_out": "how often do I buy aluminum foil?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) / 3.0 AS times_per_month FROM purchases WHERE item_name = 'candles' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-03-01'"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U31",
+   "frame": "K21",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "painkillers",
+   "held_out_item": "antihistamine",
+   "control": "Where do I usually buy painkillers?",
+   "held_out": "Where do I usually buy antihistamine?",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'painkillers' GROUP BY vendor ORDER BY times DESC"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U32",
+   "frame": "K21",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "vitamins",
+   "held_out_item": "eye drops",
+   "control": "Where do I usually buy vitamins?",
+   "held_out": "Where do I usually buy eye drops?",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'vitamins' GROUP BY vendor ORDER BY times DESC"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U33",
+   "frame": "K22",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "nail polish",
+   "held_out_item": "foundation",
+   "control": "How has the price of nail polish changed?",
+   "held_out": "How has the price of foundation changed?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'nail polish' AND currency = (SELECT currency FROM purchases WHERE item_name = 'nail polish' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U34",
+   "frame": "K22",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "streaming subscription",
+   "held_out_item": "gaming subscription",
+   "control": "How has the price of streaming subscription changed?",
+   "held_out": "How has the price of gaming subscription changed?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'streaming subscription' AND currency = (SELECT currency FROM purchases WHERE item_name = 'streaming subscription' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U35",
+   "frame": "K22",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "jacket",
+   "held_out_item": "hoodie",
+   "control": "How has the price of jacket changed?",
+   "held_out": "How has the price of hoodie changed?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'jacket' AND currency = (SELECT currency FROM purchases WHERE item_name = 'jacket' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U36",
+   "frame": "K21",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "shower gel",
+   "held_out_item": "shaving cream",
+   "control": "Where do I usually buy shower gel?",
+   "held_out": "Where do I usually buy shaving cream?",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'shower gel' GROUP BY vendor ORDER BY times DESC"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U37",
+   "frame": "K21",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "popcorn",
+   "held_out_item": "candy",
+   "control": "Where do I usually buy popcorn?",
+   "held_out": "Where do I usually buy candy?",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'popcorn' GROUP BY vendor ORDER BY times DESC"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U38",
+   "frame": "K22",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "walnuts",
+   "held_out_item": "cashews",
+   "control": "How has the price of walnuts changed?",
+   "held_out": "How has the price of cashews changed?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) / size_amount * 1000 AS price FROM purchases WHERE item_name = 'walnuts' AND currency = (SELECT currency FROM purchases WHERE item_name = 'walnuts' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U39",
+   "frame": "K22",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "shirt",
+   "held_out_item": "coat",
+   "control": "How has the price of shirt changed?",
+   "held_out": "How has the price of coat changed?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'shirt' AND currency = (SELECT currency FROM purchases WHERE item_name = 'shirt' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U40",
+   "frame": "B32",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "carrots",
+   "held_out_item": "dates",
+   "control": "how often do I buy carrots?",
+   "held_out": "how often do I buy dates?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) / 3.0 AS times_per_month FROM purchases WHERE item_name = 'carrots' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-03-01'"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U41",
+   "frame": "K17",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "fuel",
+   "held_out_item": "diesel",
+   "control": "Did I buy fuel this month?",
+   "held_out": "Did I buy diesel this month?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) AS times, MAX(receipt_date) AS last_date FROM purchases WHERE item_name = 'fuel' AND {THIS_MONTH}"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U42",
+   "frame": "K21",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "bulgur",
+   "held_out_item": "freekeh",
+   "control": "Where do I usually buy bulgur?",
+   "held_out": "Where do I usually buy freekeh?",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'bulgur' GROUP BY vendor ORDER BY times DESC"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U43",
+   "frame": "K22",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "latte",
+   "held_out_item": "hot chocolate",
+   "control": "How has the price of latte changed?",
+   "held_out": "How has the price of hot chocolate changed?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'latte' AND currency = (SELECT currency FROM purchases WHERE item_name = 'latte' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U44",
+   "frame": "B32",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "kafta",
+   "held_out_item": "makanek",
+   "control": "how often do I buy kafta?",
+   "held_out": "how often do I buy makanek?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) / 3.0 AS times_per_month FROM purchases WHERE item_name = 'kafta' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-03-01'"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U45",
+   "frame": "B32",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "cucumber",
+   "held_out_item": "melon",
+   "control": "how often do I buy cucumber?",
+   "held_out": "how often do I buy melon?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) / 3.0 AS times_per_month FROM purchases WHERE item_name = 'cucumber' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-03-01'"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U46",
+   "frame": "K21",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "tomatoes",
+   "held_out_item": "peppers",
+   "control": "Where do I usually buy tomatoes?",
+   "held_out": "Where do I usually buy peppers?",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'tomatoes' GROUP BY vendor ORDER BY times DESC"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U47",
+   "frame": "K22",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "light bulb",
+   "held_out_item": "screwdriver",
+   "control": "How has the price of light bulb changed?",
+   "held_out": "How has the price of screwdriver changed?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'light bulb' AND currency = (SELECT currency FROM purchases WHERE item_name = 'light bulb' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U48",
+   "frame": "K22",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "power bank",
+   "held_out_item": "smartphone",
+   "control": "How has the price of power bank changed?",
+   "held_out": "How has the price of smartphone changed?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'power bank' AND currency = (SELECT currency FROM purchases WHERE item_name = 'power bank' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U49",
+   "frame": "K21",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "salt",
+   "held_out_item": "sumac",
+   "control": "Where do I usually buy salt?",
+   "held_out": "Where do I usually buy sumac?",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'salt' GROUP BY vendor ORDER BY times DESC"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U50",
+   "frame": "B32",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "olive oil",
+   "held_out_item": "vinegar",
+   "control": "how often do I buy olive oil?",
+   "held_out": "how often do I buy vinegar?",
+   "accept": [
+    {
+     "sql": "SELECT COUNT(DISTINCT receipt_id) / 3.0 AS times_per_month FROM purchases WHERE item_name = 'olive oil' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-03-01'"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U51",
+   "frame": "K22",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "electricity bill",
+   "held_out_item": "water bill",
+   "control": "How has the price of electricity bill changed?",
+   "held_out": "How has the price of water bill changed?",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'electricity bill' AND currency = (SELECT currency FROM purchases WHERE item_name = 'electricity bill' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date"
+    }
+   ],
+   "tags": [
+    "English name"
+   ]
+  },
+  {
+   "id": "U52",
+   "frame": "K23",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "shampoo",
+   "held_out_item": "beard trim",
+   "control": "kif tghayar se3r el shampoo?",
+   "held_out": "kif tghayar se3r el beard trim?",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "tags": [
+    "never bought",
+    "English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U53",
+   "frame": "K22",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "pizza",
+   "held_out_item": "day pass",
+   "control": "How has the price of pizza changed?",
+   "held_out": "How has the price of day pass changed?",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "tags": [
+    "never bought",
+    "English name"
+   ]
+  },
+  {
+   "id": "U54",
+   "frame": "K23",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "bananas",
+   "held_out_item": "vet visit",
+   "control": "kif tghayar se3r el moz?",
+   "held_out": "kif tghayar se3r el vet visit?",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "tags": [
+    "never bought",
+    "English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U55",
+   "frame": "K17",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "cat food",
+   "held_out_item": "hookah tobacco",
+   "control": "Did I buy cat food this month?",
+   "held_out": "Did I buy hookah tobacco this month?",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "tags": [
+    "never bought",
+    "English name"
+   ]
+  },
+  {
+   "id": "U56",
+   "frame": "K23",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "cigarettes",
+   "held_out_item": "day pass",
+   "control": "kif tghayar se3r el cigarettes?",
+   "held_out": "kif tghayar se3r el day pass?",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "tags": [
+    "never bought",
+    "English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U57",
+   "frame": "K22",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "shampoo",
+   "held_out_item": "vet visit",
+   "control": "How has the price of shampoo changed?",
+   "held_out": "How has the price of vet visit changed?",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "tags": [
+    "never bought",
+    "English name"
+   ]
+  },
+  {
+   "id": "U58",
+   "frame": "B23",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "pizza",
+   "held_out_item": "beard trim",
+   "control": "2adesh ken 7a2 el pizza ekher mara?",
+   "held_out": "2adesh ken 7a2 el beard trim ekher mara?",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "tags": [
+    "never bought",
+    "English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U59",
+   "frame": "K21",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "bananas",
+   "held_out_item": "hookah tobacco",
+   "control": "Where do I usually buy bananas?",
+   "held_out": "Where do I usually buy hookah tobacco?",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "tags": [
+    "never bought",
+    "English name"
+   ]
+  },
+  {
+   "id": "U60",
+   "frame": "K23",
+   "frame_from": "ft5_behaviours.json",
+   "language": "arabizi",
+   "control_item": "cat food",
+   "held_out_item": "beard trim",
+   "control": "kif tghayar se3r el akel lal besse?",
+   "held_out": "kif tghayar se3r el beard trim?",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "tags": [
+    "never bought",
+    "English name in an Arabizi frame"
+   ]
+  },
+  {
+   "id": "U61",
+   "frame": "K22",
+   "frame_from": "ft5_behaviours.json",
+   "language": "en",
+   "control_item": "cigarettes",
+   "held_out_item": "day pass",
+   "control": "How has the price of cigarettes changed?",
+   "held_out": "How has the price of day pass changed?",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ],
+   "tags": [
+    "never bought",
+    "English name"
+   ]
+  }
+ ]
+}

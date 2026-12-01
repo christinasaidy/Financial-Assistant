@@ -1,0 +1,46 @@
+{
+ "about": "Proposed for fine-tune 6's unseen-item test (2026-11-29), not yet in ft5_users.json. T3I is T3 (912, 2027-03-10) with 36 of its items renamed to held-out items sold the same way: every receipt line of the item takes the new name, and its brand is dropped (a brand of the old item would be a clue). Shops keep their names.",
+ "users": {
+  "T3I": {
+   "base": "T3",
+   "item_rename": {
+    "tomatoes": "peppers",
+    "eggplant": "okra",
+    "grapes": "mango",
+    "carrots": "dates",
+    "cucumber": "melon",
+    "kafta": "makanek",
+    "walnuts": "cashews",
+    "bulgur": "freekeh",
+    "sesame": "cumin",
+    "salt": "sumac",
+    "foul": "tomato paste",
+    "popcorn": "candy",
+    "olive oil": "vinegar",
+    "oil": "pomegranate molasses",
+    "crepe": "knafeh",
+    "sushi": "soup",
+    "latte": "hot chocolate",
+    "candles": "aluminum foil",
+    "tissues": "cling film",
+    "shower gel": "shaving cream",
+    "hair dye": "dental floss",
+    "light bulb": "screwdriver",
+    "jacket": "hoodie",
+    "shirt": "coat",
+    "t-shirt": "skirt",
+    "wallet": "watch",
+    "eyeglasses": "earrings",
+    "power bank": "smartphone",
+    "painkillers": "antihistamine",
+    "vitamins": "eye drops",
+    "mouthwash": "hand sanitizer",
+    "nail polish": "foundation",
+    "car wash": "car maintenance",
+    "fuel": "diesel",
+    "electricity bill": "water bill",
+    "streaming subscription": "gaming subscription"
+   }
+  }
+ }
+}

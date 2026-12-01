@@ -1,0 +1,575 @@
+{
+ "about": "Fine-tune 5 test set (d): the answer step (design approved 2026-11-23, ft5_design.md). Written without seeing any training data. Each item's gold SQL runs on the seeded user; the answer step is given its rows (as the app gives them) and the speaker's gender. Scored: the app's number check on the first try, every 'must' fact stated, the language, and no word of the other gender (forms.json); then Christina reads the answers. 'reference' is one answer that passes every check.",
+ "answers": [
+  {
+   "id": "A01",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "aday sarafet 3and Carrefour el shaher li ata3?",
+   "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'Carrefour' AND {LAST_MONTH} GROUP BY currency",
+   "behaviour": "one amount",
+   "must": [
+    "$23.95",
+    "Carrefour"
+   ],
+   "reference": "Sarafte $23.95 3and Carrefour el shaher li ata3."
+  },
+  {
+   "id": "A02",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "aday sarafet hal shaher?",
+   "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE {THIS_MONTH} GROUP BY currency",
+   "behaviour": "two currencies and the combined total",
+   "must": [
+    "19,840,000 LBP",
+    "$441.65",
+    "$663.33"
+   ],
+   "reference": "Sarafte 19,840,000 LBP w $441.65 hal shaher, ya3ne ta2riban $663.33 bel majmou3."
+  },
+  {
+   "id": "A03",
+   "user": "T1",
+   "gender": "woman",
+   "language": "en",
+   "question": "How much did I spend on fuel this month?",
+   "sql": "SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name = 'fuel' AND {THIS_MONTH} GROUP BY currency",
+   "behaviour": "two currencies",
+   "must": [
+    "10,825,000 LBP",
+    "$42.45",
+    "$163.40"
+   ],
+   "reference": "You spent 10,825,000 LBP and $42.45 on fuel this month, about $163.40 in total."
+  },
+  {
+   "id": "A04",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "shu jebet mn Carrefour hal shaher?",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Carrefour' AND {THIS_MONTH} ORDER BY receipt_date",
+   "behaviour": "a list",
+   "must": [
+    "24 November 2026",
+    "pasta",
+    "spaghetti"
+   ],
+   "reference": "Jebte mn Carrefour bi 24 November 2026: cheese ($6.10), mouthwash ($10.00), pasta ($1.40), shower gel ($4.95), spaghetti ($3.00) w watermelon ($3.15)."
+  },
+  {
+   "id": "A05",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "kam mara rehet 3a Cafe Younes hal shaher?",
+   "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor = 'Cafe Younes' AND {THIS_MONTH}",
+   "behaviour": "a count: twice",
+   "must": [
+    "martain|2 marrat",
+    "Cafe Younes"
+   ],
+   "reference": "Rehte 3a Cafe Younes martain hal shaher."
+  },
+  {
+   "id": "A06",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "kam mara akalet aand Sushi Co hal shaher?",
+   "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor = 'Sushi Co' AND {THIS_MONTH}",
+   "behaviour": "a count: once",
+   "must": [
+    "marra wa7de|mara wa7de|1 marra",
+    "Sushi Co"
+   ],
+   "reference": "Akalte aand Sushi Co marra wa7de hal shaher."
+  },
+  {
+   "id": "A07",
+   "user": "T1",
+   "gender": "woman",
+   "language": "en",
+   "question": "When did I last go to Bou Khalil?",
+   "sql": "SELECT MAX(receipt_date) AS last_visit FROM receipts WHERE vendor = 'Bou Khalil'",
+   "behaviour": "a date",
+   "must": [
+    "29 October 2026"
+   ],
+   "reference": "Your last visit to Bou Khalil was on 29 October 2026."
+  },
+  {
+   "id": "A08",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "aday bedfa3 aadatan 3and Cafe Younes?",
+   "sql": "SELECT currency, AVG(total) AS average_per_visit, COUNT(*) AS visits FROM receipts WHERE vendor = 'Cafe Younes' GROUP BY currency",
+   "behaviour": "an average per visit, two currencies",
+   "must": [
+    "1,642,800 LBP",
+    "$20.22"
+   ],
+   "reference": "3adatan btedfa3e 1,642,800 LBP bel fatoura 3and Cafe Younes (5 fwatir bel lira), w $20.22 (6 fwatir bel dollar)."
+  },
+  {
+   "id": "A09",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "shu hene el 3 categories li sarafet fiyon aktar shi hal shaher?",
+   "sql": "SELECT category, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE {THIS_MONTH} GROUP BY category ORDER BY total_spent_usd DESC LIMIT 3",
+   "behaviour": "a top 3",
+   "must": [
+    "Utilities",
+    "Transport",
+    "Dining"
+   ],
+   "reference": "Aktar 3 categories hal shaher: Utilities ($207.01), Transport ($180.12) w Dining ($130.72)."
+  },
+  {
+   "id": "A10",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "bi aday bel miyye zed masroufe hal shaher 3an el shaher el madi?",
+   "sql": "SELECT SUM(total_usd) FILTER (WHERE {THIS_MONTH}) AS this_period_usd, SUM(total_usd) FILTER (WHERE {LAST_MONTH}) AS previous_period_usd, ROUND((SUM(total_usd) FILTER (WHERE {THIS_MONTH}) - SUM(total_usd) FILTER (WHERE {LAST_MONTH})) / SUM(total_usd) FILTER (WHERE {LAST_MONTH}) * 100, 1) AS percent_change FROM receipts",
+   "behaviour": "a percent change",
+   "must": [
+    "3.9"
+   ],
+   "reference": "Ma zed, na2as masroufik 3.9%: $663.33 hal shaher w $690.19 el shaher el ablo."
+  },
+  {
+   "id": "A11",
+   "user": "T1",
+   "gender": "woman",
+   "language": "en",
+   "question": "What was the price of cake the last time I bought it?",
+   "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS unit_price FROM purchases WHERE item_name = 'cake' ORDER BY receipt_date DESC LIMIT 1",
+   "behaviour": "the latest price",
+   "must": [
+    "$17.40",
+    "Barista",
+    "20 November 2026"
+   ],
+   "reference": "The last time you bought cake, it was $17.40 at Barista on 20 November 2026."
+  },
+  {
+   "id": "A12",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "sho sert def3a 3al taxi hal shaher la hadit hala2?",
+   "sql": "SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name = 'taxi ride' AND {THIS_MONTH} GROUP BY currency",
+   "behaviour": "so far",
+   "must": [
+    "745,000 LBP",
+    "$8.40"
+   ],
+   "reference": "La hala2 hal shaher dafa3te 3al taxi 745,000 LBP w $8.40."
+  },
+  {
+   "id": "A13",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "shu kenet aghla fatoura hal shaher?",
+   "sql": "SELECT receipt_date, vendor, currency, total, total_usd FROM receipts WHERE {THIS_MONTH} ORDER BY total_usd DESC LIMIT 1",
+   "behaviour": "the biggest receipt",
+   "must": [
+    "Ishtirak el Hay",
+    "$157.20",
+    "3 November 2026"
+   ],
+   "reference": "Aghla fatoura hal shaher kenet mn Ishtirak el Hay, $157.20, bi 3 November 2026."
+  },
+  {
+   "id": "A14",
+   "user": "T1",
+   "gender": "woman",
+   "language": "en",
+   "question": "List everything I bought this year",
+   "sql": "SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases WHERE {THIS_YEAR} ORDER BY receipt_date",
+   "behaviour": "a cut-off list",
+   "must": [
+    "200"
+   ],
+   "reference": "The list is cut off: only the first 200 purchases are shown, starting with 3 January 2026."
+  },
+  {
+   "id": "A15",
+   "user": "T1",
+   "gender": "woman",
+   "language": "arabizi",
+   "question": "aday sarafet 3and kel supermarket el shaher li ata3?",
+   "sql": "SELECT vendor, currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor IN ('Bou Khalil', 'Carrefour', 'Coop') AND {LAST_MONTH} GROUP BY vendor, currency",
+   "behaviour": "one row per shop",
+   "must": [
+    "Bou Khalil",
+    "Carrefour",
+    "$24.90",
+    "$23.95"
+   ],
+   "reference": "El shaher li ata3 sarafte 3and Carrefour $23.95 w 3and Bou Khalil $24.90."
+  },
+  {
+   "id": "A16",
+   "user": "T1",
+   "gender": "woman",
+   "language": "mixed",
+   "question": "list the shops li rehet 3alaya last week",
+   "sql": "SELECT vendor, currency, SUM(total) AS total_spent FROM receipts WHERE {LAST_WEEK} GROUP BY vendor, currency ORDER BY vendor",
+   "behaviour": "a list of shops",
+   "must": [
+    "Barista",
+    "Cafe Younes",
+    "Coral",
+    "Netflix"
+   ],
+   "reference": "Last week rehte 3a Barista ($19.15), Cafe Younes (1,690,000 LBP), Coral (4,211,000 LBP) w Netflix ($10.35)."
+  },
+  {
+   "id": "A17",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "aday sarafet 3a Medco bi kanoun l awal?",
+   "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'Medco' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-01-01' GROUP BY currency",
+   "behaviour": "one amount in LBP",
+   "must": [
+    "6,433,000 LBP",
+    "Medco"
+   ],
+   "reference": "Sarafet 6,433,000 LBP 3a Medco bi kanoun l awal."
+  },
+  {
+   "id": "A18",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "aday sarafet el shaher el madi?",
+   "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE {LAST_MONTH} GROUP BY currency",
+   "behaviour": "two currencies and the combined total",
+   "must": [
+    "13,390,000 LBP",
+    "$284.05",
+    "$433.66"
+   ],
+   "reference": "Sarafet 13,390,000 LBP w $284.05 el shaher el madi, ya3ne ta2riban $433.66 bel majmou3."
+  },
+  {
+   "id": "A19",
+   "user": "T2",
+   "gender": "man",
+   "language": "en",
+   "question": "How much did I spend on burgers this year?",
+   "sql": "SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name = 'burger' AND {THIS_YEAR} GROUP BY currency",
+   "behaviour": "two currencies",
+   "must": [
+    "965,000 LBP",
+    "$12.60",
+    "$23.38"
+   ],
+   "reference": "You spent 965,000 LBP and $12.60 on burgers this year, about $23.38 in total."
+  },
+  {
+   "id": "A20",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "sho jebet mn Abou Jihad el shaher el madi?",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Abou Jihad' AND {LAST_MONTH} ORDER BY receipt_date",
+   "behaviour": "a list",
+   "must": [
+    "chickpeas",
+    "juice",
+    "ketchup"
+   ],
+   "reference": "Jebet mn Abou Jihad el shaher el madi: chickpeas, milk w potatoes bi 13 December 2026, w juice, ketchup w potatoes bi 21 December 2026."
+  },
+  {
+   "id": "A21",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "kam mara rehet 3a Kababji bi teshreen el tene?",
+   "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor = 'Kababji' AND receipt_date >= '2026-11-01' AND receipt_date < '2026-12-01'",
+   "behaviour": "a count: twice",
+   "must": [
+    "martain|2 marrat",
+    "Kababji"
+   ],
+   "reference": "Rehet 3a Kababji martain bi teshreen el tene."
+  },
+  {
+   "id": "A22",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "kam mara jebet espresso?",
+   "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'espresso'",
+   "behaviour": "a count: n times",
+   "must": [
+    "4 marrat|4 marat",
+    "espresso"
+   ],
+   "reference": "Jebet espresso 4 marrat."
+  },
+  {
+   "id": "A23",
+   "user": "T2",
+   "gender": "man",
+   "language": "en",
+   "question": "When was the last time I bought tawouk?",
+   "sql": "SELECT MAX(receipt_date) AS last_time FROM purchases WHERE item_name = 'tawouk'",
+   "behaviour": "a date",
+   "must": [
+    "10 January 2027"
+   ],
+   "reference": "The last time you bought tawouk was on 10 January 2027."
+  },
+  {
+   "id": "A24",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "aday 3am ru7 aand Abou Jihad?",
+   "sql": "SELECT COUNT(DISTINCT receipt_id) / 3.0 AS visits_per_month FROM receipts WHERE vendor = 'Abou Jihad' AND receipt_date >= '2026-10-01' AND receipt_date < '2027-01-01'",
+   "behaviour": "how often, per month",
+   "must": [
+    "1.67"
+   ],
+   "reference": "3adatan btrou7 3a Abou Jihad 1.67 marrat bel shaher."
+  },
+  {
+   "id": "A25",
+   "user": "T2",
+   "gender": "man",
+   "language": "mixed",
+   "question": "give me the top 3 categories sarafet aalayon el shaher el madi",
+   "sql": "SELECT category, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE {LAST_MONTH} GROUP BY category ORDER BY total_spent_usd DESC LIMIT 3",
+   "behaviour": "a top 3",
+   "must": [
+    "Utilities",
+    "Shopping",
+    "Transport"
+   ],
+   "reference": "Top 3 categories el shaher el madi: Utilities ($150.59), Shopping ($121.75) w Transport ($69.03)."
+  },
+  {
+   "id": "A26",
+   "user": "T2",
+   "gender": "man",
+   "language": "en",
+   "question": "By how much did my fuel spending change from November to December, in percent?",
+   "sql": "SELECT SUM(line_total_usd) FILTER (WHERE receipt_date >= '2026-12-01' AND receipt_date < '2027-01-01') AS this_period_usd, SUM(line_total_usd) FILTER (WHERE receipt_date >= '2026-11-01' AND receipt_date < '2026-12-01') AS previous_period_usd, ROUND((SUM(line_total_usd) FILTER (WHERE receipt_date >= '2026-12-01' AND receipt_date < '2027-01-01') - SUM(line_total_usd) FILTER (WHERE receipt_date >= '2026-11-01' AND receipt_date < '2026-12-01')) / SUM(line_total_usd) FILTER (WHERE receipt_date >= '2026-11-01' AND receipt_date < '2026-12-01') * 100, 1) AS percent_change FROM purchases WHERE item_name = 'fuel'",
+   "behaviour": "a percent change",
+   "must": [
+    "26.7"
+   ],
+   "reference": "Your fuel spending went down by 26.7%, from $94.15 in November to $69.03 in December."
+  },
+  {
+   "id": "A27",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "2adesh ken 7a2 el burger ekher mara?",
+   "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS unit_price FROM purchases WHERE item_name = 'burger' ORDER BY receipt_date DESC LIMIT 1",
+   "behaviour": "the latest price",
+   "must": [
+    "$12.60",
+    "Toters",
+    "14 January 2027"
+   ],
+   "reference": "Ekher marra jebet burger kenet b $12.60 mn Toters, bi 14 January 2027."
+  },
+  {
+   "id": "A28",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "shu kenet aghla fatoura bel shaher el madi?",
+   "sql": "SELECT receipt_date, vendor, currency, total, total_usd FROM receipts WHERE {LAST_MONTH} ORDER BY total_usd DESC LIMIT 1",
+   "behaviour": "the biggest receipt",
+   "must": [
+    "Ishtirak el Hay",
+    "$81.85",
+    "6 December 2026"
+   ],
+   "reference": "Aghla fatoura el shaher el madi kenet mn Ishtirak el Hay, $81.85, bi 6 December 2026."
+  },
+  {
+   "id": "A29",
+   "user": "T2",
+   "gender": "man",
+   "language": "en",
+   "question": "What did I spend this weekend?",
+   "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE receipt_date >= '2027-01-16' AND receipt_date < '2027-01-18' GROUP BY currency",
+   "behaviour": "one amount",
+   "must": [
+    "$15.60"
+   ],
+   "reference": "You spent $15.60 this weekend."
+  },
+  {
+   "id": "A30",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "aday sarafet bel dollar hal shaher?",
+   "sql": "SELECT SUM(total_usd) AS total_spent_usd FROM receipts WHERE {THIS_MONTH}",
+   "behaviour": "only USD",
+   "must": [
+    "$211.38"
+   ],
+   "reference": "Sarafet ta2riban $211.38 bel dollar hal shaher."
+  },
+  {
+   "id": "A31",
+   "user": "T2",
+   "gender": "man",
+   "language": "arabizi",
+   "question": "3a aya ma7al rehet aktar shi el shaher el madi?",
+   "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND {LAST_MONTH} GROUP BY vendor ORDER BY visits DESC LIMIT 1",
+   "behaviour": "the most visited shop",
+   "must": [
+    "Furn el Hara",
+    "3 marrat|3 marat|3 fwatir"
+   ],
+   "reference": "Aktar ma7al rehet 3leh el shaher el madi ken Furn el Hara, 3 marrat."
+  },
+  {
+   "id": "A32",
+   "user": "T2",
+   "gender": "man",
+   "language": "mixed",
+   "question": "how much did I spend 3and Zara in December?",
+   "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'Zara' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-01-01' GROUP BY currency",
+   "behaviour": "one amount",
+   "must": [
+    "$121.75",
+    "Zara"
+   ],
+   "reference": "Sarafet $121.75 3and Zara in December."
+  },
+  {
+   "id": "A33",
+   "user": "T3",
+   "gender": "not given",
+   "language": "arabizi",
+   "question": "aday sarafet 3and Hibou el shaher el madi?",
+   "sql": "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = 'Hibou' AND {LAST_MONTH} GROUP BY currency",
+   "behaviour": "one amount",
+   "must": [
+    "480,000 LBP",
+    "Hibou"
+   ],
+   "reference": "El masruf 3and Hibou el shaher el madi: 480,000 LBP."
+  },
+  {
+   "id": "A34",
+   "user": "T3",
+   "gender": "not given",
+   "language": "en",
+   "question": "What did I buy at Wooden Bakery this year?",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Wooden Bakery' AND {THIS_YEAR} ORDER BY receipt_date",
+   "behaviour": "a list",
+   "must": [
+    "croissant",
+    "kaak"
+   ],
+   "reference": "From Wooden Bakery this year: croissant and kaak on 18 January 2027 ($0.85 and $1.80), and croissant and kaak on 1 February 2027 ($0.85 and $5.25)."
+  },
+  {
+   "id": "A35",
+   "user": "T3",
+   "gender": "not given",
+   "language": "arabizi",
+   "question": "kam mara rehet 3a Abou Jihad bi kanoun el tene?",
+   "sql": "SELECT COUNT(DISTINCT receipt_id) AS times FROM receipts WHERE vendor = 'Abou Jihad' AND receipt_date >= '2027-01-01' AND receipt_date < '2027-02-01'",
+   "behaviour": "a count: n times",
+   "must": [
+    "3 fwatir|3 marrat|3 marat",
+    "Abou Jihad"
+   ],
+   "reference": "3 fwatir mn Abou Jihad bi kanoun el tene."
+  },
+  {
+   "id": "A36",
+   "user": "T3",
+   "gender": "not given",
+   "language": "en",
+   "question": "When did I last go to Car Spa?",
+   "sql": "SELECT MAX(receipt_date) AS last_visit FROM receipts WHERE vendor = 'Car Spa'",
+   "behaviour": "a date",
+   "must": [
+    "7 February 2027"
+   ],
+   "reference": "The last visit to Car Spa was on 7 February 2027."
+  },
+  {
+   "id": "A37",
+   "user": "T3",
+   "gender": "not given",
+   "language": "arabizi",
+   "question": "aday sarafet 3al taxi el shaher el madi?",
+   "sql": "SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE item_name = 'taxi ride' AND {LAST_MONTH} GROUP BY currency",
+   "behaviour": "two currencies",
+   "must": [
+    "445,000 LBP",
+    "$4.85",
+    "$9.82"
+   ],
+   "reference": "El masruf 3al taxi el shaher el madi: 445,000 LBP w $4.85, ya3ne ta2riban $9.82 bel majmou3."
+  },
+  {
+   "id": "A38",
+   "user": "T3",
+   "gender": "not given",
+   "language": "arabizi",
+   "question": "shu el ghrad li jebta mn Glow Paradise hal shaher?",
+   "sql": "SELECT receipt_date, item_name, currency, line_total, line_total_usd FROM purchases WHERE vendor = 'Glow Paradise' AND {THIS_MONTH} ORDER BY receipt_date",
+   "behaviour": "a list",
+   "must": [
+    "croissant",
+    "iced coffee"
+   ],
+   "reference": "Mn Glow Paradise hal shaher, bi 5 March 2027: croissant (75,000 LBP) w iced coffee (555,000 LBP)."
+  },
+  {
+   "id": "A39",
+   "user": "T3",
+   "gender": "not given",
+   "language": "en",
+   "question": "How much did I spend in January, by category?",
+   "sql": "SELECT category, currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE receipt_date >= '2027-01-01' AND receipt_date < '2027-02-01' GROUP BY category, currency",
+   "behaviour": "spending by category",
+   "must": [
+    "Utilities",
+    "Groceries",
+    "Transport",
+    "$53.20"
+   ],
+   "reference": "In January: Utilities 5,170,000 LBP and $24.25, Groceries 3,437,000 LBP and $73.85, Transport 2,954,000 LBP and $2.35, Dining $53.20, Household $18.05 and Subscriptions $9.65."
+  },
+  {
+   "id": "A40",
+   "user": "T3",
+   "gender": "not given",
+   "language": "arabizi",
+   "question": "adesh el m3adal li bedfa3o 3and Wooden Bakery?",
+   "sql": "SELECT currency, AVG(total) AS average_per_visit, COUNT(*) AS visits FROM receipts WHERE vendor = 'Wooden Bakery' GROUP BY currency",
+   "behaviour": "an average per visit",
+   "must": [
+    "187,500 LBP",
+    "$2.14"
+   ],
+   "reference": "El m3adal 3and Wooden Bakery: 187,500 LBP bel fatoura (12 fwatir bel lira) w $2.14 (12 fwatir bel dollar)."
+  }
+ ]
+}

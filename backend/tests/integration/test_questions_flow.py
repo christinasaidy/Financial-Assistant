@@ -20,6 +20,7 @@ from sqlalchemy import text
 from app.api.app import create_app
 from app.application.assistant.assistant_service import AssistantService
 from app.domain.assistant import answer as answers
+from app.domain.assistant import app_messages
 from app.domain.assistant.conversation import AnswerKind, Step
 from app.domain.receipts.extraction import ExtractedLine, ExtractedReceipt
 from app.infrastructure.config import Settings
@@ -100,10 +101,10 @@ def client(container):
 def sign_in(client, engine):
     emails: list[str] = []
 
-    def _sign_in() -> tuple[dict[str, str], int]:
+    def _sign_in(gender: str = "male") -> tuple[dict[str, str], int]:
         email = f"{uuid.uuid4()}@test.local"
         emails.append(email)
-        result = sign_up(client, email)
+        result = sign_up(client, email, gender=gender)
         return {"Authorization": f"Bearer {result['access_token']}"}, result["user"]["id"]
 
     yield _sign_in
@@ -230,6 +231,9 @@ def test_e2_and_last_month_uses_the_earlier_question_and_sql_never_its_numbers(c
     assert "8.00" not in prompt
     assert prompt.endswith("Question: and last month?\nReply:")
     assert "Column totals: total_spent_usd = 29.70" in model.answer_prompts[1]
+    # the answer step sees the earlier question too (her decision, 2026-11-23); the first answer saw none
+    assert "- How much did I spend on groceries this month?\nQuestion: and last month?" in model.answer_prompts[1]
+    assert "Earlier questions" not in model.answer_prompts[0]
 
 
 # --- E3-E8: items and prices ---
@@ -403,6 +407,23 @@ def test_a_clarifying_question_with_a_made_up_number_is_asked_again(client, mode
     model.sql_replies = ["REPLY: Hi! You spent about $50 this week.", "REPLY: Hi! Ask me about your spending."]
     answer = ask(client, headers, "hi")
     assert answer["content"] == "Hi! Ask me about your spending."
+    assert "numbers that are not in the question: 50" in model.sql_prompts[1]
+
+
+def test_a_question_back_may_name_a_small_count_the_user_did_not_type(client, model, alice):
+    headers, _, _ = alice
+    # her neutral form (C1, 2026-11-25: the gender is not given, so the man's "azdak ..." is now changed to it)
+    model.sql_replies = ["CLARIFY: awal 3 oshhor mn el sene?"]
+    answer = ask(client, headers, "adde sarafet bi awal el sene?")
+    assert (answer["kind"], answer["content"]) == ("clarify", "awal 3 oshhor mn el sene?")
+    assert len(model.sql_prompts) == 1  # accepted on the first try
+
+
+def test_a_question_back_with_an_amount_the_user_did_not_type_is_asked_again(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["CLARIFY: el $50 li dafa3eton?", "CLARIFY: shu el ma2soud bel zabt?"]  # neutral (C1)
+    answer = ask(client, headers, "adde sarafet?")
+    assert answer["content"] == "shu el ma2soud bel zabt?"
     assert "numbers that are not in the question: 50" in model.sql_prompts[1]
 
 
@@ -640,6 +661,311 @@ def test_prompt_names_are_exactly_the_names_the_model_is_sent(client, container,
 
     names = container.assistant.prompt_names(user_id)
     sent = model.sql_prompts[0]
-    for label, values in (("items", names.items), ("vendors", names.vendors), ("categories", names.categories)):
+    for label, values in (("items", names.items), ("brands", names.brands), ("vendors", names.vendors),
+                          ("categories", names.categories)):
         assert f"The user's {label}: " + ", ".join(f'"{v}"' for v in values) in sent
     assert "laban" in names.items and "Spinneys" in names.vendors and "Uncategorized" in names.categories
+
+
+def test_the_answer_step_runs_alone_with_the_speakers_gender_and_saves_nothing(container, model):
+    """For the fine-tune 5 answer test set (2026-11-23): the same step `ask` runs, with the speaker's gender."""
+    from app.application.assistant.dtos import QueryResult
+    from app.domain.assistant.prompt import GENDER_LINES
+    from app.domain.assistant.prompt import Gender
+
+    result = QueryResult("SELECT 1", ["currency", "total_spent"], [("USD", Decimal("8.00"))], False)
+    model.answer_replies = ["Sarafte $8.00."]
+    text, attempts = container.assistant.write_answer("aday sarafet?", result, gender=Gender.WOMAN)
+    assert text == "Sarafte $8.00." and len(attempts) == 1
+    assert GENDER_LINES[Gender.WOMAN] in model.answer_prompts[0]
+    model.answer_replies = ["Sarafet $9.00.", "Sarafet $9.00."]  # a number not in the result, twice: no answer
+    text, attempts = container.assistant.write_answer("aday sarafet?", result)
+    assert text is None and len(attempts) == 2
+    assert GENDER_LINES[Gender.NOT_GIVEN] in model.answer_prompts[-1]
+
+
+# --- C1 (2026-11-25): "w ghayro? / what else?" answered from the chat (her chat, items 19-20 and 61-62) ---
+
+CARREFOUR_LIST = ("SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Carrefour' "
+                  "ORDER BY receipt_date")  # fmt: skip
+SPINNEYS_THIS_MONTH = ("SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Spinneys' "
+                       f"AND {THIS_MONTH} ORDER BY receipt_date")  # fmt: skip
+
+
+def test_what_else_after_a_list_shown_in_full_says_that_is_all(client, model, alice):  # her chat, item 62
+    headers, _, _ = alice
+    model.sql_replies = [CARREFOUR_LIST]
+    model.answer_replies = ["Men Carrefour jebet laban ($2.00 w $4.00) w bread ($1.00).", "Ma fi ghayro."]
+    first = ask(client, headers, "shu jebet mn Carrefour?")
+
+    answer = ask(client, headers, "w ghayro?", first["conversation_id"])
+
+    assert (answer["kind"], answer["content"]) == ("answer", "Ma fi ghayro.")  # the model writes it (her decision)
+    prompt = model.answer_prompts[1]
+    assert "nothing is left beyond what the earlier answers showed" in prompt
+    assert not any(line.startswith("Row: ") for line in prompt.splitlines())  # nothing to list
+    assert len(model.sql_prompts) == 1  # no new query
+
+
+def test_nothing_else_falls_back_to_her_forms_when_the_model_fails_twice(client, model, alice):
+    from app.domain.assistant.follow_ups import ARABIZI_NOTHING_ELSE
+
+    headers, _, _ = alice
+    model.sql_replies = [CARREFOUR_LIST]
+    model.answer_replies = ["Men Carrefour jebet laban ($2.00 w $4.00) w bread ($1.00).",
+                            "Fi kamen 47 ghrad.", "Fi kamen 47 ghrad."]  # a made-up number, twice
+    first = ask(client, headers, "shu jebet mn Carrefour?")
+
+    answer = ask(client, headers, "w ghayro?", first["conversation_id"])
+
+    assert answer["content"] in ARABIZI_NOTHING_ELSE
+
+
+def test_what_else_after_a_list_the_app_completed_says_that_is_all(client, model, alice):  # her chat, items 19-20
+    headers, _, _ = alice
+    model.sql_replies = [SPINNEYS_THIS_MONTH]
+    model.answer_replies = ["At Spinneys the biggest line was laban ($3.75).", "At Spinneys: laban ($3.75) and water ($3.00).",
+                            "That's all you bought there."]
+    first = ask(client, headers, "what did I buy at Spinneys this month?")  # the app writes the full list
+
+    answer = ask(client, headers, "what else?", first["conversation_id"])
+
+    assert answer["content"] == "That's all you bought there."
+    assert len(model.sql_prompts) == 1
+
+
+def test_what_else_after_a_top_one_is_the_rest_of_the_ranking(client, model, alice):
+    headers, _, _ = alice
+    top = ("SELECT vendor, SUM(total_usd) AS total_spent_usd FROM receipts WHERE currency = 'USD' GROUP BY vendor "
+           "ORDER BY total_spent_usd DESC LIMIT 1")  # fmt: skip
+    model.sql_replies = [top]
+    model.answer_replies = ["Your top shop was Bou Khalil ($45.00).",
+                            "Then Spinneys ($14.50), Barbar ($14.00) and Carrefour ($7.00)."]
+    first = ask(client, headers, "which shop did I spend the most at?")
+
+    answer = ask(client, headers, "anything else?", first["conversation_id"])
+
+    rows = [line for line in model.answer_prompts[1].splitlines() if line.startswith("Row: ")]
+    assert [row.split(" | ")[0] for row in rows] == ["Row: Spinneys", "Row: Barbar", "Row: Carrefour"]
+    assert answer["content"] == "Then Spinneys ($14.50), Barbar ($14.00) and Carrefour ($7.00)."
+
+
+def test_what_else_after_a_total_goes_to_the_model_as_before(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = [E13_SQL, "CLARIFY: What else do you mean: other shops or other items?"]
+    model.answer_replies = ["This month you spent $22.00."]
+    first = ask(client, headers, "How much did I spend this month?")
+
+    answer = ask(client, headers, "w ghayro?", first["conversation_id"])
+
+    assert answer["kind"] == "clarify" and len(model.sql_prompts) == 2
+
+
+def test_what_else_is_only_the_bare_question():
+    from app.domain.assistant.follow_ups import is_what_else
+
+    assert all(map(is_what_else, ["w ghayro?", "w ghayro??", "what else?", "anything else", "shu kamen?"]))
+    assert not any(map(is_what_else, ["and what else other than pizza and gym membership", "w ghayro mn Spinneys?",
+                                      "w el shaher el madi?", "ghayro aday?"]))  # fmt: skip
+
+
+def test_a_second_what_else_counts_every_answer_since_the_query(client, model, alice):
+    headers, _, _ = alice
+    top = ("SELECT vendor, SUM(total_usd) AS total_spent_usd FROM receipts WHERE currency = 'USD' GROUP BY vendor "
+           "ORDER BY total_spent_usd DESC LIMIT 1")  # fmt: skip
+    model.sql_replies = [top]
+    model.answer_replies = ["Your top shop was Bou Khalil ($45.00).", "Then Spinneys ($14.50) and Barbar ($14.00).",
+                            "And Carrefour ($7.00)."]
+    first = ask(client, headers, "which shop did I spend the most at?")
+    ask(client, headers, "anything else?", first["conversation_id"])
+
+    answer = ask(client, headers, "w ghayro?", first["conversation_id"])
+
+    rows = [line for line in model.answer_prompts[2].splitlines() if line.startswith("Row: ")]
+    assert [row.split(" | ")[0] for row in rows] == ["Row: Carrefour"]
+    assert answer["content"] == "And Carrefour ($7.00)." and len(model.sql_prompts) == 1
+
+
+# --- C1 (2026-11-25): the answer checks (her chat, items 5, 10, 19) ---
+
+
+def test_a_list_that_leaves_items_out_is_repaired_and_then_written_by_the_app(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = [SPINNEYS_THIS_MONTH]
+    model.answer_replies = ["At Spinneys the biggest line was laban ($3.75).", "At Spinneys: laban ($3.75) and water ($3.00)."]
+
+    answer = ask(client, headers, "what did I buy at Spinneys this month?")
+
+    assert "leaves out" in model.answer_prompts[1] and "name every item" in model.answer_prompts[1]
+    assert answer["content"].startswith("You bought: ")
+    assert all(part in answer["content"] for part in ("laban ($3.75)", "water ($3.00)", "bread ($1.25)"))
+
+
+def test_an_answer_that_does_not_name_the_shop_is_repaired(client, model, alice):
+    headers, _, _ = alice
+    spinneys = MONEY.format(amount="total", view="receipts", where="vendor = 'Spinneys'")
+    model.sql_replies = [spinneys]
+    model.answer_replies = ["Sarafet $14.50 w 1,450,000 LBP 3al Carrefour.",
+                            "Sarafet $14.50 w 1,450,000 LBP 3al Spinneys, ya3ne ta2riban $30.70."]
+
+    answer = ask(client, headers, "aday sarafet 3and Spinneys?")
+
+    assert "name Spinneys" in model.answer_prompts[1]
+    assert answer["content"] == "Sarafet $14.50 w 1,450,000 LBP 3and Spinneys, ya3ne ta2riban $30.70."  # 3and fixed
+
+
+def test_what_else_need_not_name_the_shop_again(client, model, alice):
+    headers, _, _ = alice
+    top = ("SELECT item_name, SUM(line_total_usd) AS spent_usd FROM purchases WHERE vendor = 'Spinneys' AND "
+           f"{THIS_MONTH} GROUP BY item_name ORDER BY spent_usd DESC LIMIT 1")  # fmt: skip
+    model.sql_replies = [top]
+    model.answer_replies = ["At Spinneys this month, your top item was laban ($3.75).",
+                            "Then water ($3.00) and bread ($1.25)."]
+    first = ask(client, headers, "what did I spend the most on at Spinneys this month?")
+
+    answer = ask(client, headers, "what else?", first["conversation_id"])
+
+    assert answer["content"] == "Then water ($3.00) and bread ($1.25)."
+
+
+# --- C1 (2026-11-25): the gender is not given, so the man's forms are not shown; a repeated reply is not shown ---
+
+
+def test_a_masculine_question_back_her_forms_know_becomes_her_neutral_form(client, model, sign_in):
+    headers, _ = sign_in("prefer_not_to_say")  # the neutral form is for a user who did not say (2026-11-27)
+    model.sql_replies = ["CLARIFY: azdak awal 3 oshhor mn el sene?"]
+    answer = ask(client, headers, "adde sarafet bi awal el sene?")
+    assert answer["content"] == "awal 3 oshhor mn el sene?" and len(model.sql_prompts) == 1
+
+
+def test_other_masculine_text_is_sent_back_and_then_her_neutral_line_is_shown(client, model, sign_in):  # items 14, 15
+    headers, _ = sign_in("prefer_not_to_say")  # the neutral form is for a user who did not say (2026-11-27)
+    model.sql_replies = ["REPLY: Meshe el 7al, w enta? Badak tshuf adesh sarafet?", "REPLY: Mnih! w enta?"]
+    answer = ask(client, headers, "kifak inta")
+    assert "The user's gender is not given" in model.sql_prompts[1] and "not enta, badak" in model.sql_prompts[1]
+    assert (answer["kind"], answer["content"]) == ("reply", "hahaha, fi shi tene fie se3ed fi?")
+
+
+def test_a_reply_repeating_an_earlier_one_is_sent_back(client, model, alice):  # items 30-35
+    headers, _, _ = alice
+    same = "REPLY: Sorry, ma betzakkar el chats el adime."
+    model.sql_replies = [same, same, "REPLY: Hahaha, ma fiye ghanne! Bas fiye shuf el fwatir."]
+    first = ask(client, headers, "btetzakar shu hkina mn 5 jme3")
+
+    answer = ask(client, headers, "can u sing", first["conversation_id"])
+
+    assert "the same as an earlier one" in model.sql_prompts[2]
+    assert answer["content"] == "Hahaha, ma fiye ghanne! Bas fiye shuf el fwatir."
+
+
+# --- C1 (2026-11-25): the app's own messages in the question's language (her chat, items 2, 3, 68) ---
+
+
+def test_a_refusal_in_arabizi_and_without_budgets_when_not_asked(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["UNSUPPORTED", "UNSUPPORTED"]
+
+    arabizi = ask(client, headers, "aday 3am yosrof khaye 3al akel?")
+    budget = ask(client, headers, "kif el budget taba3e hal shaher?")
+
+    assert arabizi["content"] == app_messages.ARABIZI.unsupported and "Budgets" not in arabizi["content"]
+    assert budget["content"] == f"{app_messages.ARABIZI.unsupported} {app_messages.ARABIZI.budgets}"
+
+
+def test_nothing_found_in_arabizi(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = [MONEY.format(amount="total", view="receipts",
+                                      where="vendor = 'Barbar' AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'")]
+    answer = ask(client, headers, "aday sarafet 3and Barbar bi aylul?")
+    assert answer["content"] == "Ma la2ayt wala fatoura."
+
+
+# --- C1 (2026-11-25): "explain again" (her chat, item 78; her notes: "sorry?" and "shu ya3ne") ---
+
+
+def test_ma_fhemet_after_an_answer_writes_it_again_more_simply(client, model, alice):
+    headers, _, r = alice
+    model.sql_replies = [E1_SQL]
+    model.answer_replies = [E1_ANSWER, "$8.00 3al Groceries hal shaher."]
+    first = ask(client, headers, "How much did I spend on groceries this month?")
+
+    answer = ask(client, headers, "ma fhemet", first["conversation_id"])
+
+    assert answer["content"] == "$8.00 3al Groceries hal shaher." and sources(answer) == [r["R5"]]
+    prompt = model.answer_prompts[1]
+    assert "The user did not understand the earlier answer below" in prompt
+    assert f"Earlier answer: {E1_ANSWER}\nThe user's last message: ma fhemet" in prompt
+    assert "Question: How much did I spend on groceries this month?" in prompt
+    assert len(model.sql_prompts) == 1  # no new query
+
+
+def test_explain_again_after_a_question_back_goes_to_the_model(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["CLARIFY: mn emta la emta bel zabt?", "CLARIFY: shu el ma2soud bel zabt?"]
+    first = ask(client, headers, "adde sarafet?")
+    answer = ask(client, headers, "shu ya3ne?", first["conversation_id"])
+    assert answer["kind"] == "clarify" and len(model.sql_prompts) == 2
+
+
+def test_only_a_bare_explain_request_is_one():
+    from app.domain.assistant.follow_ups import is_explain_again
+
+    assert all(map(is_explain_again, ["ma fhemet", "shra7le aktar", "sorry?", "shu ya3ne?", "shu yaane", "sho yaane?",
+                                      "ma fhemet el jaweb, wade7le aktar", "what do you mean?"]))  # fmt: skip
+    assert not any(map(is_explain_again, ["ma fhemtne, azdi aday sarafet", "ma fhemet, azdi kam marra rehet",
+                                          "ma fhemet, badi kam marra jebt msh adde", "sorry", "aday sarafet hal shaher",
+                                          "can you explain my spending this month?"]))  # fmt: skip
+
+
+# --- 2026-11-26: adding a receipt is refused, pointing to the Scan screen; a reply never claims it was done ---
+
+
+def test_adding_a_receipt_is_refused_with_the_scan_screen(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["UNSUPPORTED"]
+    answer = ask(client, headers, "zedle eendak hal fatoura")
+    assert answer["content"] == "Fiye jaweb bas 3an el fwatir el msajale: adesh el masruf, 3a shu, wen w emta, w se3r el "\
+                                "ghrad. Lal fwatir el jdide, fi safhet el Scan."  # fmt: skip
+
+
+def test_a_reply_claiming_it_added_the_receipt_is_sent_back(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["REPLY: Tamam, zedta!", "UNSUPPORTED"]
+    answer = ask(client, headers, "7otele hay el fatoura")
+    assert "cannot add, scan, change or delete receipts" in model.sql_prompts[1] and "zedta" in model.sql_prompts[1]
+    assert (answer["kind"], answer["content"]) == ("unsupported", f"{app_messages.ARABIZI.unsupported} "
+                                                                  f"{app_messages.ARABIZI.scan}")  # fmt: skip
+
+
+def test_after_two_claims_the_app_refuses_itself(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["REPLY: Done! I've added your receipt.", "REPLY: Saved it for you."]
+    answer = ask(client, headers, "i wanna scan a receipt")
+    assert (answer["kind"], answer["content"]) == ("unsupported", f"{app_messages.ENGLISH.unsupported} "
+                                                                  f"{app_messages.ENGLISH.scan}")  # fmt: skip
+
+
+def test_a_request_plus_a_question_answers_it_and_names_the_scan_screen(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = [MONEY.format(amount="total", view="receipts",
+                                      where="vendor = 'Barbar' AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'")]
+    answer = ask(client, headers, "zedle hal fatoura w aday sarafet 3and Barbar bi aylul?")
+    assert answer["content"] == "Ma la2ayt wala fatoura. Lal fwatir el jdide, fi safhet el Scan."
+
+
+def test_a_plain_answer_names_no_screen(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = [MONEY.format(amount="total", view="receipts",
+                                      where="vendor = 'Barbar' AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'")]
+    answer = ask(client, headers, "aday sarafet 3and Barbar bi aylul?")
+    assert answer["content"] == "Ma la2ayt wala fatoura."
+
+
+def test_the_prompt_states_the_gender_given_at_sign_up(client, model, sign_in):  # 2026-11-27
+    headers, _ = sign_in()  # signs up as male
+    model.sql_replies = ["REPLY: Marhaba! fiye se3dak b shi?"]
+
+    answer = ask(client, headers, "marhaba")
+
+    assert "The user is a man." in model.sql_prompts[0]
+    assert answer["content"] == "Marhaba! fiye se3dak b shi?"  # the man's form is right for him: kept as written

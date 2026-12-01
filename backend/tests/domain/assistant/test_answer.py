@@ -84,6 +84,30 @@ def test_column_totals_need_two_rows_and_skip_text_and_dates():
     assert answers.column_totals(["amount"], [(Decimal("8.00"),)]) == {}
 
 
+# Two questions in one query (2026-11-26, "aday sarafet 3al benzine w shu jebet mn Carrefour?"): a `part` column says
+# which question each row answers, so each part is totalled on its own and never the two together (on test user T1,
+# the mixed $164.08 passed the number check before).
+TWO_PARTS = (["part", "item_name", "currency", "amount", "amount_usd"],
+             [("fuel", None, "LBP", Decimal("12542000.00"), Decimal("140.1340782122905028")),
+              ("Carrefour", "beans", "USD", Decimal("9.90"), Decimal("9.90")),
+              ("Carrefour", "butter", "USD", Decimal("4.10"), Decimal("4.10")),
+              ("Carrefour", "feta", "USD", Decimal("4.25"), Decimal("4.25"))])  # fmt: skip
+
+
+def test_two_parts_are_totalled_each_on_its_own():
+    totals = answers.column_totals(*TWO_PARTS)
+    assert totals == {"amount (Carrefour)": Decimal("18.25"), "amount_usd (Carrefour)": Decimal("18.25")}
+    allowed = [*answers.result_numbers(TWO_PARTS[1]), *totals.values()]
+    check_numbers("12,542,000 LBP 3al benzine (ta2riban $140.13), w $18.25 3and Carrefour.", allowed, "the result")
+    with pytest.raises(UnusableReply, match="158.38"):
+        check_numbers("Sarafet $158.38 bel majmou3.", allowed, "the result")
+
+
+def test_a_total_is_usd_by_its_column_name():
+    assert answers.is_usd_total("amount_usd (Carrefour)") and answers.is_usd_total("total_spent_usd")
+    assert not answers.is_usd_total("amount (Carrefour)")
+
+
 def test_dates_in_the_result_allow_their_day_month_and_year():
     allowed = answers.result_numbers([(date(2026, 11, 1), "Spinneys", Decimal("3.75"))])
     check_numbers("You last paid $3.75 at Spinneys on 1 November 2026 (1/11).", allowed, "the result")

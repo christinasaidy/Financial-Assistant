@@ -13,6 +13,7 @@ from app.domain.assistant.prompt import VIEW_CATEGORIES, UserNames
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
 
+from research.dataset.user_brands import ordered_brands
 from research.dataset import periods, templates
 from research.dataset.catalogue import load_catalogue
 from research.dataset.templates import UserData, make_specs
@@ -143,7 +144,7 @@ def run_for(settings):
         seeded.append((services, user_id))
         data = UserData(user, CATALOGUE)
         names = UserNames(data.items, data.shops, list(CATALOGUE.default_categories) + list(user.private_categories)
-                          + list(VIEW_CATEGORIES))  # fmt: skip
+                          + list(VIEW_CATEGORIES), ordered_brands(user.receipts))  # fmt: skip
         return lambda sql: services.assistant.run_query(user_id, RULES.prepare(GUARD.check(sql), names, user.today)).rows
 
     yield _run_for
@@ -265,7 +266,7 @@ USERS = make_users(CATALOGUE)
 
 def names_of(data: UserData) -> UserNames:
     return UserNames(data.items, data.shops, list(CATALOGUE.default_categories) + list(data.user.private_categories)
-                     + list(VIEW_CATEGORIES))  # fmt: skip
+                     + list(VIEW_CATEGORIES), ordered_brands(data.user.receipts))  # fmt: skip
 
 
 def all_specs():

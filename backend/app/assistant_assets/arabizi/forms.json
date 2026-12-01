@@ -64,6 +64,11 @@
     "neutral": "REPLY: eh hon, shu fiye a3mel?"
    },
    {
+    "man": "REPLY: Sorry, ma 2deret se3dak! Fi shi tene fiye se3dak fi?",
+    "woman": "REPLY: Sorry, ma 2deret se3dik! Fi shi tene fiye se3dik fi?",
+    "neutral": "REPLY: Sorry, ma 2deret se3ed! Fi shi tene fiye se3ed fi?"
+   },
+   {
     "man": "REPLY: fie jewbak 3an masroufak men fawatirak: adde sarafet, aa shu, wen",
     "woman": "REPLY: fie jewbik 3an masroufik men fawatirik: adde sarafte, aa shu, wen",
     "neutral": "REPLY: fie jeweb 3an el masruf men el fwatir: adde, aa shu, wen"
@@ -82,6 +87,36 @@
     "man": "CLARIFY: azdak ekher 10 iyem mn hal shaher?",
     "woman": "CLARIFY: azdik ekher 10 iyem mn hal shaher?",
     "neutral": "CLARIFY: ekher 10 iyem mn hal shaher?"
+   },
+   {
+    "man": "CLARIFY: aya shaher azdak?",
+    "woman": "CLARIFY: aya shaher azdik?",
+    "neutral": "CLARIFY: aya shaher bel zabt?"
+   },
+   {
+    "man": "REPLY: Ba3d el discount: hayda li dafa3et 3al fatoura.",
+    "woman": "REPLY: Ba3d el discount: hayda li dafa3te 3al fatoura.",
+    "neutral": "REPLY: Ba3d el discount: hayda li ndafa3 3al fatoura."
+   },
+   {
+    "man": "CLARIFY: ya3ne aya shaher aw aya jemaa azdak?",
+    "woman": "CLARIFY: ya3ne aya shaher aw aya jemaa azdik?",
+    "neutral": "CLARIFY: ya3ne aya shaher aw aya jemaa?"
+   },
+   {
+    "man": "CLARIFY: ya3ne aya wa7de azdak: {x} wala {y}?",
+    "woman": "CLARIFY: ya3ne aya wa7de azdik: {x} wala {y}?",
+    "neutral": "CLARIFY: ya3ne aya wa7de: {x} wala {y}?"
+   },
+   {
+    "man": "CLARIFY: ya3ne aya fatra badak ta3eref: shaher m3ayan aw jemaa m3ayane?",
+    "woman": "CLARIFY: ya3ne aya fatra badik ta3erfe: shaher m3ayan aw jemaa m3ayane?",
+    "neutral": "CLARIFY: ya3ne aya fatra: shaher aw jemaa?"
+   },
+   {
+    "man": "CLARIFY: aan aya fatra badak ta3eref: shaher m3ayan aw jemaa m3ayane?",
+    "woman": "CLARIFY: aan aya fatra badik ta3erfe: shaher m3ayan aw jemaa m3ayane?",
+    "neutral": "CLARIFY: yaane aya fatra: shaher aw jemaa?"
    }
   ],
   "SMALLTALK": {
@@ -186,8 +221,8 @@
     "neutral": "REPLY: Bjeweb 3an el masruf men el fwatir: adesh, wen, aymta, w wen arkhas."
    },
    "21": {
-    "man": "REPLY: Es2alne 3an fawatirak: el majmou3, el categories, el ma7allet w el as3ar.",
-    "woman": "REPLY: Es2aline 3an fawatirik: el majmou3, el categories, el ma7allet w el as3ar.",
+    "man": "REPLY: S2alne 3an fawatirak: el majmou3, el categories, el ma7allet w el as3ar.",
+    "woman": "REPLY: S2alini 3an fawatirik: el majmou3, el categories, el ma7allet w el as3ar.",
     "neutral": "REPLY: Fiye jeweb 3an el fwatir: el majmou3, el categories, el ma7allet w el as3ar."
    },
    "22": {
@@ -216,14 +251,14 @@
     "neutral": "REPLY: Hek tole3 bel fawatir! Fi shi tene fiye se3ed fi?"
    },
    "27": {
-    "man": "REPLY: Ma3ak 7a2, kel shi sar ghale! Badak tshuf 3a shu ra7 aktar shi masari?",
-    "woman": "REPLY: Ma3ik 7a2, kel shi sar ghale! Badik tshoufe 3a shu ra7 aktar shi masari?",
-    "neutral": "REPLY: Kel shi sar ghale! Fiye farje 3a shu ra7 aktar shi masari."
+    "man": "REPLY: Ma3ak 7a2, kel shi sar ghale! Badak farjik 3a shu sarafet aktar shi?",
+    "woman": "REPLY: Ma3ik 7a2, kel shi sar ghale! Badik farjike aa shu sarafti aktar shi?",
+    "neutral": "REPLY: Kel shi sar ghale!"
    },
    "28": {
     "man": "REPLY: Allah y3inak! Badak tshuf wen sarafet aktar shi?",
     "woman": "REPLY: Allah y3inik! Badik tshoufe wen sarafte aktar shi?",
-    "neutral": "REPLY: Ya latif! Fiye farje wen ra7 aktar shi masari."
+    "neutral": "REPLY: Ya latif!"
    },
    "29": {
     "man": "REPLY: W nharak! Shu baddak ta3ref 3an fawatirak?",
@@ -319,8 +354,8 @@
     "neutral": "CLARIFY: ma fiye 2oul 3an kel {x}, bas fiye shuf wen kenet arkhas bel fwatir. 3an aya {y}?"
    },
    "shops": {
-    "man": "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlak el {y} li rehet 3layon. shu habeb taaref?",
-    "woman": "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlik el {y} li rehte 3layon. shu habe taarfe?",
+    "man": "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlak el {y} li rehet 3alayon. shu habeb taaref?",
+    "woman": "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2arenlik el {y} li rehte 3alayon. shu habe taarfe?",
     "neutral": "CLARIFY: ma ba3ref el as3ar bi kel {x}, bas fiye 2aren el {y} bel fwatir. shu bel zabt?"
    }
   },
@@ -435,7 +470,32 @@
   "masarifak",
   "fawatirak",
   "jebto",
-  "enta"
+  "enta",
+  "2elle",
+  "2elteli",
+  "3a2belak",
+  "7a2ak",
+  "7alak",
+  "ajedak",
+  "bshuflak",
+  "btetzakar",
+  "dale3",
+  "farjik",
+  "ghanej",
+  "jebt",
+  "ma3ak",
+  "ntebeh",
+  "rte7",
+  "salemtak",
+  "sheflak",
+  "shuflak",
+  "tenbeset",
+  "terja3",
+  "tru7",
+  "tse3dak",
+  "wa7dak",
+  "ya3tik",
+  "ze3jak"
  ],
  "answer_words": {
   "man_only": [
@@ -539,6 +599,22 @@
   {
    "woman": "metwa23a",
    "man": "metwa2i3"
+  },
+  {
+   "woman": "rayha",
+   "man": "rayi7"
+  },
+  {
+   "woman": "ray7a",
+   "man": "rayih"
+  },
+  {
+   "woman": "7eseto",
+   "man": "7eso"
+  },
+  {
+   "woman": "heseto",
+   "man": "heso"
   }
  ],
  "spellings": {
@@ -660,7 +736,8 @@
     "shtret",
     "3elka",
     "kallefetne",
-    "kallefoune"
+    "kallefoune",
+    "defe3t"
    ],
    "months._ALSO_REJECTED": [
     "sarfet",
@@ -675,6 +752,7 @@
    "3elka",
    "baskawit",
    "bekhlas",
+   "defe3t",
    "ekhirin",
    "el 3afu",
    "fetou",
@@ -893,6 +971,54 @@
    {
     "pattern": "(?<!\\w)3al el (?=\\w)",
     "replacement": "3al "
+   },
+   {
+    "pattern": "(?<!\\w)jem3at(?!\\w)",
+    "replacement": "jema3"
+   },
+   {
+    "pattern": "(?<!\\w)3alla2at(?!\\w)",
+    "replacement": "3ela2at"
+   },
+   {
+    "pattern": "(?<!\\w)ekhe(?!\\w)",
+    "replacement": "khaye"
+   },
+   {
+    "pattern": "(?<!\\w)(?:bel|bl|bi|b) ((?:\\w+ )?\\w+) li fetou(?!\\w)",
+    "replacement": "bi ekher \\1"
+   },
+   {
+    "pattern": "(?<!\\w)(ro7t|re7t|rehet|reht|ru7t|rohet) la (?!(?:3and|3end|aand|3andon|3endon|aandon|3endo|3ando|honik|hunik)(?!\\w))",
+    "replacement": "\\1 aa "
+   },
+   {
+    "pattern": "(?<!\\w)ijar(?!\\w)",
+    "replacement": "ajar"
+   },
+   {
+    "pattern": "(?<!\\w)hiye(?= aktar (?:\\d+|tlet|arba3|khames|khamst|tnen|tnayn) categories(?!\\w))",
+    "replacement": "hine"
+   },
+   {
+    "pattern": "(?<!\\w)defe3t(?!\\w)",
+    "replacement": "defe3"
+   },
+   {
+    "pattern": "(?<!\\w)(kam) 3elbe (?!(?:jebt|jebet|jibt|shtrit|shtarayt|3am|aam)(?!\\w))(?=\\w)",
+    "replacement": "\\1 3elbet "
+   },
+   {
+    "pattern": "(?<!\\w)taba3 el gazoz(?!\\w)",
+    "replacement": "taba3 el soda"
+   },
+   {
+    "pattern": "(?<!\\w)fershet sean(?!\\w)",
+    "replacement": "fershet snan"
+   },
+   {
+    "pattern": "(?<!\\w)shu was(?!\\w)",
+    "replacement": "shu ken"
    }
   ],
   "single_letters": {

@@ -14,6 +14,10 @@ CATALOGUE_FILE = Path(__file__).parent / "data" / "catalogue.json"
 # Batch 3's items, shops and spellings (2026-11-15), only for its own users: batch 1-2 prompts must not change.
 BATCH3_EXTENSION = Path(__file__).parent / "data" / "catalogue_batch3.json"
 BATCH4_EXTENSION = Path(__file__).parent / "data" / "catalogue_batch4.json"  # added on top of batch 3's
+# Fine-tune 6's 100 new items (her review, 2026-11-29), on top of batch 4's. Never used to make a user, so no user's
+# receipts change: only the word table, item_names.py (its swap and padding are not in the fine-tune 6 mix) and the unseen-item test.
+BATCH5_EXTENSION = Path(__file__).parent / "data" / "catalogue_batch5.json"
+ALL_EXTENSIONS = (BATCH3_EXTENSION, BATCH4_EXTENSION, BATCH5_EXTENSION)
 
 
 @dataclass(frozen=True)

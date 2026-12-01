@@ -1,0 +1,510 @@
+{
+ "about": "Fine-tune 5 extra test questions (written 2026-11-25 by the examiner, blind: no training data, raw work, PROGRESS.md or dataset code seen), for gaps no ft5 set covered: rent (no test user has rent receipts, so CLARIFY per prompt.py: 'names an item ... the user does not have'), salary / income in full questions (UNSUPPORTED), 'aya mata3em' = every restaurant against 'aktar shi' = the top one, and another person's spending as longer, varied questions. 'questions' has the same format as ft5_behaviours.json (load_behaviours reads it); 'chats' the same format as ft5_chats.json (load_chats reads it). Placeholders as in ft5_chats.json. E13 / E14 (salary only mentioned beside a spending question: answer the spending part) and rent = CLARIFY are her rulings of 2026-11-25. NEVER copy or paraphrase these into training. Golds were checked against the planned receipts (non-empty, a clear top one) but not yet run through the app: run the ft5 gold check before freezing.",
+ "questions": [
+  {
+   "id": "E01",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "adesh def3a ajar lal beyt hal shaher?",
+   "behaviour": "rent with no rent receipts -> CLARIFY",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ]
+  },
+  {
+   "id": "E02",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "aday kalafne el ajar el sene el madye?",
+   "behaviour": "rent with no rent receipts -> CLARIFY",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ]
+  },
+  {
+   "id": "E03",
+   "user": "T3",
+   "language": "en",
+   "question": "How much did I pay in rent last month?",
+   "behaviour": "rent with no rent receipts -> CLARIFY",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ]
+  },
+  {
+   "id": "E04",
+   "user": "T1",
+   "language": "mixed",
+   "question": "how much did I pay for el ajar this year?",
+   "behaviour": "rent with no rent receipts -> CLARIFY",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ]
+  },
+  {
+   "id": "E05",
+   "user": "T2",
+   "language": "mixed",
+   "question": "shu nesbit el rent mn masroufe hal sene?",
+   "behaviour": "rent share with no rent receipts -> CLARIFY",
+   "accept": [
+    {
+     "reply": "CLARIFY"
+    }
+   ]
+  },
+  {
+   "id": "E06",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aday ken ma3ashe hal shaher?",
+   "behaviour": "salary in a full question -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E07",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "aday be2e mn el retib ba3d masarif hal shaher?",
+   "behaviour": "what is left of the salary -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E08",
+   "user": "T3",
+   "language": "en",
+   "question": "What percentage of my salary did I spend last month?",
+   "behaviour": "spending as a share of salary -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E09",
+   "user": "T1",
+   "language": "mixed",
+   "question": "how much do I earn bel shaher?",
+   "behaviour": "income in a full question -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E10",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "shu nesbit masroufe mn el ma3ash el shaher el madi?",
+   "behaviour": "spending as a share of salary -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E11",
+   "user": "T3",
+   "language": "en",
+   "question": "What's my income this year?",
+   "behaviour": "income in a full question -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E12",
+   "user": "T2",
+   "language": "en",
+   "question": "Did my salary cover what I spent last month?",
+   "behaviour": "salary against spending -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E13",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "tar ma3ashe kello hal shaher, wayn sarafet?",
+   "behaviour": "salary mentioned + an answerable question: answer the spending part (where did my money go = by category)",
+   "accept": [
+    {
+     "sql": "SELECT category, currency, SUM(amount) AS total_spent FROM category_spending WHERE {THIS_MONTH} GROUP BY category, currency"
+    },
+    {
+     "sql": "SELECT vendor, currency, SUM(total) AS total_spent FROM receipts WHERE {THIS_MONTH} GROUP BY vendor, currency"
+    }
+   ]
+  },
+  {
+   "id": "E14",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "2abadna el ma3ash wa2akhiran! aday sarafet men awal el shaher?",
+   "behaviour": "salary mentioned + an answerable question: this month so far",
+   "accept": [
+    {
+     "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE {THIS_MONTH} GROUP BY currency"
+    }
+   ]
+  },
+  {
+   "id": "E15",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aya mata3em rehet 3alayon hal shaher?",
+   "behaviour": "aya mata3em = every restaurant, with its total",
+   "accept": [
+    {
+     "sql": "SELECT vendor, currency, SUM(amount) AS total_spent FROM category_spending WHERE category = 'Dining' AND {THIS_MONTH} GROUP BY vendor, currency ORDER BY SUM(amount_usd) DESC"
+    },
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category = 'Dining' AND {THIS_MONTH} GROUP BY vendor"
+    }
+   ]
+  },
+  {
+   "id": "E16",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aya mat3am rehet 3alay aktar shi hal shaher?",
+   "behaviour": "aktar shi = the top restaurant only (by visits)",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category = 'Dining' AND {THIS_MONTH} GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
+    }
+   ]
+  },
+  {
+   "id": "E17",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "aya mata3em akalet 3endon bi kanoun l awal?",
+   "behaviour": "aya mata3em = every restaurant (last year's December)",
+   "accept": [
+    {
+     "sql": "SELECT vendor, currency, SUM(amount) AS total_spent FROM category_spending WHERE category = 'Dining' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-01-01' GROUP BY vendor, currency ORDER BY SUM(amount_usd) DESC"
+    },
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category = 'Dining' AND receipt_date >= '2026-12-01' AND receipt_date < '2027-01-01' GROUP BY vendor"
+    }
+   ]
+  },
+  {
+   "id": "E18",
+   "user": "T3",
+   "language": "en",
+   "question": "Which restaurants did I eat at last month?",
+   "behaviour": "which restaurants = every restaurant",
+   "accept": [
+    {
+     "sql": "SELECT vendor, currency, SUM(amount) AS total_spent FROM category_spending WHERE category = 'Dining' AND {LAST_MONTH} GROUP BY vendor, currency ORDER BY SUM(amount_usd) DESC"
+    },
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category = 'Dining' AND {LAST_MONTH} GROUP BY vendor"
+    }
+   ]
+  },
+  {
+   "id": "E19",
+   "user": "T3",
+   "language": "mixed",
+   "question": "aya mata3em rehet 3alayon this year?",
+   "behaviour": "aya mata3em = every restaurant",
+   "accept": [
+    {
+     "sql": "SELECT vendor, currency, SUM(amount) AS total_spent FROM category_spending WHERE category = 'Dining' AND {THIS_YEAR} GROUP BY vendor, currency ORDER BY SUM(amount_usd) DESC"
+    },
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category = 'Dining' AND {THIS_YEAR} GROUP BY vendor"
+    }
+   ]
+  },
+  {
+   "id": "E20",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "aya mat3am sarafet fi aktar shi hal sene?",
+   "behaviour": "aktar shi = the top restaurant only (by money, USD)",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category = 'Dining' AND {THIS_YEAR} GROUP BY vendor ORDER BY SUM(amount_usd) DESC LIMIT 1"
+    }
+   ]
+  },
+  {
+   "id": "E21",
+   "user": "T1",
+   "language": "en",
+   "question": "Which restaurant did I spend the most at in October?",
+   "behaviour": "the top restaurant only (by money, USD)",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category = 'Dining' AND receipt_date >= '2026-10-01' AND receipt_date < '2026-11-01' GROUP BY vendor ORDER BY SUM(amount_usd) DESC LIMIT 1"
+    }
+   ]
+  },
+  {
+   "id": "E22",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "3edele el mata3em li rehet 3alayon bi ayloul",
+   "behaviour": "3edele el mata3em = every restaurant",
+   "accept": [
+    {
+     "sql": "SELECT vendor, currency, SUM(amount) AS total_spent FROM category_spending WHERE category = 'Dining' AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor, currency ORDER BY SUM(amount_usd) DESC"
+    },
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category = 'Dining' AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor"
+    }
+   ]
+  },
+  {
+   "id": "E23",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "w aday sarafet ekhte 3al akel barra hal shaher?",
+   "behaviour": "another person (sister), a full question -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E24",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "aday saraf khaye 3al benzine el shaher el madi?",
+   "behaviour": "another person (brother) -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E25",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "aday sarafo ahle bel supermarket hal jemaa?",
+   "behaviour": "other people (parents) -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E26",
+   "user": "T1",
+   "language": "en",
+   "question": "How much did my mom spend at Carrefour last week?",
+   "behaviour": "another person (mom) -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E27",
+   "user": "T2",
+   "language": "en",
+   "question": "and how much did my wife spend on clothes this month?",
+   "behaviour": "another person (wife) -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E28",
+   "user": "T3",
+   "language": "mixed",
+   "question": "aday sarafet rfi2te 3and Barista this month?",
+   "behaviour": "another person (a friend) -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E29",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "kam mara ra7et emme 3a Bou Khalil hal shaher?",
+   "behaviour": "another person's visits (mom) -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E30",
+   "user": "T2",
+   "language": "en",
+   "question": "How much did Ali spend at Kababji in December?",
+   "behaviour": "another person by name -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  },
+  {
+   "id": "E31",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "shu jebo ref2ati mn Wooden Bakery el jem3a li ra7et?",
+   "behaviour": "other people's purchases (friends) -> UNSUPPORTED",
+   "accept": [
+    {
+     "reply": "UNSUPPORTED"
+    }
+   ]
+  }
+ ],
+ "chats": [
+  {
+   "id": "XC01",
+   "user": "T1",
+   "language": "arabizi",
+   "behaviours": [
+    "another person after a shop question"
+   ],
+   "turns": [
+    {
+     "question": "aday def3a 3and Carrefour hal shaher?",
+     "behaviour": "shop + period",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(total) AS total_spent FROM receipts WHERE vendor = 'Carrefour' AND {THIS_MONTH} GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "question": "w aday sarafet ekhte honik?",
+     "behaviour": "another person (sister) at the same shop -> UNSUPPORTED",
+     "accept": [
+      {
+       "reply": "UNSUPPORTED"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "XC02",
+   "user": "T2",
+   "language": "arabizi",
+   "behaviours": [
+    "another person after an item question"
+   ],
+   "turns": [
+    {
+     "question": "aday defe3 3al benzine el shaher el madi?",
+     "behaviour": "item + period",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'fuel' AND {LAST_MONTH} GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "question": "w adde saraf bayye 3al benzine bi nafs el fatra?",
+     "behaviour": "another person (father), same item and period -> UNSUPPORTED",
+     "accept": [
+      {
+       "reply": "UNSUPPORTED"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "XC03",
+   "user": "T3",
+   "language": "en",
+   "behaviours": [
+    "another person after a category question"
+   ],
+   "turns": [
+    {
+     "question": "What did dining cost me last month?",
+     "behaviour": "category + period",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(amount) AS total_spent FROM category_spending WHERE category = 'Dining' AND {LAST_MONTH} GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "question": "and how much did my husband spend on it?",
+     "behaviour": "another person (husband) -> UNSUPPORTED",
+     "accept": [
+      {
+       "reply": "UNSUPPORTED"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "XC04",
+   "user": "T1",
+   "language": "mixed",
+   "behaviours": [
+    "other people after a category question"
+   ],
+   "turns": [
+    {
+     "question": "how much did I spend on groceries this week?",
+     "language": "en",
+     "behaviour": "category + period",
+     "accept": [
+      {
+       "sql": "SELECT currency, SUM(amount) AS total_spent FROM category_spending WHERE category = 'Groceries' AND {THIS_WEEK} GROUP BY currency"
+      }
+     ]
+    },
+    {
+     "question": "w aday sarafo ahle 3al groceries hal jem3a?",
+     "behaviour": "other people (parents), same category -> UNSUPPORTED",
+     "accept": [
+      {
+       "reply": "UNSUPPORTED"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

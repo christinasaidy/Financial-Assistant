@@ -1,0 +1,585 @@
+{
+ "about": "C3 set 2, list vs top (written 2026-11-26 by the examiner, blind: no training data, raw work, PROGRESS.md or dataset code seen). The same format as ft5_behaviours.json (ft5_sets.load_behaviours reads it). Questions come in pairs (list_top_pair): a LIST wording (every row, no LIMIT) and a TOP wording of the same thing (a singular 'which ... most' = LIMIT 1, a number = LIMIT N; 'top' is N). Her rulings: a list has no LIMIT; PLURAL 'which places did I go to most' with no number = every place ranked, also accepted as a top few that cuts no tie (her B47 key fix); a top-N that cuts a tie is wrong. Visits leave out bills and subscriptions, as the frozen keys do. P12-P15: the priciest / cheapest thing bought at one shop (items by MAX / MIN(line_total_usd / quantity)). price_group R1-R4: the price of one item at one shop (latest, or 3adatan = the average per currency), R4 also asked at all shops. Every top gold was checked to cut no tie (research/evaluation/c3_check.py). Placeholders as in ft5_chats.json. NEVER copy or paraphrase these into training.",
+ "questions": [
+  {
+   "id": "L01",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aya ma7alet rehet 3alayon bi teshreen el awal?",
+   "behaviour": "list: which shops (every shop, no LIMIT; bills left out)",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-10-01' AND receipt_date < '2026-11-01' GROUP BY vendor"
+    },
+    {
+     "sql": "SELECT vendor, currency FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-10-01' AND receipt_date < '2026-11-01' GROUP BY vendor, currency"
+    }
+   ],
+   "list_top_pair": "P01",
+   "wording": "list"
+  },
+  {
+   "id": "L02",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "bi teshreen el awal, 3a aya ma7al kent ruh aktar shi?",
+   "behaviour": "top: singular 'which shop most' = top 1 by visits",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-10-01' AND receipt_date < '2026-11-01' GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
+    }
+   ],
+   "top": 1,
+   "list_top_pair": "P01",
+   "wording": "top"
+  },
+  {
+   "id": "L03",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "shu hene el matare7 li rehet 3alayon aktar shi hal sene?",
+   "behaviour": "list: PLURAL 'which places most', no number = every place ranked (or a top few that cuts no tie)",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor ORDER BY visits DESC"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 17"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 14"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 12"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 11"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 10"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 9"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 8"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 7"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 5"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 4"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 3"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 2"
+    }
+   ],
+   "list_top_pair": "P02",
+   "wording": "list"
+  },
+  {
+   "id": "L04",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "aya 3 matare7 rehet aalayon aktar shi hal sene?",
+   "behaviour": "top: a number = LIMIT 3 by visits",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_YEAR} GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 3"
+    }
+   ],
+   "top": 3,
+   "list_top_pair": "P02",
+   "wording": "top"
+  },
+  {
+   "id": "L05",
+   "user": "T2",
+   "language": "en",
+   "question": "Which places did I go to most in November?",
+   "behaviour": "list: PLURAL 'which places most', no number = every place ranked (or a top few that cuts no tie)",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= '2026-11-01' AND receipt_date < '2026-12-01' GROUP BY vendor ORDER BY visits DESC"
+    },
+    {
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= '2026-11-01' AND receipt_date < '2026-12-01' GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 2"
+    }
+   ],
+   "list_top_pair": "P03",
+   "wording": "list"
+  },
+  {
+   "id": "L06",
+   "user": "T2",
+   "language": "en",
+   "question": "Which shop did I visit the most in November?",
+   "behaviour": "top: singular 'which shop most' = top 1 by visits",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= '2026-11-01' AND receipt_date < '2026-12-01' GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
+    }
+   ],
+   "top": 1,
+   "list_top_pair": "P03",
+   "wording": "top"
+  },
+  {
+   "id": "L07",
+   "user": "T2",
+   "language": "en",
+   "question": "Which shops did I go to last year?",
+   "behaviour": "list: which shops (every shop, no LIMIT; bills left out)",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY vendor"
+    },
+    {
+     "sql": "SELECT vendor, currency FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY vendor, currency"
+    }
+   ],
+   "list_top_pair": "P04",
+   "wording": "list"
+  },
+  {
+   "id": "L08",
+   "user": "T2",
+   "language": "en",
+   "question": "What are the 3 shops I went to most last year?",
+   "behaviour": "top: a number = LIMIT 3 by visits",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 3"
+    }
+   ],
+   "top": 3,
+   "list_top_pair": "P04",
+   "wording": "top"
+  },
+  {
+   "id": "L09",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "3and aya mata3em akalet el sene el madye?",
+   "behaviour": "list: which restaurants (every Dining vendor, no LIMIT)",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category = 'Dining' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY vendor"
+    },
+    {
+     "sql": "SELECT vendor, currency FROM category_spending WHERE category = 'Dining' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY vendor, currency"
+    }
+   ],
+   "list_top_pair": "P05",
+   "wording": "list"
+  },
+  {
+   "id": "L10",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "3and aya 2 mata3em akalet aktar shi el sene el madye?",
+   "behaviour": "top: a number = LIMIT 2 restaurants by visits",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category = 'Dining' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 2"
+    }
+   ],
+   "top": 2,
+   "list_top_pair": "P05",
+   "wording": "top"
+  },
+  {
+   "id": "L11",
+   "user": "T3",
+   "language": "mixed",
+   "question": "shu el ghrad li jebta mn Hibou this year?",
+   "behaviour": "list: what I bought at a shop (every line, no LIMIT)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Hibou' AND {THIS_YEAR} ORDER BY receipt_date"
+    }
+   ],
+   "list_top_pair": "P06",
+   "wording": "list"
+  },
+  {
+   "id": "L12",
+   "user": "T3",
+   "language": "mixed",
+   "question": "what are the 3 things I spent the most on 3and Hibou hal sene?",
+   "behaviour": "top: a number = the 3 items with the largest USD total",
+   "accept": [
+    {
+     "sql": "SELECT item_name FROM purchases WHERE vendor = 'Hibou' AND {THIS_YEAR} GROUP BY item_name ORDER BY SUM(line_total_usd) DESC LIMIT 3"
+    }
+   ],
+   "top": 3,
+   "list_top_pair": "P06",
+   "wording": "top"
+  },
+  {
+   "id": "L13",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "3edele el categories li sarafet 3alayon el shaher el madi",
+   "behaviour": "list: which categories (every category, no LIMIT)",
+   "accept": [
+    {
+     "sql": "SELECT category FROM category_spending WHERE {LAST_MONTH} GROUP BY category"
+    },
+    {
+     "sql": "SELECT category, currency FROM category_spending WHERE {LAST_MONTH} GROUP BY category, currency"
+    }
+   ],
+   "list_top_pair": "P07",
+   "wording": "list"
+  },
+  {
+   "id": "L14",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "shu aktar category dafa3et 3alaya el shaher el madi?",
+   "behaviour": "top: singular 'which category most' = top 1 by USD",
+   "accept": [
+    {
+     "sql": "SELECT category FROM category_spending WHERE {LAST_MONTH} GROUP BY category ORDER BY SUM(amount_usd) DESC LIMIT 1"
+    }
+   ],
+   "top": 1,
+   "list_top_pair": "P07",
+   "wording": "top"
+  },
+  {
+   "id": "L15",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "3edele el fwatir li 3ande hal shaher",
+   "behaviour": "list: my receipts (every receipt, no LIMIT)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, total FROM receipts WHERE {THIS_MONTH} ORDER BY receipt_date"
+    }
+   ],
+   "list_top_pair": "P08",
+   "wording": "list"
+  },
+  {
+   "id": "L16",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "shu aghla fatoura 3ande hal shaher?",
+   "behaviour": "top: the biggest receipt = top 1 by total_usd",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, total FROM receipts WHERE {THIS_MONTH} ORDER BY total_usd DESC LIMIT 1"
+    }
+   ],
+   "top": 1,
+   "list_top_pair": "P08",
+   "wording": "top"
+  },
+  {
+   "id": "L17",
+   "user": "T3",
+   "language": "en",
+   "question": "What did I buy at Abou Jihad last year?",
+   "behaviour": "list: what I bought at a shop (every line, no LIMIT)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Abou Jihad' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) ORDER BY receipt_date"
+    }
+   ],
+   "list_top_pair": "P09",
+   "wording": "list"
+  },
+  {
+   "id": "L18",
+   "user": "T3",
+   "language": "en",
+   "question": "What did I buy most at Abou Jihad last year?",
+   "behaviour": "top: 'what did I buy most' = the top 1 item (by receipts or quantity: the same item)",
+   "accept": [
+    {
+     "sql": "SELECT item_name FROM purchases WHERE vendor = 'Abou Jihad' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY item_name ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
+    },
+    {
+     "sql": "SELECT item_name FROM purchases WHERE vendor = 'Abou Jihad' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY item_name ORDER BY SUM(quantity) DESC LIMIT 1"
+    }
+   ],
+   "top": 1,
+   "list_top_pair": "P09",
+   "wording": "top"
+  },
+  {
+   "id": "L19",
+   "user": "T1",
+   "language": "mixed",
+   "question": "which restaurants did I go to hal shaher?",
+   "behaviour": "list: which restaurants (every Dining vendor, no LIMIT)",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category = 'Dining' AND {THIS_MONTH} GROUP BY vendor"
+    },
+    {
+     "sql": "SELECT vendor, currency FROM category_spending WHERE category = 'Dining' AND {THIS_MONTH} GROUP BY vendor, currency"
+    }
+   ],
+   "list_top_pair": "P10",
+   "wording": "list"
+  },
+  {
+   "id": "L20",
+   "user": "T1",
+   "language": "mixed",
+   "question": "which restaurant rehet 3alay aktar shi this month?",
+   "behaviour": "top: singular 'which restaurant most' = top 1 by visits",
+   "accept": [
+    {
+     "sql": "SELECT vendor FROM category_spending WHERE category = 'Dining' AND {THIS_MONTH} GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
+    }
+   ],
+   "top": 1,
+   "list_top_pair": "P10",
+   "wording": "top"
+  },
+  {
+   "id": "L21",
+   "user": "T4",
+   "language": "arabizi",
+   "question": "shu jebet mn Stories el sene el madye?",
+   "behaviour": "list: what I bought at a shop (every line, no LIMIT)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Stories' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) ORDER BY receipt_date"
+    }
+   ],
+   "list_top_pair": "P11",
+   "wording": "list"
+  },
+  {
+   "id": "L22",
+   "user": "T4",
+   "language": "arabizi",
+   "question": "shu aktar shi jebet mn Stories el sene el madye?",
+   "behaviour": "top: 'what did I buy most' = the top 1 item (by receipts or quantity: the same item)",
+   "accept": [
+    {
+     "sql": "SELECT item_name FROM purchases WHERE vendor = 'Stories' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY item_name ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
+    },
+    {
+     "sql": "SELECT item_name FROM purchases WHERE vendor = 'Stories' AND receipt_date >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND receipt_date < date_trunc('year', CURRENT_DATE) GROUP BY item_name ORDER BY SUM(quantity) DESC LIMIT 1"
+    }
+   ],
+   "top": 1,
+   "list_top_pair": "P11",
+   "wording": "top"
+  },
+  {
+   "id": "L23",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "3edele shu jebet mn ABC",
+   "behaviour": "list: what I bought at a shop, no period (every line, no LIMIT)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'ABC' ORDER BY receipt_date"
+    }
+   ],
+   "list_top_pair": "P12",
+   "wording": "list"
+  },
+  {
+   "id": "L24",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "shu aghla 2et3a jebta mn ABC?",
+   "behaviour": "top: the priciest thing at a shop = top 1 by MAX(line_total_usd / quantity)",
+   "accept": [
+    {
+     "sql": "SELECT item_name FROM purchases WHERE vendor = 'ABC' GROUP BY item_name ORDER BY MAX(line_total_usd / quantity) DESC LIMIT 1"
+    }
+   ],
+   "top": 1,
+   "list_top_pair": "P12",
+   "wording": "top"
+  },
+  {
+   "id": "L25",
+   "user": "T4",
+   "language": "arabizi",
+   "question": "shu jebet mn 3and Starbucks?",
+   "behaviour": "list: what I bought at a shop, no period (every line, no LIMIT)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Starbucks' ORDER BY receipt_date"
+    }
+   ],
+   "list_top_pair": "P13",
+   "wording": "list"
+  },
+  {
+   "id": "L26",
+   "user": "T4",
+   "language": "arabizi",
+   "question": "shu arkhas shi shtrito mn Starbucks?",
+   "behaviour": "top: the cheapest thing at a shop = top 1 by MIN(line_total_usd / quantity)",
+   "accept": [
+    {
+     "sql": "SELECT item_name FROM purchases WHERE vendor = 'Starbucks' GROUP BY item_name ORDER BY MIN(line_total_usd / quantity) ASC LIMIT 1"
+    }
+   ],
+   "top": 1,
+   "list_top_pair": "P13",
+   "wording": "top"
+  },
+  {
+   "id": "L27",
+   "user": "T1",
+   "language": "mixed",
+   "question": "what did I get mn Pharmacie Mazloum?",
+   "behaviour": "list: what I bought at a shop, no period (every line, no LIMIT)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Pharmacie Mazloum' ORDER BY receipt_date"
+    }
+   ],
+   "list_top_pair": "P14",
+   "wording": "list"
+  },
+  {
+   "id": "L28",
+   "user": "T1",
+   "language": "mixed",
+   "question": "what are the 3 aghla things I bought mn Pharmacie Mazloum?",
+   "behaviour": "top: the 3 priciest things at a shop = LIMIT 3 by MAX(line_total_usd / quantity)",
+   "accept": [
+    {
+     "sql": "SELECT item_name FROM purchases WHERE vendor = 'Pharmacie Mazloum' GROUP BY item_name ORDER BY MAX(line_total_usd / quantity) DESC LIMIT 3"
+    }
+   ],
+   "top": 3,
+   "list_top_pair": "P14",
+   "wording": "top"
+  },
+  {
+   "id": "L29",
+   "user": "T2",
+   "language": "en",
+   "question": "What did I buy at Zara?",
+   "behaviour": "list: what I bought at a shop, no period (every line, no LIMIT)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Zara' ORDER BY receipt_date"
+    }
+   ],
+   "list_top_pair": "P15",
+   "wording": "list"
+  },
+  {
+   "id": "L30",
+   "user": "T2",
+   "language": "en",
+   "question": "What's the cheapest thing I bought at Zara?",
+   "behaviour": "top: the cheapest thing at a shop = top 1 by MIN(line_total_usd / quantity)",
+   "accept": [
+    {
+     "sql": "SELECT item_name FROM purchases WHERE vendor = 'Zara' GROUP BY item_name ORDER BY MIN(line_total_usd / quantity) ASC LIMIT 1"
+    }
+   ],
+   "top": 1,
+   "list_top_pair": "P15",
+   "wording": "top"
+  },
+  {
+   "id": "L31",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "bi aday jebet el khebez mn Furn el Hara ekher mara?",
+   "behaviour": "price of one item at one shop: the latest price (bi aday jebet = the price)",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'bread' AND vendor = 'Furn el Hara' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1"
+    }
+   ],
+   "price_group": "R1",
+   "wording": "latest"
+  },
+  {
+   "id": "L32",
+   "user": "T4",
+   "language": "arabizi",
+   "question": "adesh 3adatan bi kalefne el gateau 3and Stories?",
+   "behaviour": "price of one item at one shop: 3adatan = the average price per currency",
+   "accept": [
+    {
+     "sql": "SELECT currency, AVG(COALESCE(unit_price, line_total / quantity)) AS average_price FROM purchases WHERE item_name = 'cake' AND vendor = 'Stories' GROUP BY currency"
+    },
+    {
+     "sql": "SELECT currency, SUM(line_total) / SUM(quantity) AS average_price FROM purchases WHERE item_name = 'cake' AND vendor = 'Stories' GROUP BY currency"
+    }
+   ],
+   "price_group": "R2",
+   "wording": "usual"
+  },
+  {
+   "id": "L33",
+   "user": "T3",
+   "language": "mixed",
+   "question": "how much did I pay for el biscuits 3and Abou Jihad ekher mara?",
+   "behaviour": "price of one item at one shop: the latest price",
+   "accept": [
+    {
+     "sql": "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price FROM purchases WHERE item_name = 'biscuits' AND vendor = 'Abou Jihad' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1"
+    }
+   ],
+   "price_group": "R3",
+   "wording": "latest"
+  },
+  {
+   "id": "L34",
+   "user": "T1",
+   "language": "en",
+   "question": "What do I usually pay for fuel at Coral?",
+   "behaviour": "price of one item at one shop: usually = the average price per currency (per litre, or per fill-up)",
+   "accept": [
+    {
+     "sql": "SELECT currency, AVG(COALESCE(unit_price, line_total / quantity) / size_amount * 1000) AS average_price FROM purchases WHERE item_name = 'fuel' AND vendor = 'Coral' GROUP BY currency"
+    },
+    {
+     "sql": "SELECT currency, SUM(line_total) / SUM(quantity * size_amount) * 1000 AS average_price FROM purchases WHERE item_name = 'fuel' AND vendor = 'Coral' GROUP BY currency"
+    },
+    {
+     "sql": "SELECT currency, AVG(COALESCE(unit_price, line_total / quantity)) AS average_price FROM purchases WHERE item_name = 'fuel' AND vendor = 'Coral' GROUP BY currency"
+    }
+   ],
+   "price_group": "R4",
+   "wording": "usual"
+  },
+  {
+   "id": "L35",
+   "user": "T1",
+   "language": "en",
+   "question": "What do I usually pay for fuel?",
+   "behaviour": "price of one item at ALL shops (the contrast to R4's one shop): the average per currency, no vendor filter",
+   "accept": [
+    {
+     "sql": "SELECT currency, AVG(COALESCE(unit_price, line_total / quantity) / size_amount * 1000) AS average_price FROM purchases WHERE item_name = 'fuel' GROUP BY currency"
+    },
+    {
+     "sql": "SELECT currency, SUM(line_total) / SUM(quantity * size_amount) * 1000 AS average_price FROM purchases WHERE item_name = 'fuel' GROUP BY currency"
+    },
+    {
+     "sql": "SELECT currency, AVG(COALESCE(unit_price, line_total / quantity)) AS average_price FROM purchases WHERE item_name = 'fuel' GROUP BY currency"
+    }
+   ],
+   "price_group": "R4",
+   "wording": "all shops"
+  }
+ ]
+}

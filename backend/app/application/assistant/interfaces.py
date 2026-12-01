@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Protocol
@@ -16,7 +16,8 @@ from app.domain.assistant.conversation import (
 )
 from app.domain.assistant.memory import Memory, MemoryKind
 from app.domain.assistant.names import KnownName, NameKind
-from app.domain.assistant.prompt import UserNames
+from app.domain.assistant.prompt import Exchange, UserNames
+from app.domain.assistant.prompt import Gender as PromptGender
 from app.domain.assistant.usage import TurnUsage
 from app.domain.users.user import Gender
 
@@ -37,6 +38,42 @@ class QueryRules(Protocol):
         """Raise QueryRejected if the SQL's dates were not asked for: only yesterday when `asked` (the earlier
         questions and the question) never names it, or last year's month when this year's has come and no year
         was mentioned."""
+
+    def item_categories_query(self) -> str:
+        """A query of each item the user bought with its category on their receipts and how many lines have it
+        (item_name, category, lines), most lines first: "receipts first" (2026-11-25)."""
+
+    def check_meaning(self, sql: str, question: str, history: Sequence[Exchange], names: UserNames,
+                      today: date, item_categories: Mapping[str, str] | None = None) -> None:  # fmt: skip
+        """`item_categories`: the category the user's receipts give each item they bought (the word table is used
+        only for what they never bought). Raise QueryRejected if the SQL (as written, with CURRENT_DATE read as
+        `today`) filters on a name the user never mentioned (NotMentioned, with the question the app asks after the repair), leaves out some of a kind
+        the user named, reads a pharmacy word the wrong way, or, on a short follow-up, drops the previous turn's
+        period or currency choice (domain/assistant/checks.py, 2026-11-25)."""
+
+    def check_question_back(self, text: str, question: str, history: Sequence[Exchange], names: UserNames) -> None:
+        """Raise QueryRejected if a question back (CLARIFY) should have been answered: "el saydaliyet" (all the
+        user's pharmacies), "el saydaliye" when the user has only one; or asks which pharmacy without naming them."""
+
+    def check_reply(self, form: str, text: str, question: str, history: Sequence[Exchange],
+                    gender: PromptGender = PromptGender.NOT_GIVEN) -> str:  # fmt: skip
+        """The question back or reply as it may be shown, for the user's gender (her woman's or neutral form of a
+        masculine line); raise AppAsks / AppReplies for other wrong-gender text or a repeated reply."""
+
+
+    def check_answer(self, text: str, question: str, result: QueryResult, today: date, name_known: bool = False
+                     ) -> None:  # fmt: skip
+        """Raise UnusableReply (ListIncomplete for a list) if the answer misses the one name its query filtered on,
+        says yesterday or today about other days, or leaves items of a list out."""
+
+    def fix_answer(self, text: str, result: QueryResult, today: date) -> str:
+        """The answer with "3and" before the shops it names (her ruling), not "3al / la"."""
+
+    def without_limit(self, sql: str) -> str | None:
+        """The same query with no LIMIT or OFFSET, or None when it is not one plain SELECT."""
+
+    def failure_hint(self, sql: str, error: str) -> str:
+        """The database's error for the repair, saying which view has a column the query's view lacks."""
 
     def sizes_query(self, sql: str) -> str | None:
         """For a price comparison of one item between named shops: a query of the (vendor, size kind) pairs the

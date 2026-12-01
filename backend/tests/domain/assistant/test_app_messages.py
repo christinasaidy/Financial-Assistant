@@ -1,0 +1,132 @@
+"""The refusal's pointer to the right screen (her call, 2026-11-26): adding or scanning a receipt -> the Scan screen,
+changing or deleting one -> the Receipts screen, a budget -> the Budgets screen. Her examples first."""
+
+import pytest
+from app.domain.assistant import app_messages
+from app.domain.assistant.app_messages import ARABIZI, ENGLISH
+
+
+@pytest.mark.parametrize("asked", [
+    "kif fie zid fwetir", "zedle eendak hal fatoura", "7otele hay el fatoura", "badi 7ot fatoura", "badi zid fatoura",
+    "badi fawit fatoura", "Kif ba3mel scan la fatoura?", "fini 7ot hal fatoura?", "sajelle 400$ ajar el beit la hal shaher",
+])  # fmt: skip
+def test_adding_a_receipt_in_arabizi_points_to_scan(asked):
+    assert app_messages.unsupported(asked) == f"{ARABIZI.unsupported} {ARABIZI.scan}"
+
+
+@pytest.mark.parametrize("asked", ["i wanna scan a receipt", "How do I add a receipt?", "can you upload this receipt",
+                                   "How do I scan a receipt?", "add my receipt please"])  # fmt: skip
+def test_adding_a_receipt_in_english_points_to_scan(asked):
+    assert app_messages.unsupported(asked) == f"{ENGLISH.unsupported} {ENGLISH.scan}"
+
+
+@pytest.mark.parametrize("asked", ["How do I delete a receipt?", "Can I edit a receipt I added by mistake?",
+                                   "how do I delete fatoura?", "shil hal fatoura", "ma7e hal fatoura",
+                                   "badi ghayyer hal fatoura"])  # fmt: skip
+def test_changing_or_deleting_a_receipt_points_to_receipts(asked):
+    messages = app_messages.for_question(asked)
+    assert app_messages.unsupported(asked) == f"{messages.unsupported} {messages.receipts}"
+
+
+@pytest.mark.parametrize("asked", [
+    "aday 3am yosrof khaye 3al akel?",  # nothing to point to
+    "tab zid kanoun el awal kamen",  # "add December to the answer": no receipt named
+    "kif tghayar se3r el burger",  # a price change, not a receipt
+    "shil el Netflix mn el total",  # leave Netflix out of the total
+    "kam fatoura 3ende hal shaher?",  # a receipt named, but nothing added or changed
+    "How can I save more on these receipts?",  # saving money (training refusals)
+    "What should i buy to save money on this receipt?",
+])  # fmt: skip
+def test_other_refusals_point_nowhere(asked):
+    assert app_messages.unsupported(asked) == app_messages.for_question(asked).unsupported
+
+
+def test_a_budget_still_points_to_budgets_and_not_to_scan():
+    assert app_messages.unsupported("fini zid el budget taba3 el ajar?") == f"{ARABIZI.unsupported} {ARABIZI.budgets}"
+
+
+def test_the_lines_are_hers():
+    assert ARABIZI.scan == "Lal fwatir el jdide, fi safhet el Scan."  # approved 2026-11-26
+    assert ENGLISH.scan == "To add a receipt, see the Scan screen."
+    assert ENGLISH.receipts == "To change or delete a receipt, see the Receipts screen."
+
+
+# --- a request plus a question (2026-11-26): the answer, then the screen's line ---
+
+
+@pytest.mark.parametrize("asked, line", [
+    ("zedle hal fatoura w shu jebet mn Spinneys hal shaher?", ARABIZI.scan),
+    ("7otele hay el fatoura, w shu shtarayt mn honik?", ARABIZI.scan),
+    ("badi zid fatoura, shu shtrit hal jem3a?", ARABIZI.scan),
+    ("shil hal fatoura w shu jebet mn honik?", ARABIZI.receipts),
+    ("add this receipt and how much did I spend at Spinneys?", ENGLISH.scan),
+])  # fmt: skip
+def test_a_request_plus_a_question_names_the_screen(asked, line):
+    assert app_messages.receipt_screen(asked) == line
+
+
+@pytest.mark.parametrize("asked", ["aday sarafet 3and Spinneys w shu jebet?", "tab zid kanoun el awal kamen",
+                                   "w shu jebet mn honik?", "shil el Netflix mn el total",
+                                   "how many receipts did I add this month?"])  # fmt: skip
+def test_a_plain_question_names_no_screen(asked):
+    assert app_messages.receipt_screen(asked) is None
+
+
+@pytest.mark.parametrize("asked", ["how many receipts did I scan last week?", "when did I add my last receipt?",
+                                   "have I ever deleted a receipt?"])  # fmt: skip
+def test_asking_about_the_past_names_no_screen(asked):
+    assert app_messages.receipt_screen(asked) is None
+
+
+@pytest.mark.parametrize("asked", ["Add up the charger units I purchased today, rather than counting receipts.",
+                                   "Add up all my petzone receipts from yesterday.",
+                                   "By what percent did my shop receipts change this month from last month?"])
+def test_add_up_and_a_change_in_spending_name_no_screen(asked):  # 26 training questions matched before the fix
+    assert app_messages.receipt_screen(asked) is None
+
+
+# --- the natural forms ft6 batch 2 found the first lists missed (2026-11-26) ---
+
+
+@pytest.mark.parametrize("asked, line", [
+    ("baddi zid fatourit Spinneys taba3 mbere7", ARABIZI.scan),
+    ("fik tzidle hal fatoura?", ARABIZI.scan),
+    ("hotele hal fatoura please", ARABIZI.scan),
+    ("badi sajel fatoura jdide", ARABIZI.scan),
+    ("fik ta3mel add la hal fatoura?", ARABIZI.scan),
+    ("badi a3mel add la fatourit Spinneys taba3 mbere7", ARABIZI.scan),
+    ("zedle fetourit Dunkin taba3 lyom", ARABIZI.scan),
+    ("add my last receipt from Spinneys", ENGLISH.scan),
+    ("please add a new receipt from Total", ENGLISH.scan),
+    ("ghayer el total taba3 fatourit Uber", ARABIZI.receipts),
+    ("3adelle el fatoura li zedta mbere7", ARABIZI.receipts),
+    ("badi edit la fatourit Toters", ARABIZI.receipts),
+    ("fik tshil fatourit Dunkin li 7atayta ghalat?", ARABIZI.receipts),
+    ("delete hal fatoura pls", ARABIZI.receipts),
+    ("Change the total on my Spinneys receipt to $14", ENGLISH.receipts),
+    ("Delete my last receipt", ENGLISH.receipts),
+])  # fmt: skip
+def test_the_forms_batch_2_found_name_their_screen(asked, line):
+    assert app_messages.receipt_screen(asked) == line
+
+
+@pytest.mark.parametrize("asked, line", [
+    ("sajele 25$ benzine mbere7", ARABIZI.scan),
+    ("fik tzedle hal fatoura?", ARABIZI.scan),
+    ("7otoli fatourit el sushi li akalto mbere7", ARABIZI.scan),
+    ("hoteli fatourit el sushi li akalto lyom", ARABIZI.scan),
+    ("3adele el fatoura li zedta mbere7", ARABIZI.receipts),
+    ("m7i el fatoura taba3 Dunkin", ARABIZI.receipts),
+    ("sahih el fatoura taba3 O&C, ken fiya 3 kyes msh 2", ARABIZI.receipts),
+    ("lghi ekher fatoura sajalta", ARABIZI.receipts),
+    ("ghayerle el fatoura taba3 Toters, w adesh sarafet 3and Toters hal shaher?", ARABIZI.receipts),
+])  # fmt: skip
+def test_her_own_request_forms_name_their_screen(asked, line):  # her batch 2 review, 2026-11-26
+    assert app_messages.receipt_screen(asked) == line
+
+
+@pytest.mark.parametrize("asked", ["how much did my spending change on my Spinneys receipts?",
+                                   "how did prices change across receipts", "add up receipts this month",
+                                   "3edele el fwatir li 3ande", "tzid el masrouf 3al akel barra?"])  # fmt: skip
+def test_the_wider_forms_still_leave_spending_questions_alone(asked):
+    assert app_messages.receipt_screen(asked) is None

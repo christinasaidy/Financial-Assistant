@@ -302,6 +302,8 @@ class StandardTools:
         literals = self._rules.named_literals(sql)
         with self._uow(user_id) as work:
             found = {kind: work.names.existing(_KINDS[kind], sorted(names)) for kind, names in literals.items()}
+            # The brand check (query_rules) wants the user's brands: every one, read only when the query mentions brand.
+            brands = [b.name for b in work.names.brands(INVENTORY_LIMIT)] if "brand" in sql.lower() else []
         unknown = {kind: sorted(literals[kind] - found[kind]) for kind in literals if literals[kind] - found[kind]}
         if unknown:
             listed = "; ".join(f"{kind}: {', '.join(repr(name) for name in names)}" for kind, names in unknown.items())
@@ -310,7 +312,7 @@ class StandardTools:
                 sources_listed=False,
             )
         names = UserNames(items=sorted(found["items"]), vendors=sorted(found["vendors"]),
-                          categories=sorted(found["categories"]))  # fmt: skip
+                          categories=sorted(found["categories"]), brands=brands)  # fmt: skip
         sql = self._rules.prepare(sql, names, context.today)  # loose matches, the clock, CURRENT_DATE -> the date
         self._rules.check_dates(sql, context.asked, context.today)
         result = self._runner.run(user_id, self._guard.check(sql))

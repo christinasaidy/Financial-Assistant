@@ -38,7 +38,8 @@ class Settings(BaseSettings):
 
     # The assistant's language model, through the OpenAI-compatible chat API (assistant phase 3). The defaults use
     # Gemini's OpenAI-compatible endpoint with GEMINI_API_KEY. For the fine-tuned model on RunPod, point the URL at
-    # vLLM and set the SQL model to the LoRA adapter's name and the answer model to the base model's.
+    # vLLM, set both models to the served fine-tune's name (the fine-tunes are trained on both steps), thinking to
+    # false and a reply cap (768 tokens); the app refuses to start on a self-served model without both.
     # These settings are the Beta mode's (the SQL workflow; conversations from before the modes are Beta too).
     assistant_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
     # Kept as it was: without it, GEMINI_API_KEY is used (the development setup). Never used for Standard.
@@ -48,6 +49,9 @@ class Settings(BaseSettings):
     # Whether the model may think before answering. Empty sends nothing (the model's own default; Gemini needs this);
     # false turns thinking off (Qwen3 on vLLM thinks by default, which is much slower), true turns it on.
     assistant_thinking: bool | None = None
+    # The longest reply in tokens; empty sends no cap (Gemini counts its thinking in it). For the fine-tune, 768 stops
+    # a reply stuck repeating itself long before the timeout (pre-flight, 2026-11-24).
+    assistant_max_tokens: int | None = None
     assistant_timeout_seconds: float = 60  # Gemini calls took 16-20 s in the live run of 2026-11-04
     # How much of the chat is sent with a question: whole exchanges, the oldest dropped first. Starting values,
     # not tested ones: tune them in the evaluation.
@@ -98,6 +102,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "assistant_thinking",
+        "assistant_max_tokens",
         "standard_assistant_daily_questions_per_user",
         "standard_assistant_monthly_cap_dollars",
         "standard_price_input_per_mtok",

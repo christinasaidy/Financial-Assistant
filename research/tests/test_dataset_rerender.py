@@ -329,13 +329,16 @@ TOP_VISITED = ("SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM receipt
 
 
 def test_the_shop_visited_most_leaves_out_bills_and_the_users_subscriptions():
-    """Approved by Christina on 2026-11-19 (option B): one user's top shop was Anghami."""
+    """Approved by Christina on 2026-11-19 (option B): one user's top shop was Anghami. Since her ruling of
+    2026-11-23, a bill's rounding line is left out too (category NOT IN ('Utilities', 'Tax, discounts & rounding'))."""
     period = TOP_VISITED.split(" WHERE ", 1)[1].split(" GROUP BY")[0]
     assert fixed_reply(TOP_VISITED, ["Spinneys", "Anghami", "Netflix", "EDL"]) == (
-        "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category <> 'Utilities' "
+        "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN "
+        "('Utilities', 'Tax, discounts & rounding') "
         f"AND vendor NOT IN ('Netflix', 'Anghami') AND {period} GROUP BY vendor ORDER BY visits DESC LIMIT 1")
     assert fixed_reply(TOP_VISITED, ["Spinneys"]) == (
-        "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category <> 'Utilities' "
+        "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN "
+        "('Utilities', 'Tax, discounts & rounding') "
         f"AND {period} GROUP BY vendor ORDER BY visits DESC LIMIT 1")
     assert fixed_reply(fixed_reply(TOP_VISITED, ["Anghami"]), ["Anghami"]) == fixed_reply(TOP_VISITED, ["Anghami"])
 
@@ -353,7 +356,11 @@ def test_the_shop_rule_now_says_bills_and_subscriptions_are_not_visits():
     from research.dataset.rerender import CHANGED_RULES
 
     before, now = CHANGED_RULES[1]
-    assert now in INSTRUCTIONS and "Bills and subscriptions are not visits" in now  # the old text begins the new
+    # 2026-11-23 (her ruling, a bill's rounding line): the rule changed again; the newest pair takes the 11-19 text
+    # to today's, and today's text still says bills and subscriptions are not visits
+    newer = next(pair for pair in CHANGED_RULES if pair[0] == now)
+    now = newer[1]
+    assert now in INSTRUCTIONS and "Bills and subscriptions are not visits" in now
     old = old_example(MAN, "aya ma7al rehet aktar hal shaher?", TOP_VISITED)
     new = rerender(old)
     assert now in new["messages"][0]["content"]
@@ -483,7 +490,10 @@ def test_in_the_mix_each_listed_word_is_single_in_about_half_its_questions():
                 words = re.findall(r"[a-z0-9']+", q.lower())
                 doubled += sum(w in SINGLE_LETTERS for w in words)
                 single += sum(w in SINGLE_LETTERS.values() for w in words)
-    assert 0.4 < single / (single + doubled) < 0.6
+    # Her ruling (2026-11-26): both forms are right and the single one is at least as common. Her own fine-tune 6
+    # lines and cards write the single form more (61% on 2026-11-28), so the upper bound is 0.65; the lower one is
+    # what the ruling asks for.
+    assert 0.4 < single / (single + doubled) < 0.65
 
 
 def test_the_replies_keep_their_double_letters():
@@ -525,7 +535,7 @@ def test_the_mix_has_no_left_out_gold_and_no_impossible_history():
     for split in ("train", "validation"):
         for line in (mix.DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
             row = json.loads(line)
-            if row["labels"]["kind"] == "answer":
+            if row["labels"]["kind"] == "answer" or row["labels"].get("repair"):  # repair rows: the app's retry prompt
                 continue
             parts = read_prompt(row["messages"][0]["content"])
             assert wrong_gold(parts.question, row["messages"][1]["content"]) is None, parts.question
@@ -621,3 +631,451 @@ def test_a_stored_table_c_reply_says_sarafet_before_its_gender_form_is_looked_up
     stored = "REPLY: fie jewbak 3an masroufak men fawatirak: adde sarfet, aa shu, wen"
     assert stored_reply_words(stored) == "REPLY: fie jewbak 3an masroufak men fawatirak: adde sarafet, aa shu, wen"
     assert for_gender(stored_reply_words(stored), Gender.WOMAN).endswith("adde sarafte, aa shu, wen")
+
+
+from research.dataset.fixes import capitalised, fixed_question  # noqa: E402
+
+
+def test_about_30_percent_of_questions_starting_in_lower_case_get_a_capital_and_nothing_else_changes():
+    questions = [f"aday sarafet {i} hal shaher?" for i in range(1000)]
+    fixed = [capitalised(q) for q in questions]
+    share = sum(f != q for f, q in zip(fixed, questions)) / len(questions)
+    assert 0.25 <= share <= 0.35
+    assert all(f == q or f == "A" + q[1:] for f, q in zip(fixed, questions))
+    assert capitalised("Shu sarafet?") == "Shu sarafet?" and capitalised("3a shu sarafet?") == "3a shu sarafet?"
+
+
+def test_the_question_fix_itself_never_adds_a_capital():
+    """Capitals are a typing effect, added when the mix is built (shop_names.Swapper), so the stored fixes stay as
+    reviewed."""
+    questions = [f"sho {w} sarafet ekher 3 shhour {i}?" for w in ("mish", "bas", "") for i in range(300)]
+    assert all(fixed_question(q)[0].islower() for q in questions)
+
+
+from research.dataset.fixes import ALL_SPENDING_BY_CATEGORY, ANSWERABLE_ADVICE, advice_reply  # noqa: E402
+
+
+def test_answerable_plus_advice_with_no_period_is_answered_as_if_asked_alone():
+    """Her rulings: answer the answerable part (2026-11-23); with no period, as the same question without the advice,
+    never "ask the period" (2026-11-26): "wayn 3am yekhtefe ma3ashe? w kif bwafir?" is spending by category over all
+    receipts, a safe query with no date."""
+    from app.infrastructure.sql.sql_guard import SqlGlotGuard
+
+    SqlGlotGuard().check(ALL_SPENDING_BY_CATEGORY)
+    assert "receipt_date" not in ALL_SPENDING_BY_CATEGORY and "GROUP BY category" in ALL_SPENDING_BY_CATEGORY
+    for question in ANSWERABLE_ADVICE:
+        assert advice_reply("UNSUPPORTED", question) == ALL_SPENDING_BY_CATEGORY
+
+
+def test_advice_alone_stays_unsupported_and_other_replies_are_untouched():
+    for question in ("shu ra2yak lezem a3mol la wafir aktar?", "badi wafer shwey, shu ra2yak lezem a3mel?"):
+        assert advice_reply("UNSUPPORTED", question) == "UNSUPPORTED"
+    question = next(iter(ANSWERABLE_ADVICE))
+    assert advice_reply("SELECT 1 FROM receipts", question) == "SELECT 1 FROM receipts"
+
+
+def _unspread(question: str) -> str:
+    """The question with the mix's typing spreads undone (chat_forms: "numbered" writes kh / gh as 5 / 8 or sh as ch in
+    its listed words, "texted" writes you / are / your as u / r / ur, "with_emoji" adds one emoji at the end), so a
+    line is still found after a spread. Nothing else is forgiven: any other change still fails the comparison."""
+    from research.dataset.chat_forms import CH_WORDS, EMOJIS, TEXTED
+
+    from_ch = {form: word for word, forms in CH_WORDS.items() for form in forms}
+    from_texted = {short: word for word, short in TEXTED.items()}
+    for emoji in sorted(set(EMOJIS), key=len, reverse=True):
+        if question.endswith(" " + emoji):
+            question = question[: -len(emoji) - 1]
+            break
+
+    def word(found: re.Match) -> str:
+        text = found.group(0)
+        if text.lower() in from_texted:
+            return from_texted[text.lower()]
+        if text in from_ch:
+            return from_ch[text]
+        if re.search(r"[a-z]", text, re.IGNORECASE):  # 5 / 8 inside a word, never a number on its own
+            return text.replace("5", "kh").replace("8", "gh")
+        return text
+
+    return re.sub(r"(?<![\w'-])[A-Za-z0-9']+(?![\w'-])", word, question)
+
+
+def test_unspread_undoes_the_spreads_and_nothing_else():
+    assert _unspread("wayn 3am ye5tefe ma3ashe? w kif bwafir?") == "wayn 3am yekhtefe ma3ashe? w kif bwafir?"
+    assert _unspread("chu 8ale hal shaher \U0001F62D") == "shu ghale hal shaher"
+    assert _unspread("r u sure") == "are you sure"
+    advice = {_unspread(question) for question in ANSWERABLE_ADVICE}
+    assert _unspread("wayn 3am ye5tefe ma3ashe? w kif bwafir?") in advice
+    assert _unspread("wayn 3am ye5tefe ma3ashe w kif bwafir?") not in advice  # a dropped "?" still fails
+
+
+def test_in_the_mix_the_two_lines_are_answered_and_no_refused_line_asks_where_the_money_goes():
+    import json as _json
+
+    from research.dataset.build import DATA_DIR
+
+    advice = {_unspread(question) for question in ANSWERABLE_ADVICE}
+    found = 0
+    for split in ("train", "validation"):
+        for line in (DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
+            row = _json.loads(line)
+            if row["labels"]["kind"] == "answer" or row["labels"].get("repair"):  # repair rows: the app's retry prompt
+                continue
+            parts = read_prompt(row["messages"][0]["content"])
+            question = parts.question[0].lower() + parts.question[1:]  # the capital stage
+            if _unspread(question) in advice:  # the spelling spreads (chat_forms) undone
+                found += 1
+                assert row["messages"][1]["content"] == ALL_SPENDING_BY_CATEGORY
+            for earlier in parts.history:
+                if _unspread(earlier.question[0].lower() + earlier.question[1:]) in advice:
+                    assert earlier.reply == ALL_SPENDING_BY_CATEGORY
+    assert found >= 2
+
+
+from research.dataset.fixes import NOT_BILLS  # noqa: E402
+
+
+def test_a_bills_rounding_line_is_not_a_visit_and_only_counts_change():
+    """Her ruling (2026-11-23): category <> 'Utilities' still counted a bill's receipt by its rounding row."""
+    visits = ("SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category <> 'Utilities' "
+              "AND vendor NOT IN ('Anghami') GROUP BY vendor ORDER BY visits DESC")  # fmt: skip
+    assert fixed_reply(visits) == visits.replace("category <> 'Utilities'", NOT_BILLS)
+    assert fixed_reply(fixed_reply(visits)) == fixed_reply(visits)
+    money = ("SELECT currency, SUM(amount) AS total_spent FROM category_spending WHERE category <> 'Utilities' "
+             "GROUP BY currency")  # money without the bills keeps its rounding: it was paid
+    items = ("SELECT item_name, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE category <> 'Utilities' "
+             "GROUP BY item_name")  # purchases have no rounding rows
+    assert fixed_reply(money) == money and fixed_reply(items) == items
+
+
+def test_in_the_mix_no_count_over_category_spending_keeps_the_old_bills_clause():
+    import json as _json
+
+    from research.dataset.build import DATA_DIR
+
+    new = 0
+    for split in ("train", "validation"):
+        for line in (DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
+            row = _json.loads(line)
+            if row["labels"]["kind"] == "answer" or row["labels"].get("repair"):
+                continue  # a repair prompt ("Reply again, following the rules above") is not a first-attempt prompt
+            # the prompt too (earlier turns), but only a COUNT keeps the old clause wrongly: an earlier turn that adds up
+            # money "without utilities" (ft6-cd-qx4, her card) keeps it, as the reply below does (2026-11-30)
+            for earlier in read_prompt(row["messages"][0]["content"]).history:
+                assert not ("FROM category_spending" in earlier.reply and "category <> 'Utilities'" in earlier.reply
+                            and "COUNT(" in earlier.reply), earlier.reply
+            reply = row["messages"][1]["content"]
+            # only a COUNT keeps the old clause wrongly (a bill's rounding row counted as a visit): money without the
+            # bills keeps its rounding, it was paid (the unit test above)
+            assert not ("FROM category_spending" in reply and "category <> 'Utilities'" in reply and "COUNT(" in reply)
+            new += NOT_BILLS in reply
+    assert new > 150
+
+
+def test_old_prompts_are_read_without_the_new_kinds_lines():
+    """The stored examples were written before the new kinds' rules (2026-11-23): reading a prompt as the stored ones
+    were removes the block and takes every changed line back to its old text."""
+    from research.dataset.rerender import NEW_KINDS_RULES
+
+    prompt = build_prompt("aday sarafet bel weekend?", NAMES, TODAY, (), gender=Gender.MAN)
+    old = without_batch5_lines(prompt)
+    assert NEW_KINDS_RULES in prompt and NEW_KINDS_RULES not in old
+    for line in ("- A share (", "Weeks the same way", '"My last receipt" (ekher fatoura): the latest receipt (from'):
+        assert line not in old, line
+
+
+def test_old_prompts_are_read_without_the_chat_gap_lines():
+    """Every stored example was written before the chat-gap rules (2026-11-23): the block comes out whole."""
+    from research.dataset.rerender import CHAT_GAPS_RULES, CHAT_RULE
+
+    prompt = build_prompt("w ma3 ayyar?", NAMES, TODAY, (), gender=Gender.MAN)
+    old = without_batch5_lines(prompt)
+    assert CHAT_GAPS_RULES in prompt and CHAT_GAPS_RULES not in old and CHAT_RULE not in old
+    assert "honik" not in old and "2aren ma3on" not in old and "akel barra" not in old
+
+
+def test_her_rejected_spellings_left_in_stored_questions_are_fixed():
+    """Found by the check table (2026-11-23): weeks are jema3 (never jem3at), 3ela2at (never 3alla2at), and "li fet /
+    fetou" is never hers ("bel 5 shhour li fetou" -> her "bi ekher 5 shhour")."""
+    assert fixed_question("kam tawouk jebt ekher 3 jem3at?").endswith("3 jema3?") or "tlet jema3" in fixed_question(
+        "kam tawouk jebt ekher 3 jem3at?")
+    assert "3ela2at" in fixed_question("Shu dafa3et 3al 3alla2at el shaher li mara2?")
+    assert fixed_question("Adde sarafet bel yomein li fetou?") == "Adde sarafet bi ekher yomein?"
+    assert fixed_question("3a shu sarafet aktar shi bel khamse shhour li fetou?") == (
+        "3a shu sarafet aktar shi bi ekher khamse shhour?")
+    for q in ("Adde sarafet bel yomein li fetou?", "ekher 3 jem3at", "3al 3alla2at"):
+        assert fixed_question(fixed_question(q)) == fixed_question(q)
+
+
+def test_about_60_percent_of_fawatirak_replies_say_fwatirak_whatever_was_stored():
+    for stored in ("CLARIFY: shu bi fawatirak?", "CLARIFY: shu bi fwatirak?"):
+        said = [reply_spellings(stored, f"q {i}") for i in range(1000)]
+        share = sum("fwatirak" in s for s in said) / len(said)
+        assert 0.55 <= share <= 0.65, (stored, share)
+        assert all(s in ("CLARIFY: shu bi fawatirak?", "CLARIFY: shu bi fwatirak?") for s in said)
+    assert reply_spellings("SELECT 'fawatirak'", "q") == "SELECT 'fawatirak'"
+
+
+def test_in_the_mix_no_prompt_keeps_3alla2at_or_li_fetou_and_jem3at_stays_rare():
+    """3alla2at and fetou are wrong everywhere. jem3at was too until 2026-11-29, when she wrote on it: "its fine not too
+    much tho ... jme3 is most common, jema3 is common, jem3at not sure if it is used, wouldn't mind a few examples of it
+    just to be on the safe side": so a few prompts may have it (in the user's own questions, never in the prompt's rules),
+    at most 5 in the train mix and never more than jme3 or jema3."""
+    import json as _json
+    import re as _re
+
+    from research.dataset.build import DATA_DIR
+
+    bad = _re.compile(r"(?<!\w)(3alla2at|fetou)(?!\w)", _re.IGNORECASE)
+    weeks = {w: _re.compile(rf"(?<![\w'-]){w}(?![\w'-])", _re.IGNORECASE) for w in ("jem3at", "jme3", "jema3")}
+    for split in ("train", "validation"):
+        counted = {w: 0 for w in weeks}
+        for line in (DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines():
+            row = _json.loads(line)
+            prompt = row["messages"][0]["content"]
+            assert not bad.search(prompt), row["labels"].get("spec")
+            rules, _, asked = prompt.partition("Today: 20")  # the date line starts the part with the user's names and questions
+            assert not weeks["jem3at"].search(rules), row["labels"].get("spec")  # never in the prompt's rule text
+            for w, pattern in weeks.items():
+                counted[w] += bool(pattern.search(asked))
+        # 6 since 2026-12-01: one of her reviewed gap lines writes it (her own words are kept as they are)
+        assert counted["jem3at"] <= 6 if split == "train" else counted["jem3at"] == 0, (split, counted)
+        assert counted["jem3at"] <= min(counted["jme3"], counted["jema3"]), (split, counted)
+
+
+def test_a_written_chat_keeps_its_own_good_history_when_only_added_turns_were_impossible():
+    """The check table (2026-11-23): chat b5-37-2's version had 1 good earlier turn; history.py put a "Rent" turn
+    in front, and the whole version was dropped. Now it goes back to its own chat."""
+    good = Exchange("aday sarafet bi Sushi Co?", "SELECT 1 FROM receipts WHERE vendor = 'Sushi Co'")  # in NAMES
+    rent = Exchange("rent?", "SELECT 1 FROM category_spending WHERE category = 'Rent'")  # not in NAMES
+    q, sql = "w bi O&C?", "SELECT 1 FROM receipts WHERE vendor = 'O&C'"
+    stored = old_example(NOT_GIVEN, q, sql, (good,))
+    lengthened = old_example(NOT_GIVEN, q, sql, (rent, good))
+    assert mix._without_bad_history(lengthened, stored) is stored
+    bad_own = old_example(NOT_GIVEN, q, sql, (rent,))  # its own history impossible: still left out
+    assert mix._without_bad_history(old_example(NOT_GIVEN, q, sql, (rent, rent)), bad_own) is None
+
+
+def test_teshreen_alone_is_asked_back_in_her_kanoun_forms():
+    """Her ruling (2026-11-23): "teshreen" alone is October or November, asked back like her approved kanoun form."""
+    reply = "CLARIFY: azdak teshreen el awal aw teshreen el tene?"
+    assert for_gender(reply, Gender.WOMAN) == "CLARIFY: azdik teshreen el awal aw teshreen el tene?"
+    assert for_gender(reply, Gender.NOT_GIVEN) == "CLARIFY: teshreen el awal aw teshreen el tene?"
+    assert for_gender(reply, Gender.MAN) == reply
+
+
+# Her chat-gap review answers (2026-11-23): "la" is not used for going to a place, except "la 3end X"; and "hay el
+# jem3a" is more likely than "he el jem3a" (both fine).
+
+
+@pytest.mark.parametrize(("stored", "fixed"), [
+    ("ok w kam marra ro7t la Market Chahine mn awal ayar?", "ok w kam marra ro7t aa Market Chahine mn awal ayar?"),
+    ("merci, w kam marra ro7t la Sephora el weekend li ata3?", "merci, w kam marra ro7t aa Sephora el weekend li ata3?"),
+    ("W 3edele kam mara rehet la Hallab mn 1 la 9 August", "W 3edele kam mara rehet aa Hallab mn 1 la 9 August"),
+])  # fmt: skip
+def test_going_to_a_place_is_aa_not_la(stored, fixed):
+    assert fixed_question(stored) == fixed and fixed_question(fixed) == fixed
+
+
+@pytest.mark.parametrize("kept", [
+    "kam marra ro7t la 3and Barbar hal shaher?",  # "la 3end X" is hers ("rehet la 3end Mcdonalds")
+    "w kam marra ro7t la 3endon?",
+    "w kam marra rehet la honik?",  # not asked yet
+    "berja3 la awal su2al",  # going back to a question, not to a place
+])  # fmt: skip
+def test_la_3end_and_other_las_stay(kept):
+    assert " la " in fixed_question(kept)
+
+
+def test_about_60_percent_of_he_el_jem3a_say_hay_and_running_it_again_changes_nothing():
+    questions = [f"aday sarafet 3a item {i} he el jem3a?" for i in range(600)]
+    fixed = [fixed_question(q) for q in questions]
+    share = sum("hay el jem3a" in f for f in fixed) / len(fixed)
+    assert 0.5 < share < 0.7 and any("he el jem3a" in f for f in fixed)
+    assert all(fixed_question(f) == f for f in fixed)
+    starts = {fixed_question(f"He el jemaa {i}, aday sarafet?").split(" ", 3)[:3] == ["Hay", "el", "jemaa"]
+              for i in range(40)}
+    assert starts == {True, False}  # a capital stays a capital
+
+
+from research.dataset import fixes  # noqa: E402
+
+RA7_MASARI = ("3a shu ra7 aktar shi masari hal jemaa? 3tine awal 3", "3a shu ra7 aktar shi masari hal shaher? 3tine awal 3",
+              "3a shu ra7 aktar shi masari men awal el sene? 3tine awal 5",
+              "3a shu ra7 aktar shi mene masari heda el shaher? 3tine awal 3")
+HER_FORMS = ("3a shu sarafet aktar shi", "3a shu ra7 aktar shi masroufe")
+
+
+@pytest.mark.parametrize("stored", RA7_MASARI)
+def test_3a_shu_ra7_aktar_shi_masari_takes_one_of_her_forms_of_2026_11_24(stored):
+    fixed = fixes.money_went_on(stored)
+    assert [form for form in HER_FORMS if fixed.startswith(form + " ")]
+    assert fixed.endswith(stored.split(" masari ", 1)[1])
+    assert fixes.money_went_on(fixed) == fixed
+    assert "ra7 aktar shi masari" not in fixes.fixed_question(stored)
+
+
+def test_about_half_of_the_ra7_masari_questions_say_sarafet():
+    periods = ("hal jemaa", "hal shaher", "men awal el sene", "heda el shaher", "el osbou3 li mara2", "mbere7",
+               "hal sene", "el shaher el madi", "ekher 3 eshor", "lyom")
+    fixed = [fixes.money_went_on(f"3a shu ra7 aktar shi masari {p}? 3tine awal {n}") for p in periods for n in range(2, 7)]
+    sarafet = sum(f.startswith(HER_FORMS[0]) for f in fixed)
+    assert 15 <= sarafet <= 35 and len(fixed) == 50
+
+
+def test_her_month_and_day_forms_with_ra7_stay():
+    for kept in ("aya shaher ra7 fi aktar shi masari men awal el sene?", "shu el yom li ra7 fi aktar shi masari hal shaher?",
+                 "El osbou3 li mara2, 3a shu ra7 aktar shi masroufe?"):
+        assert fixes.money_went_on(kept) == kept
+
+
+STORED_ABSSAT = {  # batch 2's six stored questions, and what her ruling of 2026-11-24 makes of them
+    "fik tshra7le abssat? ma fhemet li 2elto": "fik teshrahle btari2a ashal? ma fhemet li 2elto",
+    "ma fhemet, baddi shar7 abssat la ekher jaweb": "ma fhemet, shra7le ekher jaweb bi tari2a simple aktar",
+    "fik teshra7le abssat? ma fhemet el jawab": "ma fhemet el jawab, fik teshra7le bi tari2a tenye?",
+    "ekher shi elto ma fhemeto, teshrahle abssat?": "ekher shi elto ma fhemeto, teshrahle absat?",
+    "ma fhemet ekher jaweb, fik tshra7a abssat?": "ma fhemet ekher jaweb, fik tshra7a absat?",
+    "ma fhemet, fik tshra7a abssat?": "ma fhemet, fik tshra7a absat?",
+}
+
+
+@pytest.mark.parametrize("stored, expected", STORED_ABSSAT.items())
+def test_half_the_abssat_questions_take_her_other_forms_and_the_rest_say_absat(stored, expected):
+    assert fixes.REWORDED.get(stored, stored).replace("abssat", "absat") == expected
+    fixed = fixes.fixed_question(stored)
+    hers = [f for f in ("btari2a ashal", "bi tari2a simple aktar", "bi tari2a tenye", "absat?") if f in expected]
+    assert len(hers) == 1 and hers[0] in fixed
+    assert "abssat" not in fixed.lower()
+    assert fixes.fixed_question(fixed) == fixed
+
+
+# --- the user's brands in the prompt (2026-11-30) ---
+
+
+def test_a_prompt_reads_back_with_or_without_the_brands_line():
+    with_brands = UserNames(["laban"], ["Spinneys"], ["Groceries"], ["terea", "almarai"])
+    parts = read_prompt(build_prompt("hi", with_brands, TODAY, gender=Gender.MAN))
+    assert list(parts.names.brands) == ["terea", "almarai"] and list(parts.names.items) == ["laban"]
+    assert list(read_prompt(build_prompt("hi", NAMES, TODAY, gender=Gender.MAN)).names.brands) == []  # (none yet)
+    old = without_batch5_lines(build_prompt("hi", with_brands, TODAY, gender=Gender.MAN))
+    assert "The user's brands" not in old and "using a brand exactly as listed" not in old
+    assert list(read_prompt(old).names.brands) == [] and read_prompt(old).question == "hi"
+
+
+def test_a_stored_prompt_without_the_line_is_rebuilt_with_the_users_own_brands(monkeypatch):
+    from research.dataset import rerender as module
+
+    asked = []
+    monkeypatch.setattr(module, "brands_of", lambda number: asked.append(number) or ("terea", "almarai"))
+    new = rerender(old_example(WOMAN, "aday sarafet 3al terea?", "SELECT 1 FROM purchases WHERE brand = 'terea'"))
+    prompt = new["messages"][0]["content"]
+    assert asked == [WOMAN]
+    assert 'The user\'s brands: "terea", "almarai"' in prompt.split("\n")
+    assert prompt.split("\n").index('The user\'s brands: "terea", "almarai"') == prompt.split("\n").index(
+        'The user\'s items: "sushi", "yoga mat"') + 1
+    assert "only when the user names a brand, using a brand exactly as listed below." in prompt
+    assert list(read_prompt(prompt).names.brands) == ["terea", "almarai"]
+    again = rerender({**new, "messages": [{"role": "user", "content": prompt}, new["messages"][1]]})
+    assert again["messages"][0]["content"] == prompt  # a prompt that already has the line is rebuilt the same
+
+
+def test_a_user_with_no_brands_gets_none_yet_in_the_rebuilt_prompt(monkeypatch):
+    from research.dataset import rerender as module
+
+    monkeypatch.setattr(module, "brands_of", lambda number: ())
+    new = rerender(old_example(MAN, "aday sarafet 3al sushi?", "SELECT 1"))
+    assert "The user's brands: (none yet)" in new["messages"][0]["content"]
+
+
+def test_the_brands_are_the_users_receipts_brands_newest_first_then_by_name():
+    from types import SimpleNamespace as N
+
+    from research.dataset.user_brands import ordered_brands
+
+    def receipt(day, *brands):
+        return N(day=date(2026, 5, day), lines=[N(brand=b) for b in brands])
+
+    receipts = [receipt(1, "Rim", "almarai", None), receipt(9, "terea", "Almarai"), receipt(9, "barilla"),
+                receipt(5, "rim  Water", "pril")]  # fmt: skip
+    assert ordered_brands(receipts) == ("almarai", "barilla", "terea", "pril", "rim water", "rim")
+
+
+def test_a_users_brands_come_from_their_catalogue_receipts_and_the_short_users_too():
+    from research.dataset.user_brands import brands_of
+
+    assert "terea" in brands_of(46) and all(b == b.lower() and b == " ".join(b.split()) for b in brands_of(46))
+    assert len(brands_of(46)) == len(set(brands_of(46)))
+    assert brands_of(61) == () and len(brands_of(60)) <= len(brands_of(46))  # user 61 has no receipts
+    with pytest.raises(Exception):
+        brands_of(900)  # not a training user
+
+
+def _mix_rows(split):
+    return [json.loads(line) for line in (mix.DATA_DIR / "mix" / f"{split}.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def test_in_the_mix_every_prompt_lists_its_users_brands_and_every_brand_filter_uses_a_listed_one():
+    """The built mix (meant for after the final build). Counted over every row, not sampled."""
+    from research.dataset.user_brands import brands_of
+
+    brand_filter = re.compile(r"brand\s*(?:=|<>|!=|NOT IN|IN)\s*(\((?:\s*'(?:[^']|'')*'\s*,?)+\)|'(?:[^']|'')*')")
+    seen = 0
+    for split in ("train", "validation"):
+        for row in _mix_rows(split):
+            prompt = row["messages"][0]["content"]
+            if row["labels"]["kind"] == "answer" or "The user's items: " not in prompt:
+                continue
+            seen += 1
+            lines = prompt.split("\n")
+            at = next(i for i, line in enumerate(lines) if line.startswith("The user's items: "))
+            listed = list(brands_of(row["labels"]["user"]))
+            assert lines[at + 1] == "The user's brands: " + (", ".join(f'"{b}"' for b in listed) or "(none yet)"), row["labels"].get("spec")
+            assert "only when the user names a brand, using a brand exactly as listed below.\n" in prompt
+            gold = row["messages"][1]["content"]
+            for m in brand_filter.finditer(gold if gold.startswith(("SELECT", "WITH")) else ""):
+                for name in re.findall(r"'((?:[^']|'')*)'", m.group(1)):
+                    assert name.replace("''", "'") in listed, (name, row["labels"].get("spec"))
+    assert seen > 1000
+
+
+def test_a_stored_second_attempt_gets_the_brands_line_and_rule_and_nothing_else(monkeypatch):
+    from app.domain.assistant.prompt import repair_prompt
+    from research.dataset import rerender as module
+    from research.dataset.rerender import CHANGED_RULES, _BRANDS_LINE, with_brands
+
+    monkeypatch.setattr(module, "brands_of", lambda number: ("terea", "almarai"))
+    today = build_prompt("aday sarafet 3al terea?", UserNames(["sushi"], ["O&C"], ["Dining"], ["terea", "almarai"]), TODAY,
+                         gender=Gender.WOMAN)
+    stored = _BRANDS_LINE.sub("", today).replace(CHANGED_RULES[-1][1], CHANGED_RULES[-1][0])  # as written before
+    assert stored != today and "The user's brands" not in stored
+    row = {"messages": [{"role": "user", "content": repair_prompt(stored, "SELECT 2", "bad")},
+                        {"role": "assistant", "content": "SELECT 1"}], "labels": {"user": WOMAN, "spec": "rp-x"}}
+    new = with_brands(row)
+    assert new["messages"][0]["content"] == repair_prompt(today, "SELECT 2", "bad")
+    assert new["messages"][1] == row["messages"][1] and row["messages"][0]["content"] != new["messages"][0]["content"]
+    assert with_brands(new) == new  # nothing more is added the second time
+    answer = {"messages": [{"role": "user", "content": "Write the answer to the user's question..."},
+                           {"role": "assistant", "content": "x"}], "labels": {"user": WOMAN}}
+    assert with_brands(answer) is answer
+
+
+def test_the_mix_gives_the_stored_second_attempts_the_brands_too():
+    import inspect
+
+    assert "with_brands(json.loads(line)) for source in REPAIR_SOURCES" in inspect.getsource(mix.build_mix)
+
+
+def test_the_judgement_lines_and_follow_ups_keep_every_letter_while_other_lines_get_the_fwatirak_spread():
+    """2026-11-30: reviewed lines whose spec starts with LETTER_FOR_LETTER are not respelled (fwatirak / fawatirak)."""
+    from research.dataset.rerender import LETTER_FOR_LETTER
+
+    def reply_of(spec: str, question: str) -> str:
+        row = old_example(MAN, question, "CLARIFY: Ma la2ayt sushi bi fwatirak, sajalto bi esem tene?")
+        row["labels"]["spec"] = spec
+        return rerender(row)["messages"][1]["content"]
+
+    asked = [f"aday sarafet 3al sushi {n} hal shaher?" for n in range(40)]
+    for spec in ("ft6-jd-a01", "ft6-ch-jd-h03", "ft6-fu-k1_01", "ft6-ch-fu-k2_02"):
+        assert spec.startswith(LETTER_FOR_LETTER)
+        assert {reply_of(spec, q) for q in asked} == {"CLARIFY: Ma la2ayt sushi bi fwatirak, sajalto bi esem tene?"}
+    assert len({reply_of("ft6-b2-x", q) for q in asked}) == 2  # the other lines are spread, about 60 / 40
