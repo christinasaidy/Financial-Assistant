@@ -327,3 +327,13 @@ def test_a_malformed_key_is_refused(client, sign_in):
     body = {"vendor_name": "Bolt", "receipt_date": "2026-11-30", "currency": "USD", "total": "4.50",
             "lines": [{"description": "Ride", "line_total": "4.50"}], "request_key": "x; DROP"}  # fmt: skip
     assert client.post("/receipts/manual", json=body, headers=headers).status_code == 422
+
+
+def test_a_receipt_says_which_catalogue_merchant_it_is_for_its_logo(client, sign_in):
+    headers, _ = sign_in()
+    for shop in ("SPINNEYS ACHRAFIEH", "Abou Rami"):
+        body = {"vendor_name": shop, "receipt_date": "2026-11-30", "currency": "USD", "total": "5.00",
+                "lines": [{"description": "Bread", "line_total": "5.00"}]}  # fmt: skip
+        assert client.post("/receipts/manual", json=body, headers=headers).status_code == 201
+    listed = {item["vendor_name"]: item["merchant"] for item in client.get("/receipts", headers=headers).json()}
+    assert listed == {"SPINNEYS ACHRAFIEH": "Spinneys Lebanon", "Abou Rami": None}
