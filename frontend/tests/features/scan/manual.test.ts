@@ -21,6 +21,10 @@ describe('which shops are ride apps or taxis', () => {
   it('does not match part of a word, or other shops', () => {
     for (const shop of ['Boltz', 'Rubber', 'Taxidermy', 'Servicemaster', 'Spinneys', '']) expect(isRideShop(shop)).toBe(false);
   });
+
+  it('does not take a delivery service for a ride', () => {
+    for (const shop of ['Bolt Food', 'Uber Eats', 'UBER EATS', 'Careem delivery']) expect(isRideShop(shop)).toBe(false);
+  });
 });
 
 describe('the category guess', () => {

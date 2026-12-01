@@ -16,10 +16,13 @@ export const RIDE_WORDS: readonly string[] = ['bolt', 'uber', 'careem', 'taxi', 
 /** The category a ride app or taxi is filed under; it is a shared category every user has. */
 export const RIDE_CATEGORY = 'Transport';
 
-/** Whether the shop's name has one of RIDE_WORDS in it. */
+/** Words that make a ride app's name a delivery service instead ("Bolt Food", "Uber Eats"): not a ride. */
+export const DELIVERY_WORDS: readonly string[] = ['food', 'eats', 'delivery'];
+
+/** Whether the shop's name has one of RIDE_WORDS in it, and none of DELIVERY_WORDS. */
 export function isRideShop(shopName: string): boolean {
   const words = shopName.toLowerCase().split(/[^\p{L}\p{N}]+/u);
-  return words.some((word) => RIDE_WORDS.includes(word));
+  return words.some((word) => RIDE_WORDS.includes(word)) && !words.some((word) => DELIVERY_WORDS.includes(word));
 }
 
 /** A shop's name for comparing: lower case, no spaces ("Bolt " and "bolt" and "BO LT" are the same shop). */
