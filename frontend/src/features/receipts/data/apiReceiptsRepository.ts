@@ -76,6 +76,7 @@ export function toSummary(dto: ReceiptSummaryDto): ReceiptSummary {
     lbpPerUsd: dto.lbp_per_usd === null ? null : decimal(dto.lbp_per_usd),
     createdAt: dto.created_at,
     hasPhoto: dto.has_photo === true,
+    hasFile: dto.has_file,
   };
 }
 
@@ -149,7 +150,7 @@ export function toReceiptsError(error: unknown): ReceiptsError {
 
 /**
  * ReceiptsRepository against the Fatourati backend: GET /receipts(/{id}), GET /categories,
- * GET /receipts/search, GET /spending/summary, GET /budgets and POST /receipts/{id}/confirm; the photo's address
+ * GET /receipts/search, GET /spending/summary, GET /budgets, POST /receipts/{id}/confirm and POST /receipts/manual; the photo's address
  * is GET /receipts/{id}/photo.
  */
 export class ApiReceiptsRepository implements ReceiptsRepository {
@@ -203,6 +204,15 @@ export class ApiReceiptsRepository implements ReceiptsRepository {
 
   confirm(id: number, payload: ConfirmPayload): Promise<Receipt> {
     return this.call(async () => toReceipt(await this.http.request<ReceiptDto>(`/receipts/${id}/confirm`, { method: 'POST', body: toConfirmBody(payload) })));
+  }
+
+  /**
+   * Saves a receipt typed in with no photo, already confirmed (POST /receipts/manual). `name_untitled_lines` asks the
+   * backend to name an item that has no name from its description, in the user's own spelling ("Ride" -> "ride").
+   */
+  createManual(payload: ConfirmPayload): Promise<Receipt> {
+    const body = { ...toConfirmBody(payload), name_untitled_lines: true };
+    return this.call(async () => toReceipt(await this.http.request<ReceiptDto>('/receipts/manual', { method: 'POST', body })));
   }
 
   photo(id: number): Promise<PhotoSource> {

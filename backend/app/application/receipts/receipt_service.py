@@ -29,6 +29,7 @@ from app.domain.receipts.flags import NOT_A_RECEIPT
 from app.domain.receipts.normalization import (
     MAX_NAME_WORDS,
     clean_extracted_name,
+    match_known_name,
     name_key,
     names_for_prompt,
     normalize_brand,
@@ -181,8 +182,23 @@ class ReceiptService:
         """Fully manual entry: a receipt with no file, typed in and confirmed in one step.
 
         `then(work, receipt_id)` runs in the same transaction once the receipt is saved, so what it records (a
-        subscription's payment) is saved with the receipt or not at all."""
+        subscription's payment) is saved with the receipt or not at all.
+
+        With `request.name_untitled_lines`, a line typed without an item name gets the user's existing spelling for its
+        description ("Ride" becomes "ride" when they already have "ride"), as a scanned line does. A name the caller
+        gives is kept as typed, and without the flag a line with no name stays without one."""
         with self._uow(user_id, serialized=True) as work:  # moves budgets: see UnitOfWorkFactory
+            if request.name_untitled_lines and any(line.normalized_name is None for line in request.lines):
+                known_names = work.receipts.known_item_names(KNOWN_NAMES_LIMIT, MAX_NAME_WORDS)
+                request = replace(
+                    request,
+                    lines=[
+                        line
+                        if line.normalized_name is not None
+                        else replace(line, normalized_name=match_known_name(normalize_product_name(line.description), known_names))
+                        for line in request.lines
+                    ],
+                )
             receipt_id = work.receipts.create(ReceiptStatus.NEEDS_REVIEW)
             draft = work.receipts.get(receipt_id)
             assert draft is not None

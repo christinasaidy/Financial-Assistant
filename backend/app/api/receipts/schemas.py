@@ -34,6 +34,8 @@ class ConfirmBody(BaseModel):
     lines: list[LineIn] = []
     # LBP per USD. Leave it out to keep the saved rate, or to use today's default on a new receipt.
     lbp_per_usd: Decimal | None = None
+    # Only used by POST /receipts/manual: name a line that has no item name from its description (see ReceiptService).
+    name_untitled_lines: bool = False
 
     def to_request(self) -> ConfirmReceiptRequest:
         return ConfirmReceiptRequest(
@@ -44,6 +46,7 @@ class ConfirmBody(BaseModel):
             primary_category_id=self.primary_category_id,
             lines=[ReceiptLine(**(line.model_dump() | {"search_words": tuple(line.search_words)})) for line in self.lines],
             lbp_per_usd=self.lbp_per_usd,
+            name_untitled_lines=self.name_untitled_lines,
         )
 
 

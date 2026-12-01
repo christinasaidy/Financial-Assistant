@@ -42,6 +42,8 @@ export type ReceiptSummary = {
   createdAt: string;
   /** It was scanned from a photo the app can show (not typed in by hand, not a PDF). */
   hasPhoto: boolean;
+  /** A file was kept for it (a photo or a PDF); none for a receipt added by hand (D069). */
+  hasFile: boolean;
 };
 
 /** Where a receipt's photo loads from: an address and the headers to send with it. */

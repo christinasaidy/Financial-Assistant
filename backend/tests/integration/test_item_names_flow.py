@@ -141,6 +141,57 @@ def test_a_name_typed_by_the_user_is_kept_as_typed(client, sign_in):
     assert receipt["lines"][0]["normalized_name"] == "oil olive"  # tidied, not replaced
 
 
+def post_unnamed_line(client, headers, description):
+    """A hand-added receipt whose one line has no item name, as the app sends it."""
+    body = {"receipt_date": "2026-10-10", "currency": "USD", "total": "4.5", "name_untitled_lines": True,
+            "lines": [{"description": description, "line_total": "4.5"}]}  # fmt: skip
+    response = client.post("/receipts/manual", json=body, headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_a_line_typed_without_a_name_takes_the_users_existing_spelling(client, sign_in):
+    alice, _ = sign_in()
+    confirm_manually(client, alice, [("ride", None, None)])
+    receipt = post_unnamed_line(client, alice, "Ride")
+    assert receipt["lines"][0]["description"] == "Ride"  # what she typed stays on the line
+    assert receipt["lines"][0]["normalized_name"] == "ride"
+
+
+def test_a_line_typed_without_a_name_stays_without_one_unless_asked(client, sign_in):
+    alice, _ = sign_in()
+    confirm_manually(client, alice, [("ride", None, None)])
+    body = {"receipt_date": "2026-10-10", "currency": "USD", "total": "4.5", "lines": [{"description": "Ride", "line_total": "4.5"}]}
+    response = client.post("/receipts/manual", json=body, headers=alice)
+    assert response.json()["lines"][0]["normalized_name"] is None
+
+
+def test_a_name_typed_by_the_user_is_kept_even_when_untitled_lines_are_named(client, sign_in):
+    alice, _ = sign_in()
+    confirm_manually(client, alice, [("ride", None, None)])
+    body = {"receipt_date": "2026-10-10", "currency": "USD", "total": "4.5", "name_untitled_lines": True,
+            "lines": [{"description": "Ride", "normalized_name": "Taxi  Ride", "line_total": "4.5"}]}  # fmt: skip
+    assert client.post("/receipts/manual", json=body, headers=alice).json()["lines"][0]["normalized_name"] == "taxi ride"
+
+
+def test_a_line_typed_without_a_name_matches_the_same_words_in_any_order(client, sign_in):
+    alice, _ = sign_in()
+    confirm_manually(client, alice, [("olive oil", None, None)])
+    assert post_unnamed_line(client, alice, "Oil  Olive")["lines"][0]["normalized_name"] == "olive oil"
+
+
+def test_a_line_typed_without_a_name_with_no_match_is_just_tidied(client, sign_in):
+    alice, _ = sign_in()
+    assert post_unnamed_line(client, alice, "  Bolt   Ride ")["lines"][0]["normalized_name"] == "bolt ride"
+
+
+def test_a_line_typed_without_a_name_never_takes_another_users_spelling(client, sign_in):
+    alice, _ = sign_in()
+    bob, _ = sign_in()
+    confirm_manually(client, alice, [("ride taxi", None, None)])
+    assert post_unnamed_line(client, bob, "Taxi Ride")["lines"][0]["normalized_name"] == "taxi ride"
+
+
 # --- Category memory compares the same words in any order, in the database too ---
 
 

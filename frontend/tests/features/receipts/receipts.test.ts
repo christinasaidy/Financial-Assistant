@@ -233,6 +233,41 @@ describe('ApiReceiptsRepository', () => {
     expect(saved.hasPhoto).toBe(false); // an older backend without has_photo: no photo
   });
 
+  it('posts a receipt added by hand to /receipts/manual, asking for its untitled item to be named (D069)', async () => {
+    const { fetchFn, requests } = fetchMock({
+      status: 201,
+      body: {
+        id: 77,
+        status: 'confirmed',
+        vendor_name: 'Bolt',
+        receipt_date: '2026-11-25',
+        currency: 'USD',
+        total: '4.50',
+        primary_category_id: 3,
+        lbp_per_usd: null,
+        has_file: false,
+        has_photo: false,
+        created_at: '2026-11-25T16:42:00Z',
+        lines: [],
+        lines_total: '4.50',
+        flags: [],
+      },
+    });
+    const http = createHttpClient({ baseUrl: 'http://192.0.2.23:8000', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn });
+    const saved = await new ApiReceiptsRepository(http).createManual({
+      shopName: 'Bolt',
+      receiptDate: '2026-11-25',
+      currency: 'USD',
+      total: '4.50',
+      categoryId: 3,
+      lines: [line('Ride', '4.50')],
+    });
+    expect(requests[0]).toMatchObject({ url: 'http://192.0.2.23:8000/receipts/manual', method: 'POST' });
+    expect(requests[0]?.body).toMatchObject({ vendor_name: 'Bolt', primary_category_id: 3, name_untitled_lines: true });
+    expect(requests[0]?.body).toMatchObject({ lines: [{ description: 'Ride', line_total: '4.50', normalized_name: null }] });
+    expect(saved.hasFile).toBe(false);
+  });
+
   it('reads has_photo and gives the photo’s address with the session’s token (D064)', async () => {
     const { fetchFn } = fetchMock({
       status: 200,

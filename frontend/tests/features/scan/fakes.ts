@@ -76,6 +76,15 @@ export class FakeScanRepository implements ScanRepository {
     return { ...this.read, status: 'confirmed', shopName: payload.shopName, receiptDate: payload.receiptDate, currency: payload.currency, total: payload.total, categoryId: payload.categoryId };
   }
 
+  async createManual(payload: ConfirmPayload) {
+    this.record('createManual');
+    this.saved = payload;
+    this.read = receipt(200, payload.shopName ?? '', payload.receiptDate, payload.total, payload.currency, payload.categoryId, payload.lines.map((item, index) => ({ ...item, id: index + 1 })), {
+      hasFile: false,
+    });
+    return this.read;
+  }
+
   async budgets(month: string) {
     this.record(`budgets ${month}`);
     return new Map(this.budget ? [[1, this.budget]] : []);

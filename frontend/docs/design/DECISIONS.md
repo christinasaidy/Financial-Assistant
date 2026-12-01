@@ -1107,6 +1107,30 @@ considered, so the reasoning can be explained later.
   delete a category, so a mistyped one stays. The new category's name is used as typed (capitals kept, repeated
   spaces made one).
 
+## D069: Add a receipt you don't have, by hand
+
+- **Status:** Accepted, 2026-12-01. A Bolt or Uber ride has no paper receipt, and the app offered hand entry only
+  after a scan failed. Christina chose to add it on the Scan camera screen and nowhere else.
+- **Decision:**
+  - The camera has the cobalt link "No receipt? Add it by hand" under the shutter. It opens a form in the scan
+    flow, in the subscription form's style (D065): cap title "ADD WITHOUT A RECEIPT" with Cancel; Shop; Date
+    (dd/mm/yyyy, today); Amount with the USD / LBP switch; Category chips; "What was it? (optional)"; a primary
+    Save.
+  - It saves a confirmed receipt with one item. The item is "What was it?", or the shop's name when that is empty,
+    and its amount is the receipt's. Saving opens Filed (D051), as a scan does, and Cancel saves nothing.
+  - The item's name goes through the user's own item names, as a subscription's payment does: "Ride" reuses an
+    existing "ride". Names typed in Review's own item fields stay as typed.
+  - The category is guessed while the shop is typed, until the user taps a chip: the category of the user's latest
+    confirmed receipt from the same shop (ignoring case and spaces); else Transport for a ride app or taxi (the
+    words bolt, uber, careem, taxi and service, which is the Lebanese shared taxi); else nothing, and Save asks to
+    "Choose a category." as Review does. A guess shows "Suggested from the store", as on Review.
+  - A receipt's page says "Added by hand" (12.5, ink muted) under the shop name when no file (photo or PDF) was
+    kept for it, in place of the photo thumbnail (D064).
+- **With D068:** the form's category row ends with the + New chip, like every other category row; a
+  category made there is selected. A delivery service ("Bolt Food", "Uber Eats") is not taken for a ride.
+- **Consequences:** no database column: the app reads `has_file` from the receipt, and the backend gives a typed
+  item with no name the user's existing spelling of it.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

@@ -30,6 +30,8 @@ class ConfirmReceiptRequest:
     lines: Sequence[ReceiptLine] = ()
     # LBP per USD for this receipt. None keeps the rate already saved, or uses today's default.
     lbp_per_usd: Decimal | None = None
+    # Manual entry only: a line with no item name is named from its description, in the user's own spelling.
+    name_untitled_lines: bool = False
 
 
 @dataclass(frozen=True)
