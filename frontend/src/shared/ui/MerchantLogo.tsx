@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
 import { colors } from '../theme';
+import { AppText } from './AppText';
 
 /** logo.dev's publishable key (D078): made to ship in an app; without it no logo is fetched and the fallback shows. */
 function token(): string {
@@ -54,6 +55,44 @@ export function MerchantLogo({ merchant, size = 32, fallback = null, testID }: P
       />
     </View>
   );
+}
+
+/** The shop's first letter or digit, in capitals ("Spinneys Achrafieh" is S). */
+export function initial(name: string): string {
+  const first = name.match(/[\p{L}\p{N}]/u)?.[0] ?? '·';
+  return first.toLocaleUpperCase();
+}
+
+type ShopTileProps = {
+  /** The shop's name as shown beside the tile; its first letter is the fallback. */
+  name: string;
+  /** The catalogue merchant, or null when the shop is not in the catalogue. */
+  merchant: string | null | undefined;
+  /** 32 in rows, 40 beside a receipt's or subscription's name. */
+  size?: number;
+  /** `${testID}-logo` on the logo's tile, `${testID}-tile` on the letter's. */
+  testID?: string;
+};
+
+/**
+ * A shop's tile (D078, look B): the merchant's logo on the paper tile, or, when the shop is not in the catalogue or
+ * its logo cannot load, the shop's first letter in grey on the same paper tile, so every shop has a tile of one kind.
+ */
+export function ShopTile({ name, merchant, size = 32, testID }: ShopTileProps) {
+  const letter = (
+    <View
+      style={[styles.tile, { width: size, height: size, borderRadius: size / 4 }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      testID={testID ? `${testID}-tile` : undefined}
+    >
+      <AppText weight={600} size={size > 32 ? 18 : 14} color="capLabel">
+        {initial(name)}
+      </AppText>
+    </View>
+  );
+  if (!merchant) return letter;
+  return <MerchantLogo merchant={merchant} size={size} fallback={letter} testID={testID ? `${testID}-logo` : undefined} />;
 }
 
 const styles = StyleSheet.create({

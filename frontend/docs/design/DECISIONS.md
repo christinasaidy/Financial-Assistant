@@ -1330,8 +1330,11 @@ considered, so the reasoning can be explained later.
     her free plan has 500,000 requests.
   - **Options for the tile:** a paper tile, the logo filling the tile, or round. She chose the paper tile.
   - **Options for unmatched rows on the Receipts tab:** keep an empty space, no space, or initials. She chose the
-    empty space, then, after trying it on the phone, no space (2026-12-01).
+    empty space, then, after trying it on the phone, no space; then, from a mockup of five looks (empty space, no
+    space, a paper letter tile, an ink letter tile, no tiles), B: the paper letter tile (2026-12-01).
   - **Options for a receipt's page:** beside the shop name, or small on the top line. She chose beside the name.
+    For a shop without a logo (nothing, a paper letter tile, an ink letter tile) she chose B, the paper letter tile,
+    and asked for the same on Home in place of D070's ink letter tiles.
 - **Decision:**
   - **The catalogue** is in the backend (`app/domain/merchants`), with the names exactly as she checked them.
   - **Matching** compares a receipt's shop name with the catalogue as words: no case, no accents, no apostrophes,
@@ -1351,12 +1354,14 @@ considered, so the reasoning can be explained later.
   - **The tile:** the logo at 70% of the tile, centred on a clean-paper square with a hairline chip-grey edge and
     the initial tile's corners: 32 px in rows, 40 px beside a name.
   - **Where it shows:**
-    - On Home (Recent receipts, Coming up), the logo takes the initial tile's place, and the initial tile comes back
-      if it cannot load.
-    - On the Receipts tab (the roll, search results, the Subscriptions list), a matched shop shows its logo, and the
-      others stay as they were, with no space kept for one.
-    - On a receipt's page and a subscription's page, the logo sits beside the name, and there is nothing for an
-      unmatched shop.
+    - **Look B, everywhere a shop has a tile:** the logo on the paper tile, or, for a shop not in the catalogue or a
+      logo that cannot load, the shop's first letter on the same paper tile, 600 weight in the cap-label grey (14 px
+      in a 32 px tile, 18 px in a 40 px one). One kind of tile, so the logos are the only colour in it.
+    - Home (Recent receipts, Coming up) and the Receipts tab (the roll, search results, the Subscriptions list):
+      32 px after the date. This replaces D070's letter tiles in the category ink; the category keeps its ink in
+      the row's second line on Home.
+    - A receipt's page and a subscription's page: 40 px beside the name.
+    - The other lists (a budget's purchases, a subscription's payments) stay without tiles.
 - **Consequences:**
   - Without the key, no logo is asked for, and everything looks as before.
   - The free plan's credit link to logo.dev is needed only for a commercial project, on its website or store

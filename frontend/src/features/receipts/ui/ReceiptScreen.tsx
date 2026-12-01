@@ -12,7 +12,7 @@ import {
   DetailsPhotoSwitch,
   DoubleRule,
   LineIcon,
-  MerchantLogo,
+  ShopTile,
   PaperSheet,
   TextLink,
   ZoomablePhoto,
@@ -146,7 +146,7 @@ function ReceiptSheet({ page }: { page: ReceiptPage }) {
       {/* A1 (D064): the photo and the shop share a line; the total has its own line under them, so a long name
           or a pound total never squeezes the other. The name wraps to two lines at most. */}
       <View style={styles.head}>
-        {receipt.merchant ? <MerchantLogo merchant={receipt.merchant} size={40} testID="receipt-logo" /> : null}
+        <ShopTile name={receipt.shopName ?? 'Receipt'} merchant={receipt.merchant} size={40} testID="receipt" />
         <AppText weight={600} size={24} tracking={-0.02} numberOfLines={2} style={styles.shop} testID="receipt-shop">
           {receipt.shopName ?? 'Receipt'}
         </AppText>

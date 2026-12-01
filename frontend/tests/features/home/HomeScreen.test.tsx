@@ -291,13 +291,13 @@ describe('the logo and the category inks (D070)', () => {
     expect(flat(screen.getByTestId('split-Other').props.style).backgroundColor).toBe(colors.inkOther);
   });
 
-  it('marks each budget with its ink, and gives recent receipts a letter tile and the category in its ink', async () => {
+  it('marks each budget with its ink, and gives recent receipts the paper letter tile and the category in its ink', async () => {
     await renderHome(new FakeHomeRepository());
     await loaded();
     expect(flat(screen.getByTestId('budget-ink-3').props.style).backgroundColor).toBe(colors.inkGroceries);
     const tileView = screen.getByTestId('recent-31-tile', { includeHiddenElements: true }); // VoiceOver reads the shop name
     expect(within(tileView).getByText('S', { includeHiddenElements: true })).toBeTruthy();
-    expect(flat(tileView.props.style).backgroundColor).toBe('rgba(29,107,63,0.13)');
+    expect(flat(tileView.props.style).backgroundColor).toBe(colors.paperClean); // D078, look B: a shop with no logo
     expect(flat(within(screen.getByTestId('recent-31')).getByText('Groceries').props.style).color).toBe(colors.inkGroceries);
   });
 

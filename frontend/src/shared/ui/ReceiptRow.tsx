@@ -1,9 +1,9 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { inkTint, type ColorName } from '../theme';
+import { type ColorName } from '../theme';
 
 import { AppText } from './AppText';
-import { MerchantLogo } from './MerchantLogo';
+import { ShopTile } from './MerchantLogo';
 import { DashedLine } from './paper';
 
 export type ReceiptRowProps = {
@@ -26,9 +26,9 @@ export type ReceiptRowProps = {
   /** Home (D070): the category word at the start of the subline, in its ink ("Groceries" · 9 items). */
   subLead?: string | null;
   subInk?: ColorName;
-  /** Home (D070): a 32 px tile with the shop's first letter, in this ink on its light tint, after the date. */
-  tileInk?: ColorName;
-  /** The catalogue merchant (D078): its logo on a paper tile, in the tile's place; the initial tile if it cannot load. */
+  /** Home and the Receipts tab (D078, look B): a 32 px shop tile after the date, the logo or the first letter. */
+  tile?: boolean;
+  /** The catalogue merchant (D078): its logo on the tile; the first letter when null or when it cannot load. */
   logo?: string | null;
   /** What VoiceOver says a tap does; "Opens the receipt" unless given. */
   hint?: string;
@@ -52,7 +52,7 @@ export function ReceiptRow({
   subStrong = false,
   subLead = null,
   subInk = 'ink',
-  tileInk,
+  tile = false,
   logo = null,
   hint = 'Opens the receipt',
   onPress,
@@ -60,16 +60,8 @@ export function ReceiptRow({
 }: ReceiptRowProps) {
   const soft = on === 'paper' ? 'inkSoft' : 'inkMuted';
   const subline = [subLead, sub].filter(Boolean).join(' · ') || null;
-  // The shop's initial in its ink (Home, D070); elsewhere a shop without a logo has no tile and no space (D078).
-  const initialTile = tileInk ? (
-    <View style={[styles.tile, { backgroundColor: inkTint(tileInk) }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={testID ? `${testID}-tile` : undefined}>
-      <AppText weight={600} size={14} color={tileInk}>
-        {initial(name)}
-      </AppText>
-    </View>
-  ) : null;
   const row = (
-    <View style={[styles.row, tileInk || logo ? styles.withTile : null, on === 'paper' ? styles.paperRow : null, matches.length > 0 ? styles.withMatches : null]}>
+    <View style={[styles.row, tile ? styles.withTile : null, on === 'paper' ? styles.paperRow : null, matches.length > 0 ? styles.withMatches : null]}>
       <View style={styles.date}>
         <AppText font="mono" weight={500} size={18} style={styles.day}>
           {day}
@@ -78,11 +70,7 @@ export function ReceiptRow({
           {month}
         </AppText>
       </View>
-      {logo ? (
-        <MerchantLogo merchant={logo} size={32} fallback={initialTile} testID={testID ? `${testID}-logo` : undefined} />
-      ) : (
-        initialTile
-      )}
+      {tile ? <ShopTile name={name} merchant={logo} size={32} testID={testID} /> : null}
       <View style={styles.middle}>
         <AppText weight={500} size={15} numberOfLines={1}>
           {name}
@@ -143,16 +131,9 @@ export function ReceiptRow({
   );
 }
 
-/** The shop's first letter or digit, in capitals ("Spinneys Achrafieh" is S). */
-function initial(name: string): string {
-  const first = name.match(/[\p{L}\p{N}]/u)?.[0] ?? '·';
-  return first.toLocaleUpperCase();
-}
-
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58 },
   withTile: { gap: 12 },
-  tile: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   withMatches: { paddingVertical: 10 },
   paperRow: { minHeight: 60 },
   date: { width: 36, alignItems: 'center', gap: 3 },

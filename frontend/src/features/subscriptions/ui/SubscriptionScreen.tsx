@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatMoney } from '@/shared/format/money';
 import { categoryInk, colors, radius, touchTarget } from '@/shared/theme';
-import { AppText, Button, DashedLine, LineIcon, MerchantLogo, PaperSheet, ReceiptRow, TextLink } from '@/shared/ui';
+import { AppText, Button, DashedLine, LineIcon, PaperSheet, ReceiptRow, ShopTile, TextLink } from '@/shared/ui';
 
 import type { SubscriptionsService } from '../application/subscriptionsService';
 import { longDay } from '../application/subscriptionsService';
@@ -122,7 +122,7 @@ function Slip({ detail, today, onReceipt }: { detail: SubscriptionDetail; today:
         {`${categoryName ?? 'No category'} · ${repeatsWords(subscription.repeats)}`}
       </AppText>
       <View style={styles.head}>
-        {subscription.merchant ? <MerchantLogo merchant={subscription.merchant} size={40} testID="subscription-logo" /> : null}
+        <ShopTile name={subscription.name} merchant={subscription.merchant} size={40} testID="subscription" />
         <AppText weight={600} size={24} tracking={-0.02} numberOfLines={2} style={styles.name}>
           {subscription.name}
         </AppText>

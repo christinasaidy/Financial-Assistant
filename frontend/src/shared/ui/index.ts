@@ -10,7 +10,7 @@ export { RouterTabBar, ScanHintProvider, TabBar, appTabs, useScanHint, type TabB
 export { TextField, type TextFieldProps } from './TextField';
 export { TextLink } from './TextLink';
 export { DetailsPhotoSwitch, type Showing } from './DetailsPhotoSwitch';
-export { MerchantLogo, logoAddress } from './MerchantLogo';
+export { MerchantLogo, ShopTile, logoAddress } from './MerchantLogo';
 export { ZoomablePhoto, canPinchToZoom, usePhotoAddress, type PhotoAddress } from './ZoomablePhoto';
 export { Logo } from './Logo';
 export { Wordmark } from './Wordmark';
