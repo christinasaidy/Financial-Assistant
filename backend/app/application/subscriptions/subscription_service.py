@@ -4,8 +4,13 @@ from datetime import date
 from decimal import Decimal
 
 from app.application.receipts.dtos import ConfirmReceiptRequest
-from app.application.receipts.receipt_service import ReceiptService
+from app.application.receipts.receipt_service import KNOWN_NAMES_LIMIT, ReceiptService
 from app.application.shared.unit_of_work import UnitOfWork, UnitOfWorkFactory
+from app.domain.receipts.normalization import (
+    MAX_NAME_WORDS,
+    match_known_name,
+    normalize_product_name,
+)
 from app.domain.receipts.receipt import ReceiptLine
 from app.domain.subscriptions.errors import (
     InvalidSubscription,
@@ -115,6 +120,7 @@ class SubscriptionService:
             _check_payment_date(subscription, payment_date, self._today())
             if work.subscriptions.answered(subscription_id, payment_date) is not None:
                 raise PaymentAlreadyAnswered
+            known_names = work.receipts.known_item_names(KNOWN_NAMES_LIMIT, MAX_NAME_WORDS)
 
         if answer is Answer.SKIPPED:
             with self._uow(user_id) as work:
@@ -122,13 +128,15 @@ class SubscriptionService:
             return None
 
         paid = subscription.amount if amount is None else amount
+        # The item name the user already has for it, as a scanned line gets ("anghami plus" for "Plus Anghami").
+        item_name = match_known_name(normalize_product_name(subscription.name), known_names)
         request = ConfirmReceiptRequest(
             vendor_name=subscription.name,
             receipt_date=payment_date,
             currency=subscription.currency.value,
             total=paid,
             primary_category_id=subscription.category_id,
-            lines=[ReceiptLine(description=subscription.name, line_total=paid, normalized_name=subscription.name.lower())],
+            lines=[ReceiptLine(description=subscription.name, line_total=paid, normalized_name=item_name)],
         )
         # The receipt and the answer are saved together: answering twice at once cannot save two payments.
         view = self._receipts.create_manual(

@@ -148,7 +148,7 @@ def test_yes_on_the_day_saves_the_payment_as_a_receipt_and_moves_to_next_month(c
     assert (receipt["vendor_name"], receipt["receipt_date"], receipt["currency"], receipt["total"], receipt["status"]) == (
         "Netflix", "2026-12-02", "USD", "9.99", "confirmed")  # fmt: skip
     assert receipt["primary_category_id"] == category_id(client, alice, "Subscriptions")
-    assert [line["description"] for line in receipt["lines"]] == ["Netflix"]
+    assert [(line["description"], line["normalized_name"]) for line in receipt["lines"]] == [("Netflix", "netflix")]
 
     assert wednesday.get("/subscriptions", headers=alice).json()["subscriptions"][0]["next_payment"] == "2027-01-02"
     answered = notifications(wednesday, alice, "subscription_renewal")[0]
@@ -157,6 +157,18 @@ def test_yes_on_the_day_saves_the_payment_as_a_receipt_and_moves_to_next_month(c
                            json={"payment_date": "2026-12-02", "answer": "paid"}, headers=alice)  # fmt: skip
     assert again.status_code == 409
     assert len(wednesday.get("/receipts", headers=alice).json()) == 1  # still one payment
+
+
+def test_a_payment_takes_the_item_name_the_user_already_has(client_on, client, alice):
+    scanned = {"vendor_name": "Anghami", "receipt_date": "2026-11-02", "currency": "USD", "total": "4.99",
+               "lines": [{"description": "ANGHAMI PLUS MONTHLY", "normalized_name": "anghami plus", "line_total": "4.99"}]}  # fmt: skip
+    assert client.post("/receipts/manual", json=scanned, headers=alice).status_code == 201
+    anghami = add(client, alice, name="Plus Anghami", amount="4.99")
+    wednesday = client_on(date(2026, 12, 2))
+    receipt_id = wednesday.post(f"/subscriptions/{anghami['id']}/payments",
+                                json={"payment_date": "2026-12-02", "answer": "paid"}, headers=alice).json()["receipt_id"]  # fmt: skip
+    lines = wednesday.get(f"/receipts/{receipt_id}", headers=alice).json()["lines"]
+    assert [(line["description"], line["normalized_name"]) for line in lines] == [("Plus Anghami", "anghami plus")]
 
 
 def test_reading_everything_leaves_an_unanswered_question_unread(client_on, client, alice):
