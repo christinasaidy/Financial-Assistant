@@ -7,6 +7,11 @@ import { formatApproxUsd, formatCell, formatLimitCell, formatMoney, formatUsd } 
 
 import { itemName, type BudgetLine, type FoundReceipt, type ListedReceipt, type Receipt, type ReceiptsError } from '../domain';
 
+/** "Nov 2026", in the header's month switcher (as on Budgets, D067). */
+export function monthLabel(month: Date): string {
+  return `${shortMonthName(month)} ${month.getFullYear()}`;
+}
+
 /** "November 2026". */
 export function monthTitle(month: Date): string {
   return `${monthName(month)} ${month.getFullYear()}`;

@@ -116,16 +116,29 @@ describe('the Receipts tab (screen 13)', () => {
     await waitFor(() => expect(screen.getByTestId('found-31')).toBeTruthy());
   });
 
-  it('goes to older receipts, and back with the month switcher', async () => {
+  it('switches months with the header switcher, always shown, and has no other way (D067)', async () => {
     const { repository } = await renderReceipts();
-    await waitFor(() => expect(screen.getByTestId('older-receipts')).toBeTruthy());
-    await fireEvent.press(screen.getByTestId('older-receipts'));
+    await waitFor(() => expect(screen.getByText('Barbar Hamra')).toBeTruthy());
+    expect(screen.getByTestId('receipts-month').props.children).toBe('Nov 2026');
+    expect(screen.queryByRole('button', { name: 'Change month' })).toBeNull();
+    expect(screen.queryByTestId('older-receipts')).toBeNull();
+    expect(screen.queryByText('Older receipts →')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Next month' }).props.accessibilityState).toMatchObject({ disabled: true });
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Previous month' }));
     await waitFor(() => expect(screen.getByText('Medco station')).toBeTruthy());
     expect(repository.calls).toContain('total 2026-10');
-    await fireEvent.press(screen.getByRole('button', { name: 'Change month' }));
+    expect(screen.getByTestId('receipts-month').props.children).toBe('Oct 2026');
     await fireEvent.press(screen.getByRole('button', { name: 'Next month' }));
     await waitFor(() => expect(screen.getByText('Barbar Hamra')).toBeTruthy());
-    expect(screen.getByRole('button', { name: 'Next month' }).props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  it('hides the month switcher while searching', async () => {
+    await openSearch();
+    await type('labneh');
+    await waitFor(() => expect(screen.getByTestId('found-31')).toBeTruthy());
+    expect(screen.queryByTestId('receipts-month')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Previous month' })).toBeNull();
   });
 
   it('opens a receipt from its row', async () => {

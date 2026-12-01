@@ -95,8 +95,6 @@ export type ReceiptMonth = {
   total: string;
   /** Newest first. */
   receipts: ListedReceipt[];
-  /** The month before has receipts: the roll ends with "Older receipts →". */
-  hasOlder: boolean;
 };
 
 /** A budget as "Groceries after this" shows it. */

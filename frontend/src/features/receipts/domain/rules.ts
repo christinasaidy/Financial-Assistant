@@ -28,12 +28,6 @@ export function receiptsOfMonth(receipts: readonly ReceiptSummary[], month: Date
     .sort((a, b) => b.receiptDate.localeCompare(a.receiptDate) || b.createdAt.localeCompare(a.createdAt));
 }
 
-/** Whether any confirmed receipt is from before the month ("Older receipts →"). */
-export function hasOlderThan(receipts: readonly ReceiptSummary[], month: Date): boolean {
-  const key = monthKey(month);
-  return receipts.filter(isListed).some((receipt) => monthOf(receipt.receiptDate) < key);
-}
-
 /** Monday of the week `today` is in, as "2026-11-23". */
 function weekStart(today: Date): string {
   const day = (today.getDay() + 6) % 7;
