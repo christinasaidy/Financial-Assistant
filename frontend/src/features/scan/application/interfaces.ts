@@ -20,6 +20,8 @@ export interface ScanRepository {
   receipts(): Promise<ReceiptSummary[]>;
   categories(): Promise<Category[]>;
   confirm(id: number, payload: ConfirmPayload): Promise<Receipt>;
+  /** Saves a receipt typed in with no photo, already confirmed (D069). */
+  createManual(payload: ConfirmPayload): Promise<Receipt>;
   budgets(month: string): Promise<Map<number, BudgetLine>>;
   monthTotal(month: string): Promise<{ total: string; lbpPerUsd: string }>;
   /** Where the uploaded photo loads from, for Review's Photo switch. */

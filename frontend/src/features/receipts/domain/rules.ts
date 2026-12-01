@@ -181,3 +181,8 @@ export function splitCount(receipt: Receipt): number {
 export function categoryName(categories: readonly Category[], id: number | null): string | null {
   return id === null ? null : (categories.find((category) => category.id === id)?.name ?? null);
 }
+
+/** A receipt the user typed in, with no photo or PDF behind it (D069): its page says "Added by hand". */
+export function addedByHand(receipt: Pick<ReceiptSummary, 'hasFile'>): boolean {
+  return !receipt.hasFile;
+}

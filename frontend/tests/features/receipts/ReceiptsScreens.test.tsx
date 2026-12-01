@@ -240,6 +240,26 @@ describe('a receipt’s photo (D064)', () => {
     expect(screen.getByTestId('receipt-total-approx').props.children).toBe('≈ $5.03');
   });
 
+  it('says "Added by hand" for a receipt with no file behind it (D069)', async () => {
+    await renderReceipts(new FakeReceiptsRepository(), '/receipt/41');
+    await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
+    expect(screen.getByText('Added by hand')).toBeTruthy();
+    expect(screen.queryByTestId('receipt-photo-thumb')).toBeNull();
+  });
+
+  it('does not say it for a receipt with a photo (D069)', async () => {
+    await renderReceipts(new FakeReceiptsRepository(), '/receipt/31');
+    await waitFor(() => expect(screen.getByTestId('receipt-photo-thumb')).toBeTruthy());
+    expect(screen.queryByText('Added by hand')).toBeNull();
+  });
+
+  it('does not say it for a scanned receipt whose file is a PDF, which has no photo to show (D069)', async () => {
+    await renderReceipts(new FakeReceiptsRepository(), '/receipt/30');
+    await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
+    expect(screen.queryByTestId('receipt-photo-thumb')).toBeNull();
+    expect(screen.queryByText('Added by hand')).toBeNull();
+  });
+
   it('says when the photo cannot load, and on Try again asks for its address again (a fresh token)', async () => {
     const repository = new FakeReceiptsRepository();
     await renderReceipts(repository, '/receipt-photo?id=31&shop=Spinneys');

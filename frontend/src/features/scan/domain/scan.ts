@@ -4,9 +4,9 @@
  *
  * A scanned receipt is the same Receipt the Receipts feature shows, so its types are reused.
  */
-import type { BudgetLine, Category, ConfirmPayload, Currency, Receipt, ReceiptLine } from '@/features/receipts/domain';
+import type { BudgetLine, Category, ConfirmPayload, Currency, Receipt, ReceiptLine, ReceiptSummary } from '@/features/receipts/domain';
 
-export type { BudgetLine, Category, ConfirmPayload, Currency, Receipt, ReceiptLine };
+export type { BudgetLine, Category, ConfirmPayload, Currency, Receipt, ReceiptLine, ReceiptSummary };
 
 /** A photo to send: a local file from the camera or the photo library. */
 export type Photo = { uri: string; mimeType: string };
@@ -162,7 +162,7 @@ function decimalsOf(value: string): number {
   return (value.replace(/,/g, '').split('.')[1] ?? '').replace(/0+$/, '').length;
 }
 
-function tooPrecise(value: string, currency: Currency): string | null {
+export function tooPrecise(value: string, currency: Currency): string | null {
   if (decimalsOf(value) <= (currency === 'USD' ? 2 : 0)) return null;
   return currency === 'USD' ? 'Use at most two decimals.' : 'Pounds have no decimals.';
 }

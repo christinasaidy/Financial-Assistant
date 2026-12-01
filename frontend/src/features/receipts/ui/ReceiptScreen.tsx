@@ -8,7 +8,7 @@ import { colors, radius, touchTarget } from '@/shared/theme';
 import { AppText, Button, DashedLine, DoubleRule, LineIcon, PaperSheet, TextLink, usePhotoAddress } from '@/shared/ui';
 
 import type { ReceiptsService } from '../application/receiptsService';
-import { categoryName, itemName, quantityLabel, type PhotoSource, type ReceiptPage } from '../domain';
+import { addedByHand, categoryName, itemName, quantityLabel, type PhotoSource, type ReceiptPage } from '../domain';
 import { budgetAfter, errorSentence, lineAmount, photoWhen, receiptApprox, receiptLabel, receiptWhen, shareText, totalLabel } from './receiptsText';
 import { useReceiptPage, useReceiptsService } from './useReceipts';
 
@@ -122,6 +122,11 @@ function ReceiptSheet({ page, hasPhoto, photo, onPhoto }: SheetProps) {
           {receipt.shopName ?? 'Receipt'}
         </AppText>
       </View>
+      {addedByHand(receipt) ? (
+        <AppText size={12.5} color="inkMuted" style={styles.byHand} testID="receipt-added-by-hand">
+          Added by hand
+        </AppText>
+      ) : null}
       {receipt.total && receipt.currency ? (
         <View style={styles.totalBlock}>
           <AppText font="mono" weight={500} size={34} tracking={-0.03} numberOfLines={1} adjustsFontSizeToFit style={styles.amount} testID="receipt-total">
@@ -225,6 +230,7 @@ const styles = StyleSheet.create({
   thumb: { width: 44, height: 58, borderWidth: 1, borderColor: colors.ruleSoft, backgroundColor: colors.cameraFrame, overflow: 'hidden' },
   thumbImage: { width: '100%', height: '100%' },
   shop: { flex: 1, lineHeight: 26.5 },
+  byHand: { marginTop: 6 },
   totalBlock: { alignItems: 'flex-end', marginTop: 12 },
   amount: { lineHeight: 36, textAlign: 'right' },
   approx: { marginTop: 4 },

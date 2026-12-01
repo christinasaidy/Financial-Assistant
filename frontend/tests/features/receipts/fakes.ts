@@ -32,6 +32,7 @@ export function receipt(id: number, shopName: string, receiptDate: string, total
     lbpPerUsd: currency === 'LBP' ? '89500.00' : null,
     createdAt: `${receiptDate}T16:42:00Z`,
     hasPhoto: false,
+    hasFile: true,
     lines,
     flags: [],
     ...extra,
@@ -55,7 +56,8 @@ export const spinneys = receipt(31, 'Spinneys Achrafieh', '2026-11-18', '38.40',
 ], { hasPhoto: true });
 export const zaatar = receipt(30, 'Zaatar w Zeit', '2026-11-17', '450000.00', 'LBP', 2, [line('Manakish', '300000'), line('Ayran', '150000')]);
 export const barbar = receipt(40, 'Barbar Hamra', '2026-11-25', '620000.00', 'LBP', 2, [line('Shawarma', '620000')]);
-export const bolt = receipt(41, 'Bolt', '2026-11-24', '4.50', 'USD', 3);
+/** Typed in by hand: no file behind it (D069). */
+export const bolt = receipt(41, 'Bolt', '2026-11-24', '4.50', 'USD', 3, [], { hasFile: false });
 export const unsorted = receipt(42, 'Kiosk', '2026-11-23', '2.00', 'USD', null);
 export const october = receipt(20, 'Medco station', '2026-10-15', '30.00', 'USD', 3);
 export const processing = receipt(43, 'Still reading', '2026-11-25', '1.00', 'USD', 1, [], { status: 'processing' });

@@ -1,9 +1,9 @@
 import { invoiceNumber } from '@/features/home/domain/rules';
 import { toApiMonth } from '@/shared/format/dates';
 
-import { categoryName, type PhotoSource } from '@/features/receipts/domain';
+import { categoryName, type PhotoSource, type ReceiptSummary } from '@/features/receipts/domain';
 
-import { filedNumbers, FLAGS, payloadFrom, readingState, type Category, type Draft, type Filed, type Photo, type Receipt } from '../domain';
+import { filedNumbers, FLAGS, manualPayload, payloadFrom, readingState, type Category, type Draft, type Filed, type ManualDraft, type Photo, type Receipt } from '../domain';
 import type { ScanRepository } from './interfaces';
 
 /**
@@ -101,6 +101,17 @@ export class ScanService {
   /** Saves the checked draft (the caller has checked it), then reads back what changed for the Filed screen. */
   async save(id: number, draft: Draft): Promise<Filed> {
     return this.filedFrom(await this.repository.confirm(id, payloadFrom(draft)));
+  }
+
+  /** What the add-by-hand form needs (D069): the categories to choose from, and the user's receipts for the category guess. */
+  async loadManual(): Promise<{ categories: Category[]; receipts: ReceiptSummary[] }> {
+    const [categories, receipts] = await Promise.all([this.repository.categories(), this.repository.receipts()]);
+    return { categories, receipts };
+  }
+
+  /** Saves the checked add-by-hand form (the caller has checked it) as a confirmed receipt with one item; returns its id for the Filed screen. */
+  async saveManual(draft: ManualDraft): Promise<number> {
+    return (await this.repository.createManual(manualPayload(draft))).id;
   }
 
   /** The Filed screen for a saved receipt. */

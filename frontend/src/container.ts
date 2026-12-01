@@ -79,6 +79,7 @@ export function createContainer(): Container {
     receipts: () => receiptsRepository.receipts(),
     categories: () => receiptsRepository.categories(),
     confirm: (id, payload) => receiptsRepository.confirm(id, payload),
+    createManual: (payload) => receiptsRepository.createManual(payload),
     budgets: (month) => receiptsRepository.budgets(month),
     monthTotal: (month) => receiptsRepository.monthTotal(month),
     photo: (id) => receiptsRepository.photo(id),

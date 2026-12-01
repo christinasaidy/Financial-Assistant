@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, radius, touchTarget } from '@/shared/theme';
-import { AppText, Button, LineIcon } from '@/shared/ui';
+import { AppText, Button, LineIcon, TextLink } from '@/shared/ui';
 
 import type { Photo } from '../domain';
 
@@ -20,7 +20,8 @@ export function useOpenReading() {
 /**
  * The camera (design/screens/09-scan-camera.png): dark, Close, "Scan receipt", flash; the viewfinder with white
  * corner brackets; a fixed tip in place of live receipt detection, which Expo Go cannot do (D051); Upload from the
- * photo library and the shutter. "Long receipt" waits for the backend to take several photos.
+ * photo library and the shutter, and under it the cobalt link "No receipt? Add it by hand" (D069). "Long receipt"
+ * waits for the backend to take several photos.
  */
 export function CameraScreen() {
   const router = useRouter();
@@ -122,6 +123,10 @@ export function CameraScreen() {
         </Pressable>
         <View style={styles.side} />
       </View>
+
+      <View style={styles.byHand}>
+        <TextLink label="No receipt? Add it by hand" onPress={() => router.push('/scan/manual')} align="center" testID="add-by-hand" />
+      </View>
     </View>
   );
 }
@@ -163,7 +168,8 @@ const styles = StyleSheet.create({
   },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.cobalt },
   hint: { textAlign: 'center', marginTop: 10 },
-  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 18, paddingHorizontal: 28, paddingBottom: 34 },
+  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 18, paddingHorizontal: 28, paddingBottom: 10 },
+  byHand: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingBottom: 14 },
   side: { width: 76, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 6 },
   shutter: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: colors.cameraInk, alignItems: 'center', justifyContent: 'center' },
   shutterFill: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.cameraInk },
