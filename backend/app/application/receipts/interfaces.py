@@ -19,10 +19,15 @@ class ProcessingClaim:
 
 
 class ReceiptRepository(Protocol):
-    def create(self, status: ReceiptStatus, file_path: str | None = None, file_hash: str | None = None) -> int:
+    def create(
+        self, status: ReceiptStatus, file_path: str | None = None, file_hash: str | None = None, request_key: str | None = None
+    ) -> int:
         """Raises DuplicateReceipt if this user already has a receipt with the same file hash."""
 
     def find_id_by_hash(self, file_hash: str) -> int | None: ...
+
+    def find_id_by_request_key(self, request_key: str) -> int | None:
+        """The receipt a Save with this one-time key already made, if any (migration 0020)."""
 
     def get(self, receipt_id: int) -> Receipt | None:
         """The receipt with its lines, or None if it does not exist for this user."""

@@ -69,6 +69,21 @@ class Subscription:
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class Payment:
+    """One answered payment date (D072, the subscription's page): paid, with its receipt and what it cost, or
+    skipped."""
+
+    payment_date: date
+    answer: Answer
+    receipt_id: int | None
+    amount: Decimal | None  # the receipt's total: the price may have changed since
+    currency: Currency | None
+
+
+MAX_PAYMENTS_SHOWN = 24  # two years of a monthly one on its page
+
+
 def validated(values: SubscriptionValues) -> SubscriptionValues:
     """The values with the name tidied, or InvalidSubscription saying what is wrong."""
     name = " ".join(values.name.split())

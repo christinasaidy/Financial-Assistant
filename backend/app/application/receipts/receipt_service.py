@@ -15,7 +15,10 @@ from app.application.receipts.dtos import (
 )
 from app.application.receipts.interfaces import FileStorage, ReceiptExtractor
 from app.application.shared.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from app.domain.notifications.notification import receipt_failed_notification, receipt_ready_notification
+from app.domain.notifications.notification import (
+    receipt_failed_notification,
+    receipt_ready_notification,
+)
 from app.domain.receipts.errors import (
     DuplicateReceipt,
     ExtractionFailed,
@@ -23,8 +26,18 @@ from app.domain.receipts.errors import (
     PhotoNotFound,
     ReceiptNotFound,
 )
-from app.domain.receipts.extraction import ExtractedReceipt, rounded_for_storage, to_draft_lines
-from app.domain.receipts.files import content_type_for, extension_for, file_hash, is_photo, validate_size
+from app.domain.receipts.extraction import (
+    ExtractedReceipt,
+    rounded_for_storage,
+    to_draft_lines,
+)
+from app.domain.receipts.files import (
+    content_type_for,
+    extension_for,
+    file_hash,
+    is_photo,
+    validate_size,
+)
 from app.domain.receipts.flags import NOT_A_RECEIPT
 from app.domain.receipts.normalization import (
     MAX_NAME_WORDS,
@@ -34,8 +47,8 @@ from app.domain.receipts.normalization import (
     names_for_prompt,
     normalize_brand,
     normalize_kind,
-    normalize_product_name,
     normalize_printed_latin,
+    normalize_product_name,
     normalize_search_words,
     shorten_name,
 )
@@ -186,8 +199,17 @@ class ReceiptService:
 
         With `request.name_untitled_lines`, a line typed without an item name gets the user's existing spelling for its
         description ("Ride" becomes "ride" when they already have "ride"), as a scanned line does. A name the caller
-        gives is kept as typed, and without the flag a line with no name stays without one."""
+        gives is kept as typed, and without the flag a line with no name stays without one.
+
+        With `request.request_key`, a Save that already went through (its answer lost on a bad connection) returns
+        that receipt as it is, and `then` does not run again: one Save, one receipt."""
         with self._uow(user_id, serialized=True) as work:  # moves budgets: see UnitOfWorkFactory
+            if request.request_key is not None:
+                saved_id = work.receipts.find_id_by_request_key(request.request_key)
+                if saved_id is not None:
+                    saved = work.receipts.get(saved_id)
+                    assert saved is not None
+                    return to_view(saved, self._today())
             if request.name_untitled_lines and any(line.normalized_name is None for line in request.lines):
                 known_names = work.receipts.known_item_names(KNOWN_NAMES_LIMIT, MAX_NAME_WORDS)
                 request = replace(
@@ -199,7 +221,7 @@ class ReceiptService:
                         for line in request.lines
                     ],
                 )
-            receipt_id = work.receipts.create(ReceiptStatus.NEEDS_REVIEW)
+            receipt_id = work.receipts.create(ReceiptStatus.NEEDS_REVIEW, request_key=request.request_key)
             draft = work.receipts.get(receipt_id)
             assert draft is not None
             self._apply_confirmation(work, draft, request)

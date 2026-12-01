@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from app.domain.shared.currency import Currency
 from app.domain.subscriptions.subscription import (
     Answer,
+    Payment,
     Repeats,
     Subscription,
     SubscriptionValues,
@@ -97,6 +98,22 @@ class SqlSubscriptionRepository:
     def delete(self, subscription_id: int) -> bool:
         return self._conn.execute(text("DELETE FROM subscriptions WHERE id = :id"), {"id": subscription_id}).rowcount > 0
 
+    def payments(self, subscription_id: int, limit: int) -> list[Payment]:
+        rows = self._conn.execute(
+            text(
+                "SELECT p.payment_date, p.answer, p.receipt_id, r.total, r.currency "
+                "FROM subscription_payments p LEFT JOIN receipts r ON r.id = p.receipt_id "
+                "WHERE p.subscription_id = :id ORDER BY p.payment_date DESC LIMIT :limit"
+            ),
+            {"id": subscription_id, "limit": limit},
+        ).all()
+        return [_payment(row) for row in rows]
+
+    def paid_with(self, receipt_id: int) -> int | None:
+        return self._conn.execute(
+            text("SELECT subscription_id FROM subscription_payments WHERE receipt_id = :id"), {"id": receipt_id}
+        ).scalar_one_or_none()
+
     def add_payment(self, subscription_id: int, payment_date: date, answer: Answer, receipt_id: int | None) -> bool:
         # A savepoint, so a second answer for the same date fails alone and the caller decides what that means.
         try:
@@ -125,3 +142,8 @@ class SqlSubscriptionRepository:
             {"id": subscription_id, "day": payment_date},
         ).scalar_one_or_none()
         return Answer(value) if value else None
+
+
+def _payment(row: Row) -> Payment:
+    currency = Currency(row.currency) if row.currency else None
+    return Payment(row.payment_date, Answer(row.answer), row.receipt_id, row.total, currency)

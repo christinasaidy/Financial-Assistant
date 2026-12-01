@@ -258,3 +258,63 @@ def test_removing_a_subscription_keeps_its_saved_payments(client_on, client, ali
                    headers=alice)  # fmt: skip
     assert wednesday.delete(f"/subscriptions/{netflix['id']}", headers=alice).status_code == 204
     assert [item["vendor_name"] for item in wednesday.get("/receipts", headers=alice).json()] == ["Netflix"]
+
+
+# --- Something paid that repeats, added by hand (D072) ---
+
+
+def paid(client, headers, key="7c1d0e2f-3a4b-4c5d-8e6f-0a1b2c3d4e5f", **changes):
+    body = {"name": "Uber One", "amount": "4.99", "currency": "USD", "repeats": "monthly",
+            "next_payment": "2026-11-30", "category_id": category_id(client, headers, "Subscriptions"),
+            "remind_days": 2, "description": "Membership", "request_key": key} | changes  # fmt: skip
+    return client.post("/subscriptions/paid", json=body, headers=headers)
+
+
+def test_a_repeating_payment_added_by_hand_is_a_receipt_and_a_subscription(client, alice):
+    response = paid(client, alice)
+    assert response.status_code == 201, response.text
+    made = response.json()
+    assert (made["subscription"]["name"], made["subscription"]["next_payment"]) == ("Uber One", "2026-12-30")
+    receipt = client.get(f"/receipts/{made['receipt_id']}", headers=alice).json()
+    assert (receipt["vendor_name"], receipt["receipt_date"], receipt["total"], receipt["status"]) == (
+        "Uber One", "2026-11-30", "4.99", "confirmed")  # fmt: skip
+    assert [line["description"] for line in receipt["lines"]] == ["Membership"]
+    listed = client.get("/subscriptions", headers=alice).json()["subscriptions"]
+    assert [item["name"] for item in listed] == ["Uber One"]
+    assert notifications(client, alice, "subscription_renewal") == []  # today's payment is answered already
+
+
+def test_a_repeating_payment_sent_twice_makes_one_of_each(client, alice):
+    first = paid(client, alice).json()
+    again = paid(client, alice)
+    assert again.status_code == 201, again.text
+    assert (again.json()["receipt_id"], again.json()["subscription"]["id"]) == (first["receipt_id"], first["subscription"]["id"])
+    assert len(client.get("/receipts", headers=alice).json()) == 1
+    assert len(client.get("/subscriptions", headers=alice).json()["subscriptions"]) == 1
+
+
+def test_a_repeating_payment_cannot_be_in_the_future(client, alice):
+    response = paid(client, alice, next_payment="2026-12-05")
+    assert response.status_code == 422 and "day it is paid" in response.json()["detail"]
+    assert client.get("/receipts", headers=alice).json() == []
+
+
+def test_a_subscription_comes_with_its_category_and_answered_payments_newest_first(client_on, client, alice, sign_in):
+    netflix = add(client, alice, next_payment="2026-11-02")  # its first payment is past: it is asked about
+    client.post(f"/subscriptions/{netflix['id']}/payments", json={"payment_date": "2026-11-02", "answer": "paid",
+                                                                   "amount": "10.99"}, headers=alice)  # fmt: skip
+    january = client_on(date(2027, 1, 3))
+    january.post(f"/subscriptions/{netflix['id']}/payments", json={"payment_date": "2026-12-02", "answer": "skipped"},
+                 headers=alice)  # fmt: skip
+    detail = january.get(f"/subscriptions/{netflix['id']}", headers=alice)
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
+    assert (body["subscription"]["name"], body["category_name"], body["subscription"]["next_payment"]) == (
+        "Netflix", "Subscriptions", "2027-02-02")  # fmt: skip  (2 January has passed)
+    assert [(p["payment_date"], p["answer"], p["amount"], p["currency"]) for p in body["payments"]] == [
+        ("2026-12-02", "skipped", None, None),
+        ("2026-11-02", "paid", "10.99", "USD"),  # the price it was paid at, not today's
+    ]
+    assert body["payments"][1]["receipt_id"] is not None
+    bob = sign_in()
+    assert january.get(f"/subscriptions/{netflix['id']}", headers=bob).status_code == 404

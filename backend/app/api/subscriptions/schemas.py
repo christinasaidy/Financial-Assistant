@@ -4,11 +4,13 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from app.application.subscriptions.subscription_service import SubscriptionDetail
 from app.domain.shared.currency import Currency
 from app.domain.subscriptions.subscription import (
     Answer,
+    Payment,
     Repeats,
     Subscription,
     SubscriptionValues,
@@ -34,6 +36,13 @@ class SubscriptionIn(BaseModel):
             category_id=self.category_id,
             remind_days=self.remind_days,
         )
+
+
+class PaidSubscriptionIn(SubscriptionIn):
+    """Something paid that repeats, added by hand (D072): `next_payment` is the day of this first payment."""
+
+    description: str | None = Field(default=None, max_length=200)  # what it was; the receipt's line, else the name
+    request_key: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
 
 
 class SubscriptionOut(BaseModel):
@@ -82,3 +91,42 @@ class PaymentIn(BaseModel):
 
 class PaymentOut(BaseModel):
     receipt_id: int | None  # the receipt saved for a "paid" answer
+
+
+class PaymentRecordOut(BaseModel):
+    payment_date: date
+    answer: str  # paid or skipped
+    receipt_id: int | None
+    amount: Decimal | None
+    currency: str | None
+
+    @classmethod
+    def from_payment(cls, payment: Payment) -> "PaymentRecordOut":
+        return cls(
+            payment_date=payment.payment_date,
+            answer=payment.answer.value,
+            receipt_id=payment.receipt_id,
+            amount=payment.amount,
+            currency=payment.currency.value if payment.currency else None,
+        )
+
+
+class SubscriptionDetailOut(BaseModel):
+    subscription: SubscriptionOut
+    category_name: str | None
+    payments: list[PaymentRecordOut]  # newest first
+    lbp_per_usd: Decimal
+
+    @classmethod
+    def from_detail(cls, detail: "SubscriptionDetail") -> "SubscriptionDetailOut":
+        return cls(
+            subscription=SubscriptionOut.from_subscription(detail.subscription, detail.monthly_share),
+            category_name=detail.category_name,
+            payments=[PaymentRecordOut.from_payment(payment) for payment in detail.payments],
+            lbp_per_usd=detail.lbp_per_usd,
+        )
+
+
+class PaidSubscriptionOut(BaseModel):
+    subscription: SubscriptionOut
+    receipt_id: int  # the first payment, saved as a receipt

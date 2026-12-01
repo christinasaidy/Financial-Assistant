@@ -19,7 +19,9 @@ from app.domain.subscriptions.errors import (
 )
 from app.domain.subscriptions.subscription import (
     CATEGORY_NAME,
+    MAX_PAYMENTS_SHOWN,
     Answer,
+    Payment,
     Subscription,
     SubscriptionValues,
     following_payment,
@@ -52,6 +54,17 @@ class SubscriptionOverview:
     monthly_shares: dict[int, Decimal]  # what each costs a month, in its own currency
     category_names: dict[int, str]
     lbp_per_usd: Decimal  # today's rate, as the Subscriptions page converts with
+
+
+@dataclass(frozen=True)
+class SubscriptionDetail:
+    """One subscription with what its page shows (D072)."""
+
+    subscription: Subscription
+    monthly_share: Decimal
+    category_name: str | None
+    payments: list[Payment]  # newest first, at most MAX_PAYMENTS_SHOWN
+    lbp_per_usd: Decimal
 
 
 class SubscriptionService:
@@ -101,6 +114,25 @@ class SubscriptionService:
             lbp_per_usd=self._default_lbp_per_usd,
         )
 
+    def detail(self, user_id: int, subscription_id: int) -> SubscriptionDetail:
+        """One subscription for its own page (D072), brought up to date first, with its answered payments."""
+        with self._uow(user_id) as work:
+            stored = work.subscriptions.get(subscription_id)
+            if stored is None:
+                raise SubscriptionNotFound
+            self._send_due(work, stored)
+            current = work.subscriptions.get(subscription_id)
+            assert current is not None
+            payments = work.subscriptions.payments(subscription_id, MAX_PAYMENTS_SHOWN)
+            categories = {item.id: item.name for item in work.categories.list_all()}
+        return SubscriptionDetail(
+            subscription=current,
+            monthly_share=monthly_share(current.amount, current.repeats),
+            category_name=categories.get(current.category_id) if current.category_id is not None else None,
+            payments=payments,
+            lbp_per_usd=self._default_lbp_per_usd,
+        )
+
     def check_due(self, user_id: int) -> None:
         """Move passed payment dates on and send what is due (called before the notifications are listed)."""
         with self._uow(user_id) as work:
@@ -113,6 +145,53 @@ class SubscriptionService:
             subscription = work.subscriptions.add(values, values.next_payment.day)
             self._send_due(work, subscription)
         return subscription
+
+    def create_paid(
+        self, user_id: int, values: SubscriptionValues, description: str | None = None, request_key: str | None = None
+    ) -> tuple[Subscription, int]:
+        """Something paid today (or earlier) that repeats, added by hand (D072): its first payment, on
+        `values.next_payment`, is saved as a receipt and the subscription is made with it, in one transaction, so it
+        shows in Coming up from its next payment on. Returns the subscription and the receipt.
+
+        `request_key` is the app's one-time key: a Save sent twice (its answer lost on a bad connection) returns what
+        the first one made instead of a second receipt and subscription."""
+        values = validated(values)
+        paid_on = values.next_payment
+        if paid_on > self._today():
+            raise InvalidSubscription("A payment that repeats is added on the day it is paid, or after")
+        with self._uow(user_id) as work:
+            _check_category(work, values.category_id)
+            known_names = work.receipts.known_item_names(KNOWN_NAMES_LIMIT, MAX_NAME_WORDS)
+        line_text = (description or "").strip() or values.name
+        item_name = match_known_name(normalize_product_name(line_text), known_names)
+        request = ConfirmReceiptRequest(
+            vendor_name=values.name,
+            receipt_date=paid_on,
+            currency=values.currency.value,
+            total=values.amount,
+            primary_category_id=values.category_id,
+            lines=[ReceiptLine(description=line_text, line_total=values.amount, normalized_name=item_name)],
+            request_key=request_key,
+        )
+        made: list[Subscription] = []
+
+        def make(work: UnitOfWork, receipt_id: int) -> None:
+            subscription = work.subscriptions.add(values, paid_on.day)
+            work.subscriptions.add_payment(subscription.id, paid_on, Answer.PAID, receipt_id)
+            work.subscriptions.set_next_payment(
+                subscription.id, following_payment(paid_on, subscription.repeats, subscription.anchor_day)
+            )
+            made.append(subscription)
+
+        receipt_id = self._receipts.create_manual(user_id, request, then=make).receipt.id
+        with self._uow(user_id) as work:
+            subscription_id = made[0].id if made else work.subscriptions.paid_with(receipt_id)
+            current = work.subscriptions.get(subscription_id) if subscription_id is not None else None
+            if current is not None:
+                self._send_due(work, current)
+        if current is None:  # the first Save made a receipt only (an older app), or the subscription was removed since
+            raise SubscriptionNotFound
+        return current, receipt_id
 
     def update(self, user_id: int, subscription_id: int, values: SubscriptionValues) -> Subscription:
         values = validated(values)
