@@ -1,5 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { inkTint, type ColorName } from '../theme';
+
 import { AppText } from './AppText';
 import { DashedLine } from './paper';
 
@@ -20,6 +22,11 @@ export type ReceiptRowProps = {
   on: 'bg' | 'paper';
   /** The subline in cobalt and medium weight: a subscription due soon (D065). */
   subStrong?: boolean;
+  /** Home (D070): the category word at the start of the subline, in its ink ("Groceries" · 9 items). */
+  subLead?: string | null;
+  subInk?: ColorName;
+  /** Home (D070): a 32 px tile with the shop's first letter, in this ink on its light tint, after the date. */
+  tileInk?: ColorName;
   /** What VoiceOver says a tap does; "Opens the receipt" unless given. */
   hint?: string;
   onPress?: () => void;
@@ -30,10 +37,27 @@ export type ReceiptRowProps = {
  * A receipt in a list (design/reference/03 and 13): the date block, the shop over "Category · N items", the
  * amount on the right with "≈ $" under pounds. On Home the dashed rule is under each row; on the roll above it.
  */
-export function ReceiptRow({ day, month, name, sub, amount, approx, matches = [], on, subStrong = false, hint = 'Opens the receipt', onPress, testID }: ReceiptRowProps) {
+export function ReceiptRow({
+  day,
+  month,
+  name,
+  sub,
+  amount,
+  approx,
+  matches = [],
+  on,
+  subStrong = false,
+  subLead = null,
+  subInk = 'ink',
+  tileInk,
+  hint = 'Opens the receipt',
+  onPress,
+  testID,
+}: ReceiptRowProps) {
   const soft = on === 'paper' ? 'inkSoft' : 'inkMuted';
+  const subline = [subLead, sub].filter(Boolean).join(' · ') || null;
   const row = (
-    <View style={[styles.row, on === 'paper' ? styles.paperRow : null, matches.length > 0 ? styles.withMatches : null]}>
+    <View style={[styles.row, tileInk ? styles.withTile : null, on === 'paper' ? styles.paperRow : null, matches.length > 0 ? styles.withMatches : null]}>
       <View style={styles.date}>
         <AppText font="mono" weight={500} size={18} style={styles.day}>
           {day}
@@ -42,12 +66,25 @@ export function ReceiptRow({ day, month, name, sub, amount, approx, matches = []
           {month}
         </AppText>
       </View>
+      {tileInk ? (
+        <View style={[styles.tile, { backgroundColor: inkTint(tileInk) }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={testID ? `${testID}-tile` : undefined}>
+          <AppText weight={600} size={14} color={tileInk}>
+            {initial(name)}
+          </AppText>
+        </View>
+      ) : null}
       <View style={styles.middle}>
         <AppText weight={500} size={15} numberOfLines={1}>
           {name}
         </AppText>
-        {sub ? (
+        {subline ? (
           <AppText size={12.5} weight={subStrong ? 500 : undefined} color={subStrong ? 'cobalt' : soft} numberOfLines={1}>
+            {subLead ? (
+              <AppText size={12.5} weight={500} color={subInk}>
+                {subLead}
+              </AppText>
+            ) : null}
+            {subLead && sub ? ' · ' : null}
             {sub}
           </AppText>
         ) : null}
@@ -85,7 +122,7 @@ export function ReceiptRow({ day, month, name, sub, amount, approx, matches = []
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[name, amount, sub, ...matches].filter(Boolean).join(', ')}
+      accessibilityLabel={[name, amount, subline, ...matches].filter(Boolean).join(', ')}
       accessibilityHint={hint}
       onPress={onPress}
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
@@ -96,8 +133,16 @@ export function ReceiptRow({ day, month, name, sub, amount, approx, matches = []
   );
 }
 
+/** The shop's first letter or digit, in capitals ("Spinneys Achrafieh" is S). */
+function initial(name: string): string {
+  const first = name.match(/[\p{L}\p{N}]/u)?.[0] ?? '·';
+  return first.toLocaleUpperCase();
+}
+
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58 },
+  withTile: { gap: 12 },
+  tile: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   withMatches: { paddingVertical: 10 },
   paperRow: { minHeight: 60 },
   date: { width: 36, alignItems: 'center', gap: 3 },

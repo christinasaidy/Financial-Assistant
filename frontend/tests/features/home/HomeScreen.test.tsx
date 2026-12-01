@@ -9,12 +9,12 @@ import { AuthService } from '@/features/auth/application/authService';
 import { SessionProvider } from '@/features/auth/ui/SessionProvider';
 import { HomeService } from '@/features/home/application/homeService';
 import { HomeScreen } from '@/features/home/ui/HomeScreen';
-import { colors } from '@/shared/theme';
+import { categoryInk, colors } from '@/shared/theme';
 import { RouterTabBar, ScanHintProvider, appTabs } from '@/shared/ui';
 
 import { christina, FakeAuthRepository, FakeIdentityProvider, FakeTokenStore, session } from '../auth/fakes';
 import { FakeNotificationsRepository, FakeSubscriptionsRepository, MONDAY, notification, notificationsService, subscriptionsService } from '../subscriptions/fakes';
-import { abouRami, emptyMonth, FakeHomeRepository, november, septemberReceipt, spinneys, zaatar } from './fakes';
+import { abouRami, emptyMonth, FakeHomeRepository, listing, november, septemberReceipt, spinneys, zaatar } from './fakes';
 
 jest.setTimeout(30_000);
 
@@ -92,7 +92,8 @@ describe('Home with a month of receipts (design/screens/03-home.png)', () => {
     expect(screen.getByText('Billed to Christina')).toBeTruthy();
     expect(screen.getByTestId('invoice-total').props.children).toBe('$447.80');
     expect(flat(screen.getByTestId('invoice-total').props.style).color).toBe(colors.ink);
-    expect(screen.getByText('$412.60 + 3,150,000 LBP · 89,500')).toBeTruthy();
+    expect(screen.getByText('$412.60 + 3,150,000 LBP')).toBeTruthy(); // the rate is under TOTAL since D071
+    expect(screen.getByTestId('invoice-rate').props.children).toBe('1 $ = 89,500 LBP');
     expect(screen.getAllByText('$447.80')).toHaveLength(2);
     // Older months peek behind the invoice.
     const older = within(screen.getByTestId('older-months', { includeHiddenElements: true }));
@@ -108,9 +109,13 @@ describe('Home with a month of receipts (design/screens/03-home.png)', () => {
     expect(screen.getByText('60')).toBeTruthy();
     expect(flat(screen.getByText('63.00').props.style).color).toBe(colors.red);
     expect(flat(screen.getByText('+3.00 over').props.style).color).toBe(colors.red);
-    expect(flat(screen.getByTestId('budget-bar-1').props.style)).toMatchObject({ width: '100%', backgroundColor: colors.red });
+    // Over the limit (D071): Transport's ink up to the limit (60 of 63.00), red for the 3.00 past it.
+    expect(flat(screen.getByTestId('budget-bar-1').props.style)).toMatchObject({ width: '95.2%', backgroundColor: colors.inkTransport });
+    expect(flat(screen.getByTestId('budget-over-1').props.style).backgroundColor).toBe(colors.red);
+    expect(screen.queryByTestId('budget-over-2')).toBeNull();
     expect(screen.getByText('8.50 left')).toBeTruthy();
-    expect(flat(screen.getByTestId('budget-bar-2').props.style)).toMatchObject({ width: '89.4%', backgroundColor: colors.ink });
+    // Each budget's bar is in its category's ink (D070); over budget is red whatever the ink.
+    expect(flat(screen.getByTestId('budget-bar-2').props.style)).toMatchObject({ width: '89.4%', backgroundColor: colors[categoryInk('Eating out')] });
     expect(screen.getByText('63.60 left')).toBeTruthy();
     expect(screen.getByText('Everything else')).toBeTruthy();
     expect(screen.getByText('126.90')).toBeTruthy();
@@ -244,6 +249,65 @@ describe('Home loading and failing', () => {
     await act(async () => refresh());
     await waitFor(() => expect(screen.getByTestId('home-error')).toBeTruthy());
     expect(screen.getByTestId('invoice-total').props.children).toBe('$460.00');
+  });
+});
+
+describe('the logo and the category inks (D070)', () => {
+  it('shows the ف logo with Fatourati in the header', async () => {
+    await renderHome(new FakeHomeRepository());
+    await loaded();
+    const brand = screen.getByTestId('home-brand');
+    expect(brand.props.accessibilityLabel).toBe('Fatourati');
+    expect(within(brand).getByTestId('logo', { includeHiddenElements: true })).toBeTruthy(); // hidden from VoiceOver: the name is read
+    expect(within(brand).getByText('Fatourati')).toBeTruthy();
+  });
+
+  it('compares the month with last month up to the same day, beside the total', async () => {
+    const home = new FakeHomeRepository();
+    const october = listing(20, 'Spinneys Achrafieh', '2026-10-12', '100.00', 'USD', '2026-10-12T10:00:00Z', 'confirmed', 3);
+    home.receiptList = [spinneys, zaatar, october];
+    await renderHome(home);
+    await loaded();
+    const comparison = within(screen.getByTestId('invoice-comparison'));
+    expect(comparison.getByText('+$347.80')).toBeTruthy(); // 447.80 against 1–30 October's 100.00
+    expect(comparison.getByText('vs 1–30 Oct')).toBeTruthy();
+  });
+
+  it('shows no comparison in a first month', async () => {
+    const home = new FakeHomeRepository();
+    home.receiptList = [spinneys, zaatar];
+    await renderHome(home);
+    await loaded();
+    expect(screen.queryByTestId('invoice-comparison')).toBeNull();
+  });
+
+  it('shows where the money went, in the categories’ inks, with Other last', async () => {
+    await renderHome(new FakeHomeRepository());
+    await loaded();
+    const split = within(screen.getByTestId('invoice-split'));
+    for (const label of ['Groceries 41%', 'Pharmacy 22%', 'Eating out 16%', 'Other 21%']) expect(split.getByText(label)).toBeTruthy();
+    expect(flat(screen.getByTestId('split-Groceries').props.style).backgroundColor).toBe(colors.inkGroceries);
+    expect(flat(screen.getByTestId('split-Other').props.style).backgroundColor).toBe(colors.inkOther);
+  });
+
+  it('marks each budget with its ink, and gives recent receipts a letter tile and the category in its ink', async () => {
+    await renderHome(new FakeHomeRepository());
+    await loaded();
+    expect(flat(screen.getByTestId('budget-ink-3').props.style).backgroundColor).toBe(colors.inkGroceries);
+    const tileView = screen.getByTestId('recent-31-tile', { includeHiddenElements: true }); // VoiceOver reads the shop name
+    expect(within(tileView).getByText('S', { includeHiddenElements: true })).toBeTruthy();
+    expect(flat(tileView.props.style).backgroundColor).toBe('rgba(29,107,63,0.13)');
+    expect(flat(within(screen.getByTestId('recent-31')).getByText('Groceries').props.style).color).toBe(colors.inkGroceries);
+  });
+
+  it('shows no colour bar on a blank invoice', async () => {
+    const home = new FakeHomeRepository();
+    home.spending = emptyMonth;
+    home.budgetList = [];
+    home.receiptList = [];
+    await renderHome(home);
+    await loaded();
+    expect(screen.queryByTestId('invoice-split')).toBeNull();
   });
 });
 

@@ -3,9 +3,10 @@
  * the cap style adds capitals.
  */
 import { parseApiDate, shortMonthName } from '@/shared/format/dates';
-import { formatApproxUsd, formatCell, formatCompactLbp, formatInvoiceLine, formatLbp, formatLimitCell, formatMoney, formatUsd } from '@/shared/format/money';
+import { formatApproxUsd, formatCell, formatCompactLbp, formatLbp, formatLimitCell, formatMixedLine, formatMoney, formatRateLine, formatUsd } from '@/shared/format/money';
 
 import { budgetRemainder, isMonthEmpty } from '../domain/rules';
+import type { MonthComparison, SplitPart } from '../domain/rules';
 import type { BudgetUse, MonthSpending, RecentReceipt } from '../domain/types';
 
 /** "Invoice Nº 0447". */
@@ -32,16 +33,23 @@ export function monthTotal(spending: MonthSpending): string {
 /**
  * The line under the total, with only the parts that exist (DESIGN.md §4, screen 04):
  * - nothing confirmed this month: the blank invoice's sentence;
- * - dollars and pounds: "$412.60 + 3,150,000 LBP · 89,500";
- * - pounds only: "3,150,000 LBP · 89,500";
+ * - dollars and pounds: "$412.60 + 3,150,000 LBP";
+ * - pounds only: "3,150,000 LBP";
+ * the rate is the fine print under TOTAL since D071 (rateLine);
  * - dollars only: no line (the total already is the dollar amount).
  */
 export function invoiceLine(spending: MonthSpending): { text: string; blank: boolean } | null {
   if (isMonthEmpty(spending)) return { text: 'A blank invoice. It fills itself in as you scan.', blank: true };
-  const { usdPart, lbpPart, lbpPerUsd } = spending;
+  const { usdPart, lbpPart } = spending;
   if (lbpPart === null) return null;
-  if (usdPart === null) return { text: `${formatLbp(lbpPart)} · ${formatCell(lbpPerUsd, 'LBP')}`, blank: false };
-  return { text: formatInvoiceLine(usdPart, lbpPart, lbpPerUsd), blank: false };
+  if (usdPart === null) return { text: formatLbp(lbpPart), blank: false };
+  return { text: formatMixedLine(usdPart, lbpPart), blank: false };
+}
+
+/** "1 $ = 89,500 LBP" under TOTAL (D071), when the month has pounds in it: the rate they were added up at. */
+export function rateLine(spending: MonthSpending): string | null {
+  if (isMonthEmpty(spending) || spending.lbpPart === null) return null;
+  return formatRateLine(spending.lbpPerUsd);
 }
 
 /** A table cell in the budget's currency: dollars as cells ("63.00"), pounds short (D049: "150M", "450,000"). */
@@ -84,4 +92,17 @@ export function receiptAmount(receipt: RecentReceipt): string {
 /** Under a pound amount: "≈ $5.03" at the receipt's rate; nothing for dollars. */
 export function receiptApproxUsd(receipt: RecentReceipt): string | null {
   return receipt.currency === 'LBP' ? formatApproxUsd(receipt.total, receipt.lbpPerUsd) : null;
+}
+
+/** "+$32.10" over "vs 1–23 Oct" beside the total (D070); "−$12.40" when this month is lower so far. */
+export function comparisonText(comparison: MonthComparison): { amount: string; against: string } {
+  const value = Number.parseFloat(comparison.difference);
+  const size = formatUsd(Math.abs(value).toFixed(2));
+  const amount = value > 0 ? `+${size}` : value < 0 ? `−${size}` : `±${size}`;
+  return { amount, against: `vs 1–${comparison.upToDay} ${shortMonthName(parseApiDate(comparison.previousMonth))}` };
+}
+
+/** "Groceries 42%" in the colour bar's legend (D070). */
+export function splitLabel(part: SplitPart): string {
+  return `${part.label} ${part.percent}%`;
 }

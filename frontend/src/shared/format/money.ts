@@ -104,6 +104,16 @@ export function formatInvoiceLine(usdPart: Amount, lbpPart: Amount, lbpPerUsd: A
   return `${formatUsd(usdPart)} + ${formatLbp(lbpPart)} · ${groupThousands(roundDecimal(lbpPerUsd, 0).whole)}`;
 }
 
+/** Dollars and pounds without the rate (D071, Home): "$412.60 + 3,150,000 LBP". */
+export function formatMixedLine(usdPart: Amount, lbpPart: Amount): string {
+  return `${formatUsd(usdPart)} + ${formatLbp(lbpPart)}`;
+}
+
+/** The rate as Home's fine print under TOTAL (D071): "1 $ = 89,500 LBP". */
+export function formatRateLine(lbpPerUsd: Amount): string {
+  return `1 $ = ${groupThousands(roundDecimal(lbpPerUsd, 0).whole)} LBP`;
+}
+
 /** Under a pound amount, its dollar value at the receipt's rate (DESIGN.md §5): "≈ $5.03". */
 export function formatApproxUsd(lbpAmount: Amount, lbpPerUsd: Amount): string {
   const usd = Number(lbpAmount) / Number(lbpPerUsd);

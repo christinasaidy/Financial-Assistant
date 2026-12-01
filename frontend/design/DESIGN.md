@@ -46,6 +46,10 @@ This folder is the source of truth for the app's look. Build the React Native sc
 | `sheetBehind1` | `#D2D4D8` | "September" sheet peeking behind the home invoice |
 | `sheetBehind2` | `#F4F4F3` / `#F5F5F4` | "October" sheet peeking behind the home invoice |
 | `launchPaper` | `#C9C9C6` | The Launch screen sheet only |
+| `inkGroceries` … `inkHousehold` | see below | **Category inks (D070)**, on Home only: the colour bar, the budget table's squares and bars, the rows' category word and letter tile |
+| `inkOther` | `#7A7974` | Spending with no category and the colour bar's "Other": bars and squares only, never text |
+
+**Category inks (D070, reference/14-home-colour.html):** Groceries `#1D6B3F`, Dining `#A64300`, Transport `#2340C8` (the cobalt), Subscriptions `#0E6E73`, Utilities `#55606E`, Health `#9B2C5E`, Shopping `#6A3D9A`, Entertainment `#0F6A9A`, Household `#6B6421`. Each passes 4.5 : 1 as text on `paper` and `bg`. A user's own category takes one of these nine, always the same for its name. Red stays the only over-budget colour, over any ink.
 
 ### Type
 - **Geist** (400 / 500 / 600) for UI text and headings.
@@ -57,7 +61,7 @@ This folder is the source of truth for the app's look. Build the React Native sc
 | `cap` label | Geist Mono 500 | 10.5, letter-spacing 0.08em, UPPERCASE | e.g. "INVOICE Nº 0447", "BUDGET", "RECENT RECEIPTS" |
 | Big total | Geist Mono 500 | 50–52, letter-spacing −0.04em | `$447.80` |
 | Screen title | Geist 600 | 20 | "Budgets", "Assistant" |
-| Wordmark | Geist 600 | 18 + فاتورتي Naskh 600 15 in `inkMuted` | Header on home |
+| Wordmark | Geist 600 | 18 + فاتورتي Naskh 600 15 in `inkMuted` | Sign-in screens (Home's header has the logo since D070) |
 | Row label | Geist 500 | 15 | Budget/receipt names |
 | Row number | Geist Mono 400–500 | 14–15 | Amounts |
 | Sub-number | Geist Mono 400 | 11–11.5 | "8.50 left", "≈ $5.03" |
@@ -126,7 +130,11 @@ A row of dots above the tab bar: dot radius 2.5px, every 12px, colour `perfDot`.
 
 ## 4. Components
 
-- **Header (home, empty home):** "Fatourati" Geist 600 18 + فاتورتي, bell icon button (44×44) on the right.
+- **Header (home, empty home):** the **logo** (D070): a 30 px cobalt tile, corners 24 of 100, with the white letter ف from Noto Naskh Arabic Bold drawn as its outline and centred on its ink; then "Fatourati" Geist 600 18, 10 px apart. On the right the account and bell icon buttons (44×44).
+- **Invoice top (D070):** beside the big total, "+$32.10" over "vs 1–23 Oct" (mono 12, `inkSoft`): this month so far against last month up to the same day, hidden in a first month. Under the combined line, the **colour bar**: 8 px tall, parts 2 px apart in the categories' inks, the three biggest categories then "Other"; a two-column legend under it (8 px square, mono 11.5 `inkSoft`, "Groceries 42%").
+- **Budget rows (D070, D071):** an 8 px square in the category's ink before the name; the bar in the ink; over the limit, the ink for the limit's share and red for the rest.
+- **Rate (D071):** not in the line under the total ("$412.60 + 3,150,000 LBP"); fine print under TOTAL, right-aligned, mono 11 `inkSoft`: "1 $ = 89,500 LBP", when the month has pounds.
+- **Rows on Home (D070):** after the date block, a 32 px tile (radius 8) with the shop's first letter, Geist 600 14 in the category's ink on that ink at 13%; the category word at the start of the subline in its ink, weight 500.
 - **Invoice sheet (home):** `CreasedPaper` + TornEdge, padding 16/18/22.
   - Top row: `cap` "INVOICE Nº 0447" in cobalt (left), `cap` "NOV 2026" (right).
   - "Billed to Christina" 14 `inkSoft`.
@@ -161,7 +169,7 @@ A row of dots above the tab bar: dot radius 2.5px, every 12px, colour `perfDot`.
 |---|---|---|
 | 01 | **Launch** | Static. White background, one full-screen sheet `#C9C9C6` with crease 0.69 and a torn bottom edge (14×7). Top: `INVOICE Nº 0001` (cobalt) / `USD · LBP`, a 1px rule. Bottom: huge **فاتورتي** (Naskh 700, ~108px, right-aligned), double rule, "Fatourati" 30/600 left, `TOTAL · $0.00` right, tagline "Every crumpled receipt, flattened out and accounted for." (mono 13). Open question: the user may move this to the grey bg too; if so, lighten the sheet so it still stands out. |
 | 02 | **Sign in** | bg `#E3E4E6`. Top ~280px: four small **crumpled receipt slips** (paper `#EFEEEB`, crease 0.69, torn edge 10×5) scattered at angles (−9°, 7°, −4°, 12°) showing sample receipts. Below: the clean **form sheet** (`paperClean`, almost no crease, **straight top edge, no zigzag**), shadow above it. Heading "Let's flatten these out." 25/600. Email field, Password field with "Forgot?" next to the label and an eye toggle inside the field, cobalt **Sign in**, outlined **Continue with Apple**, "New to Fatourati? Create an account" at the bottom. |
-| 03 | **Home** | Header, invoice sheet with Oct/Sep sheets behind, recent receipts, tab bar. See §4. |
+| 03 | **Home** | Header, invoice sheet with Oct/Sep sheets behind, recent receipts, tab bar. See §4. Since D070 the logo and the category inks: reference/14-home-colour.html. |
 | 04 | **Home, empty** | Same layout. Invoice Nº 0001, `$0.00` in muted grey `#86857F`, "A blank invoice. It fills itself in as you scan." Three blank table rows with **dashed placeholder lines** in each column. Note row: "Set your first monthly budget". No sheets behind. Recent receipts = dashed box "No receipts yet / Tap Scan below to add your first one." Scan button gets a faint cobalt ring (`0 0 0 5px rgba(35,64,200,0.14)`). |
 | 05 | **Receipt detail** | Back / `RECEIPT` / share in the top bar. Creased receipt sheet: `RECEIPT · GROCERIES` (cobalt) + date/time, store name 24/600 + area, amount mono 34 on the right. Ruled table ITEM / QTY / AMOUNT (rows ~35px), double rule, `TOTAL · 9 ITEMS · CARD` + total. Dashed divider then "Groceries after this 186.40 / 250" + bar + "$63.60 left this month". Bottom: outlined **Change category**, cobalt **Split items**. A receipt with no file behind it (typed in, D069) says "Added by hand" (12.5, ink muted) under the shop name; one with a photo shows the thumbnail instead (D064). |
 | 06 | **Budgets** | Title + month switcher (‹ Nov 2026 ›, next disabled on the current month) + black "+" (new budget). **Budget sheet** summary: `$320.90 of $390 budgeted`, bar 82%, "$69.10 left across 3 budgets", "4 days left". Then one creased slip per budget: name, spent / limit, 4px bar, "left" + "$x a day". Transport in red ("Over by $3.00"). Last: dashed **Everything else · $126.90 — Not in any budget yet — Set budget**. |

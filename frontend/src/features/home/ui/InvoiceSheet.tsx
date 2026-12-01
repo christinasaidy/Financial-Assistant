@@ -1,11 +1,12 @@
 import { Pressable, StyleSheet, View, type DimensionValue } from 'react-native';
 
-import { colors } from '@/shared/theme';
+import { categoryInk, colors } from '@/shared/theme';
 import { AppText, DashedLine, DoubleRule, LineIcon, PaperSheet } from '@/shared/ui';
 
-import { barWidthPercent, billedTo, isMonthEmpty, isOver } from '../domain/rules';
+import { barWidthPercent, billedTo, isMonthEmpty, isOver, withinLimitPercent } from '../domain/rules';
+import type { SplitPart } from '../domain/rules';
 import type { BudgetUse, HomeOverview } from '../domain/types';
-import { invoiceLabel, invoiceLine, limitCell, limitCurrency, monthLabel, monthTotal, olderMonthLabel, remainderText, spentCell } from './homeText';
+import { comparisonText, invoiceLabel, invoiceLine, rateLine, splitLabel, limitCell, limitCurrency, monthLabel, monthTotal, olderMonthLabel, remainderText, spentCell } from './homeText';
 
 type Props = {
   overview: HomeOverview;
@@ -16,8 +17,10 @@ type Props = {
 
 /**
  * This month's invoice (DESIGN.md §4, design/reference/03-home.html and 04-home-empty.html): a creased
- * sheet with a torn edge, older months peeking behind it, the number and month, "Billed to", the big total,
- * the ruled BUDGET / LIMIT / SPENT table with "Everything else", the double rule and TOTAL, and the note.
+ * sheet with a torn edge, older months peeking behind it, the number and month, "Billed to", the big total with
+ * "+$32.10 vs 1–23 Oct" beside it, the colour bar of where the money went with its legend (D070), the ruled
+ * BUDGET / LIMIT / SPENT table in the categories' inks with "Everything else", the double rule and TOTAL, and
+ * the note.
  */
 export function InvoiceSheet({ overview, firstName, onNote }: Props) {
   const { spending, budgets, olderMonths } = overview;
@@ -37,22 +40,26 @@ export function InvoiceSheet({ overview, firstName, onNote }: Props) {
         <AppText size={14} color="inkSoft" style={styles.billed}>
           {billedTo(firstName)}
         </AppText>
-        <AppText
-          font="mono"
-          weight={500}
-          size={52}
-          tracking={-0.04}
-          color={empty ? 'zeroAmount' : 'ink'}
-          style={styles.total}
-          testID="invoice-total"
-        >
-          {monthTotal(spending)}
-        </AppText>
+        <View style={styles.totalLine}>
+          <AppText
+            font="mono"
+            weight={500}
+            size={52}
+            tracking={-0.04}
+            color={empty ? 'zeroAmount' : 'ink'}
+            style={styles.total}
+            testID="invoice-total"
+          >
+            {monthTotal(spending)}
+          </AppText>
+          {overview.comparison && !empty ? <Comparison {...comparisonText(overview.comparison)} /> : null}
+        </View>
         {line ? (
           <AppText font={line.blank ? 'sans' : 'mono'} size={line.blank ? 13 : 12} color="inkSoft" style={styles.line} testID="invoice-line">
             {line.text}
           </AppText>
         ) : null}
+        {overview.split.length > 0 ? <SplitBar parts={overview.split} /> : null}
 
         <View style={styles.table}>
           <View style={[styles.row, styles.headRow]}>
@@ -85,10 +92,53 @@ export function InvoiceSheet({ overview, firstName, onNote }: Props) {
               {monthTotal(spending)}
             </AppText>
           </View>
+          {rateLine(spending) ? (
+            <AppText font="mono" size={11} color="inkSoft" style={styles.rate} testID="invoice-rate">
+              {rateLine(spending)}
+            </AppText>
+          ) : null}
         </View>
 
         <Note hasBudgets={budgets.length > 0} onPress={onNote} />
       </PaperSheet>
+    </View>
+  );
+}
+
+/** Beside the total: the difference to last month so far, over the days it counts (D070). */
+function Comparison({ amount, against }: { amount: string; against: string }) {
+  return (
+    <View style={styles.comparison} accessible accessibilityLabel={`${amount} ${against}`} testID="invoice-comparison">
+      <AppText font="mono" size={12} color="inkSoft">
+        {amount}
+      </AppText>
+      <AppText font="mono" size={12} color="inkSoft">
+        {against}
+      </AppText>
+    </View>
+  );
+}
+
+/** Where the month's money went (D070): one 8 px bar in the categories' inks, 2 px apart, and a two-column legend. */
+function SplitBar({ parts }: { parts: SplitPart[] }) {
+  const said = parts.map(splitLabel).join(', ');
+  return (
+    <View style={styles.split} accessible accessibilityLabel={`Where it went: ${said}`} testID="invoice-split">
+      <View style={styles.splitBar}>
+        {parts.map((part) => (
+          <View key={part.label} style={{ flex: Math.max(part.percent, 1), backgroundColor: colors[categoryInk(part.category)] }} testID={`split-${part.label}`} />
+        ))}
+      </View>
+      <View style={styles.legend}>
+        {parts.map((part) => (
+          <View key={part.label} style={styles.legendItem}>
+            <View style={[styles.square, { backgroundColor: colors[categoryInk(part.category)] }]} />
+            <AppText font="mono" size={11.5} color="inkSoft" numberOfLines={1} style={styles.legendText}>
+              {splitLabel(part)}
+            </AppText>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -114,17 +164,23 @@ function OlderSheets({ months }: { months: string[] }) {
 
 function BudgetRow({ budget }: { budget: BudgetUse }) {
   const over = isOver(budget);
+  const ink = colors[categoryInk(budget.name)];
   return (
     <View style={[styles.row, styles.bodyRow]} testID={`budget-${budget.categoryId}`}>
       <View style={styles.nameCell}>
-        <AppText weight={500} size={15}>
-          {budget.name}
-        </AppText>
+        <View style={styles.nameLine}>
+          <View style={[styles.square, { backgroundColor: ink }]} testID={`budget-ink-${budget.categoryId}`} />
+          <AppText weight={500} size={15} style={styles.name}>
+            {budget.name}
+          </AppText>
+        </View>
+        {/* Over the limit (D071): the ink up to the limit, then red for what went past it. */}
         <View style={styles.track}>
           <View
-            style={[styles.fill, { width: `${barWidthPercent(budget.percentUsed)}%`, backgroundColor: over ? colors.red : colors.ink }]}
+            style={[styles.fill, { width: `${over ? withinLimitPercent(budget) : barWidthPercent(budget.percentUsed)}%`, backgroundColor: ink }]}
             testID={`budget-bar-${budget.categoryId}`}
           />
+          {over ? <View style={[styles.fill, styles.overFill]} testID={`budget-over-${budget.categoryId}`} /> : null}
         </View>
       </View>
       <View style={[styles.numberCell, styles.limitCell]}>
@@ -153,9 +209,12 @@ function EverythingElseRow({ amount }: { amount: string }) {
   return (
     <View style={[styles.row, styles.bodyRow]} testID="everything-else">
       <View style={styles.nameCell}>
-        <AppText weight={500} size={15}>
-          Everything else
-        </AppText>
+        <View style={styles.nameLine}>
+          <View style={[styles.square, { backgroundColor: colors.inkOther }]} />
+          <AppText weight={500} size={15} style={styles.name}>
+            Everything else
+          </AppText>
+        </View>
       </View>
       <View style={[styles.numberCell, styles.limitCell]}>
         <AppText font="mono" size={14} color="inkSoft" accessibilityLabel="No limit">
@@ -254,7 +313,17 @@ const styles = StyleSheet.create({
   sheet: { paddingTop: 16, paddingHorizontal: 18, paddingBottom: 22 },
   between: { flexDirection: 'row', justifyContent: 'space-between' },
   billed: { marginTop: 12 },
-  total: { marginTop: 2, lineHeight: 55 },
+  totalLine: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginTop: 2 },
+  total: { lineHeight: 55 },
+  comparison: { alignItems: 'flex-end' },
+  split: { marginTop: 14 },
+  splitBar: { flexDirection: 'row', gap: 2, height: 8 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6, marginTop: 9 },
+  legendItem: { width: '50%', flexDirection: 'row', alignItems: 'center', gap: 7, paddingRight: 12 },
+  legendText: { flexShrink: 1 },
+  square: { width: 8, height: 8 },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  name: { flexShrink: 1 },
   line: { marginTop: 4 },
   table: { marginTop: 16, borderTopWidth: 1, borderTopColor: colors.ink },
   row: { flexDirection: 'row' },
@@ -272,10 +341,12 @@ const styles = StyleSheet.create({
   limitCell: { width: 60 },
   spentCell: { width: 84 },
   blankNumber: { alignItems: 'stretch', paddingRight: 6 },
-  track: { height: 3, marginTop: 6, backgroundColor: colors.barTrack },
+  track: { flexDirection: 'row', height: 3, marginTop: 6, backgroundColor: colors.barTrack },
+  overFill: { flex: 1, backgroundColor: colors.red },
   fill: { height: 3 },
   double: { marginTop: 2 },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 9 },
+  rate: { alignSelf: 'flex-end', marginTop: 3 },
   noteWrap: { marginTop: 14 },
   note: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingTop: 10 },
   noteText: { flex: 1 },

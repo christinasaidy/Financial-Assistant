@@ -58,6 +58,22 @@ export const colors = {
   smallTrack: 'rgba(0,0,0,0.08)',
   /** Empty Home: the faint ring around Scan. */
   scanRing: 'rgba(35,64,200,0.14)',
+  /**
+   * Category inks (D070): one printed ink per shared category, on Home's colour bar, budget table and rows. Each
+   * passes 4.5 : 1 as text on the paper and on the grey. Red stays only for over-budget; Transport's ink is the
+   * cobalt. A user's own category takes one of the nine by its name (categoryInk.ts).
+   */
+  inkGroceries: '#1D6B3F',
+  inkDining: '#A64300',
+  inkTransport: '#2340C8',
+  inkSubscriptions: '#0E6E73',
+  inkUtilities: '#55606E',
+  inkHealth: '#9B2C5E',
+  inkShopping: '#6A3D9A',
+  inkEntertainment: '#0F6A9A',
+  inkHousehold: '#6B6421',
+  /** Spending with no category, and the colour bar's "Other": a bar and square only, never text (3.4 : 1). */
+  inkOther: '#7A7974',
 } as const;
 
 export type ColorName = keyof typeof colors;

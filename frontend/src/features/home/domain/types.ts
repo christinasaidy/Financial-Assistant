@@ -5,6 +5,8 @@
  * turned into text on screen, through shared/format.
  */
 
+import type { MonthComparison, SplitPart } from './rules';
+
 export type HomeCurrency = 'USD' | 'LBP';
 
 /** This month's spending, from GET /spending/summary in dollars. Only confirmed receipts count. */
@@ -90,4 +92,10 @@ export type HomeOverview = {
   olderMonths: string[];
   /** The newest confirmed receipts, newest first. */
   recent: RecentReceipt[];
+  /** This month against last month up to the same day (D070); null in a user's first month. */
+  comparison: MonthComparison | null;
+  /** Where the month's money went, for the colour bar (D070); empty when nothing was spent. */
+  split: SplitPart[];
+  /** Every category's name by id, for the inks of rows that only know a category's id (Coming up). */
+  categoryNames: ReadonlyMap<number, string>;
 };

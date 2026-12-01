@@ -10,4 +10,5 @@ export { RouterTabBar, ScanHintProvider, TabBar, appTabs, useScanHint, type TabB
 export { TextField, type TextFieldProps } from './TextField';
 export { TextLink } from './TextLink';
 export { ZoomablePhoto, canPinchToZoom, usePhotoAddress, type PhotoAddress } from './ZoomablePhoto';
+export { Logo } from './Logo';
 export { Wordmark } from './Wordmark';

@@ -10,10 +10,13 @@ import {
   itemCountWords,
   newestConfirmed,
   olderMonths,
+  lastMonthToDate,
   receiptSubline,
+  spendingSplit,
+  withinLimitPercent,
 } from '@/features/home/domain/rules';
 
-import { awaiting, eatingOut, emptyMonth, fuel, groceries, november, septemberReceipt, spinneys, transport, zaatar } from './fakes';
+import { awaiting, eatingOut, emptyMonth, fuel, groceries, listing, november, septemberReceipt, spinneys, transport, zaatar } from './fakes';
 
 const nov = new Date(2026, 10, 25);
 
@@ -96,5 +99,72 @@ describe('recent receipts', () => {
     expect(receiptSubline('Groceries', 0)).toBe('Groceries');
     expect(receiptSubline(null, 0)).toBeNull();
     expect(itemCountWords(2)).toBe('2 items');
+  });
+});
+
+describe('this month against last month (D070)', () => {
+  const october = (day: string, total: string, currency: 'USD' | 'LBP' = 'USD', rate: string | null = null) =>
+    listing(Number(day), 'Shop', `2026-10-${day}`, total, currency, `2026-10-${day}T10:00:00Z`, 'confirmed', null, rate);
+
+  it('compares with last month up to the same day, each receipt at its own rate', () => {
+    const receipts = [october('05', '100.00'), october('20', '895000.00', 'LBP', '89500.00'), october('24', '50.00')];
+    expect(lastMonthToDate(new Date(2026, 10, 23), receipts, '447.80', '89500.00')).toEqual({
+      difference: '337.80', // 447.80 - (100 + 10); the 24th is after the 23rd
+      previousMonth: '2026-10-01',
+      upToDay: 23,
+    });
+  });
+
+  it('stops at the last day of a shorter month, and can be lower', () => {
+    const february = listing(1, 'Shop', '2027-02-27', '500.00', 'USD', '2027-02-27T10:00:00Z');
+    expect(lastMonthToDate(new Date(2027, 2, 31), [february], '120.00', '89500.00')).toEqual({
+      difference: '-380.00',
+      previousMonth: '2027-02-01',
+      upToDay: 28,
+    });
+  });
+
+  it('says nothing when last month has no confirmed receipt', () => {
+    const waiting = listing(2, 'Shop', '2026-10-05', '9.00', 'USD', '2026-10-05T10:00:00Z', 'needs_review');
+    expect(lastMonthToDate(new Date(2026, 10, 23), [spinneys, waiting], '447.80', '89500.00')).toBeNull();
+  });
+});
+
+describe('where the money went (D070)', () => {
+  it('names the three biggest categories, puts the rest and spending with no category in Other, and adds up to 100', () => {
+    expect(spendingSplit(november.categories)).toEqual([
+      { label: 'Groceries', category: 'Groceries', percent: 41 },
+      { label: 'Pharmacy', category: 'Pharmacy', percent: 22 },
+      { label: 'Eating out', category: 'Eating out', percent: 16 },
+      { label: 'Other', category: null, percent: 21 }, // Transport 63.00 and no category 30.00
+    ]);
+  });
+
+  it('has no Other when every category is named, and leaves out refunds', () => {
+    const parts = spendingSplit([
+      { categoryId: 1, name: 'Groceries', amount: '30.00' },
+      { categoryId: 2, name: 'Dining', amount: '10.00' },
+      { categoryId: null, name: 'Tax, discounts & rounding', amount: '-1.00' },
+    ]);
+    expect(parts).toEqual([
+      { label: 'Groceries', category: 'Groceries', percent: 75 },
+      { label: 'Dining', category: 'Dining', percent: 25 },
+    ]);
+  });
+
+  it('is empty for a month with nothing spent', () => {
+    expect(spendingSplit(emptyMonth.categories)).toEqual([]);
+  });
+});
+
+describe('an over-budget bar (D071)', () => {
+  it('gives the limit its share of the bar and the rest to what went past it', () => {
+    expect(withinLimitPercent({ spent: '63.00', limit: '60.00' })).toBe(95.2);
+    expect(withinLimitPercent({ spent: '240.00', limit: '120.00' })).toBe(50);
+  });
+
+  it('is the whole bar when not over', () => {
+    expect(withinLimitPercent({ spent: '71.50', limit: '80.00' })).toBe(100);
+    expect(withinLimitPercent({ spent: '0', limit: '80.00' })).toBe(100);
   });
 });
