@@ -13,6 +13,7 @@ import { colors } from '@/shared/theme';
 import { RouterTabBar, ScanHintProvider, appTabs } from '@/shared/ui';
 
 import { christina, FakeAuthRepository, FakeIdentityProvider, FakeTokenStore, session } from '../auth/fakes';
+import { FakeNotificationsRepository, FakeSubscriptionsRepository, MONDAY, notification, notificationsService, subscriptionsService } from '../subscriptions/fakes';
 import { abouRami, emptyMonth, FakeHomeRepository, november, septemberReceipt, spinneys, zaatar } from './fakes';
 
 jest.setTimeout(30_000);
@@ -30,12 +31,21 @@ function signedIn(firstName: string | null = 'Christina') {
   return new AuthService(new FakeIdentityProvider(), repository, tokens);
 }
 
-async function renderHome(home: FakeHomeRepository, auth = signedIn()) {
+/** No subscriptions and no notifications unless a test gives some, so the older tests see Home as before D065. */
+function noSubscriptions() {
+  const repository = new FakeSubscriptionsRepository();
+  repository.items = [];
+  return repository;
+}
+
+async function renderHome(home: FakeHomeRepository, auth = signedIn(), subs = noSubscriptions(), notes = new FakeNotificationsRepository()) {
   const service = new HomeService(home);
+  const subscriptions = subscriptionsService(subs).service;
+  const notifications = notificationsService(notes).service;
   const Home = () => (
     <SessionProvider authService={auth}>
       <ScanHintProvider>
-        <HomeScreen service={service} />
+        <HomeScreen service={service} subscriptions={subscriptions} notifications={notifications} today={() => MONDAY} />
         <Ring />
       </ScanHintProvider>
     </SessionProvider>
@@ -47,6 +57,8 @@ async function renderHome(home: FakeHomeRepository, auth = signedIn()) {
       receipts: () => <Text>Receipts tab</Text>,
       assistant: () => <Text>Assistant tab</Text>,
       settings: () => <Text>Settings screen</Text>,
+      subscriptions: () => <Text>Subscriptions page</Text>,
+      notifications: () => <Text>Notifications page</Text>,
     },
     { initialUrl: '/' },
   );
@@ -231,5 +243,40 @@ describe('Home loading and failing', () => {
     await act(async () => refresh());
     await waitFor(() => expect(screen.getByTestId('home-error')).toBeTruthy());
     expect(screen.getByTestId('invoice-total').props.children).toBe('$460.00');
+  });
+});
+
+describe('Coming up and the bell (D065)', () => {
+  it('shows the next two payments under the invoice, due ones in cobalt, and opens the Subscriptions page', async () => {
+    const router = await renderHome(new FakeHomeRepository(), signedIn(), new FakeSubscriptionsRepository());
+    await loaded();
+    await waitFor(() => expect(screen.getByTestId('coming-up')).toBeTruthy());
+    const coming = within(screen.getByTestId('coming-up'));
+    expect(coming.getByText('Generator (ishtirak)')).toBeTruthy();
+    expect(coming.getByText('Tomorrow · every month')).toBeTruthy();
+    expect(coming.getByText('800,000 LBP')).toBeTruthy();
+    expect(coming.getByText('≈ $8.94')).toBeTruthy();
+    expect(coming.getByText('In 2 days · every month')).toBeTruthy();
+    expect(flat(coming.getByText('In 2 days · every month').props.style).color).toBe(colors.cobalt);
+    expect(coming.queryByText('Anghami Plus')).toBeNull(); // two only
+    await fireEvent.press(screen.getByTestId('coming-up-see-all'));
+    await waitFor(() => expect(router.getPathname()).toBe('/subscriptions'));
+  });
+
+  it('shows no Coming up without subscriptions', async () => {
+    await renderHome(new FakeHomeRepository());
+    await loaded();
+    expect(screen.queryByTestId('coming-up')).toBeNull();
+  });
+
+  it('puts a dot on the bell while something is unread, and the bell opens Notifications', async () => {
+    const notes = new FakeNotificationsRepository();
+    notes.items = [notification(1, 'subscription_due', 'Your Netflix is due in 2 days', '$9.99 on Wednesday, 2 December.')];
+    const router = await renderHome(new FakeHomeRepository(), signedIn(), noSubscriptions(), notes);
+    await loaded();
+    await waitFor(() => expect(screen.getByTestId('home-notifications-dot')).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Notifications, 1 new' })).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('home-notifications'));
+    await waitFor(() => expect(router.getPathname()).toBe('/notifications'));
   });
 });

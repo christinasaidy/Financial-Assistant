@@ -9,6 +9,7 @@ from app.application.categories.category_service import CategoryService
 from app.application.notifications.notification_service import NotificationService
 from app.application.receipts.receipt_service import ReceiptService
 from app.application.spending.spending_service import SpendingService
+from app.application.subscriptions.subscription_service import SubscriptionService
 
 
 @dataclass(frozen=True)
@@ -23,5 +24,6 @@ class Container:
     notifications: NotificationService
     assistant: AssistantService
     memories: MemoryService | None = None  # the Standard assistant's memories (tests may leave it out)
+    subscriptions: SubscriptionService | None = None  # subscriptions entered by hand, D065 (tests may leave it out)
     # Called when the app shuts down, e.g. to close the Standard model's HTTP client.
     closers: tuple[Callable[[], None], ...] = ()

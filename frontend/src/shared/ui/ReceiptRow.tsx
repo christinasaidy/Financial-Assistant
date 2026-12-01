@@ -18,6 +18,10 @@ export type ReceiptRowProps = {
   matches?: readonly string[];
   /** On the grey background (Home) or on the paper roll (Receipts): their greys and dashes differ in the design. */
   on: 'bg' | 'paper';
+  /** The subline in cobalt and medium weight: a subscription due soon (D065). */
+  subStrong?: boolean;
+  /** What VoiceOver says a tap does; "Opens the receipt" unless given. */
+  hint?: string;
   onPress?: () => void;
   testID?: string;
 };
@@ -26,7 +30,7 @@ export type ReceiptRowProps = {
  * A receipt in a list (design/reference/03 and 13): the date block, the shop over "Category · N items", the
  * amount on the right with "≈ $" under pounds. On Home the dashed rule is under each row; on the roll above it.
  */
-export function ReceiptRow({ day, month, name, sub, amount, approx, matches = [], on, onPress, testID }: ReceiptRowProps) {
+export function ReceiptRow({ day, month, name, sub, amount, approx, matches = [], on, subStrong = false, hint = 'Opens the receipt', onPress, testID }: ReceiptRowProps) {
   const soft = on === 'paper' ? 'inkSoft' : 'inkMuted';
   const row = (
     <View style={[styles.row, on === 'paper' ? styles.paperRow : null, matches.length > 0 ? styles.withMatches : null]}>
@@ -43,7 +47,7 @@ export function ReceiptRow({ day, month, name, sub, amount, approx, matches = []
           {name}
         </AppText>
         {sub ? (
-          <AppText size={12.5} color={soft} numberOfLines={1}>
+          <AppText size={12.5} weight={subStrong ? 500 : undefined} color={subStrong ? 'cobalt' : soft} numberOfLines={1}>
             {sub}
           </AppText>
         ) : null}
@@ -82,7 +86,7 @@ export function ReceiptRow({ day, month, name, sub, amount, approx, matches = []
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[name, amount, sub, ...matches].filter(Boolean).join(', ')}
-      accessibilityHint="Opens the receipt"
+      accessibilityHint={hint}
       onPress={onPress}
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
       testID={testID}

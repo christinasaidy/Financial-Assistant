@@ -29,6 +29,7 @@ from app.application.notifications.notification_service import NotificationServi
 from app.application.receipts.interfaces import FileStorage, ReceiptExtractor
 from app.application.receipts.receipt_service import ReceiptService
 from app.application.spending.spending_service import SpendingService
+from app.application.subscriptions.subscription_service import SubscriptionService
 from app.infrastructure.config import Settings
 from app.infrastructure.database.connection import create_db_engine
 from app.infrastructure.database.readonly_query_runner import SqlReadOnlyQueryRunner, UnavailableQueryRunner
@@ -176,6 +177,8 @@ def build_container(
         spending=spending,
         budgets=budgets,
         notifications=NotificationService(uow),
+        # Payment days are the user's days, so "today" is Beirut's, like the assistant's (a test's date wins).
+        subscriptions=SubscriptionService(uow, receipts, settings.default_lbp_per_usd, assistant_today),
         memories=memories,
         assistant=AssistantService(
             uow,

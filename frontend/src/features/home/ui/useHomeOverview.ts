@@ -35,7 +35,9 @@ function asHomeError(error: unknown): HomeError {
  * (after a scan or a budget change on another tab), on pull-to-refresh and on Try again. A reload keeps
  * what is on screen until the new figures arrive; only the latest answer is used.
  */
-export function useHomeOverview(service: HomeService): HomeOverviewValue {
+export function useHomeOverview(service: HomeService, today: () => Date = () => new Date()): HomeOverviewValue {
+  // The clock it was given first (a test's fixed day, or the real one): asked again at every load.
+  const [clock] = useState(() => today);
   const [state, setState] = useState<HomeState>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const latest = useRef(0);
@@ -55,7 +57,7 @@ export function useHomeOverview(service: HomeService): HomeOverviewValue {
       if (kind === 'pull') setRefreshing(true);
       if (kind === 'retry') setState((previous) => (previous.status === 'failed' ? { status: 'loading' } : previous));
       try {
-        const overview = await service.loadOverview(new Date());
+        const overview = await service.loadOverview(clock());
         if (current()) setState({ status: 'loaded', overview, refreshError: null });
       } catch (error) {
         if (current()) {
@@ -70,7 +72,7 @@ export function useHomeOverview(service: HomeService): HomeOverviewValue {
         if (kind === 'pull' && mounted.current) setRefreshing(false);
       }
     },
-    [service],
+    [service, clock],
   );
 
   useFocusEffect(
