@@ -8,7 +8,7 @@ import { AppText, Chip, LineIcon, TextLink } from '@/shared/ui';
 
 import type { AssistantService } from '../application/assistantService';
 import { byDay, ratableAnswerId, unavailableSentence, type AssistantMode } from '../domain';
-import { AnswerCard, DaySeparator, PendingCard, UserBubble } from './MessageViews';
+import { AnswerCard, ConfirmButtons, DaySeparator, PendingCard, UserBubble } from './MessageViews';
 import { useAssistant, useAssistantService } from './useAssistant';
 
 type Props = {
@@ -39,6 +39,9 @@ export function AssistantScreen({ service, today = () => new Date() }: Props) {
   const lastMonth = monthName(new Date(now.getFullYear(), now.getMonth() - 1, 1));
   const ratable = ratableAnswerId(state.messages, mode);
   const canSend = draft.trim().length > 0 && !state.pending && !blocked && state.status === 'ready';
+  // The last answer waits for a yes (D077): its buttons show while nothing else is being asked.
+  const last = state.messages[state.messages.length - 1];
+  const awaiting = last && last.role === 'assistant' && !state.pending && !blocked && state.status === 'ready' ? (last.awaiting ?? null) : null;
 
   const send = async (question: string) => {
     setDraft('');
@@ -95,8 +98,9 @@ export function AssistantScreen({ service, today = () => new Date() }: Props) {
             )}
           </View>
         ))}
+        {awaiting ? <ConfirmButtons awaiting={awaiting} onAnswer={(answer) => void send(answer)} /> : null}
         {state.pending ? <PendingCard mode={mode} /> : null}
-        {mode === 'standard' && state.status === 'ready' && !state.pending && !blocked ? (
+        {mode === 'standard' && state.status === 'ready' && !state.pending && !blocked && !awaiting ? (
           <View style={styles.suggestions}>
             {['Where can I cut back?', `Compare to ${lastMonth}`].map((suggestion) => (
               <Chip key={suggestion} role="button" label={suggestion} onPress={() => void send(suggestion)} />

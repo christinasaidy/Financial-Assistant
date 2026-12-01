@@ -1300,6 +1300,26 @@ considered, so the reasoning can be explained later.
 - **Consequences:** Prompt standard-2026-12-01.3, tools standard-tools-2026-12-01.3. Receipts added by hand become
   the fourth kind of write the assistant can make (after memories, budgets and categories).
 
+## D077: Yes / No buttons under an answer that asks to confirm
+
+- **Status:** Accepted, 2026-12-01. Christina asked for confirm buttons instead of typing "yes" when the Standard
+  assistant asks to confirm (D076, and the budget and category tools). The look reuses the Notifications question's
+  answer row (D065), so no new design choice was needed.
+- **Decision:**
+  - When the last answer asks the user to confirm something, two buttons show under it, side by side: an outlined
+    **No** and a cobalt **Yes, add it** (a receipt), **Yes, set it** (a budget), **Yes, create it** (a category),
+    or **Yes** (more than one).
+  - A tap sends "Yes" or "No" as the next question. The assistant still does the confirming, so its checks and the
+    one-time saves stay as they are.
+  - While the buttons show, the suggestion chips hide.
+  - They come back when the conversation is reopened, and go once anything else is asked.
+  - The backend says what an answer waits for: `awaiting_confirmation` on the answer and on the conversation (for
+    its last answer), worked out from the proposals the answer saved.
+- **Consequences:**
+  - A tap is a question like any other: it counts toward the daily Standard limit.
+  - "Yes" is English, so the reply to it comes in English even in an Arabizi conversation (the reply follows the
+    latest message's language).
+
 ## Open (not decided)
 
 From Christina, to discuss later:

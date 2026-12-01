@@ -1,7 +1,7 @@
 import { ApiError, NetworkError, type HttpClient } from '@/shared/api/httpClient';
 
 import type { AssistantRepository, ConversationSummary } from '../application/interfaces';
-import { AssistantError, type AnswerKind, type AskResult, type AssistantMode, type Conversation, type Message, type ModeStatus, type Rating } from '../domain';
+import { AssistantError, type AnswerKind, type AskResult, type AssistantMode, type Conversation, type Message, type ModeStatus, type Rating, type Awaiting } from '../domain';
 
 /** The backend's shapes (backend/app/api/assistant/routes.py), snake_case. */
 export type MessageDto = {
@@ -14,6 +14,8 @@ export type MessageDto = {
   rating: string | null;
   columns?: string[] | null;
   rows?: (string | null)[][] | null;
+  /** What the answer asked the user to say yes to (D077); on POST /assistant/ask. */
+  awaiting_confirmation?: string | null;
 };
 
 export type ConversationDto = {
@@ -48,7 +50,12 @@ export function toMessage(dto: MessageDto): Message {
     sql: dto.sql,
     rating: dto.rating === 'up' || dto.rating === 'down' ? dto.rating : null,
     table: dto.columns && dto.rows ? { columns: dto.columns, rows: dto.rows } : null,
+    awaiting: toAwaiting(dto.awaiting_confirmation),
   };
+}
+
+function toAwaiting(value: string | null | undefined): Awaiting | null {
+  return value === 'receipt' || value === 'budget' || value === 'category' || value === 'several' ? value : null;
 }
 
 function toSummary(dto: ConversationDto): ConversationSummary {
@@ -95,8 +102,14 @@ export class ApiAssistantRepository implements AssistantRepository {
 
   conversation(id: number): Promise<Conversation> {
     return this.call(async () => {
-      const dto = await this.http.request<ConversationDto & { messages: MessageDto[] }>(`/assistant/conversations/${id}`);
-      return { ...toSummary(dto), messages: dto.messages.map(toMessage) };
+      const dto = await this.http.request<ConversationDto & { messages: MessageDto[]; awaiting_confirmation?: string | null }>(
+        `/assistant/conversations/${id}`,
+      );
+      // Only the last answer can still wait for a yes (D077); the conversation says what for.
+      const messages = dto.messages.map((message, index) =>
+        index === dto.messages.length - 1 ? { ...toMessage(message), awaiting: toAwaiting(dto.awaiting_confirmation) } : toMessage(message),
+      );
+      return { ...toSummary(dto), messages };
     });
   }
 

@@ -161,3 +161,43 @@ describe('Assistant offline', () => {
     await waitFor(() => expect(screen.getByText('How much did I spend on eating out this month?')).toBeTruthy());
   });
 });
+
+describe('Yes / No under an answer that waits for a yes (D077)', () => {
+  it('shows them under the answer, sends Yes as the next question, and hides them once it is answered', async () => {
+    const repository = await renderAssistant();
+    repository.awaitingNext = 'receipt';
+    await type('I took a Bolt yesterday for 300,000 LBP');
+    await fireEvent.press(screen.getByTestId('send'));
+    await waitFor(() => expect(screen.getByTestId('confirm-buttons')).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Yes, add it' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Where can I cut back?' })).toBeNull(); // no suggestions meanwhile
+
+    await fireEvent.press(screen.getByTestId('confirm-yes'));
+    await waitFor(() => expect(repository.calls).toContain('ask 7 standard Yes'));
+    await waitFor(() => expect(screen.queryByTestId('confirm-buttons')).toBeNull());
+  });
+
+  it('sends No', async () => {
+    const repository = await renderAssistant();
+    repository.awaitingNext = 'category';
+    await type('make a category called Pets');
+    await fireEvent.press(screen.getByTestId('send'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Yes, create it' })).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('confirm-no'));
+    await waitFor(() => expect(repository.calls).toContain('ask 7 standard No'));
+  });
+
+  it('come back on a reopened conversation whose last answer still waits', async () => {
+    const repository = new FakeAssistantRepository();
+    const talk = repository.conversationsById.get(7);
+    const last = talk?.messages[talk.messages.length - 1];
+    if (last) last.awaiting = 'budget';
+    await renderAssistant(repository);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Yes, set it' })).toBeTruthy());
+  });
+
+  it('are not there when the answer asked nothing', async () => {
+    await renderAssistant();
+    expect(screen.queryByTestId('confirm-buttons')).toBeNull();
+  });
+});

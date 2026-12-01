@@ -3,9 +3,9 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { shortMonthName } from '@/shared/format/dates';
 import { colors, radius } from '@/shared/theme';
-import { AppText, DashedLine, LineIcon, PaperSheet } from '@/shared/ui';
+import { AppText, DashedLine, LineIcon, PaperSheet, Button } from '@/shared/ui';
 
-import { answerPieces, relativeDay, type AssistantMode, type Message, type Rating } from '../domain';
+import { answerPieces, relativeDay, type AssistantMode, type Message, type Rating, type Awaiting } from '../domain';
 
 /** The answer cards' shadow (design/reference/07: .card). */
 const CARD_SHADOW = {
@@ -156,6 +156,25 @@ function RateButton({ label, icon, chosen, onPress }: { label: string; icon: 'ch
 }
 
 /** While the answer is coming: the card with a small spinner (D047). */
+const YES_LABELS: Record<Awaiting, string> = { receipt: 'Yes, add it', budget: 'Yes, set it', category: 'Yes, create it', several: 'Yes' };
+
+/**
+ * Under the last answer while it waits for a yes (D077): No and Yes, laid out like the Notifications question
+ * (D065). A tap sends "No" or "Yes" as the next question, so the assistant still does the confirming.
+ */
+export function ConfirmButtons({ awaiting, onAnswer }: { awaiting: Awaiting; onAnswer: (answer: 'Yes' | 'No') => void }) {
+  return (
+    <View style={styles.confirm} testID="confirm-buttons">
+      <View style={styles.confirmHalf}>
+        <Button kind="secondary" label="No" onPress={() => onAnswer('No')} testID="confirm-no" />
+      </View>
+      <View style={styles.confirmHalf}>
+        <Button label={YES_LABELS[awaiting]} onPress={() => onAnswer('Yes')} testID="confirm-yes" />
+      </View>
+    </View>
+  );
+}
+
 export function PendingCard({ mode }: { mode: AssistantMode }) {
   return (
     <PaperSheet on="bg" shadow={CARD_SHADOW} outerStyle={[styles.card, styles.pending]} style={styles.paper} testID="answer-pending">
@@ -173,6 +192,8 @@ export function PendingCard({ mode }: { mode: AssistantMode }) {
 }
 
 const styles = StyleSheet.create({
+  confirm: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  confirmHalf: { flex: 1 },
   day: { alignSelf: 'center' },
   me: {
     alignSelf: 'flex-end',
