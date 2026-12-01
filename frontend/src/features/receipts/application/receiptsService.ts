@@ -1,7 +1,6 @@
 import { toApiMonth } from '@/shared/format/dates';
 
 import {
-  hasOlderThan,
   ReceiptsError,
   receiptsOfMonth,
   withCategory,
@@ -60,7 +59,7 @@ export class ReceiptsService {
           };
         }),
       );
-      return { month: first, total, receipts, hasOlder: hasOlderThan(all, first) };
+      return { month: first, total, receipts };
     } catch (error) {
       throw asReceiptsError(error);
     }

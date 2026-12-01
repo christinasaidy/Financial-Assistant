@@ -189,9 +189,6 @@ describe('ReceiptsService', () => {
       ['Spinneys Achrafieh', 'Groceries', 5],
       ['Zaatar w Zeit', 'Eating out', 2],
     ]);
-    expect(month.hasOlder).toBe(true);
-    const october = await new ReceiptsService(new FakeReceiptsRepository()).loadMonth(new Date(2026, 9, 1));
-    expect(october.hasOlder).toBe(false);
   });
 
   it('loads a receipt with its category’s budget for that month', async () => {

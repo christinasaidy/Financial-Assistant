@@ -737,7 +737,8 @@ considered, so the reasoning can be explained later.
     month with nothing this week), ending with the month before and "Older receipts →". Only confirmed
     receipts. Rows are the same as Home's (now one shared ReceiptRow), and open the receipt.
   - **Search** (simple): the search button opens a field over the list, matching shops and categories.
-  - **Month** (simple): the calendar button opens the Budgets-style ‹ November 2026 › switcher.
+  - **Month** (simple): the calendar button opens the Budgets-style ‹ November 2026 › switcher. (Replaced by
+    D067: the switcher is always in the header, and the roll's "Older receipts →" is gone.)
   - **A receipt's page** (screen 05): Back, RECEIPT, share (the receipt as text); the creased receipt with its
     category and "18 Nov · 18:42" (the printed date, the time it was added), the shop and total, ITEM / QTY /
     AMOUNT (QTY is the size when known, "1 kg", else the count), TOTAL · N ITEMS (the payment method is not
@@ -1062,6 +1063,22 @@ considered, so the reasoning can be explained later.
   opens the new subscription form, then the dashed rule like a row's. With one subscription or more it is the
   normal Coming up (D065). It stays hidden if the subscriptions could not be loaded.
 - **Consequences:** the first way into subscriptions is from Home; after that, See all and the rows open the page.
+
+## D067: Receipts change month in the header, like Budgets
+
+- **Status:** Accepted, 2026-12-01. Replaces D050's month button and the roll's "Older receipts →" ending.
+  Christina found the Receipts page's navigation confusing. The month switcher was hidden behind a calendar
+  button, and the roll's end offered a second way to the month before. Options for where the switch goes: in the
+  header like Budgets, as arrows on the month line, or a scrolling strip of months. For the roll's end: remove it,
+  or keep it as a "‹ October 2026" shortcut. She chose the header and removing it.
+- **Decision:**
+  - The header is the Budgets one: "Receipts" on the left. On the right are the chevron ‹, the month in mono
+    500 13 ("Nov 2026") and ›, then the search button. The calendar button is gone. › is faded and does nothing
+    on the current month.
+  - The roll just ends after the month's last receipt: no double rule, no month before, no "Older receipts →".
+    The header is the only way to change month.
+  - While a search is typed, the switcher hides (search covers every month, D054); clearing it brings it back.
+- **Consequences:** The month list no longer works out whether older receipts exist (`hasOlder` is gone).
 
 ## Open (not decided)
 
