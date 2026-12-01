@@ -6,6 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/shared/theme';
 import { AppText, Button, Chip, PaperSheet, SegmentedChoice, TextField, TextLink } from '@/shared/ui';
 
+import type { CategoriesService } from '@/features/categories/application/categoriesService';
+import { NewCategoryChip } from '@/features/categories/ui/NewCategoryChip';
+
 import type { BudgetsService } from '../application/budgetsService';
 import { BudgetsError, checkLimit, type Budget, type BudgetCurrency, type BudgetMonth, type LimitProblem } from '../domain';
 import { errorSentence, longMonthLabel, monthLabel } from './budgetsText';
@@ -46,6 +49,7 @@ function editableLimit(limit: string): string {
 
 type Props = {
   service?: BudgetsService;
+  categoriesService?: CategoriesService;
 };
 
 /**
@@ -53,7 +57,7 @@ type Props = {
  * categories without a budget as chips, the amount and USD / LBP, Save budget. Editing: the category's name,
  * the same fields filled in, and an outlined Remove budget. A limit applies from the month on screen onwards.
  */
-export function BudgetFormScreen({ service }: Props) {
+export function BudgetFormScreen({ service, categoriesService }: Props) {
   const budgets = useBudgetsService(service);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -179,22 +183,29 @@ export function BudgetFormScreen({ service }: Props) {
                     <AppText size={14} color="formSoft" style={styles.none}>
                       Every category has a budget already. Tap one on Budgets to change it.
                     </AppText>
-                  ) : (
-                    <View accessibilityRole="radiogroup" accessibilityLabel="Category" style={styles.chips}>
-                      {data.unbudgeted.map((category) => (
-                        <Chip
-                          key={category.id}
-                          label={category.name}
-                          selected={category.id === categoryId}
-                          onPress={() => {
-                            setCategoryId(category.id);
-                            setErrors((current) => ({ ...current, category: null, form: null }));
-                          }}
-                          testID={`category-${category.id}`}
-                        />
-                      ))}
-                    </View>
-                  )}
+                  ) : null}
+                  <View accessibilityRole="radiogroup" accessibilityLabel="Category" style={styles.chips}>
+                    {data.unbudgeted.map((category) => (
+                      <Chip
+                        key={category.id}
+                        label={category.name}
+                        selected={category.id === categoryId}
+                        onPress={() => {
+                          setCategoryId(category.id);
+                          setErrors((current) => ({ ...current, category: null, form: null }));
+                        }}
+                        testID={`category-${category.id}`}
+                      />
+                    ))}
+                    <NewCategoryChip
+                      service={categoriesService}
+                      onCreated={(category) => {
+                        setData({ ...data, unbudgeted: [...data.unbudgeted, category] });
+                        setCategoryId(category.id);
+                        setErrors((current) => ({ ...current, category: null, form: null }));
+                      }}
+                    />
+                  </View>
                   {errors.category ? (
                     <AppText size={13} color="redText" style={styles.fieldError}>
                       {errors.category}

@@ -1080,6 +1080,33 @@ considered, so the reasoning can be explained later.
   - While a search is typed, the switcher hides (search covers every month, D054); clearing it brings it back.
 - **Consequences:** The month list no longer works out whether older receipts exist (`hasOlder` is gone).
 
+## D068: Users make their own categories, from a + New chip on every category row
+
+- **Status:** Accepted, 2026-12-01. Christina asked the Standard assistant to "set a transportation budget for
+  $100" and it could only offer the shared category "Transport". The backend already keeps private categories per
+  user (1 to 40 characters, no clash with the shared ones, the user's own or the reserved view names, at most 50),
+  so no migration is needed. Options for the app: a "+ New" chip at the end of every category row, a Categories
+  page in Settings, or only the assistant making them. She chose the chip on every row, plus the assistant (below).
+  Create only: no rename and no delete in this version.
+- **Decision:**
+  - Every row of category chips where the user picks a category ends with an outlined chip, "+ New": the budget
+    form, the subscription form, a receipt's Change category sheet, each item's row in Split items, and Review.
+    The Receipts tab's filter chips are filters, not a choice of category, so they do not get it.
+  - It opens a small sheet on the budget form's clean paper (D046): cap `NEW CATEGORY` in cobalt with a cobalt
+    "Cancel" link, a "Name" field, a full-width "Create category" button. On the phone it slides up as a page
+    sheet over the screen it was opened from, so what was typed there (an amount, an item's name) is kept.
+  - The backend's own sentence for a refused name (a clash, too long, too many) shows in red under the field, like
+    the other forms; an empty name is asked for before anything is sent. The sheet stays open on an error.
+  - On success the sheet closes, the new category is added at the end of the row (before + New) and is selected
+    right away. In Split items it is added to every item's row but chosen only for the item whose chip was used.
+  - The Standard assistant offers the same through two tools, `propose_category` and `confirm_category`, confirmed
+    first like budgets: when the user names a category that is only a near match of one they have, it offers the
+    existing one or a new one with their name, creates only after a clear yes, and can then go on to propose the
+    budget in it. Beta is unchanged: it already reads the user's categories, private ones included.
+- **Consequences:** a new `categories` feature (create only) feeds the chip. There is no way yet to rename or
+  delete a category, so a mistyped one stays. The new category's name is used as typed (capitals kept, repeated
+  spaces made one).
+
 ## Open (not decided)
 
 From Christina, to discuss later:
