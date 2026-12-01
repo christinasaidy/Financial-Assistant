@@ -190,3 +190,30 @@ def test_something_that_repeats_becomes_a_receipt_and_a_subscription(make_client
     assert receipts(client, headers) == [("Netflix", "2026-11-23", "USD", "9.99")]
     listed = client.get("/subscriptions", headers=headers).json()["subscriptions"]
     assert [(s["name"], s["next_payment"], s["remind_days"]) for s in listed] == [("Netflix", "2026-12-23", 2)]
+
+
+# --- The app's Yes / No buttons (D077) ---
+
+
+def test_an_answer_says_what_it_waits_for_until_it_is_answered(make_client, sign_in):
+    model = ScriptedChatModel(
+        calls(("t1", "propose_receipt", bolt())), says(ASK),
+        calls(("t2", "confirm_receipt", bolt())), says("Done: I've added Bolt, 300,000 LBP, under Transport."),
+    )  # fmt: skip
+    client = make_client(model)
+    headers = sign_in(client)
+    first = ask(client, headers, "I took a Bolt yesterday for 300,000 LBP")
+    assert first["awaiting_confirmation"] == "receipt"
+    opened = client.get(f"/assistant/conversations/{first['conversation_id']}", headers=headers).json()
+    assert opened["awaiting_confirmation"] == "receipt"  # the buttons come back when the chat is reopened
+
+    second = ask(client, headers, "Yes", conversation_id=first["conversation_id"])
+    assert second["awaiting_confirmation"] is None
+    opened = client.get(f"/assistant/conversations/{first['conversation_id']}", headers=headers).json()
+    assert opened["awaiting_confirmation"] is None
+
+
+def test_an_answer_that_asks_nothing_waits_for_nothing(make_client, sign_in):
+    client = make_client(ScriptedChatModel(says("Hi! Ask me about your spending.")))
+    headers = sign_in(client)
+    assert ask(client, headers, "hi")["awaiting_confirmation"] is None

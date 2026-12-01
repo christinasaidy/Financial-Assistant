@@ -110,6 +110,16 @@ def receipt_proposals(execution: Mapping | None) -> tuple[ReceiptProposal, ...]:
     return tuple(proposal for proposal in found if proposal is not None)
 
 
+def awaiting_confirmation(execution: Mapping | None) -> str | None:
+    """What an answer asked the user to say yes to, for the app's buttons (D077): "receipt", "budget" or
+    "category"; "several" when it asked about more than one kind; None when it asked nothing."""
+    kinds = [kind for kind, found in (("receipt", receipt_proposals(execution)), ("budget", budget_proposals(execution)),
+                                      ("category", category_proposals(execution))) if found]  # fmt: skip
+    if not kinds:
+        return None
+    return kinds[0] if len(kinds) == 1 else "several"
+
+
 def category_proposals(execution: Mapping | None) -> tuple[CategoryProposal, ...]:
     """The new categories an answer asked the user to confirm, from its saved execution record."""
     records = (execution or {}).get("category_proposals") or []
@@ -153,6 +163,7 @@ class MessageView:
 class ConversationView:
     conversation: Conversation
     messages: list[MessageView]
+    awaiting_confirmation: str | None = None  # what its last answer asked the user to say yes to (D077)
 
 
 @dataclass(frozen=True)
@@ -160,6 +171,7 @@ class AskResult:
     conversation_id: int  # the new conversation's id when the question started one
     answer: MessageView
     mode: AssistantMode = DEFAULT_MODE  # the mode that answered (the conversation's)
+    awaiting_confirmation: str | None = None  # what the answer asked the user to say yes to (D077)
 
 
 @dataclass(frozen=True)

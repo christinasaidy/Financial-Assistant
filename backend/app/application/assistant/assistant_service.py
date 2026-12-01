@@ -16,6 +16,7 @@ from app.application.assistant.dtos import (
     TurnRequest,
     UsageView,
     WorkflowAnswer,
+    awaiting_confirmation,
     budget_proposals,
     category_proposals,
     receipt_proposals,
@@ -109,6 +110,8 @@ CLARIFY_COUNTS = tuple(Decimal(n) for n in range(1, 32))
 DEFAULT_TURN_TIMEOUT_SECONDS = 900.0
 DEFAULT_TIME_ZONE = "Asia/Beirut"  # whose days and months the usage counts are in, without a quota
 
+
+LATEST_TURN = 2**62  # previous_execution of a turn id after every real one: the conversation's latest turn
 
 class AssistantService:
     """Answers spending questions and keeps the conversations they belong to.
@@ -325,7 +328,8 @@ class AssistantService:
             message = work.messages.add(turn.conversation_id, MessageRole.ASSISTANT, answer.content, answer.details)
             if not work.turns.complete(turn.id, message.id, answer.execution):
                 raise TurnSuperseded  # given up as abandoned meanwhile; this rolls the late answer back
-            return AskResult(turn.conversation_id, self._view(work, message), turn.mode)
+            return AskResult(turn.conversation_id, self._view(work, message), turn.mode,
+                             awaiting_confirmation(answer.execution))  # fmt: skip
 
     def _fail_turn(self, user_id: int, turn_id: int, problem: str) -> None:
         try:
@@ -720,7 +724,10 @@ class AssistantService:
             cited = {receipt_id for m in messages if m.details for receipt_id in m.details.receipt_ids}
             still_there = work.receipts.existing_ids(sorted(cited))
             views = [self._view(work, message, still_there) for message in messages]
-        return ConversationView(conversation=conversation, messages=views)
+            # Only the last answer can still be waiting for a yes: a later question was its answer (D077).
+            last_is_answer = bool(messages) and messages[-1].role is MessageRole.ASSISTANT
+            latest = work.turns.previous_execution(conversation_id, LATEST_TURN) if last_is_answer else None
+        return ConversationView(conversation=conversation, messages=views, awaiting_confirmation=awaiting_confirmation(latest))
 
     def delete_conversation(self, user_id: int, conversation_id: int) -> None:
         """Its messages and ratings are deleted with it. Receipts are not touched."""
