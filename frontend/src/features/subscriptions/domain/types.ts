@@ -55,3 +55,24 @@ export type PlannedReminder = {
   body: string;
   data: { subscriptionId: number; paymentDate: string; kind: 'due' | 'renewal' };
 };
+
+/** One answered payment date, on the subscription's page (D072). */
+export type SubscriptionPayment = {
+  /** "2026-11-02". */
+  paymentDate: string;
+  answer: Answer;
+  /** The receipt a paid one was saved as. */
+  receiptId: number | null;
+  /** What it cost that time (the price may have changed); null for a skipped one. */
+  amount: string | null;
+  currency: Currency | null;
+};
+
+/** A subscription with what its own page shows (D072). */
+export type SubscriptionDetail = {
+  subscription: Subscription;
+  categoryName: string | null;
+  /** Newest first. */
+  payments: SubscriptionPayment[];
+  lbpPerUsd: string;
+};

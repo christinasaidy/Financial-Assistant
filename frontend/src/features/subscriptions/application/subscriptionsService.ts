@@ -1,6 +1,6 @@
 import { formatMoney } from '@/shared/format/money';
 
-import { localDate, reminderPlan, SubscriptionsError, type Answer, type Category, type Subscription, type SubscriptionDraft, type SubscriptionList } from '../domain';
+import { localDate, reminderPlan, SubscriptionsError, type Answer, type Category, type Subscription, type SubscriptionDetail, type SubscriptionDraft, type SubscriptionList } from '../domain';
 import type { Reminders, SubscriptionsRepository } from './interfaces';
 
 function asSubscriptionsError(error: unknown): SubscriptionsError {
@@ -51,6 +51,11 @@ export class SubscriptionsService {
     const saved = await this.call(() => (id === null ? this.repository.create(draft) : this.repository.update(id, draft)));
     await this.reschedule();
     return saved;
+  }
+
+  /** One subscription's page (D072). Throws SubscriptionsError. */
+  async detail(id: number): Promise<SubscriptionDetail> {
+    return this.call(() => this.repository.detail(id));
   }
 
   async remove(id: number): Promise<void> {

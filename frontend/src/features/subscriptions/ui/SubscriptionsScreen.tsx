@@ -56,7 +56,7 @@ export function SubscriptionsScreen({ service, today = () => new Date() }: Props
       {state.status === 'loaded' ? (
         <>
           <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
-            <Sheet list={state.data} today={today()} onOpen={openForm} />
+            <Sheet list={state.data} today={today()} onOpen={(id) => router.navigate({ pathname: '/subscription/[id]', params: { id: String(id) } })} />
           </ScrollView>
           <View style={styles.button}>
             <Button label="Add a subscription" onPress={() => openForm()} testID="subscription-add" />
@@ -143,7 +143,7 @@ function Row({ item, today, lbpPerUsd, onOpen }: { item: Subscription; today: Da
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${item.name}, ${amountText(item)}, ${subline(item, today)}`}
-      accessibilityHint="Opens it to change or remove it"
+      accessibilityHint="Opens the subscription"
       onPress={() => onOpen(item.id)}
       style={({ pressed }) => [styles.tr, styles.bodyRow, soon ? styles.soon : null, { opacity: pressed ? 0.6 : 1 }]}
       testID={`subscription-${item.id}`}

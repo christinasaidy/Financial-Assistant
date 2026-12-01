@@ -1,7 +1,18 @@
 import { ApiError, NetworkError, type HttpClient } from '@/shared/api/httpClient';
 
 import type { SubscriptionsRepository } from '../application/interfaces';
-import { SubscriptionsError, type Answer, type Category, type Currency, type RemindDays, type Repeats, type Subscription, type SubscriptionDraft, type SubscriptionList } from '../domain';
+import {
+  SubscriptionsError,
+  type Answer,
+  type Category,
+  type Currency,
+  type RemindDays,
+  type Repeats,
+  type Subscription,
+  type SubscriptionDetail,
+  type SubscriptionDraft,
+  type SubscriptionList,
+} from '../domain';
 
 /** The backend's shapes (backend/app/api/subscriptions/schemas.py), snake_case; decimals as strings. */
 export type SubscriptionDto = {
@@ -18,6 +29,29 @@ export type SubscriptionDto = {
 };
 
 export type SubscriptionListDto = { subscriptions: SubscriptionDto[]; category_id: number | null; lbp_per_usd: string };
+
+export type SubscriptionDetailDto = {
+  subscription: SubscriptionDto;
+  category_name: string | null;
+  payments: { payment_date: string; answer: string; receipt_id: number | null; amount: string | null; currency: string | null }[];
+  lbp_per_usd: string;
+};
+
+/** GET /subscriptions/{id} (D072) as the app's type. */
+export function toDetail(dto: SubscriptionDetailDto): SubscriptionDetail {
+  return {
+    subscription: toSubscription(dto.subscription),
+    categoryName: dto.category_name,
+    payments: dto.payments.map((payment) => ({
+      paymentDate: payment.payment_date,
+      answer: payment.answer === 'skipped' ? 'skipped' : 'paid',
+      receiptId: payment.receipt_id,
+      amount: payment.amount === null ? null : String(payment.amount),
+      currency: payment.currency === null ? null : currency(payment.currency),
+    })),
+    lbpPerUsd: String(dto.lbp_per_usd),
+  };
+}
 
 function currency(value: string): Currency {
   return value === 'LBP' ? 'LBP' : 'USD';
@@ -80,6 +114,10 @@ export class ApiSubscriptionsRepository implements SubscriptionsRepository {
       const dto = await this.http.request<SubscriptionListDto>('/subscriptions');
       return { subscriptions: dto.subscriptions.map(toSubscription), categoryId: dto.category_id, lbpPerUsd: String(dto.lbp_per_usd) };
     });
+  }
+
+  detail(id: number): Promise<SubscriptionDetail> {
+    return this.call(async () => toDetail(await this.http.request<SubscriptionDetailDto>(`/subscriptions/${id}`)));
   }
 
   categories(): Promise<Category[]> {

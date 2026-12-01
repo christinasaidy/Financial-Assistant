@@ -1,4 +1,4 @@
-import type { Answer, Category, PlannedReminder, Subscription, SubscriptionDraft, SubscriptionList } from '../domain';
+import type { Answer, Category, PlannedReminder, Subscription, SubscriptionDetail, SubscriptionDraft, SubscriptionList } from '../domain';
 
 /**
  * The port of the Subscriptions feature: what SubscriptionsService needs from the backend. The data layer
@@ -7,6 +7,8 @@ import type { Answer, Category, PlannedReminder, Subscription, SubscriptionDraft
 export interface SubscriptionsRepository {
   /** By next payment. The backend brings them up to date first (passed dates move on, due notifications are added). */
   list(): Promise<SubscriptionList>;
+  /** One subscription for its own page (D072), brought up to date first, with its answered payments. */
+  detail(id: number): Promise<SubscriptionDetail>;
   categories(): Promise<Category[]>;
   create(draft: SubscriptionDraft): Promise<Subscription>;
   update(id: number, draft: SubscriptionDraft): Promise<Subscription>;
