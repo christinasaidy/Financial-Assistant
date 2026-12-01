@@ -1303,12 +1303,14 @@ considered, so the reasoning can be explained later.
 ## D077: Yes / No buttons under an answer that asks to confirm
 
 - **Status:** Accepted, 2026-12-01. Christina asked for confirm buttons instead of typing "yes" when the Standard
-  assistant asks to confirm (D076, and the budget and category tools). The look reuses the Notifications question's
-  answer row (D065), so no new design choice was needed.
+  assistant asks to confirm (D076, and the budget and category tools). The first build reused the Notifications
+  question's full-width buttons; she found them huge and blue, so the look was chosen on the canvas.
 - **Decision:**
-  - When the last answer asks the user to confirm something, two buttons show under it, side by side: an outlined
-    **No** and a cobalt **Yes, add it** (a receipt), **Yes, set it** (a budget), **Yes, create it** (a category),
-    or **Yes** (more than one).
+  - When the last answer asks the user to confirm something, two chips show under it, the size of the suggestion
+    chips (look A1, chosen on the canvas over full-width buttons, chips with a cobalt Yes, links on the slip, a
+    receipt slip with its answer, and quick replies, then over an outlined black Yes): **Yes, add it** (a receipt),
+    **Yes, set it** (a budget), **Yes, create it** (a category) or **Yes** (more than one), filled ink like the
+    user's own bubble, then an outlined **No**. No blue.
   - A tap sends "Yes" or "No" as the next question. The assistant still does the confirming, so its checks and the
     one-time saves stay as they are.
   - While the buttons show, the suggestion chips hide.

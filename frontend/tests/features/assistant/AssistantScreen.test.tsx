@@ -2,10 +2,12 @@
  * The Assistant screen with a fake backend, against design/screens/07 and 08. Today is 26 November 2026.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AssistantService } from '@/features/assistant/application/assistantService';
 import { AssistantScreen } from '@/features/assistant/ui/AssistantScreen';
+import { colors } from '@/shared/theme';
 
 import { FakeAssistantRepository } from './fakes';
 
@@ -170,6 +172,10 @@ describe('Yes / No under an answer that waits for a yes (D077)', () => {
     await fireEvent.press(screen.getByTestId('send'));
     await waitFor(() => expect(screen.getByTestId('confirm-buttons')).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Yes, add it' })).toBeTruthy();
+    // A1: chips the size of the suggestions, Yes filled ink, No outlined.
+    const fill = (testID: string) => (StyleSheet.flatten(screen.getByTestId(testID).props.style) as { backgroundColor?: string }).backgroundColor;
+    expect(fill('confirm-yes')).toBe(colors.ink);
+    expect(fill('confirm-no')).not.toBe(colors.ink);
     expect(screen.queryByRole('button', { name: 'Where can I cut back?' })).toBeNull(); // no suggestions meanwhile
 
     await fireEvent.press(screen.getByTestId('confirm-yes'));
