@@ -135,3 +135,85 @@ export function receiptSubline(category: string | null, itemCount: number): stri
   const parts = [category, itemCountWords(itemCount)].filter((part): part is string => Boolean(part));
   return parts.length > 0 ? parts.join(' · ') : null;
 }
+
+/** Days in the month at a month index (year * 12 + month). */
+function daysInMonth(index: number): number {
+  return new Date(Math.floor(index / 12), (index % 12) + 1, 0).getDate();
+}
+
+/** A confirmed receipt in dollars: at its own saved rate, else today's (as the backend converts it). */
+function usdOf(receipt: ConfirmedListing, defaultLbpPerUsd: string): number {
+  const total = number(receipt.total);
+  if (receipt.currency === 'USD') return total;
+  const rate = number(receipt.lbpPerUsd ?? defaultLbpPerUsd);
+  return rate > 0 ? total / rate : 0;
+}
+
+/** This month against last month (D070): the difference in dollars, and the days of last month it counts. */
+export type MonthComparison = {
+  /** This month's total minus last month's up to the same day, in dollars ("32.10", "-12.40"). */
+  difference: string;
+  /** Last month's first day, "2026-10-01". */
+  previousMonth: string;
+  /** Last month is counted from the 1st up to this day: today's day, or its last day if shorter. */
+  upToDay: number;
+};
+
+/**
+ * "+$32.10 vs 1–23 Oct" (D070): this month so far against last month up to the same day, so half a month is not
+ * set against a whole one. Null when last month has no confirmed receipt (a new user's first month).
+ */
+export function lastMonthToDate(
+  today: Date,
+  receipts: readonly ReceiptListing[],
+  thisMonthTotal: string,
+  defaultLbpPerUsd: string,
+): MonthComparison | null {
+  const previous = monthIndex(today.getFullYear(), today.getMonth()) - 1;
+  const lastMonth = receipts.filter(isListedOnHome).filter((receipt) => indexOfDate(receipt.receiptDate) === previous);
+  if (lastMonth.length === 0) return null;
+  const upToDay = Math.min(today.getDate(), daysInMonth(previous));
+  const spent = lastMonth
+    .filter((receipt) => Number(receipt.receiptDate.slice(8, 10)) <= upToDay)
+    .reduce((sum, receipt) => sum + usdOf(receipt, defaultLbpPerUsd), 0);
+  return { difference: cents(number(thisMonthTotal) - spent), previousMonth: firstOfMonth(previous), upToDay };
+}
+
+/** How many categories the colour bar names before "Other" (D070). */
+export const SPLIT_NAMED = 3;
+
+/** A part of the month's colour bar (D070). */
+export type SplitPart = {
+  /** The category's name, or "Other" for everything after the biggest ones and spending with no category. */
+  label: string;
+  /** The category whose ink it takes; null for Other. */
+  category: string | null;
+  /** Whole percents of the month that add up to 100. */
+  percent: number;
+};
+
+/**
+ * Where the month's money went (D070): the biggest categories by dollars, then "Other" for the rest (smaller
+ * categories, spending with no category, tax and rounding). Percents are rounded so they add up to 100 (the
+ * largest remainders get the leftover points). Empty when nothing was spent.
+ */
+export function spendingSplit(categories: readonly CategoryAmount[], named: number = SPLIT_NAMED): SplitPart[] {
+  const spent = categories.map((item) => ({ ...item, value: number(item.amount) })).filter((item) => item.value > 0);
+  const total = spent.reduce((sum, item) => sum + item.value, 0);
+  if (total <= 0) return [];
+  const biggest = spent.filter((item) => item.categoryId !== null).sort((a, b) => b.value - a.value).slice(0, named);
+  const other = total - biggest.reduce((sum, item) => sum + item.value, 0);
+  const parts = [
+    ...biggest.map((item) => ({ label: item.name, category: item.name as string | null, value: item.value })),
+    ...(other > total * 0.0005 ? [{ label: 'Other', category: null, value: other }] : []),
+  ];
+  const shares = parts.map((part) => {
+    const exact = (part.value / total) * 100;
+    return { label: part.label, category: part.category, percent: Math.floor(exact), rest: exact - Math.floor(exact) };
+  });
+  const left = 100 - shares.reduce((sum, share) => sum + share.percent, 0);
+  [...shares].sort((a, b) => b.rest - a.rest).slice(0, left).forEach((share) => {
+    share.percent += 1;
+  });
+  return shares.map(({ label, category, percent }) => ({ label, category, percent }));
+}

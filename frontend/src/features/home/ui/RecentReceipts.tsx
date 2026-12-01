@@ -1,9 +1,9 @@
 import { StyleSheet, View } from 'react-native';
 
-import { colors } from '@/shared/theme';
+import { categoryInk, colors } from '@/shared/theme';
 import { AppText, Icon, ReceiptRow, TextLink } from '@/shared/ui';
 
-import { receiptSubline } from '../domain/rules';
+import { itemCountWords } from '../domain/rules';
 import type { RecentReceipt } from '../domain/types';
 import { receiptAmount, receiptApproxUsd, receiptDay } from './homeText';
 
@@ -16,8 +16,8 @@ type Props = {
 
 /**
  * RECENT RECEIPTS on the grey background (DESIGN.md §4): a cap heading with "See all", a 1 px ink rule, and
- * rows with the date block, the shop over "Groceries · 9 items", and the amount (≈ dollars under pounds),
- * dashed rules between them. With no receipts: the dashed box of screen 04.
+ * rows with the date block, the shop's letter tile and the shop over "Groceries · 9 items" in the category's ink
+ * (D070), and the amount (≈ dollars under pounds), dashed rules between them. With no receipts: the dashed box of screen 04.
  */
 export function RecentReceipts({ receipts, onSeeAll, onOpen }: Props) {
   if (receipts.length === 0) {
@@ -65,7 +65,10 @@ function Row({ receipt, onOpen }: { receipt: RecentReceipt; onOpen: (id: number)
       day={day}
       month={month}
       name={receipt.shopName ?? 'Receipt'}
-      sub={receiptSubline(receipt.category, receipt.itemCount)}
+      subLead={receipt.category}
+      subInk={categoryInk(receipt.category)}
+      sub={itemCountWords(receipt.itemCount)}
+      tileInk={categoryInk(receipt.category)}
       amount={receiptAmount(receipt)}
       approx={receiptApproxUsd(receipt)}
       onPress={() => onOpen(receipt.id)}

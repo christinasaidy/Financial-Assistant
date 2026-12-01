@@ -1131,6 +1131,36 @@ considered, so the reasoning can be explained later.
 - **Consequences:** no database column: the app reads `has_file` from the receipt, and the backend gives a typed
   item with no name the user's existing spelling of it.
 
+## D070: The ف logo, and colour on Home from category inks
+
+- **Status:** Accepted, 2026-12-01. Christina found the app had almost no colour (only over-budget red) and asked
+  for variations with a logo, on Home first. On the "Home colour options" canvas she compared where colour comes
+  from: category inks (A), more cobalt (B) or shop colours (C), and chose A. She then compared the top of the page:
+  a receipt mark, a ف tile with a "vs last month" line and a labelled colour bar (T2), a letterhead and a cobalt
+  cover. She chose T2. Of six ways to draw the ف and four with فاتورتي written in full, she chose the typeset ف
+  tile ("logo 1"). She approved the whole page, the inks for the five categories the mockups had not shown, and
+  that a user's own category takes one of the nine inks by its name (over one slate for all, or picking an ink).
+- **Decision:**
+  - **Logo:** a cobalt tile, corners 24 of 100, with the white ف of Noto Naskh Arabic Bold, drawn as the letter's
+    outline (taken from the font) and centred on its ink. A typeset letter centres on the font's box, and the ف's
+    dot and tail then sit it off-centre. In Home's header it is 30 px, with "Fatourati" (Geist 600 18) beside it.
+  - **Category inks:** Groceries #1D6B3F, Dining #A64300, Transport the cobalt #2340C8, Subscriptions #0E6E73,
+    Utilities #55606E, Health #9B2C5E, Shopping #6A3D9A, Entertainment #0F6A9A, Household #6B6421, and #7A7974 for
+    no category and "Other" (bars and squares only). All pass 4.5 : 1 as text. Dining's orange was darkened from
+    the mockup's #B84A00 to pass on the grey. Red stays the only over-budget colour.
+  - **Invoice top:** "+$32.10" over "vs 1–23 Oct" beside the total: this month so far against last month up to the
+    same day (my call: half a month against a whole one would mislead), hidden when last month has no receipt.
+    Then a colour bar of the three biggest categories and "Other" (my call: named "Other", because "Everything
+    else" already means "not in a budget" in the table), with a legend of whole percents that add up to 100.
+  - **Budget table:** an ink square before each name, and the bar in the ink.
+  - **Rows on Home** (Recent receipts, Coming up): a letter tile in the category's ink after the date; the
+    category word in its ink.
+- **Consequences:**
+  - The design handoff gains reference/14-home-colour.html, so the token test still checks every added colour.
+  - The Receipts tab and other screens keep their rows unchanged for now.
+  - The sign-in screens keep the wordmark.
+  - The app icon on the phone is still open; the logo could become it.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

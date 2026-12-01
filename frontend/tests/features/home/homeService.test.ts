@@ -96,6 +96,9 @@ describe('HomeService.loadOverview', () => {
       everythingElse: '0.00',
       olderMonths: [],
       recent: [],
+      comparison: null,
+      split: [],
+      categoryNames: expect.any(Map),
     });
     expect(repository.calls).not.toContainEqual(expect.stringMatching(/^receipt /));
   });

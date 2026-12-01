@@ -6,8 +6,10 @@ import {
   everythingElse,
   HOME_RECENT_COUNT,
   invoiceNumber,
+  lastMonthToDate,
   newestConfirmed,
   olderMonths,
+  spendingSplit,
 } from '../domain/rules';
 import type { HomeOverview, RecentReceipt } from '../domain/types';
 import type { HomeRepository } from './interfaces';
@@ -61,6 +63,9 @@ export class HomeService {
         everythingElse: everythingElse(spending.total, spending.categories, shownBudgets),
         olderMonths: olderMonths(month, receipts),
         recent,
+        comparison: lastMonthToDate(month, receipts, spending.total, spending.lbpPerUsd),
+        split: spendingSplit(spending.categories),
+        categoryNames,
       };
     } catch (error) {
       if (error instanceof HomeError) throw error;

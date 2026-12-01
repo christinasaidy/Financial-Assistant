@@ -6,6 +6,7 @@ import { parseApiDate, shortMonthName } from '@/shared/format/dates';
 import { formatApproxUsd, formatCell, formatCompactLbp, formatInvoiceLine, formatLbp, formatLimitCell, formatMoney, formatUsd } from '@/shared/format/money';
 
 import { budgetRemainder, isMonthEmpty } from '../domain/rules';
+import type { MonthComparison, SplitPart } from '../domain/rules';
 import type { BudgetUse, MonthSpending, RecentReceipt } from '../domain/types';
 
 /** "Invoice Nº 0447". */
@@ -84,4 +85,17 @@ export function receiptAmount(receipt: RecentReceipt): string {
 /** Under a pound amount: "≈ $5.03" at the receipt's rate; nothing for dollars. */
 export function receiptApproxUsd(receipt: RecentReceipt): string | null {
   return receipt.currency === 'LBP' ? formatApproxUsd(receipt.total, receipt.lbpPerUsd) : null;
+}
+
+/** "+$32.10" over "vs 1–23 Oct" beside the total (D070); "−$12.40" when this month is lower so far. */
+export function comparisonText(comparison: MonthComparison): { amount: string; against: string } {
+  const value = Number.parseFloat(comparison.difference);
+  const size = formatUsd(Math.abs(value).toFixed(2));
+  const amount = value > 0 ? `+${size}` : value < 0 ? `−${size}` : `±${size}`;
+  return { amount, against: `vs 1–${comparison.upToDay} ${shortMonthName(parseApiDate(comparison.previousMonth))}` };
+}
+
+/** "Groceries 42%" in the colour bar's legend (D070). */
+export function splitLabel(part: SplitPart): string {
+  return `${part.label} ${part.percent}%`;
 }
