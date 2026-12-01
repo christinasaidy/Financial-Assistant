@@ -58,7 +58,7 @@ async function renderHome(home: FakeHomeRepository, auth = signedIn(), subs = no
       assistant: () => <Text>Assistant tab</Text>,
       settings: () => <Text>Settings screen</Text>,
       subscriptions: () => <Text>Subscriptions page</Text>,
-      'subscription/[id]': () => <Text>A subscription's page</Text>,
+      'subscription/[id]': () => <Text>A subscription page</Text>,
       'subscription-form': () => <Text>New subscription form</Text>,
       notifications: () => <Text>Notifications page</Text>,
     },

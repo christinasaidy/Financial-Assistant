@@ -1,6 +1,4 @@
-import type { PhotoSource, ReceiptSummary } from '@/features/receipts/domain';
-
-import type { PaidSubscriptionPayload } from '@/features/receipts/domain';
+import type { PaidSubscriptionPayload, PhotoSource, ReceiptSummary } from '@/features/receipts/domain';
 
 import type { BudgetLine, Category, ConfirmPayload, Photo, Receipt } from '../domain';
 

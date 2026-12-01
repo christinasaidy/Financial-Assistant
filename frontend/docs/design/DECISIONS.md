@@ -1177,6 +1177,46 @@ considered, so the reasoning can be explained later.
     has pounds in it.
 - **Consequences:** Home only. The Subscriptions page's line ("$50.97 + 800,000 LBP · 89,500") still has its rate.
 
+## D072: One way to add what you pay for, and a subscription opens its own page
+
+- **Status:** Accepted, 2026-12-01, after Christina used D065 and D069 together.
+  - **Two ways to add:** she added Uber Eats by hand from Scan. It had no way to say it repeats, so it never
+    reached Coming up, and the hidden Subscriptions page and the Scan form drifted apart.
+  - **Rows did different things:** a Recent receipt opened its receipt, but Netflix in Coming up opened the list
+    of all subscriptions.
+  - **A double save:** on a bad connection a Save was sent twice and saved twice.
+  - **Options for adding:** a Repeats row in the hand form, one form for both, or a link between them. She chose
+    the Repeats row.
+  - **Options for a tapped subscription:** its own page like a receipt's, or straight to its edit form. She chose
+    its own page.
+  - **Options for finding them:** a Subscriptions chip on Receipts, leaving them under Coming up, or a row in
+    Settings. She chose the chip on Receipts.
+- **Decision:**
+  - **Repeats:** the hand form gets REPEATS: Just once (the default), Every week, Every month, Every year.
+    - Choosing one saves the payment as a receipt and makes the subscription from it, with the next payment one
+      period later and a reminder 2 days before, in one step on the backend (POST /subscriptions/paid). It then
+      shows in Coming up.
+    - Under the row: "Saved as paid on this date, and added to Coming up from the next payment."
+    - A repeating payment is dated today or before; otherwise: "Add a payment that repeats on the day you pay it."
+    - With no better guess from the shop, the category is Subscriptions.
+  - **One Save, one receipt:** the form makes a one-time key when it opens and sends it with every Save. The
+    backend keeps it on the receipt (migration 0020), and a Save sent again returns what the first one made.
+  - **A subscription's page,** in the receipt page's style:
+    - Back and SUBSCRIPTION;
+    - one creased slip with "Category · every month" in the category's ink (D070), then the name and amount;
+    - NEXT PAYMENT (cobalt when due soon), REMINDER, and A MONTH for a weekly or yearly one;
+    - PAYMENTS, newest first: a paid one shows what it cost then and opens its receipt; a skipped one says "Not
+      this time";
+    - Remove (asks first) and Edit at the bottom.
+    - Coming up, the Subscriptions page and the Receipts chip all open it.
+  - **The Subscriptions chip** comes right after All on Receipts, when the user has subscriptions. It shows "Your
+    subscriptions" (each opening its page, See all to the Subscriptions page), then the month's payments under
+    "Paid in November": receipts in the Subscriptions category or from a shop that is one of the subscriptions.
+    The Subscriptions category's own chip gives way to it.
+- **Consequences:**
+  - The Subscriptions page's form stays the way to edit.
+  - Rows on the Receipts tab are otherwise unchanged; tiles stay on Home (D070).
+
 ## Open (not decided)
 
 From Christina, to discuss later:

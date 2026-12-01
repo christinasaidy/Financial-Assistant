@@ -4,7 +4,7 @@
  */
 
 import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
-import { Share } from 'react-native';
+import { Share, Text } from 'react-native';
 
 import { ReceiptsService } from '@/features/receipts/application/receiptsService';
 import { ReceiptPhotoScreen } from '@/features/receipts/ui/ReceiptPhotoScreen';
@@ -12,17 +12,28 @@ import { ReceiptScreen } from '@/features/receipts/ui/ReceiptScreen';
 import { ChangeCategoryScreen, SplitItemsScreen } from '@/features/receipts/ui/ReceiptSheets';
 import { ReceiptsScreen } from '@/features/receipts/ui/ReceiptsScreen';
 
-import { FakeReceiptsRepository } from './fakes';
+import { FakeSubscriptionsRepository, subscriptionsService } from '../subscriptions/fakes';
+import { FakeReceiptsRepository, receipt } from './fakes';
 
 jest.setTimeout(30_000);
 
 const today = () => new Date(2026, 10, 26, 10);
 
-async function renderReceipts(repository = new FakeReceiptsRepository(), initialUrl = '/') {
+/** No subscriptions unless a test passes them, so the Subscriptions chip (D072) stays out of the other tests. */
+function noSubscriptions() {
+  const repository = new FakeSubscriptionsRepository();
+  repository.items = [];
+  return repository;
+}
+
+async function renderReceipts(repository = new FakeReceiptsRepository(), initialUrl = '/', subs = noSubscriptions()) {
   const service = new ReceiptsService(repository);
+  const subscriptions = subscriptionsService(subs).service;
   const router = await renderRouter(
     {
-      index: () => <ReceiptsScreen service={service} today={today} />,
+      index: () => <ReceiptsScreen service={service} subscriptions={subscriptions} today={today} />,
+      'subscription/[id]': () => <Text>A subscription page</Text>,
+      subscriptions: () => <Text>Subscriptions page</Text>,
       'receipt/[id]': () => <ReceiptScreen service={service} />,
       'receipt-photo': () => <ReceiptPhotoScreen service={service} />,
       'receipt-category': () => <ChangeCategoryScreen service={service} />,
@@ -285,3 +296,32 @@ describe('a receipt’s photo (D064)', () => {
   });
 });
 
+describe('the Subscriptions chip (D072)', () => {
+  it('is not there without subscriptions', async () => {
+    await renderReceipts();
+    await waitFor(() => expect(screen.getByTestId('receipts-roll')).toBeTruthy());
+    expect(screen.queryByRole('radio', { name: 'Subscriptions' })).toBeNull();
+  });
+
+  it('comes after All, lists the subscriptions and shows only their payments, each opening its page', async () => {
+    const repository = new FakeReceiptsRepository();
+    const netflixPaid = receipt(50, 'Netflix', '2026-11-02', '9.99', 'USD', 2, [], { hasFile: false });
+    repository.byId.set(50, netflixPaid);
+    const { router } = await renderReceipts(repository, '/', new FakeSubscriptionsRepository());
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Subscriptions' })).toBeTruthy());
+    const chips = screen.getAllByRole('radio').map((chip) => chip.props.accessibilityLabel);
+    expect(chips.slice(0, 2)).toEqual(['All', 'Subscriptions']);
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Subscriptions' }));
+    const list = within(screen.getByTestId('receipts-subscriptions'));
+    expect(list.getByText('Netflix')).toBeTruthy();
+    expect(list.getByText('Paid in November')).toBeTruthy();
+    const roll = within(screen.getByTestId('receipts-roll'));
+    expect(roll.getByText('Netflix')).toBeTruthy(); // paid as "Netflix", whatever its category
+    expect(roll.queryByText('Spinneys Achrafieh')).toBeNull();
+    expect(screen.getByTestId('receipts-total').props.children).toBe('1 receipt shown');
+
+    await fireEvent.press(screen.getByTestId('receipts-subscription-2'));
+    await waitFor(() => expect(router.getPathname()).toBe('/subscription/2'));
+  });
+});
