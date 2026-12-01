@@ -100,6 +100,15 @@ def _on_day(year: int, month: int, day: int) -> date:
     return date(year, month, min(day, calendar.monthrange(year, month)[1]))
 
 
+def upcoming_payment(subscription: Subscription, today: date) -> date:
+    """The first payment date from today on. The stored next payment can be behind until the app brings it up to
+    date; this works it out without changing anything (for reading, as the assistant does)."""
+    payment = subscription.next_payment
+    while payment < today:
+        payment = following_payment(payment, subscription.repeats, subscription.anchor_day)
+    return payment
+
+
 def following_payment(payment: date, repeats: Repeats, anchor_day: int) -> date:
     """The payment after `payment`."""
     if repeats is Repeats.WEEKLY:

@@ -14,6 +14,8 @@ refused), it reuses the services the screens use, and its output is bounded. The
 - get_receipt: one receipt and its lines.
 - get_spending_summary: a month's totals by currency and category (SpendingService, as the Home screen shows them).
 - get_budgets: a month's budgets and how much of each is used (BudgetService, as the Budgets screen shows them).
+- get_subscriptions (2026-12-01): the user's subscriptions (D065), each with its next payment from today on, and
+  what they cost a month. Read only (SubscriptionService.overview): it moves no date and sends no reminder.
 - save_memory, update_memory, forget_memory, search_memories: the user's memories, through MemoryService (the same
   rules as the memory endpoints).
 - propose_budget, confirm_budget (2026-11-25): set or change a budget, confirmed first (the owner's decision).
@@ -33,7 +35,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from app.application.assistant.dtos import BudgetProposal, QueryResult, ToolCall, ToolSpec
 from app.application.assistant.interfaces import QueryRules, ReadOnlyQueryRunner, SqlGuard
@@ -43,6 +45,7 @@ from app.application.budgets.dtos import SetBudgetRequest
 from app.application.receipts.receipt_service import ReceiptService
 from app.application.shared.unit_of_work import UnitOfWorkFactory
 from app.application.spending.spending_service import SpendingService
+from app.application.subscriptions.subscription_service import SubscriptionService
 from app.domain.assistant import answer as answers
 from app.domain.assistant.errors import (
     InvalidMemory,
@@ -63,7 +66,7 @@ from app.domain.shared.spelling import CLOSE, score
 
 logger = logging.getLogger(__name__)
 
-TOOLS_VERSION = "standard-tools-2026-11-25.1"  # saved with every Standard answer, like the prompt's version
+TOOLS_VERSION = "standard-tools-2026-12-01.1"  # saved with every Standard answer, like the prompt's version
 _AMOUNT = re.compile(r"\d{1,13}(\.\d{1,2})?")  # a budget amount as the model writes it: digits, no separators
 MAX_RESULT_ROWS = 50  # rows of a query result shown to the model (the runner itself keeps at most 200)
 MAX_RESULT_CHARACTERS = 12_000
@@ -153,6 +156,16 @@ SPECS = (
         _schema({"year": _YEAR, "month": _MONTH}, ["year", "month"]),
     ),
     ToolSpec(
+        "get_subscriptions",
+        "The user's subscriptions, entered by hand in the app (Netflix, the generator, a gym): each one's name, "
+        "amount and currency, how often it repeats, its next payment date from today on and the days until it, its "
+        "reminder and category, and what it costs a month; then the monthly total in each currency and converted "
+        "into dollars. For when something is due, what is coming up, and how much subscriptions cost. A payment the "
+        "user said yes to is also saved as a receipt (the shop is the subscription's name), so past payments are in "
+        "query_receipts.",
+        _schema({}, []),
+    ),
+    ToolSpec(
         "propose_budget",
         "Check a budget the user asked to set or change, and record it for them to confirm. It sets nothing. "
         "category is the category's exact name; limit_amount is digits only (e.g. 150 or 2500000), in currency; "
@@ -238,6 +251,7 @@ class StandardTools:
         clock: Callable[[], float] = time.perf_counter,
         *,
         memories: MemoryService | None = None,
+        subscriptions: SubscriptionService | None = None,
     ) -> None:
         self._uow = uow
         self._guard = guard
@@ -248,12 +262,14 @@ class StandardTools:
         self._receipts = receipts
         self._clock = clock
         self._memories = memories
+        self._subscriptions = subscriptions
         self._handlers = {
             "query_receipts": self._query_receipts,
             "find_names": self._find_names,
             "get_receipt": self._get_receipt,
             "get_spending_summary": self._get_spending_summary,
             "get_budgets": self._get_budgets,
+            "get_subscriptions": self._get_subscriptions,
             "propose_budget": self._propose_budget,
             "confirm_budget": self._confirm_budget,
             "save_memory": self._save_memory,
@@ -510,6 +526,47 @@ class StandardTools:
             payload["note"] = "The user has no budget for this month"
         return ToolOutcome(_json(payload), False, (payload,), (), False, {"budgets": len(statuses)})
 
+    def _get_subscriptions(self, user_id: int, args: dict, context: ToolContext) -> ToolOutcome:
+        if self._subscriptions is None:
+            return _error("Subscriptions are not available", sources_listed=None)
+        overview = self._subscriptions.overview(user_id, context.today)
+        rows = [
+            {
+                "name": item.name,
+                "amount": _json_value(item.amount),
+                "currency": item.currency.value,
+                "repeats": item.repeats.value,
+                "next_payment": _json_value(item.next_payment),
+                "days_until_next_payment": (item.next_payment - context.today).days,
+                "remind_days_before": item.remind_days,  # null: no reminder
+                "category": overview.category_names.get(item.category_id) if item.category_id else None,
+                "monthly_share": _json_value(_cents(overview.monthly_shares[item.id])),
+            }
+            for item in overview.subscriptions
+        ]
+        totals: dict[str, Decimal] = {}
+        for item in overview.subscriptions:
+            share = overview.monthly_shares[item.id]
+            totals[item.currency.value] = totals.get(item.currency.value, Decimal(0)) + share
+        totals = dict(sorted(totals.items()))  # LBP before USD, always in the same order
+        in_usd = sum(
+            (amount if currency == Currency.USD.value else amount / overview.lbp_per_usd for currency, amount in totals.items()),
+            Decimal(0),
+        )
+        payload: dict = {
+            "today": _json_value(context.today),
+            "subscriptions": rows,
+            "monthly_total": [
+                {"currency": currency, "amount": _json_value(_cents(amount))} for currency, amount in totals.items()
+            ],
+            "monthly_total_in_usd": _json_value(_cents(in_usd)),
+            "lbp_per_usd": _json_value(overview.lbp_per_usd),
+        }
+        if not rows:
+            payload["note"] = ("The user has no subscriptions. They can add one on Home: Coming up, Add a "
+                               "subscription")  # fmt: skip
+        return ToolOutcome(_json(payload), False, (payload,), (), False, {"subscriptions": len(rows)})
+
     def _budget_change(self, user_id: int, args: dict, context: ToolContext) -> BudgetProposal | ToolOutcome:
         """The change asked for, checked (nothing is set here), or the error to give the model."""
         problem = _check_month(args["year"], args["month"])
@@ -695,6 +752,11 @@ def _shown_rows(result: QueryResult) -> tuple[list[tuple], bool]:
             break
         shown.append(row)
     return shown, len(shown) < len(result.rows)
+
+
+def _cents(amount: Decimal) -> Decimal:
+    """A monthly share or total to the cent, as the Subscriptions page shows it (a weekly one is 52/12 times)."""
+    return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _known(entry: KnownName) -> dict:

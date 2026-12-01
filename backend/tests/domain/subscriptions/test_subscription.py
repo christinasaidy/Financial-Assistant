@@ -20,6 +20,7 @@ from app.domain.subscriptions.subscription import (
     previous_payment,
     reminder,
     renewal_question,
+    upcoming_payment,
     validated,
 )
 
@@ -118,3 +119,19 @@ def test_the_question_on_the_day_and_after_it():
     later = renewal_question(netflix(), date(2026, 12, 2), date(2026, 12, 9))
     assert later is not None and later.title == "Did Netflix renew?"
     assert renewal_question(netflix(), date(2026, 12, 2), MONDAY) is None  # not come yet
+
+
+@pytest.mark.parametrize(
+    ("stored", "anchor", "today", "upcoming"),
+    [
+        (date(2026, 12, 2), 2, MONDAY, date(2026, 12, 2)),  # still ahead: as stored
+        (date(2026, 11, 30), 30, MONDAY, date(2026, 11, 30)),  # today counts as upcoming
+        (date(2026, 11, 2), 2, MONDAY, date(2026, 12, 2)),  # passed: the next one
+        (date(2026, 8, 2), 2, MONDAY, date(2026, 12, 2)),  # several passed
+        (date(2027, 1, 31), 31, date(2027, 2, 3), date(2027, 2, 28)),  # the 31st in February
+    ],
+)
+def test_the_upcoming_payment_is_the_first_from_today_on(stored, anchor, today, upcoming):
+    item = netflix(next_payment=stored, anchor_day=anchor)
+    assert upcoming_payment(item, today) == upcoming
+    assert item.next_payment == stored  # nothing is changed

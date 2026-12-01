@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
@@ -27,6 +27,7 @@ from app.domain.subscriptions.subscription import (
     monthly_share,
     reminder,
     renewal_question,
+    upcoming_payment,
     validated,
 )
 
@@ -41,6 +42,16 @@ class SubscriptionList:
     monthly_shares: dict[int, Decimal]  # what each costs a month, in its own currency
     category_id: int | None  # the shared Subscriptions category, which a new one starts in
     lbp_per_usd: Decimal  # today's rate, for "≈ $" and the monthly total
+
+
+@dataclass(frozen=True)
+class SubscriptionOverview:
+    """The subscriptions as of today, read without changing anything (for the assistant)."""
+
+    subscriptions: list[Subscription]  # next_payment is the first payment from today on; by next payment
+    monthly_shares: dict[int, Decimal]  # what each costs a month, in its own currency
+    category_names: dict[int, str]
+    lbp_per_usd: Decimal  # today's rate, as the Subscriptions page converts with
 
 
 class SubscriptionService:
@@ -71,6 +82,22 @@ class SubscriptionService:
             subscriptions=subscriptions,
             monthly_shares={item.id: monthly_share(item.amount, item.repeats) for item in subscriptions},
             category_id=category,
+            lbp_per_usd=self._default_lbp_per_usd,
+        )
+
+    def overview(self, user_id: int, today: date | None = None) -> SubscriptionOverview:
+        """The subscriptions with their next payment from `today` (the service's today by default) on. Unlike `list`
+        it saves nothing and sends no notification: reading them (the assistant does) must not change them."""
+        today = today or self._today()
+        with self._uow(user_id) as work:
+            stored = work.subscriptions.list_all()
+            categories = {item.id: item.name for item in work.categories.list_all()}
+        current = sorted((replace(item, next_payment=upcoming_payment(item, today)) for item in stored),
+                         key=lambda item: (item.next_payment, item.name.lower()))  # fmt: skip
+        return SubscriptionOverview(
+            subscriptions=current,
+            monthly_shares={item.id: monthly_share(item.amount, item.repeats) for item in current},
+            category_names=categories,
             lbp_per_usd=self._default_lbp_per_usd,
         )
 

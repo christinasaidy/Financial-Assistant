@@ -127,6 +127,7 @@ def build_container(
     )
     alerts = BudgetAlerts(budget_status)
     receipts = ReceiptService(uow, storage, extractor, settings.default_lbp_per_usd, alerts, today)
+    subscriptions = SubscriptionService(uow, receipts, settings.default_lbp_per_usd, assistant_today)
     spending = SpendingService(uow, settings.default_lbp_per_usd)
     budgets = BudgetService(uow, budget_status, alerts)
     guard, rules = SqlGlotGuard(), SqlGlotQueryRules()
@@ -157,7 +158,8 @@ def build_container(
         closers.append(chat.close)
         standard_model = chat
     if wanted and pack is not None:
-        tools = StandardTools(uow, guard, rules, query_runner, spending, budgets, receipts, memories=memories)
+        tools = StandardTools(uow, guard, rules, query_runner, spending, budgets, receipts, memories=memories,
+                              subscriptions=subscriptions)
         limits = StandardLimits(
             max_tool_rounds=settings.standard_assistant_max_tool_rounds,
             max_tool_calls=settings.standard_assistant_max_tool_calls,
@@ -186,7 +188,7 @@ def build_container(
         budgets=budgets,
         notifications=NotificationService(uow),
         # Payment days are the user's days, so "today" is Beirut's, like the assistant's (a test's date wins).
-        subscriptions=SubscriptionService(uow, receipts, settings.default_lbp_per_usd, assistant_today),
+        subscriptions=subscriptions,
         memories=memories,
         assistant=AssistantService(
             uow,
