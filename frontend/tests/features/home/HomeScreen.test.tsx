@@ -58,6 +58,7 @@ async function renderHome(home: FakeHomeRepository, auth = signedIn(), subs = no
       assistant: () => <Text>Assistant tab</Text>,
       settings: () => <Text>Settings screen</Text>,
       subscriptions: () => <Text>Subscriptions page</Text>,
+      'subscription-form': () => <Text>New subscription form</Text>,
       notifications: () => <Text>Notifications page</Text>,
     },
     { initialUrl: '/' },
@@ -263,10 +264,22 @@ describe('Coming up and the bell (D065)', () => {
     await waitFor(() => expect(router.getPathname()).toBe('/subscriptions'));
   });
 
-  it('shows no Coming up without subscriptions', async () => {
-    await renderHome(new FakeHomeRepository());
+  it('invites a first subscription when there are none, and opens the form (D066)', async () => {
+    const router = await renderHome(new FakeHomeRepository());
     await loaded();
+    await waitFor(() => expect(screen.getByTestId('coming-up-invite')).toBeTruthy());
     expect(screen.queryByTestId('coming-up')).toBeNull();
+    expect(screen.queryByTestId('coming-up-see-all')).toBeNull();
+    expect(screen.getByText('Pay for something every month?')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('link', { name: 'Add a subscription' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/subscription-form'));
+  });
+
+  it('shows no invite once a subscription exists', async () => {
+    await renderHome(new FakeHomeRepository(), signedIn(), new FakeSubscriptionsRepository());
+    await loaded();
+    await waitFor(() => expect(screen.getByTestId('coming-up')).toBeTruthy());
+    expect(screen.queryByTestId('coming-up-invite')).toBeNull();
   });
 
   it('puts a dot on the bell while something is unread, and the bell opens Notifications', async () => {
