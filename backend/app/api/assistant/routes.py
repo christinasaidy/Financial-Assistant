@@ -76,6 +76,9 @@ class MessageOut(BaseModel):
 
 class ConversationDetailOut(ConversationOut):
     messages: list[MessageOut]
+    # What its last answer asked the user to say yes to, for the app's Yes / No buttons (D077): receipt, budget,
+    # category or several; None when it asked nothing.
+    awaiting_confirmation: str | None = None
 
 
 class RatingIn(BaseModel):
@@ -93,6 +96,7 @@ class AskIn(BaseModel):
 class AnswerOut(MessageOut):
     conversation_id: int  # the new conversation's id when none was given, for the follow-up questions
     assistant_mode: str  # the mode that answered: the conversation's
+    awaiting_confirmation: str | None = None  # what the answer asked the user to say yes to (D077), as above
 
 
 class ModeOut(BaseModel):
@@ -136,6 +140,7 @@ def ask(
         **MessageOut.from_view(result.answer).model_dump(),
         conversation_id=result.conversation_id,
         assistant_mode=result.mode.value,
+        awaiting_confirmation=result.awaiting_confirmation,
     )
 
 
@@ -178,6 +183,7 @@ def open_conversation(
     return ConversationDetailOut(
         **ConversationOut.from_conversation(view.conversation).model_dump(),
         messages=[MessageOut.from_view(message) for message in view.messages],
+        awaiting_confirmation=view.awaiting_confirmation,
     )
 
 

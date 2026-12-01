@@ -28,7 +28,12 @@ refused), it reuses the services the screens use, and its output is bounded. The
   answer must show the name. confirm_category creates it, and only with exactly the name the previous answer in the
   same conversation asked the user to confirm: never in the answer that asked, never another name, never twice.
   Renaming or deleting a category stays out of the assistant.
-These are the only writes: memories, budgets and new categories, never receipts or anything else.
+- propose_receipt, confirm_receipt (2026-12-01, D076): add something the user paid for with no receipt, confirmed
+  first in the same way. propose_receipt checks the shop, the day (today or earlier), the amount and the category
+  (one of the user's) and saves nothing; the answer must show the shop and the amount. confirm_receipt saves it as
+  the hand form does (D069), with a one-time key so confirming twice saves once (D072); one that repeats is saved
+  as a receipt and its subscription together (SubscriptionService.create_paid).
+These are the only writes: memories, budgets, new categories and receipts added by hand, nothing else.
 
 Results are JSON text for the model. Amounts stay exact (Decimal written as text), never rounded here.
 """
@@ -42,12 +47,24 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from app.application.assistant.dtos import BudgetProposal, CategoryProposal, QueryResult, ToolCall, ToolSpec
-from app.application.assistant.interfaces import QueryRules, ReadOnlyQueryRunner, SqlGuard
+from app.application.assistant.dtos import (
+    BudgetProposal,
+    CategoryProposal,
+    QueryResult,
+    ReceiptProposal,
+    ToolCall,
+    ToolSpec,
+)
+from app.application.assistant.interfaces import (
+    QueryRules,
+    ReadOnlyQueryRunner,
+    SqlGuard,
+)
 from app.application.assistant.memory_service import MemoryService, MemorySource
 from app.application.budgets.budget_service import BudgetService
 from app.application.budgets.dtos import SetBudgetRequest
 from app.application.categories.category_service import CategoryService
+from app.application.receipts.dtos import ConfirmReceiptRequest
 from app.application.receipts.receipt_service import ReceiptService
 from app.application.shared.unit_of_work import UnitOfWorkFactory
 from app.application.spending.spending_service import SpendingService
@@ -62,18 +79,28 @@ from app.domain.assistant.errors import (
     UnsafeQuery,
 )
 from app.domain.assistant.memory import Memory, MemoryKind
-from app.domain.assistant.names import MAX_SUGGESTIONS, KnownName, MatchStatus, NameKind, NameMatch, match_name
+from app.domain.assistant.names import (
+    MAX_SUGGESTIONS,
+    KnownName,
+    MatchStatus,
+    NameKind,
+    NameMatch,
+    match_name,
+)
 from app.domain.assistant.prompt import UserNames
 from app.domain.budgets.budget import validate_limit
 from app.domain.budgets.errors import InvalidBudget
 from app.domain.categories.errors import CategoryAlreadyExists, InvalidCategory
-from app.domain.receipts.errors import ReceiptNotFound
+from app.domain.receipts.errors import InvalidReceipt, ReceiptNotFound
+from app.domain.receipts.receipt import ReceiptLine
 from app.domain.shared.currency import Currency
 from app.domain.shared.spelling import CLOSE, score
+from app.domain.subscriptions.errors import InvalidSubscription
+from app.domain.subscriptions.subscription import Repeats, SubscriptionValues
 
 logger = logging.getLogger(__name__)
 
-TOOLS_VERSION = "standard-tools-2026-12-01.2"  # saved with every Standard answer, like the prompt's version
+TOOLS_VERSION = "standard-tools-2026-12-01.3"  # saved with every Standard answer, like the prompt's version
 _AMOUNT = re.compile(r"\d{1,13}(\.\d{1,2})?")  # a budget amount as the model writes it: digits, no separators
 MAX_RESULT_ROWS = 50  # rows of a query result shown to the model (the runner itself keeps at most 200)
 MAX_RESULT_CHARACTERS = 12_000
@@ -81,6 +108,8 @@ MAX_RECEIPT_LINES = 100
 INVENTORY_LIMIT = 5_000  # names looked through by find_names; a user with more is told the search was partial
 MAX_NAME_LENGTH = 200
 MAX_SQL_LENGTH = 4_000
+MAX_SHOP_LENGTH = 80  # a shop or "what was it" added by hand (D076)
+DEFAULT_REMIND_DAYS = 2  # a subscription added from the assistant is reminded 2 days before, as the forms' default
 _KINDS = {"items": NameKind.ITEM, "vendors": NameKind.VENDOR, "categories": NameKind.CATEGORY}
 
 
@@ -94,6 +123,7 @@ class ToolContext:
     question_message_id: int | None = None
     budget_proposals: tuple[BudgetProposal, ...] = ()  # what the previous answer asked to confirm
     category_proposals: tuple[CategoryProposal, ...] = ()  # likewise for new categories
+    receipt_proposals: tuple[ReceiptProposal, ...] = ()  # likewise for receipts added by hand (D076)
 
 
 @dataclass(frozen=True)
@@ -109,6 +139,8 @@ class ToolOutcome:
     budget_written: bool = False  # a confirmed budget change was set
     category_proposal: CategoryProposal | None = None  # a new category this answer asks the user to confirm
     category_written: bool = False  # a confirmed new category was created
+    receipt_proposal: ReceiptProposal | None = None  # a receipt this answer asks the user to confirm (D076)
+    receipt_written: bool = False  # a confirmed receipt was saved
 
 
 def _schema(properties: dict, required: Sequence[str]) -> dict:
@@ -222,6 +254,44 @@ SPECS = (
         _schema({"name": {"type": "string"}}, ["name"]),
     ),
     ToolSpec(
+        "propose_receipt",
+        "Check something the user paid for with no receipt (a Bolt ride, a delivery, a bill paid in cash) that they "
+        "asked to add, and record it for them to confirm. It saves nothing. shop is the shop or service as they "
+        "name it; date is the day they paid, YYYY-MM-DD, today or earlier; amount is digits only (4.50 or 300000) in "
+        "currency; category is the exact name of one of their categories; what is what it was (ride) or \"\"; "
+        "repeats is once, or weekly, monthly or yearly for something they pay again (it becomes a subscription "
+        "too). Then show the user the shop, date, amount and category and ask them to confirm.",
+        _schema(
+            {
+                "shop": {"type": "string"},
+                "date": {"type": "string", "description": "YYYY-MM-DD"},
+                "amount": {"type": "string"},
+                "currency": {"type": "string", "enum": [c.value for c in Currency]},
+                "category": {"type": "string"},
+                "what": {"type": "string"},
+                "repeats": {"type": "string", "enum": ["once", "weekly", "monthly", "yearly"]},
+            },
+            ["shop", "date", "amount", "currency", "category", "what", "repeats"],
+        ),
+    ),
+    ToolSpec(
+        "confirm_receipt",
+        "Save a receipt the user has just confirmed: only one your previous answer proposed (listed in the "
+        "question's context), with exactly the same values. Only when their latest message clearly says yes.",
+        _schema(
+            {
+                "shop": {"type": "string"},
+                "date": {"type": "string", "description": "YYYY-MM-DD"},
+                "amount": {"type": "string"},
+                "currency": {"type": "string", "enum": [c.value for c in Currency]},
+                "category": {"type": "string"},
+                "what": {"type": "string"},
+                "repeats": {"type": "string", "enum": ["once", "weekly", "monthly", "yearly"]},
+            },
+            ["shop", "date", "amount", "currency", "category", "what", "repeats"],
+        ),
+    ),
+    ToolSpec(
         "save_memory",
         "Save something the user explicitly asked you to remember. kind preference: how to answer them (text is the "
         'preference as a short sentence; alias, target_kind and target_name are ""). kind alias: their own name for '
@@ -300,6 +370,8 @@ class StandardTools:
             "confirm_budget": self._confirm_budget,
             "propose_category": self._propose_category,
             "confirm_category": self._confirm_category,
+            "propose_receipt": self._propose_receipt,
+            "confirm_receipt": self._confirm_receipt,
             "save_memory": self._save_memory,
             "update_memory": self._update_memory,
             "forget_memory": self._forget_memory,
@@ -325,7 +397,7 @@ class StandardTools:
             except (UnsafeQuery, QueryRejected, QueryFailed) as exc:
                 outcome = _error(str(exc), sources_listed=False)
             except (InvalidMemory, MemoryNotFound, TooManyMemories, InvalidBudget, InvalidCategory,
-                    CategoryAlreadyExists) as exc:
+                    CategoryAlreadyExists, InvalidReceipt, InvalidSubscription) as exc:
                 outcome = _error(str(exc), sources_listed=None)
             except Exception as exc:  # a bug or the database down: the model is told, the turn goes on
                 logger.exception("Standard tool %s failed", call.name)
@@ -692,6 +764,90 @@ class StandardTools:
         return ToolOutcome(_json(payload), False, (payload,), (), None, {"created": {"name": created.name}},
                            category_written=True)  # fmt: skip
 
+    # --- receipts added by hand (D076) ---
+
+    def _receipt_proposal(self, user_id: int, args: dict, context: ToolContext) -> ReceiptProposal | ToolOutcome:
+        """The receipt asked for, checked (nothing is saved here), or the error to give the model."""
+        shop = " ".join(args["shop"].split())
+        if not shop or len(shop) > MAX_SHOP_LENGTH:
+            return _error(f"shop must be 1 to {MAX_SHOP_LENGTH} characters", sources_listed=None)
+        try:
+            paid_on = date.fromisoformat(args["date"].strip())
+        except ValueError:
+            return _error("date must be a real day written YYYY-MM-DD", sources_listed=None)
+        if paid_on > context.today:
+            return _error("A receipt added here is dated the day it was paid: today or earlier", sources_listed=None)
+        currency = Currency(args["currency"])
+        amount_text = args["amount"].strip()
+        if not _AMOUNT.fullmatch(amount_text) or Decimal(amount_text) <= 0:
+            return _error("amount must be digits only (e.g. 4.50 or 300000), more than zero, with at most 2 decimals",
+                          sources_listed=None)  # fmt: skip
+        amount = Decimal(amount_text)
+        if currency is Currency.LBP and amount != amount.to_integral_value():
+            return _error("A pound amount is a whole number", sources_listed=None)
+        with self._uow(user_id) as work:
+            categories = {category.name: category.id for category in work.categories.list_all()}
+        name = args["category"].strip()
+        if name not in categories:
+            listed = ", ".join(sorted(categories))
+            return _error(f"category must be the exact name of one of the user's categories ({listed}). Ask the user "
+                          "which one, or propose a new one with propose_category", sources_listed=None)  # fmt: skip
+        what = " ".join(args["what"].split())
+        if len(what) > MAX_SHOP_LENGTH:
+            return _error(f"what must be at most {MAX_SHOP_LENGTH} characters", sources_listed=None)
+        return ReceiptProposal(shop, paid_on, currency, amount, categories[name], name, what, args["repeats"])
+
+    def _propose_receipt(self, user_id: int, args: dict, context: ToolContext) -> ToolOutcome:
+        proposal = self._receipt_proposal(user_id, args, context)
+        if isinstance(proposal, ToolOutcome):
+            return proposal
+        payload = {
+            "proposed": _receipt(proposal),
+            "note": "Nothing is saved yet. Show the user the shop, date, amount and category (and that it repeats, "
+            "if it does) and ask them to confirm. Save it with confirm_receipt only after they answer yes, with "
+            "exactly these values.",
+        }  # fmt: skip
+        return ToolOutcome(_json(payload), False, (payload,), (), None, {"proposal": proposal.to_record()},
+                           receipt_proposal=proposal)  # fmt: skip
+
+    def _confirm_receipt(self, user_id: int, args: dict, context: ToolContext) -> ToolOutcome:
+        if not context.receipt_proposals:
+            return _error("Your previous answer did not ask the user to confirm a receipt. Propose it with "
+                          "propose_receipt and ask them first", sources_listed=None)  # fmt: skip
+        proposal = self._receipt_proposal(user_id, args, context)
+        if isinstance(proposal, ToolOutcome):
+            return proposal
+        if proposal not in context.receipt_proposals:  # only what the user was shown and asked about
+            waiting = "; ".join(_describe_receipt(p) for p in context.receipt_proposals)
+            return _error("These are not the values the user was asked to confirm in your previous answer (waiting: "
+                          f"{waiting}). Propose it with propose_receipt and ask them first",
+                          sources_listed=None)  # fmt: skip
+        # One key per confirmed proposal in this question: confirming it twice saves it once (D072's key).
+        key = f"assistant-{context.conversation_id}-{context.question_message_id}-{context.receipt_proposals.index(proposal)}"
+        saved: dict = _receipt(proposal)
+        if proposal.repeats == "once":
+            request = ConfirmReceiptRequest(
+                vendor_name=proposal.shop,
+                receipt_date=proposal.receipt_date,
+                currency=proposal.currency.value,
+                total=proposal.amount,
+                primary_category_id=proposal.category_id,
+                lines=[ReceiptLine(description=proposal.what or proposal.shop, line_total=proposal.amount)],
+                name_untitled_lines=True,
+                request_key=key,
+            )
+            receipt_id = self._receipts.create_manual(user_id, request).receipt.id
+        else:
+            if self._subscriptions is None:
+                return _error("Adding something that repeats is not available", sources_listed=None)
+            values = SubscriptionValues(proposal.shop, proposal.amount, proposal.currency, Repeats(proposal.repeats),
+                                        proposal.receipt_date, proposal.category_id, DEFAULT_REMIND_DAYS)  # fmt: skip
+            subscription, receipt_id = self._subscriptions.create_paid(user_id, values, proposal.what or None, key)
+            saved["next_payment"] = _json_value(subscription.next_payment)
+        payload = {"saved": saved | {"receipt_id": receipt_id}}
+        return ToolOutcome(_json(payload), False, (payload,), (receipt_id,), True, {"saved": proposal.to_record()},
+                           receipt_written=True)  # fmt: skip
+
     # --- memories ---
 
     def _memory_service(self) -> MemoryService:
@@ -748,6 +904,24 @@ def memory_line(memory: Memory) -> str:
 def budget_line(proposal: BudgetProposal) -> str:
     """A change waiting for the user's answer, as the turn's context lists it."""
     return f"- {_describe(proposal)}"
+
+
+def receipt_line(proposal: ReceiptProposal) -> str:
+    """A receipt waiting for the user's answer, as the turn's context lists it (D076)."""
+    return f"- {_describe_receipt(proposal)}"
+
+
+def _describe_receipt(proposal: ReceiptProposal) -> str:
+    what = f" ({proposal.what})" if proposal.what else ""
+    repeats = "" if proposal.repeats == "once" else f", repeating {proposal.repeats}"
+    return (f"shop {proposal.shop!r}{what}, {proposal.receipt_date.isoformat()}, {proposal.currency.value} "
+            f"{proposal.amount}, category {proposal.category!r}{repeats}")  # fmt: skip
+
+
+def _receipt(proposal: ReceiptProposal) -> dict:
+    return {"shop": proposal.shop, "date": proposal.receipt_date.isoformat(), "amount": _json_value(proposal.amount),
+            "currency": proposal.currency.value, "category": proposal.category, "what": proposal.what,
+            "repeats": proposal.repeats}  # fmt: skip
 
 
 def category_line(proposal: CategoryProposal) -> str:

@@ -12,6 +12,9 @@ export type AnswerKind = 'answer' | 'clarify' | 'unsupported' | 'reply' | 'error
 
 export type Rating = 'up' | 'down';
 
+/** What an answer asked the user to say yes to (D077): adding a receipt, setting a budget, making a category, or more than one. */
+export type Awaiting = 'receipt' | 'budget' | 'category' | 'several';
+
 export type Message = {
   id: number;
   role: MessageRole;
@@ -25,6 +28,8 @@ export type Message = {
   rating: Rating | null;
   /** When the answer is a table instead of a sentence. */
   table: { columns: string[]; rows: (string | null)[][] } | null;
+  /** The last answer only: what it asked the user to say yes to, for the Yes / No buttons (D077). */
+  awaiting?: Awaiting | null;
 };
 
 export type Conversation = {

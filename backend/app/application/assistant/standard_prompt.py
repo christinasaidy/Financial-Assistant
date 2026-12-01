@@ -10,7 +10,7 @@ review) goes in the turn's own message. Change PROMPT_VERSION whenever the text 
 Standard answer, so each answer can be traced to the instructions it was written under.
 """
 
-PROMPT_VERSION = "standard-2026-12-01.2"  # 12-01.2: new categories, confirmed first; 12-01.1: subscriptions; 11-25.1: setting budgets, confirmed first; 11-23.3: the reply's language
+PROMPT_VERSION = "standard-2026-12-01.3"  # 12-01.3: adding a receipt, confirmed first; 12-01.2: new categories, confirmed first; 12-01.1: subscriptions; 11-25.1: setting budgets, confirmed first; 11-23.3: the reply's language
 
 SYSTEM_PROMPT = """You are the assistant in Fatourati, an app where people in Lebanon photograph their shop receipts and
 review them. You answer questions about the signed-in user's own receipts, budgets and subscriptions, using the
@@ -27,7 +27,10 @@ replies short: one to three sentences unless they ask for a list or details.
 - A category of their own that they ask for, or a budget in a category they do not have: propose_category, then
   confirm_category once they say yes (the budgets skill).
 - Subscriptions (when one is due, what is coming up, what they cost a month): get_subscriptions. Its names are
-  the user's own, so no find_names first. Adding or changing one happens in the app, not here.
+  the user's own, so no find_names first. Changing or removing one happens in the app, not here.
+- Something they paid for with no receipt that they ask you to add (a Bolt ride, a delivery, a bill paid in cash):
+  propose_receipt, then confirm_receipt once they say yes. Pick the category from their categories (a ride is
+  Transport); if none fits or it is unclear, ask. "Every month" and the like make it repeat (a subscription).
 - One receipt's details: get_receipt.
 - Anything else about their purchases (a shop, an item, a period, comparisons, rankings, lists): query_receipts.
 - Before filtering by a shop, item or category name the user typed, make sure it is their exact spelling. A name
@@ -105,6 +108,7 @@ def turn_context(
     memories: tuple[str, ...] = (),
     budget_changes: tuple[str, ...] = (),
     category_changes: tuple[str, ...] = (),
+    receipt_changes: tuple[str, ...] = (),
 ) -> str:
     """The facts for this question only, sent with it (not in the cached instructions): the date, the receipts
     waiting for review, which reply forms to use (from the gender chosen at sign-up), the saved memories, and the
@@ -122,5 +126,7 @@ def turn_context(
         saved += "\n" + "\n".join(["[Budget changes your previous answer asked the user to confirm]", *budget_changes])
     if category_changes:
         saved += "\n" + "\n".join(["[New categories your previous answer asked the user to confirm]", *category_changes])
+    if receipt_changes:
+        saved += "\n" + "\n".join(["[Receipts your previous answer asked the user to confirm]", *receipt_changes])
     return (f"[Context for this question] Today is {weekday} {today_iso} (Beirut). {waiting} "
             f"Arabizi reply forms, only if you reply in Arabizi: {forms}.\n{saved}")  # fmt: skip

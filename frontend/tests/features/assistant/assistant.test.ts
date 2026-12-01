@@ -116,7 +116,7 @@ describe('ApiAssistantRepository', () => {
     });
     expect(result).toEqual({
       conversationId: 7,
-      answer: { id: 41, role: 'assistant', content: 'Transport is at $63.00.', createdAt: '2026-11-26T09:00:00Z', kind: 'answer', sql: 'SELECT 1', rating: null, table: null },
+      answer: { id: 41, role: 'assistant', content: 'Transport is at $63.00.', createdAt: '2026-11-26T09:00:00Z', kind: 'answer', sql: 'SELECT 1', rating: null, table: null, awaiting: null },
     });
     expect(ASK_TIMEOUT_MS).toBeGreaterThan(15_000);
   });

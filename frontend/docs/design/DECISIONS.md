@@ -1280,6 +1280,48 @@ considered, so the reasoning can be explained later.
     (D064's A1).
   - The full-screen photo page stays in the app but nothing opens it from a receipt for now.
 
+## D076: The Standard assistant adds something paid with no receipt, confirmed first
+
+- **Status:** Accepted, 2026-12-01. The assistant part of D069, planned with Christina when she asked for adding
+  receipts by hand (a Bolt ride, a delivery). It follows the budget and category tools' confirm-first pattern
+  (2026-11-25, D068), so the details below are my calls. Beta does not change (its prompt is a training contract).
+- **Decision:**
+  - **`propose_receipt`** takes the shop, the day paid (today or earlier), the amount and currency, one of the
+    user's categories (exact name), "what was it" and whether it repeats. It checks them and saves nothing. The
+    answer must show the shop and the amount and ask; an answer that does not is sent back.
+  - **`confirm_receipt`** works only in the user's next message, with exactly the values shown, as the hand form
+    does (D069): one item, the user's own item name. It uses a one-time key, so confirming twice saves once (D072).
+    One that repeats (weekly, monthly, yearly) is saved as a receipt and its subscription together, as the form's
+    Repeats does (D072), reminded 2 days before.
+  - **An answer saying it added or saved something** without a confirm_receipt that succeeded is sent back. The
+    memory and category checks no longer mistake "I've added the receipt" for their own claims.
+  - **The Standard prompt** gets one routing line: pick the category from the user's (a ride is Transport), and
+    ask when none fits.
+- **Consequences:** Prompt standard-2026-12-01.3, tools standard-tools-2026-12-01.3. Receipts added by hand become
+  the fourth kind of write the assistant can make (after memories, budgets and categories).
+
+## D077: Yes / No buttons under an answer that asks to confirm
+
+- **Status:** Accepted, 2026-12-01. Christina asked for confirm buttons instead of typing "yes" when the Standard
+  assistant asks to confirm (D076, and the budget and category tools). The first build reused the Notifications
+  question's full-width buttons; she found them huge and blue, so the look was chosen on the canvas.
+- **Decision:**
+  - When the last answer asks the user to confirm something, two chips show under it, the size of the suggestion
+    chips (look A1, chosen on the canvas over full-width buttons, chips with a cobalt Yes, links on the slip, a
+    receipt slip with its answer, and quick replies, then over an outlined black Yes): **Yes, add it** (a receipt),
+    **Yes, set it** (a budget), **Yes, create it** (a category) or **Yes** (more than one), filled ink like the
+    user's own bubble, then an outlined **No**. No blue.
+  - A tap sends "Yes" or "No" as the next question. The assistant still does the confirming, so its checks and the
+    one-time saves stay as they are.
+  - While the buttons show, the suggestion chips hide.
+  - They come back when the conversation is reopened, and go once anything else is asked.
+  - The backend says what an answer waits for: `awaiting_confirmation` on the answer and on the conversation (for
+    its last answer), worked out from the proposals the answer saved.
+- **Consequences:**
+  - A tap is a question like any other: it counts toward the daily Standard limit.
+  - "Yes" is English, so the reply to it comes in English even in an Arabizi conversation (the reply follows the
+    latest message's language).
+
 ## Open (not decided)
 
 From Christina, to discuss later:

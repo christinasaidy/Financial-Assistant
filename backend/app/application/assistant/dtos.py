@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from app.domain.assistant.answer import ModelReply
@@ -64,11 +64,60 @@ class CategoryProposal:
         return CategoryProposal(name) if isinstance(name, str) and name else None
 
 
+@dataclass(frozen=True)
+class ReceiptProposal:
+    """Something paid with no receipt that the Standard assistant showed the user and asked them to confirm
+    (2026-12-01, D076). Nothing is saved until a later question confirms it with exactly these values (the
+    confirm_receipt tool). One that repeats is saved as a receipt and its subscription, as the hand form does (D072)."""
+
+    shop: str  # already cleaned: trimmed, single spaces
+    receipt_date: date
+    currency: Currency
+    amount: Decimal
+    category_id: int
+    category: str
+    what: str  # "" when the user did not say
+    repeats: str  # once, weekly, monthly or yearly
+
+    def to_record(self) -> dict:
+        return {"shop": self.shop, "receipt_date": self.receipt_date.isoformat(), "currency": self.currency.value,
+                "amount": str(self.amount), "category_id": self.category_id, "category": self.category,
+                "what": self.what, "repeats": self.repeats}  # fmt: skip
+
+    @staticmethod
+    def from_record(record: Mapping) -> "ReceiptProposal | None":
+        """None for a record that is not a proposal (never trusted to be well formed)."""
+        try:
+            return ReceiptProposal(str(record["shop"]), date.fromisoformat(str(record["receipt_date"])),
+                                   Currency(record["currency"]), Decimal(str(record["amount"])),
+                                   int(record["category_id"]), str(record["category"]), str(record["what"]),
+                                   str(record["repeats"]))  # fmt: skip
+        except (KeyError, TypeError, ValueError, InvalidOperation):
+            return None
+
+
 def budget_proposals(execution: Mapping | None) -> tuple[BudgetProposal, ...]:
     """The changes an answer asked the user to confirm, from its saved execution record."""
     records = (execution or {}).get("budget_proposals") or []
     found = (BudgetProposal.from_record(record) for record in records if isinstance(record, Mapping))
     return tuple(proposal for proposal in found if proposal is not None)
+
+
+def receipt_proposals(execution: Mapping | None) -> tuple[ReceiptProposal, ...]:
+    """The receipts an answer asked the user to confirm, from its saved execution record (D076)."""
+    records = (execution or {}).get("receipt_proposals") or []
+    found = (ReceiptProposal.from_record(record) for record in records if isinstance(record, Mapping))
+    return tuple(proposal for proposal in found if proposal is not None)
+
+
+def awaiting_confirmation(execution: Mapping | None) -> str | None:
+    """What an answer asked the user to say yes to, for the app's buttons (D077): "receipt", "budget" or
+    "category"; "several" when it asked about more than one kind; None when it asked nothing."""
+    kinds = [kind for kind, found in (("receipt", receipt_proposals(execution)), ("budget", budget_proposals(execution)),
+                                      ("category", category_proposals(execution))) if found]  # fmt: skip
+    if not kinds:
+        return None
+    return kinds[0] if len(kinds) == 1 else "several"
 
 
 def category_proposals(execution: Mapping | None) -> tuple[CategoryProposal, ...]:
@@ -114,6 +163,7 @@ class MessageView:
 class ConversationView:
     conversation: Conversation
     messages: list[MessageView]
+    awaiting_confirmation: str | None = None  # what its last answer asked the user to say yes to (D077)
 
 
 @dataclass(frozen=True)
@@ -121,6 +171,7 @@ class AskResult:
     conversation_id: int  # the new conversation's id when the question started one
     answer: MessageView
     mode: AssistantMode = DEFAULT_MODE  # the mode that answered (the conversation's)
+    awaiting_confirmation: str | None = None  # what the answer asked the user to say yes to (D077)
 
 
 @dataclass(frozen=True)
@@ -150,6 +201,7 @@ class TurnRequest:
     # The budget changes the previous answer in this conversation asked the user to confirm: only these can be set.
     budget_proposals: tuple[BudgetProposal, ...] = ()
     category_proposals: tuple[CategoryProposal, ...] = ()  # likewise for new categories
+    receipt_proposals: tuple[ReceiptProposal, ...] = ()  # likewise for receipts added by hand (D076)
 
 
 @dataclass(frozen=True)

@@ -2,10 +2,12 @@
  * The Assistant screen with a fake backend, against design/screens/07 and 08. Today is 26 November 2026.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AssistantService } from '@/features/assistant/application/assistantService';
 import { AssistantScreen } from '@/features/assistant/ui/AssistantScreen';
+import { colors } from '@/shared/theme';
 
 import { FakeAssistantRepository } from './fakes';
 
@@ -159,5 +161,49 @@ describe('Assistant offline', () => {
     repository.offline = false;
     await fireEvent.press(screen.getByRole('link', { name: 'Try again' }));
     await waitFor(() => expect(screen.getByText('How much did I spend on eating out this month?')).toBeTruthy());
+  });
+});
+
+describe('Yes / No under an answer that waits for a yes (D077)', () => {
+  it('shows them under the answer, sends Yes as the next question, and hides them once it is answered', async () => {
+    const repository = await renderAssistant();
+    repository.awaitingNext = 'receipt';
+    await type('I took a Bolt yesterday for 300,000 LBP');
+    await fireEvent.press(screen.getByTestId('send'));
+    await waitFor(() => expect(screen.getByTestId('confirm-buttons')).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Yes, add it' })).toBeTruthy();
+    // A1: chips the size of the suggestions, Yes filled ink, No outlined.
+    const fill = (testID: string) => (StyleSheet.flatten(screen.getByTestId(testID).props.style) as { backgroundColor?: string }).backgroundColor;
+    expect(fill('confirm-yes')).toBe(colors.ink);
+    expect(fill('confirm-no')).not.toBe(colors.ink);
+    expect(screen.queryByRole('button', { name: 'Where can I cut back?' })).toBeNull(); // no suggestions meanwhile
+
+    await fireEvent.press(screen.getByTestId('confirm-yes'));
+    await waitFor(() => expect(repository.calls).toContain('ask 7 standard Yes'));
+    await waitFor(() => expect(screen.queryByTestId('confirm-buttons')).toBeNull());
+  });
+
+  it('sends No', async () => {
+    const repository = await renderAssistant();
+    repository.awaitingNext = 'category';
+    await type('make a category called Pets');
+    await fireEvent.press(screen.getByTestId('send'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Yes, create it' })).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('confirm-no'));
+    await waitFor(() => expect(repository.calls).toContain('ask 7 standard No'));
+  });
+
+  it('come back on a reopened conversation whose last answer still waits', async () => {
+    const repository = new FakeAssistantRepository();
+    const talk = repository.conversationsById.get(7);
+    const last = talk?.messages[talk.messages.length - 1];
+    if (last) last.awaiting = 'budget';
+    await renderAssistant(repository);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Yes, set it' })).toBeTruthy());
+  });
+
+  it('are not there when the answer asked nothing', async () => {
+    await renderAssistant();
+    expect(screen.queryByTestId('confirm-buttons')).toBeNull();
   });
 });

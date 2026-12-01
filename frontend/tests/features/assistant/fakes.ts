@@ -1,5 +1,5 @@
 import type { AssistantRepository, ConversationSummary } from '@/features/assistant/application/interfaces';
-import { AssistantError, type AskResult, type AssistantMode, type Conversation, type Message, type ModeStatus, type Rating } from '@/features/assistant/domain';
+import { AssistantError, type AskResult, type AssistantMode, type Awaiting, type Conversation, type Message, type ModeStatus, type Rating } from '@/features/assistant/domain';
 
 export function message(id: number, role: Message['role'], content: string, createdAt: string, extra: Partial<Message> = {}): Message {
   return { id, role, content, createdAt, kind: role === 'assistant' ? 'answer' : null, sql: null, rating: null, table: null, ...extra };
@@ -44,6 +44,8 @@ export class FakeAssistantRepository implements AssistantRepository {
   /** Holds the next answer until released, to see the waiting state. */
   hold: Promise<void> | null = null;
   calls: string[] = [];
+  /** What the next answer asks the user to say yes to (D077); used once. */
+  awaitingNext: Awaiting | null = null;
   private nextId = 100;
 
   async ask(question: string, conversationId: number | null, mode: AssistantMode, key: string): Promise<AskResult> {
@@ -54,7 +56,9 @@ export class FakeAssistantRepository implements AssistantRepository {
     const id = conversationId ?? this.nextId++;
     const answer = message(this.nextId++, 'assistant', `Answer to: ${question} ($12.00)`, '2026-11-26T11:00:00Z', {
       sql: mode === 'beta' ? 'SELECT 1' : null,
+      awaiting: this.awaitingNext,
     });
+    this.awaitingNext = null;
     const existing = this.conversationsById.get(id) ?? { id, mode, lastMessageAt: '', messages: [] };
     existing.messages.push(message(this.nextId++, 'user', question, '2026-11-26T11:00:00Z'), answer);
     this.conversationsById.set(id, existing);
