@@ -55,8 +55,8 @@ function useHomeExtras(subscriptions: SubscriptionsService, notifications: Notif
 }
 
 /**
- * Home (design/screens/03-home.png and 04-home-empty.png): the header, this month's invoice, Coming up when there
- * are subscriptions (D065), and the recent receipts, on the grey background. A month with nothing in it is the
+ * Home (design/screens/03-home.png and 04-home-empty.png): the header, this month's invoice, Coming up (D065; an
+ * invite to add the first subscription while there are none, D066), and the recent receipts, on the grey background. A month with nothing in it is the
  * blank invoice, and Scan wears its faint ring. Pull down to reload; it also reloads when the tab comes back.
  */
 export function HomeScreen({ service, subscriptions, notifications, today = () => new Date() }: Props) {
@@ -98,6 +98,7 @@ export function HomeScreen({ service, subscriptions, notifications, today = () =
                 today={today()}
                 onSeeAll={() => router.navigate('/subscriptions')}
                 onOpen={() => router.navigate('/subscriptions')}
+                onAdd={() => router.navigate('/subscription-form')}
               />
             ) : null}
             <RecentReceipts

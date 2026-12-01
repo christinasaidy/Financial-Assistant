@@ -1050,6 +1050,17 @@ considered, so the reasoning can be explained later.
 - **Consequences:** New backend parts (subscriptions, their payments and the day-of question, a Subscriptions
   default category, notifications listed for the bell) and phone notifications scheduled by the app.
 
+## D066: An invite on Home to add the first subscription
+
+- **Status:** Accepted, 2026-12-01. Testing D065, Christina could not add her first subscription: the
+  Subscriptions page opened only from Coming up, which showed only once a subscription existed. Options: a quiet
+  invite in Coming up's place on Home, a Subscriptions row in Settings, or both. She chose the Home invite.
+- **Decision:** while there are no subscriptions, Home shows the cap heading "Coming up" (no See all) over the ink
+  rule, then "Pay for something every month?" (14, ink muted) and the cobalt link "Add a subscription", which
+  opens the new subscription form, then the dashed rule like a row's. With one subscription or more it is the
+  normal Coming up (D065). It stays hidden if the subscriptions could not be loaded.
+- **Consequences:** the first way into subscriptions is from Home; after that, See all and the rows open the page.
+
 ## Open (not decided)
 
 From Christina, to discuss later:
