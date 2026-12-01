@@ -76,8 +76,8 @@ def run(tools, name, args):
         # Nothing was proposed in the previous answer: refused before anything is read or set.
         ("confirm_budget", budget(), "Your previous answer did not ask the user to confirm a budget change. Propose "
                                      "it with propose_budget and ask them first"),
-        ("confirm_category", {"name": "Pets"}, "Your previous answer did not ask the user to confirm a new category. "
-                                               "Propose it with propose_category and ask them first"),
+        ("confirm_category", {"name": "Pets"}, ("Your previous answer did not ask the user to confirm a new "
+                                                "category. Propose it with propose_category and ask them first")),
     ],
 )
 def test_bad_calls_are_refused_before_anything_runs(tools, name, args, problem):

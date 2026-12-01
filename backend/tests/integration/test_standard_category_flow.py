@@ -17,7 +17,13 @@ from app.api.app import create_app
 from app.infrastructure.config import Settings
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
-from tests.fakes import FakeAssistantModel, FakeReceiptExtractor, ScriptedChatModel, calls, says
+from tests.fakes import (
+    FakeAssistantModel,
+    FakeReceiptExtractor,
+    ScriptedChatModel,
+    calls,
+    says,
+)
 from tests.integration.accounts import sign_up
 from tests.integration.conftest import forget_usage_by_email
 
@@ -112,7 +118,7 @@ def test_a_transportation_budget_goes_through_a_new_category_confirmed_first(mak
 
     third = ask(client, headers, "yes", conversation_id=first["conversation_id"])
     assert third["content"] == "Done: Transportation is now $100 a month."
-    assert budgets(client, headers) == [("Transportation", "USD", Decimal("100"))]
+    assert budgets(client, headers) == [("Transportation", "USD", Decimal(100))]
 
 
 def test_a_category_is_never_created_in_the_answer_that_proposed_it(make_client, sign_in):

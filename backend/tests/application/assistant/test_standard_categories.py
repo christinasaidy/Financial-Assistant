@@ -7,8 +7,18 @@ from datetime import date
 
 import pytest
 
-from app.application.assistant.dtos import CategoryProposal, ToolCall, TurnRequest, category_proposals
-from app.application.assistant.standard_tools import SPECS, StandardTools, ToolContext, ToolOutcome
+from app.application.assistant.dtos import (
+    CategoryProposal,
+    ToolCall,
+    TurnRequest,
+    category_proposals,
+)
+from app.application.assistant.standard_tools import (
+    SPECS,
+    StandardTools,
+    ToolContext,
+    ToolOutcome,
+)
 from app.application.assistant.standard_workflow import StandardWorkflow
 from app.domain.assistant import answer as answers
 from app.domain.categories.category import Category
