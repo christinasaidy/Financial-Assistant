@@ -95,7 +95,8 @@ def tools(settings, engine, make_client):
     _, container = make_client(ScriptedChatModel())
     runner = SqlReadOnlyQueryRunner(create_db_engine(settings.readonly_database_url))
     return StandardTools(SqlUnitOfWorkFactory(engine), SqlGlotGuard(), SqlGlotQueryRules(), runner,
-                         container.spending, container.budgets, container.receipts)  # fmt: skip
+                         container.spending, container.budgets, container.receipts,
+                         subscriptions=container.subscriptions)  # fmt: skip
 
 
 def call(tools, user_id, name, args, asked="how much?"):
@@ -345,6 +346,71 @@ def test_the_summary_and_budgets_are_the_services_own_figures(tools, make_client
     (budget,) = budgets["budgets"]
     assert (budget["category"], budget["limit"], budget["spent"]) == ("Groceries", "50.00", "30.00")
     assert budget["pace"] is not None and outcome.sources_listed is False  # a budget lists no receipts
+
+
+def subscribe(client, headers, name, amount, next_payment, currency="USD", repeats="monthly"):
+    categories = {c["name"]: c["id"] for c in client.get("/categories", headers=headers).json()}
+    body = {"name": name, "amount": amount, "currency": currency, "repeats": repeats, "next_payment": next_payment,
+            "category_id": categories["Subscriptions"], "remind_days": 2}  # fmt: skip
+    response = client.post("/subscriptions", json=body, headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def test_subscriptions_come_with_their_next_payment_and_monthly_cost(tools, make_client, sign_in):
+    client, container = make_client(ScriptedChatModel())
+    headers, user_id = sign_in(client)
+    subscribe(client, headers, "Netflix", "9.99", "2026-11-25")
+    subscribe(client, headers, "Generator (ishtirak)", "800000", "2026-12-01", currency="LBP")
+    subscribe(client, headers, "Gym", "10", "2026-11-24", repeats="weekly")
+
+    outcome, result = call(tools, user_id, "get_subscriptions", {}, asked="when is my netflix due?")
+    assert not outcome.is_error and outcome.sources_listed is False  # no receipts behind it
+    assert [(s["name"], s["next_payment"], s["days_until_next_payment"]) for s in result["subscriptions"]] == [
+        ("Gym", "2026-11-24", 1), ("Netflix", "2026-11-25", 2), ("Generator (ishtirak)", "2026-12-01", 8)]  # fmt: skip
+    netflix = result["subscriptions"][1]
+    assert (netflix["amount"], netflix["currency"], netflix["repeats"], netflix["category"],
+            netflix["remind_days_before"], netflix["monthly_share"]) == (
+        "9.99", "USD", "monthly", "Subscriptions", 2, "9.99")  # fmt: skip
+    assert result["subscriptions"][0]["monthly_share"] == "43.33"  # weekly: 52/12 times
+    assert result["monthly_total"] == [{"currency": "LBP", "amount": "800000.00"},
+                                       {"currency": "USD", "amount": "53.32"}]  # fmt: skip
+    rate = container.subscriptions.overview(user_id).lbp_per_usd
+    expected = (Decimal("9.99") + Decimal(10) * 52 / 12 + Decimal(800000) / rate).quantize(Decimal("0.01"))
+    assert Decimal(result["monthly_total_in_usd"]) == expected and result["today"] == "2026-11-23"
+
+
+def test_reading_subscriptions_moves_no_date_and_a_passed_one_shows_its_next_payment(tools, make_client, sign_in,
+                                                                                     engine):
+    client, _ = make_client(ScriptedChatModel())
+    headers, user_id = sign_in(client)
+    subscribe(client, headers, "Netflix", "9.99", "2026-11-25")
+    later = ToolContext(date(2026, 12, 5), "when is my netflix due?")  # the 25th has passed, nothing answered
+    result = json.loads(tools.run(user_id, ToolCall("toolu_1", "get_subscriptions", {}), later).content)
+    assert [(s["next_payment"], s["days_until_next_payment"]) for s in result["subscriptions"]] == [("2026-12-25", 20)]
+    with SqlUnitOfWorkFactory(engine)(user_id) as work:
+        assert [s.next_payment for s in work.subscriptions.list_all()] == [date(2026, 11, 25)]  # unchanged
+
+
+def test_without_subscriptions_the_tool_says_how_to_add_one(tools, make_client, sign_in):
+    client, _ = make_client(ScriptedChatModel())
+    _, user_id = sign_in(client)
+    _, result = call(tools, user_id, "get_subscriptions", {})
+    assert result["subscriptions"] == [] and result["monthly_total"] == []
+    assert "Add a subscription" in result["note"]
+
+
+def test_when_is_my_netflix_due_is_answered_from_the_subscriptions(make_client, sign_in):
+    model = ScriptedChatModel(calls(("toolu_1", "get_subscriptions", {})),
+                              says("Your Netflix ($9.99) is due on 25 November, in 2 days."))  # fmt: skip
+    client, _ = make_client(model)
+    headers, _ = sign_in(client)
+    subscribe(client, headers, "Netflix", "9.99", "2026-11-25")
+    response = ask(client, headers, "when is my netflix due?")
+    assert response.status_code == 200, response.text
+    assert response.json()["content"] == "Your Netflix ($9.99) is due on 25 November, in 2 days."
+    result = json.loads(model.requests[1].messages[-1].parts[0].content)
+    assert result["subscriptions"][0]["name"] == "Netflix"
 
 
 def test_a_receipt_is_returned_with_its_lines_and_cited(tools, make_client, sign_in):

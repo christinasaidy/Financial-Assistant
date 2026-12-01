@@ -1047,6 +1047,8 @@ considered, so the reasoning can be explained later.
     moves on.
 - **Open:** the app has no icon yet; the phone notification uses a placeholder until it does. The assistant does
   not know subscriptions as such in this version (its prompt is being fine-tuned); it sees the payments as receipts.
+  Update 2026-12-01: the Standard assistant now reads them (its get_subscriptions tool: next payment, amount, monthly
+  cost); Beta still sees only the payments, as receipts (teaching it would need new training data).
 - **Consequences:** New backend parts (subscriptions, their payments and the day-of question, a Subscriptions
   default category, notifications listed for the bell) and phone notifications scheduled by the app.
 
