@@ -1,10 +1,10 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { colors, type ColorName } from '@/shared/theme';
+import { categoryInk, colors, radius, touchTarget } from '@/shared/theme';
 import { formatUsd } from '@/shared/format/money';
-import { AppText, PaperSheet } from '@/shared/ui';
+import { AppText, LineIcon, PaperSheet } from '@/shared/ui';
 
-import { barWidthPercent, isOver, type Budget, type SheetSummary } from '../domain';
+import { barWidthPercent, isOver, withinLimitPercent, type Budget, type SheetPart, type SheetSummary } from '../domain';
 import { daysLeftLabel, leftAcross, monthLabel, perDayLine, remainderLine, roundDollars, spentOfLimit } from './budgetsText';
 
 /** The budgets' sheets have a slightly softer shadow than Home's invoice (design/reference/06: .sh). */
@@ -15,20 +15,39 @@ const SHEET_SHADOW = {
   shadowOffset: { width: 0, height: 8 },
 } as const;
 
-function Bar({ percent, color }: { percent: number; color: ColorName }) {
+/** A budget's bar (D073): its category's ink, and over the limit the ink for the limit's share then red (D071). */
+export function BudgetBar({ budget, testID }: { budget: Budget; testID?: string }) {
+  const over = isOver(budget);
+  const width = over ? withinLimitPercent(budget) : barWidthPercent(budget.spent, budget.limit);
   return (
-    <View style={styles.track}>
-      <View style={[styles.fill, { width: `${percent}%`, backgroundColor: colors[color] }]} />
+    <View style={[styles.track, styles.row]}>
+      <View style={[styles.fill, { width: `${width}%`, backgroundColor: colors[categoryInk(budget.name)] }]} testID={testID} />
+      {over ? <View style={[styles.fill, styles.overFill]} testID={testID ? `${testID}-over` : undefined} /> : null}
+    </View>
+  );
+}
+
+/** The budget sheet's bar (D073): each budget's spending in its ink, the rest empty. */
+function SheetBar({ parts }: { parts: SheetPart[] }) {
+  return (
+    <View style={[styles.track, styles.row, styles.gapped]} testID="budget-sheet-bar">
+      {parts.map((part) => (
+        <View
+          key={part.categoryId}
+          style={[styles.fill, { width: `${part.percent}%`, backgroundColor: colors[categoryInk(part.name)] }]}
+          testID={`budget-sheet-part-${part.categoryId}`}
+        />
+      ))}
     </View>
   );
 }
 
 /**
  * The budget sheet (screen 06): BUDGET SHEET · NOV 2026 and the days left, the dollars spent "of $390
- * budgeted", a 4 px bar, and what is left across the budgets with the percentage. With no budgets, a blank
- * sheet with a grey $0.00 and one sentence (D046).
+ * budgeted", a 4 px bar of each budget's spending in its ink (D073), and what is left across the budgets with
+ * the percentage. With no budgets, a blank sheet with a grey $0.00 and one sentence (D046).
  */
-export function SummarySheet({ month, summary, days }: { month: Date; summary: SheetSummary; days: number | null }) {
+export function SummarySheet({ month, summary, parts, days }: { month: Date; summary: SheetSummary; parts: SheetPart[]; days: number | null }) {
   const blank = summary.count === 0;
   return (
     <PaperSheet on="bg" shadow={SHEET_SHADOW} outerStyle={styles.summaryPlace} style={styles.summary} testID="budget-sheet">
@@ -55,7 +74,7 @@ export function SummarySheet({ month, summary, days }: { month: Date; summary: S
       ) : (
         <>
           <View style={styles.summaryBar}>
-            <Bar percent={barWidthPercent(summary.spent, summary.budgeted)} color={Number(summary.spent) > Number(summary.budgeted) ? 'red' : 'ink'} />
+            <SheetBar parts={parts} />
           </View>
           <View style={[styles.between, styles.summaryFoot]}>
             <AppText size={12.5} color="noteText">
@@ -71,8 +90,11 @@ export function SummarySheet({ month, summary, days }: { month: Date; summary: S
   );
 }
 
-/** One creased slip per budget (screen 06): name and spent / limit, a 4 px bar, what is left and the pace. */
-export function BudgetSlip({ budget, days, onPress }: { budget: Budget; days: number | null; onPress: () => void }) {
+/**
+ * One creased slip per budget (screen 06): the category's ink square and name, spent / limit and a pencil that
+ * edits it, a 4 px bar in the ink, what is left and the pace (D073). Tapping the slip opens the budget's page.
+ */
+export function BudgetSlip({ budget, days, onPress, onEdit }: { budget: Budget; days: number | null; onPress: () => void; onEdit: () => void }) {
   const over = isOver(budget);
   const amounts = spentOfLimit(budget);
   const rest = remainderLine(budget);
@@ -81,13 +103,14 @@ export function BudgetSlip({ budget, days, onPress }: { budget: Budget; days: nu
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${budget.name}, ${amounts.spent} of ${amounts.limit}, ${rest.text}`}
-      accessibilityHint="Opens the budget to change or remove it"
+      accessibilityHint="Opens the budget and what was bought in it"
       onPress={onPress}
       style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
       testID={`budget-slip-${budget.categoryId}`}
     >
       <PaperSheet on="bg" shadow={SHEET_SHADOW} style={styles.slip}>
-        <View style={[styles.between, styles.baseline]}>
+        <View style={styles.slipHead}>
+          <View style={[styles.square, { backgroundColor: colors[categoryInk(budget.name)] }]} testID={`budget-slip-ink-${budget.categoryId}`} />
           <AppText weight={600} size={16} style={styles.name} numberOfLines={1}>
             {budget.name}
           </AppText>
@@ -97,9 +120,10 @@ export function BudgetSlip({ budget, days, onPress }: { budget: Budget; days: nu
             </AppText>
             {` / ${amounts.limit}`}
           </AppText>
+          <PencilButton label={`Edit the ${budget.name} budget`} onPress={onEdit} testID={`budget-edit-${budget.categoryId}`} />
         </View>
         <View style={styles.slipBar}>
-          <Bar percent={barWidthPercent(budget.spent, budget.limit)} color={over ? 'red' : 'ink'} />
+          <BudgetBar budget={budget} testID={`budget-slip-bar-${budget.categoryId}`} />
         </View>
         <View style={[styles.between, styles.slipFoot]}>
           <AppText size={12.5} weight={over ? 600 : 400} color={over ? 'redText' : 'noteText'}>
@@ -112,6 +136,21 @@ export function BudgetSlip({ budget, days, onPress }: { budget: Budget; days: nu
           ) : null}
         </View>
       </PaperSheet>
+    </Pressable>
+  );
+}
+
+/** The pencil that edits a budget (D073): the line icon in a 44 px button, on a slip and on the budget's page. */
+export function PencilButton({ label, onPress, testID }: { label: string; onPress: () => void; testID: string }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.pencil, { opacity: pressed ? 0.6 : 1 }]}
+      testID={testID}
+    >
+      <LineIcon name="pencil" size={18} />
     </Pressable>
   );
 }
@@ -156,10 +195,16 @@ const styles = StyleSheet.create({
   summaryFoot: { marginTop: 8 },
   track: { height: 4, backgroundColor: colors.barTrack },
   fill: { height: 4 },
-  slip: { paddingTop: 12, paddingHorizontal: 14, paddingBottom: 16 },
-  name: { flexShrink: 1 },
-  slipBar: { marginTop: 9 },
-  slipFoot: { marginTop: 7 },
+  slip: { paddingTop: 4, paddingLeft: 14, paddingRight: 4, paddingBottom: 16 },
+  slipHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  square: { width: 8, height: 8 },
+  name: { flex: 1, minWidth: 0 },
+  pencil: { width: touchTarget, height: touchTarget, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row' },
+  gapped: { gap: 2 },
+  overFill: { flex: 1, backgroundColor: colors.red },
+  slipBar: { marginTop: 1, marginRight: 10 },
+  slipFoot: { marginTop: 7, marginRight: 10 },
   else: {
     borderWidth: 1.5,
     borderStyle: 'dashed',

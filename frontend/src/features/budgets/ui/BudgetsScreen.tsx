@@ -7,7 +7,7 @@ import { colors, radius, touchTarget } from '@/shared/theme';
 import { AppText, LineIcon, TextLink } from '@/shared/ui';
 
 import type { BudgetsService } from '../application/budgetsService';
-import { daysLeft, everythingElse, isCurrentMonth, sheetSummary, type BudgetMonth } from '../domain';
+import { daysLeft, everythingElse, isCurrentMonth, sheetParts, sheetSummary, type BudgetMonth } from '../domain';
 import { BudgetSlip, EverythingElseBox, SummarySheet } from './BudgetSheets';
 import { errorSentence, monthLabel } from './budgetsText';
 import { useBudgetMonth, useBudgetsService } from './useBudgetMonth';
@@ -85,22 +85,30 @@ export function BudgetsScreen({ service, today = () => new Date() }: Props) {
             <TextLink label="Try again" onPress={budgets.retry} />
           </View>
         ) : null}
-        {budgets.state.status === 'loaded' ? <MonthBudgets data={budgets.state.data} days={daysLeft(budgets.month, now)} onOpen={openForm} /> : null}
+        {budgets.state.status === 'loaded' ? <MonthBudgets
+            data={budgets.state.data}
+            days={daysLeft(budgets.month, now)}
+            onOpen={openForm}
+            onPage={(categoryId) => router.navigate({ pathname: '/budget/[id]', params: { id: String(categoryId), month } })}
+          /> : null}
       </ScrollView>
     </View>
   );
 }
 
-function MonthBudgets({ data, days, onOpen }: { data: BudgetMonth; days: number | null; onOpen: (categoryId?: number) => void }) {
+type MonthProps = { data: BudgetMonth; days: number | null; onOpen: (categoryId?: number) => void; onPage: (categoryId: number) => void };
+
+function MonthBudgets({ data, days, onOpen, onPage }: MonthProps) {
   const summary = sheetSummary(data.budgets, data.spending.lbpPerUsd);
+  const parts = sheetParts(data.budgets, data.spending.lbpPerUsd);
   const rest = everythingElse(data.spending, data.budgets);
   const showRest = data.budgets.length === 0 || Number(rest) > 0;
   return (
     <>
-      <SummarySheet month={data.month} summary={summary} days={days} />
+      <SummarySheet month={data.month} summary={summary} parts={parts} days={days} />
       <View style={styles.list}>
         {data.budgets.map((budget) => (
-          <BudgetSlip key={budget.categoryId} budget={budget} days={days} onPress={() => onOpen(budget.categoryId)} />
+          <BudgetSlip key={budget.categoryId} budget={budget} days={days} onPress={() => onPage(budget.categoryId)} onEdit={() => onOpen(budget.categoryId)} />
         ))}
         {showRest ? <EverythingElseBox amount={rest} onSetBudget={() => onOpen()} /> : null}
       </View>

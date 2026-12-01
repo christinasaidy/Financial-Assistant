@@ -78,6 +78,7 @@ function Routes() {
         <Stack.Screen name="subscriptions" />
         <Stack.Screen name="subscription-form" options={{ presentation: 'modal' }} />
         <Stack.Screen name="subscription/[id]" />
+        <Stack.Screen name="budget/[id]" />
         <Stack.Screen name="notifications" />
       </Stack.Protected>
     </Stack>

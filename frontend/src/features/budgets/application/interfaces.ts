@@ -1,4 +1,4 @@
-import type { Budget, BudgetCurrency, Category, MonthSpending } from '../domain/types';
+import type { Budget, BudgetCurrency, BudgetPurchase, Category, MonthSpending } from '../domain/types';
 
 /**
  * The port of the Budgets feature: what BudgetsService needs from the backend. The data layer implements it
@@ -11,6 +11,8 @@ export interface BudgetsRepository {
   budgets(month: string): Promise<Budget[]>;
   /** The month's spending by category, in dollars. */
   spending(month: string): Promise<MonthSpending>;
+  /** The month's receipts with spending in the category, newest first, each with that part (D073). */
+  purchases(categoryId: number, month: string): Promise<BudgetPurchase[]>;
   /** The user's categories. */
   categories(): Promise<Category[]>;
   /** Sets the category's limit from `month` onwards (earlier months keep theirs). */

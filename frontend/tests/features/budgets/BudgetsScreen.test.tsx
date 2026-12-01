@@ -3,12 +3,13 @@
  * design/screens/06-budgets.png. Today is fixed at 26 November 2026, so November has 4 days left.
  */
 import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
-import { Alert, StyleSheet } from 'react-native';
+import { Alert, StyleSheet, Text } from 'react-native';
 
 import { BudgetsService } from '@/features/budgets/application/budgetsService';
 import { BudgetFormScreen } from '@/features/budgets/ui/BudgetFormScreen';
+import { BudgetScreen } from '@/features/budgets/ui/BudgetScreen';
 import { BudgetsScreen } from '@/features/budgets/ui/BudgetsScreen';
-import { colors } from '@/shared/theme';
+import { categoryInk, colors } from '@/shared/theme';
 
 import { FakeBudgetsRepository } from './fakes';
 
@@ -26,6 +27,8 @@ async function renderBudgets(repository = new FakeBudgetsRepository()) {
     {
       index: () => <BudgetsScreen service={service} today={today} />,
       'budget-form': () => <BudgetFormScreen service={service} />,
+      'budget/[id]': () => <BudgetScreen service={service} today={today} />,
+      'receipt/[id]': () => <Text>Receipt page</Text>,
     },
     { initialUrl: '/' },
   );
@@ -49,7 +52,7 @@ describe('Budgets (design/screens/06-budgets.png)', () => {
 
   it('shows one slip per budget, over-budget first and in red, with the pace', async () => {
     await renderBudgets();
-    const slips = screen.getAllByTestId(/^budget-slip-/).map((slip) => slip.props.testID);
+    const slips = screen.getAllByTestId(/^budget-slip-\d+$/).map((slip) => slip.props.testID);
     expect(slips).toEqual(['budget-slip-1', 'budget-slip-2', 'budget-slip-3']);
     const transport = within(screen.getByTestId('budget-slip-1'));
     expect(flat(transport.getByText('63.00').props.style)).toMatchObject({ color: colors.redText });
@@ -119,9 +122,9 @@ describe('the budget form (D046)', () => {
     await waitFor(() => expect(screen.getByTestId('budget-slip-5')).toBeTruthy());
   });
 
-  it('opens a budget from its slip, filled in, and changes it', async () => {
+  it('opens a budget from its pencil, filled in, and changes it (D073)', async () => {
     const { repository } = await renderBudgets();
-    await fireEvent.press(screen.getByTestId('budget-slip-1'));
+    await fireEvent.press(screen.getByTestId('budget-edit-1'));
     await waitFor(() => expect(screen.getByRole('header', { name: 'Transport' })).toBeTruthy());
     expect(screen.getByText('Edit budget')).toBeTruthy();
     expect(screen.getByLabelText('Monthly limit').props.value).toBe('60');
@@ -140,7 +143,7 @@ describe('the budget form (D046)', () => {
   it('removes a budget after asking', async () => {
     const alert = jest.spyOn(Alert, 'alert');
     const { router, repository } = await renderBudgets();
-    await fireEvent.press(screen.getByTestId('budget-slip-2'));
+    await fireEvent.press(screen.getByTestId('budget-edit-2'));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Remove budget' })).toBeTruthy());
     await fireEvent.press(screen.getByRole('button', { name: 'Remove budget' }));
 
@@ -155,9 +158,51 @@ describe('the budget form (D046)', () => {
     const repository = new FakeBudgetsRepository();
     repository.rejectWith = 'The limit is too large';
     await renderBudgets(repository);
-    await fireEvent.press(screen.getByTestId('budget-slip-3'));
+    await fireEvent.press(screen.getByTestId('budget-edit-3'));
     await waitFor(() => expect(screen.getByLabelText('Monthly limit').props.value).toBe('250'));
     await fireEvent.press(screen.getByRole('button', { name: 'Save budget' }));
     await waitFor(() => expect(screen.getByText('The limit is too large')).toBeTruthy());
+  });
+});
+
+describe('a budget in the invoice\u2019s look, and its own page (D073)', () => {
+  it('marks each slip with its category\u2019s ink, and an over-budget bar is the ink then red', async () => {
+    await renderBudgets();
+    expect(flat(screen.getByTestId('budget-slip-ink-2').props.style).backgroundColor).toBe(colors[categoryInk('Eating out')]);
+    expect(flat(screen.getByTestId('budget-slip-bar-1').props.style)).toMatchObject({ width: '95.2%', backgroundColor: colors.inkTransport });
+    expect(flat(screen.getByTestId('budget-slip-bar-1-over').props.style).backgroundColor).toBe(colors.red);
+    expect(screen.queryByTestId('budget-slip-bar-2-over')).toBeNull();
+    expect(screen.getByTestId('budget-sheet-bar')).toBeTruthy();
+    expect(flat(screen.getByTestId('budget-sheet-part-1').props.style).backgroundColor).toBe(colors.inkTransport);
+  });
+
+  it('opens the budget\u2019s page from its slip, with the month\u2019s purchases adding up to what it spent', async () => {
+    const repository = new FakeBudgetsRepository();
+    repository.purchasesByCategory.set(1, [
+      { receiptId: 41, shopName: 'Bolt', receiptDate: '2026-11-24', currency: 'USD', amount: '4.50', lbpPerUsd: null, items: 1 },
+      { receiptId: 30, shopName: 'Taxi', receiptDate: '2026-11-10', currency: 'LBP', amount: '5236500.00', lbpPerUsd: '89500.00', items: 0 },
+    ]);
+    const { router } = await renderBudgets(repository);
+    await fireEvent.press(screen.getByTestId('budget-slip-1'));
+    await waitFor(() => expect(router.getPathname()).toBe('/budget/1'));
+    await waitFor(() => expect(screen.getByTestId('budget-page-sheet')).toBeTruthy());
+    expect(repository.calls).toContain('purchases 1 2026-11');
+    expect(screen.getByTestId('budget-page-spent').props.children).toBe('$63.00');
+    expect(within(screen.getByTestId('purchase-41')).getByText('Bolt')).toBeTruthy();
+    expect(within(screen.getByTestId('purchase-30')).getByText('≈ $58.51')).toBeTruthy();
+    expect(screen.getByText('Total · 2 receipts')).toBeTruthy();
+    expect(screen.getByTestId('budget-page-total').props.children).toBe('$63.00');
+
+    await fireEvent.press(screen.getByTestId('purchase-41'));
+    await waitFor(() => expect(router.getPathname()).toBe('/receipt/41'));
+  });
+
+  it('edits from the pencil on the page, and says when nothing was bought in it yet', async () => {
+    const { router } = await renderBudgets();
+    await fireEvent.press(screen.getByTestId('budget-slip-3'));
+    await waitFor(() => expect(screen.getByTestId('budget-page-empty')).toBeTruthy());
+    expect(screen.getByText('Nothing in Groceries in November 2026 yet.')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('budget-page-edit'));
+    await waitFor(() => expect(router.getPathname()).toBe('/budget-form'));
   });
 });

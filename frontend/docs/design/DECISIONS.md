@@ -1217,6 +1217,39 @@ considered, so the reasoning can be explained later.
   - The Subscriptions page's form stays the way to edit.
   - Rows on the Receipts tab are otherwise unchanged; tiles stay on Home (D070).
 
+## D073: Budgets in the invoice's look, and a budget opens its own page
+
+- **Status:** Accepted, 2026-12-01. Christina found that the Budgets tab did not match Home's invoice (D070,
+  D071), and that tapping a budget opened its edit form instead of what was bought in it.
+  - **Options for the look:** keep a slip per budget in the invoice's language, or one ruled sheet like Home's
+    table. She chose the slips.
+  - **Options for a tapped budget:** its own page, or the Receipts tab filtered to the category. She chose its own
+    page.
+  - **Options for the pencil:** on each slip and on the page, only on the page, or only on the slips. She chose
+    both.
+  - **The pencil icon:** I draw it in the app's line style (as the account icon, D045), and she can swap in her own.
+- **Decision:**
+  - **Slips:**
+    - the category's ink square before the name;
+    - spent / limit;
+    - a pencil (a 44 px button, an 18 px line icon) that opens the edit form;
+    - the bar in the ink, and over the limit the ink for the limit's share then red (D071).
+    - Tapping the slip opens the budget's page.
+  - **The budget sheet's bar:** each budget's spending in its ink, as a share of what is budgeted (or of what is
+    spent, once more), 2 px apart, the rest empty.
+  - **A budget's page,** like a receipt's or a subscription's:
+    - Back, BUDGET and the pencil;
+    - one creased slip with the category in its ink and the month, the spent amount (mono 34, red when over) "of"
+      the limit, its bar, what is left and the pace;
+    - then PURCHASES: the month's receipts with spending in the category, newest first. Each shows its part in the
+      category (its lines, or the whole receipt when it has none, in its own currency with "≈ $" under pounds) and
+      opens its receipt.
+    - A double rule and "Total · N receipts" with the spent amount close it.
+    - The parts are counted exactly as the budget's spending is (a line with no category follows its receipt; tax,
+      discounts and rounding stay out), so they add up to it. GET /budgets/{id}/purchases gives them.
+    - With nothing yet: "Nothing in Groceries in November 2026 yet."
+- **Consequences:** The pencil joins the line icons as the second one not in the design (with the account icon).
+
 ## Open (not decided)
 
 From Christina, to discuss later:

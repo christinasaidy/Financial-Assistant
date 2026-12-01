@@ -2,7 +2,7 @@ import { ApiError, NetworkError, type HttpClient } from '@/shared/api/httpClient
 
 import type { BudgetsRepository } from '../application/interfaces';
 import { BudgetsError } from '../domain/errors';
-import type { Budget, BudgetCurrency, BudgetState, Category, MonthSpending } from '../domain/types';
+import type { Budget, BudgetCurrency, BudgetPurchase, BudgetState, Category, MonthSpending } from '../domain/types';
 
 /** The backend's shapes, snake_case; decimals arrive as JSON strings (backend/app/api/budgets, spending, categories). */
 export type BudgetStatusDto = {
@@ -31,6 +31,17 @@ const STATES: readonly BudgetState[] = ['ok', 'near', 'limit_reached'];
 function decimal(value: string | number): string {
   return typeof value === 'number' ? String(value) : value;
 }
+
+/** GET /budgets/{id}/purchases (D073). */
+type PurchaseDto = {
+  receipt_id: number;
+  vendor_name: string | null;
+  receipt_date: string | null;
+  currency: string;
+  amount: string;
+  lbp_per_usd: string | null;
+  items: number;
+};
 
 export function toBudget(dto: BudgetStatusDto): Budget {
   const currency = dto.currency === 'USD' || dto.currency === 'LBP' ? dto.currency : null;
@@ -84,6 +95,20 @@ export class ApiBudgetsRepository implements BudgetsRepository {
 
   spending(month: string): Promise<MonthSpending> {
     return this.call(async () => toSpending(await this.http.request<SummaryDto>('/spending/summary', { query: { month, currency: 'USD' } })));
+  }
+
+  purchases(categoryId: number, month: string): Promise<BudgetPurchase[]> {
+    return this.call(async () =>
+      (await this.http.request<PurchaseDto[]>(`/budgets/${categoryId}/purchases`, { query: { month } })).map((dto) => ({
+        receiptId: dto.receipt_id,
+        shopName: dto.vendor_name,
+        receiptDate: dto.receipt_date,
+        currency: dto.currency === 'LBP' ? 'LBP' : 'USD',
+        amount: String(dto.amount),
+        lbpPerUsd: dto.lbp_per_usd === null ? null : String(dto.lbp_per_usd),
+        items: dto.items,
+      })),
+    );
   }
 
   categories(): Promise<Category[]> {
