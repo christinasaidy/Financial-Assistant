@@ -136,6 +136,16 @@ export function receiptSubline(category: string | null, itemCount: number): stri
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+/**
+ * Over the limit (D071): how much of the bar is the limit, the rest being what went past it, in percent with one
+ * decimal ("95.2" for 63.00 spent of 60). 100 when not over.
+ */
+export function withinLimitPercent(budget: Pick<BudgetUse, 'spent' | 'limit'>): number {
+  const spent = number(budget.spent);
+  if (spent <= 0 || !isOver(budget)) return 100;
+  return Math.round((number(budget.limit) / spent) * 1000) / 10;
+}
+
 /** Days in the month at a month index (year * 12 + month). */
 function daysInMonth(index: number): number {
   return new Date(Math.floor(index / 12), (index % 12) + 1, 0).getDate();

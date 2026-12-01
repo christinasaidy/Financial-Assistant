@@ -132,7 +132,8 @@ A row of dots above the tab bar: dot radius 2.5px, every 12px, colour `perfDot`.
 
 - **Header (home, empty home):** the **logo** (D070): a 30 px cobalt tile, corners 24 of 100, with the white letter ف from Noto Naskh Arabic Bold drawn as its outline and centred on its ink; then "Fatourati" Geist 600 18, 10 px apart. On the right the account and bell icon buttons (44×44).
 - **Invoice top (D070):** beside the big total, "+$32.10" over "vs 1–23 Oct" (mono 12, `inkSoft`): this month so far against last month up to the same day, hidden in a first month. Under the combined line, the **colour bar**: 8 px tall, parts 2 px apart in the categories' inks, the three biggest categories then "Other"; a two-column legend under it (8 px square, mono 11.5 `inkSoft`, "Groceries 42%").
-- **Budget rows (D070):** an 8 px square in the category's ink before the name; the bar in the ink (red when over).
+- **Budget rows (D070, D071):** an 8 px square in the category's ink before the name; the bar in the ink; over the limit, the ink for the limit's share and red for the rest.
+- **Rate (D071):** not in the line under the total ("$412.60 + 3,150,000 LBP"); fine print under TOTAL, right-aligned, mono 11 `inkSoft`: "1 $ = 89,500 LBP", when the month has pounds.
 - **Rows on Home (D070):** after the date block, a 32 px tile (radius 8) with the shop's first letter, Geist 600 14 in the category's ink on that ink at 13%; the category word at the start of the subline in its ink, weight 500.
 - **Invoice sheet (home):** `CreasedPaper` + TornEdge, padding 16/18/22.
   - Top row: `cap` "INVOICE Nº 0447" in cobalt (left), `cap` "NOV 2026" (right).

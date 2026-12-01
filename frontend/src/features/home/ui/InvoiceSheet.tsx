@@ -3,10 +3,10 @@ import { Pressable, StyleSheet, View, type DimensionValue } from 'react-native';
 import { categoryInk, colors } from '@/shared/theme';
 import { AppText, DashedLine, DoubleRule, LineIcon, PaperSheet } from '@/shared/ui';
 
-import { barWidthPercent, billedTo, isMonthEmpty, isOver } from '../domain/rules';
+import { barWidthPercent, billedTo, isMonthEmpty, isOver, withinLimitPercent } from '../domain/rules';
 import type { SplitPart } from '../domain/rules';
 import type { BudgetUse, HomeOverview } from '../domain/types';
-import { comparisonText, invoiceLabel, invoiceLine, splitLabel, limitCell, limitCurrency, monthLabel, monthTotal, olderMonthLabel, remainderText, spentCell } from './homeText';
+import { comparisonText, invoiceLabel, invoiceLine, rateLine, splitLabel, limitCell, limitCurrency, monthLabel, monthTotal, olderMonthLabel, remainderText, spentCell } from './homeText';
 
 type Props = {
   overview: HomeOverview;
@@ -92,6 +92,11 @@ export function InvoiceSheet({ overview, firstName, onNote }: Props) {
               {monthTotal(spending)}
             </AppText>
           </View>
+          {rateLine(spending) ? (
+            <AppText font="mono" size={11} color="inkSoft" style={styles.rate} testID="invoice-rate">
+              {rateLine(spending)}
+            </AppText>
+          ) : null}
         </View>
 
         <Note hasBudgets={budgets.length > 0} onPress={onNote} />
@@ -169,11 +174,13 @@ function BudgetRow({ budget }: { budget: BudgetUse }) {
             {budget.name}
           </AppText>
         </View>
+        {/* Over the limit (D071): the ink up to the limit, then red for what went past it. */}
         <View style={styles.track}>
           <View
-            style={[styles.fill, { width: `${barWidthPercent(budget.percentUsed)}%`, backgroundColor: over ? colors.red : ink }]}
+            style={[styles.fill, { width: `${over ? withinLimitPercent(budget) : barWidthPercent(budget.percentUsed)}%`, backgroundColor: ink }]}
             testID={`budget-bar-${budget.categoryId}`}
           />
+          {over ? <View style={[styles.fill, styles.overFill]} testID={`budget-over-${budget.categoryId}`} /> : null}
         </View>
       </View>
       <View style={[styles.numberCell, styles.limitCell]}>
@@ -334,10 +341,12 @@ const styles = StyleSheet.create({
   limitCell: { width: 60 },
   spentCell: { width: 84 },
   blankNumber: { alignItems: 'stretch', paddingRight: 6 },
-  track: { height: 3, marginTop: 6, backgroundColor: colors.barTrack },
+  track: { flexDirection: 'row', height: 3, marginTop: 6, backgroundColor: colors.barTrack },
+  overFill: { flex: 1, backgroundColor: colors.red },
   fill: { height: 3 },
   double: { marginTop: 2 },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 9 },
+  rate: { alignSelf: 'flex-end', marginTop: 3 },
   noteWrap: { marginTop: 14 },
   note: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingTop: 10 },
   noteText: { flex: 1 },

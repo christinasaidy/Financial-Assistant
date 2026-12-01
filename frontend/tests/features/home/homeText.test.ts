@@ -12,6 +12,7 @@ import {
   receiptDay,
   remainderText,
   spentCell,
+  rateLine,
 } from '@/features/home/ui/homeText';
 
 import { budget, eatingOut, emptyMonth, november, transport } from './fakes';
@@ -41,8 +42,12 @@ describe('the invoice in words (design/screens/03-home.png)', () => {
   });
 
   it('writes the line under the total with only the parts that exist', () => {
-    expect(invoiceLine(november)).toEqual({ text: '$412.60 + 3,150,000 LBP · 89,500', blank: false });
-    expect(invoiceLine({ ...november, usdPart: null })).toEqual({ text: '3,150,000 LBP · 89,500', blank: false });
+    expect(invoiceLine(november)).toEqual({ text: '$412.60 + 3,150,000 LBP', blank: false });
+    expect(invoiceLine({ ...november, usdPart: null })).toEqual({ text: '3,150,000 LBP', blank: false });
+    // The rate is the fine print under TOTAL (D071), only when the month has pounds in it.
+    expect(rateLine(november)).toBe('1 $ = 89,500 LBP');
+    expect(rateLine({ ...november, lbpPart: null })).toBeNull();
+    expect(rateLine(emptyMonth)).toBeNull();
     expect(invoiceLine({ ...november, lbpPart: null })).toBeNull();
     expect(invoiceLine(emptyMonth)).toEqual({ text: 'A blank invoice. It fills itself in as you scan.', blank: true });
   });

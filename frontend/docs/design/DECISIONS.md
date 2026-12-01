@@ -1161,6 +1161,22 @@ considered, so the reasoning can be explained later.
   - The sign-in screens keep the wordmark.
   - The app icon on the phone is still open; the logo could become it.
 
+## D071: An over-budget bar keeps its ink, and the rate is fine print under TOTAL
+
+- **Status:** Accepted, 2026-12-01, after Christina saw D070 on her phone.
+  - **The bar:** an over-budget Shopping row had a purple square over an all-red bar, two colours that disagreed.
+    Options: ink up to the limit and red past it; the whole row red; or an ink bar with only the numbers red. She
+    chose the first.
+  - **The rate:** "$412.60 + 3,150,000 LBP · 89,500" was too many numbers. Options for the rate: fine print under
+    TOTAL, beside the month at the top, or only in Settings. She chose fine print under TOTAL.
+- **Decision:**
+  - **Over the limit:** the bar is the category's ink for the limit's share of what was spent (60 of 63.00 is
+    95.2%), then red for the rest. The numbers stay red as before.
+  - **The line under the total** is "$412.60 + 3,150,000 LBP", or "3,150,000 LBP" with pounds only.
+  - **Under the TOTAL row,** right-aligned in mono 11 `inkSoft`: "1 $ = 89,500 LBP". It shows only when the month
+    has pounds in it.
+- **Consequences:** Home only. The Subscriptions page's line ("$50.97 + 800,000 LBP · 89,500") still has its rate.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

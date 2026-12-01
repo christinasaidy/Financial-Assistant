@@ -92,7 +92,8 @@ describe('Home with a month of receipts (design/screens/03-home.png)', () => {
     expect(screen.getByText('Billed to Christina')).toBeTruthy();
     expect(screen.getByTestId('invoice-total').props.children).toBe('$447.80');
     expect(flat(screen.getByTestId('invoice-total').props.style).color).toBe(colors.ink);
-    expect(screen.getByText('$412.60 + 3,150,000 LBP · 89,500')).toBeTruthy();
+    expect(screen.getByText('$412.60 + 3,150,000 LBP')).toBeTruthy(); // the rate is under TOTAL since D071
+    expect(screen.getByTestId('invoice-rate').props.children).toBe('1 $ = 89,500 LBP');
     expect(screen.getAllByText('$447.80')).toHaveLength(2);
     // Older months peek behind the invoice.
     const older = within(screen.getByTestId('older-months', { includeHiddenElements: true }));
@@ -108,7 +109,10 @@ describe('Home with a month of receipts (design/screens/03-home.png)', () => {
     expect(screen.getByText('60')).toBeTruthy();
     expect(flat(screen.getByText('63.00').props.style).color).toBe(colors.red);
     expect(flat(screen.getByText('+3.00 over').props.style).color).toBe(colors.red);
-    expect(flat(screen.getByTestId('budget-bar-1').props.style)).toMatchObject({ width: '100%', backgroundColor: colors.red });
+    // Over the limit (D071): Transport's ink up to the limit (60 of 63.00), red for the 3.00 past it.
+    expect(flat(screen.getByTestId('budget-bar-1').props.style)).toMatchObject({ width: '95.2%', backgroundColor: colors.inkTransport });
+    expect(flat(screen.getByTestId('budget-over-1').props.style).backgroundColor).toBe(colors.red);
+    expect(screen.queryByTestId('budget-over-2')).toBeNull();
     expect(screen.getByText('8.50 left')).toBeTruthy();
     // Each budget's bar is in its category's ink (D070); over budget is red whatever the ink.
     expect(flat(screen.getByTestId('budget-bar-2').props.style)).toMatchObject({ width: '89.4%', backgroundColor: colors[categoryInk('Eating out')] });

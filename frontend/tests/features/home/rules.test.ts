@@ -13,6 +13,7 @@ import {
   lastMonthToDate,
   receiptSubline,
   spendingSplit,
+  withinLimitPercent,
 } from '@/features/home/domain/rules';
 
 import { awaiting, eatingOut, emptyMonth, fuel, groceries, listing, november, septemberReceipt, spinneys, transport, zaatar } from './fakes';
@@ -153,5 +154,17 @@ describe('where the money went (D070)', () => {
 
   it('is empty for a month with nothing spent', () => {
     expect(spendingSplit(emptyMonth.categories)).toEqual([]);
+  });
+});
+
+describe('an over-budget bar (D071)', () => {
+  it('gives the limit its share of the bar and the rest to what went past it', () => {
+    expect(withinLimitPercent({ spent: '63.00', limit: '60.00' })).toBe(95.2);
+    expect(withinLimitPercent({ spent: '240.00', limit: '120.00' })).toBe(50);
+  });
+
+  it('is the whole bar when not over', () => {
+    expect(withinLimitPercent({ spent: '71.50', limit: '80.00' })).toBe(100);
+    expect(withinLimitPercent({ spent: '0', limit: '80.00' })).toBe(100);
   });
 });
