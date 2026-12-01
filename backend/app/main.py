@@ -24,6 +24,8 @@ from app.application.auth.interfaces import TokenVerifier
 from app.application.budgets.budget_service import BudgetService
 from app.application.budgets.budget_status import BudgetStatusCalculator
 from app.application.categories.category_service import CategoryService
+from app.application.email.email_service import EmailService
+from app.application.email.interfaces import EmailSender
 from app.application.notifications.budget_alerts import BudgetAlerts
 from app.application.notifications.notification_service import NotificationService
 from app.application.receipts.interfaces import FileStorage, ReceiptExtractor
@@ -35,6 +37,7 @@ from app.infrastructure.database.connection import create_db_engine
 from app.infrastructure.database.readonly_query_runner import SqlReadOnlyQueryRunner, UnavailableQueryRunner
 from app.infrastructure.database.unit_of_work import SqlUnitOfWorkFactory
 from app.infrastructure.database.user_repository import SqlUserRepository
+from app.infrastructure.email.resend_email_sender import ResendEmailSender
 from app.infrastructure.extraction.gemini_receipt_extractor import GeminiReceiptExtractor
 from app.infrastructure.extraction.unavailable_receipt_extractor import UnavailableReceiptExtractor
 from app.infrastructure.language_model.anthropic_chat_model import AnthropicChatModel
@@ -62,6 +65,7 @@ def build_container(
     standard_assistant: StandardAssistant | None = None,
     standard_model: StandardChatModel | None = None,
     token_verifier: TokenVerifier | None = None,
+    email_sender: EmailSender | None = None,
 ) -> Container:
     """Wire the real implementations. Tests pass their own extractor, storage, language models, token verifier and today's date:
     `standard_assistant` replaces the whole Standard workflow, `standard_model` only its model (the real workflow
@@ -158,9 +162,18 @@ def build_container(
         )
         closers.append(chat.close)
         standard_model = chat
+    # Summary emails: only with a Resend key (or a test's sender); without one the assistant says it cannot email.
+    if email_sender is None and settings.resend_api_key:
+        resend = ResendEmailSender(settings.resend_api_key, settings.email_from)
+        closers.append(resend.close)
+        email_sender = resend
+    emails = None
+    if email_sender is not None:
+        emails = EmailService(uow, spending, budgets, subscriptions, email_sender, settings.email_daily_limit_per_user,
+                              settings.assistant_time_zone)  # fmt: skip
     if wanted and pack is not None:
         tools = StandardTools(uow, guard, rules, query_runner, spending, budgets, receipts, memories=memories,
-                              subscriptions=subscriptions, categories=categories)
+                              subscriptions=subscriptions, categories=categories, emails=emails)
         limits = StandardLimits(
             max_tool_rounds=settings.standard_assistant_max_tool_rounds,
             max_tool_calls=settings.standard_assistant_max_tool_calls,

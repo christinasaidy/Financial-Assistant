@@ -96,6 +96,13 @@ class Settings(BaseSettings):
     standard_price_cache_write_1h_per_mtok: Decimal | None = Decimal("4.00")
     standard_price_cache_read_per_mtok: Decimal | None = Decimal("0.10")
 
+    # Summary emails (2026-12-01): sent through Resend when RESEND_API_KEY is set, only ever to the user's own
+    # sign-in address. Without a verified domain the sender must be Resend's test address, and Resend then delivers
+    # only to the Resend account owner's address.
+    resend_api_key: str | None = None
+    email_from: str = "Fatourati <onboarding@resend.dev>"
+    email_daily_limit_per_user: int = 5
+
     @property
     def standard_assistant_configured(self) -> bool:
         return bool(self.standard_assistant_enabled and self.anthropic_api_key and self.standard_assistant_model)

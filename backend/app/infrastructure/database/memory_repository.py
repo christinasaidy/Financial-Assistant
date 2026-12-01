@@ -102,6 +102,10 @@ class SqlProfileRepository:
         value = self._conn.execute(text("SELECT gender FROM users WHERE id = app_user_id()")).scalar_one_or_none()
         return Gender(value) if value else None
 
+    def contact(self) -> tuple[str | None, str | None]:
+        row = self._conn.execute(text("SELECT email, first_name FROM users WHERE id = app_user_id()")).one_or_none()
+        return (row.email, row.first_name) if row else (None, None)
+
 
 def _to_memory(row) -> Memory:
     kind = MemoryKind(row.kind)

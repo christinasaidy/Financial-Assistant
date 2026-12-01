@@ -98,6 +98,7 @@ def test_the_tool_definitions_are_fixed_and_in_a_fixed_order():
     """They are part of the cached prefix: the same bytes for every request."""
     assert [spec.name for spec in SPECS] == ["query_receipts", "find_names", "get_receipt", "get_spending_summary",
                                              "get_budgets", "get_subscriptions", "propose_budget", "confirm_budget",
-                                             "propose_category", "confirm_category", "propose_receipt", "confirm_receipt", "save_memory",
-                                             "update_memory", "forget_memory", "search_memories"]  # fmt: skip
+                                             "propose_category", "confirm_category", "propose_receipt",
+                                             "confirm_receipt", "email_summary", "save_memory", "update_memory",
+                                             "forget_memory", "search_memories"]  # fmt: skip
     assert StandardTools.specs is SPECS

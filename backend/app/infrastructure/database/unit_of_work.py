@@ -7,6 +7,7 @@ from app.infrastructure.database.budget_repository import SqlBudgetRepository
 from app.infrastructure.database.category_repository import SqlCategoryRepository
 from app.infrastructure.database.connection import user_scoped_connection
 from app.infrastructure.database.conversation_repository import SqlConversationRepository
+from app.infrastructure.database.email_repository import SqlSentEmailRepository
 from app.infrastructure.database.feedback_repository import SqlFeedbackRepository
 from app.infrastructure.database.memory_repository import SqlMemoryRepository, SqlProfileRepository
 from app.infrastructure.database.message_repository import SqlMessageRepository
@@ -37,6 +38,7 @@ class SqlUnitOfWork:
         self.profile = SqlProfileRepository(conn)
         self.usage = SqlUsageRepository(conn)
         self.subscriptions = SqlSubscriptionRepository(conn)
+        self.emails = SqlSentEmailRepository(conn)
 
 
 class SqlUnitOfWorkFactory:
