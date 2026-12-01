@@ -50,6 +50,8 @@ export type ReceiptSummaryDto = {
   lbp_per_usd: string | null;
   has_file: boolean;
   created_at: string;
+  /** The catalogue merchant, for its logo (D078). */
+  merchant?: string | null;
 };
 
 export type CategoryDto = { id: number; name: string; is_shared: boolean };
@@ -122,6 +124,7 @@ export function toReceiptListing(dto: ReceiptSummaryDto): ReceiptListing {
     categoryId: dto.primary_category_id,
     lbpPerUsd: dto.lbp_per_usd === null ? null : decimal(dto.lbp_per_usd),
     createdAt: dto.created_at,
+    merchant: dto.merchant ?? null,
   };
 }
 

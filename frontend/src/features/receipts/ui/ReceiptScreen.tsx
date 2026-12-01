@@ -5,7 +5,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatMoney } from '@/shared/format/money';
 import { colors, radius, touchTarget } from '@/shared/theme';
-import { AppText, Button, DashedLine, DetailsPhotoSwitch, DoubleRule, LineIcon, PaperSheet, TextLink, ZoomablePhoto, canPinchToZoom, type Showing } from '@/shared/ui';
+import {
+  AppText,
+  Button,
+  DashedLine,
+  DetailsPhotoSwitch,
+  DoubleRule,
+  LineIcon,
+  MerchantLogo,
+  PaperSheet,
+  TextLink,
+  ZoomablePhoto,
+  canPinchToZoom,
+  type Showing,
+} from '@/shared/ui';
 
 import type { ReceiptsService } from '../application/receiptsService';
 import { addedByHand, categoryName, itemName, quantityLabel, ReceiptsError, type ReceiptPage } from '../domain';
@@ -133,6 +146,7 @@ function ReceiptSheet({ page }: { page: ReceiptPage }) {
       {/* A1 (D064): the photo and the shop share a line; the total has its own line under them, so a long name
           or a pound total never squeezes the other. The name wraps to two lines at most. */}
       <View style={styles.head}>
+        {receipt.merchant ? <MerchantLogo merchant={receipt.merchant} size={40} testID="receipt-logo" /> : null}
         <AppText weight={600} size={24} tracking={-0.02} numberOfLines={2} style={styles.shop} testID="receipt-shop">
           {receipt.shopName ?? 'Receipt'}
         </AppText>
@@ -241,7 +255,7 @@ const styles = StyleSheet.create({
   sheet: { paddingTop: 18, paddingHorizontal: 18, paddingBottom: 24 },
   between: { flexDirection: 'row', justifyContent: 'space-between' },
   baseline: { alignItems: 'baseline' },
-  head: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginTop: 14 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14 },
   showing: { marginTop: 6, marginHorizontal: 14 },
   photoPlace: { marginTop: 10, marginHorizontal: 14 },
   photo: { height: 508 },

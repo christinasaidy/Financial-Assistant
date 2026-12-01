@@ -118,6 +118,7 @@ describe('DTO mapping', () => {
       categoryId: 1,
       lbpPerUsd: '89500.00',
       createdAt: '2026-11-18T16:42:10.123456Z',
+      merchant: null, // an older backend sends none: initials (D078)
     });
     const blank = {
       ...receiptDto,

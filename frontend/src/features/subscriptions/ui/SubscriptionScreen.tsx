@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatMoney } from '@/shared/format/money';
 import { categoryInk, colors, radius, touchTarget } from '@/shared/theme';
-import { AppText, Button, DashedLine, LineIcon, PaperSheet, ReceiptRow, TextLink } from '@/shared/ui';
+import { AppText, Button, DashedLine, LineIcon, MerchantLogo, PaperSheet, ReceiptRow, TextLink } from '@/shared/ui';
 
 import type { SubscriptionsService } from '../application/subscriptionsService';
 import { longDay } from '../application/subscriptionsService';
@@ -121,9 +121,12 @@ function Slip({ detail, today, onReceipt }: { detail: SubscriptionDetail; today:
       <AppText cap color={categoryInk(categoryName)} testID="subscription-label">
         {`${categoryName ?? 'No category'} · ${repeatsWords(subscription.repeats)}`}
       </AppText>
-      <AppText weight={600} size={24} tracking={-0.02} numberOfLines={2} style={styles.name}>
-        {subscription.name}
-      </AppText>
+      <View style={styles.head}>
+        {subscription.merchant ? <MerchantLogo merchant={subscription.merchant} size={40} testID="subscription-logo" /> : null}
+        <AppText weight={600} size={24} tracking={-0.02} numberOfLines={2} style={styles.name}>
+          {subscription.name}
+        </AppText>
+      </View>
       <View style={styles.totalBlock}>
         <AppText font="mono" weight={500} size={34} tracking={-0.03} numberOfLines={1} adjustsFontSizeToFit style={styles.amount} testID="subscription-amount">
           {amountText(subscription)}
@@ -203,7 +206,8 @@ const styles = StyleSheet.create({
   message: { marginTop: 14, marginHorizontal: 20, gap: 8 },
   sheetPlace: { marginTop: 6, marginHorizontal: 14 },
   sheet: { paddingTop: 18, paddingHorizontal: 18, paddingBottom: 24 },
-  name: { marginTop: 14, lineHeight: 26.5 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14 },
+  name: { flex: 1, lineHeight: 26.5 },
   totalBlock: { alignItems: 'flex-end', marginTop: 12 },
   amount: { lineHeight: 36, textAlign: 'right' },
   approx: { marginTop: 4 },

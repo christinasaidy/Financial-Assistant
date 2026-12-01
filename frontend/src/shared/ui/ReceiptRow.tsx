@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { inkTint, type ColorName } from '../theme';
 
 import { AppText } from './AppText';
+import { MerchantLogo } from './MerchantLogo';
 import { DashedLine } from './paper';
 
 export type ReceiptRowProps = {
@@ -27,6 +28,10 @@ export type ReceiptRowProps = {
   subInk?: ColorName;
   /** Home (D070): a 32 px tile with the shop's first letter, in this ink on its light tint, after the date. */
   tileInk?: ColorName;
+  /** The catalogue merchant (D078): its logo on a paper tile, in the tile's place; the initial tile if it cannot load. */
+  logo?: string | null;
+  /** The Receipts tab (D078): keep the tile's space empty when there is no logo, so every shop name lines up. */
+  tileSlot?: boolean;
   /** What VoiceOver says a tap does; "Opens the receipt" unless given. */
   hint?: string;
   onPress?: () => void;
@@ -50,14 +55,26 @@ export function ReceiptRow({
   subLead = null,
   subInk = 'ink',
   tileInk,
+  logo = null,
+  tileSlot = false,
   hint = 'Opens the receipt',
   onPress,
   testID,
 }: ReceiptRowProps) {
   const soft = on === 'paper' ? 'inkSoft' : 'inkMuted';
   const subline = [subLead, sub].filter(Boolean).join(' · ') || null;
+  // The shop's initial in its ink (Home, D070), or an empty space that keeps names aligned (Receipts tab, D078).
+  const initialTile = tileInk ? (
+    <View style={[styles.tile, { backgroundColor: inkTint(tileInk) }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={testID ? `${testID}-tile` : undefined}>
+      <AppText weight={600} size={14} color={tileInk}>
+        {initial(name)}
+      </AppText>
+    </View>
+  ) : tileSlot ? (
+    <View style={styles.slot} testID={testID ? `${testID}-slot` : undefined} />
+  ) : null;
   const row = (
-    <View style={[styles.row, tileInk ? styles.withTile : null, on === 'paper' ? styles.paperRow : null, matches.length > 0 ? styles.withMatches : null]}>
+    <View style={[styles.row, tileInk || logo || tileSlot ? styles.withTile : null, on === 'paper' ? styles.paperRow : null, matches.length > 0 ? styles.withMatches : null]}>
       <View style={styles.date}>
         <AppText font="mono" weight={500} size={18} style={styles.day}>
           {day}
@@ -66,13 +83,11 @@ export function ReceiptRow({
           {month}
         </AppText>
       </View>
-      {tileInk ? (
-        <View style={[styles.tile, { backgroundColor: inkTint(tileInk) }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={testID ? `${testID}-tile` : undefined}>
-          <AppText weight={600} size={14} color={tileInk}>
-            {initial(name)}
-          </AppText>
-        </View>
-      ) : null}
+      {logo ? (
+        <MerchantLogo merchant={logo} size={32} fallback={initialTile} testID={testID ? `${testID}-logo` : undefined} />
+      ) : (
+        initialTile
+      )}
       <View style={styles.middle}>
         <AppText weight={500} size={15} numberOfLines={1}>
           {name}
@@ -143,6 +158,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58 },
   withTile: { gap: 12 },
   tile: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  slot: { width: 32, height: 32 },
   withMatches: { paddingVertical: 10 },
   paperRow: { minHeight: 60 },
   date: { width: 36, alignItems: 'center', gap: 3 },

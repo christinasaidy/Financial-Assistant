@@ -61,6 +61,8 @@ export type ReceiptListing = {
   lbpPerUsd: string | null;
   /** When it was added to the app (a date-time). */
   createdAt: string;
+  /** The catalogue merchant, for its logo (D078). */
+  merchant?: string | null;
 };
 
 /** A row of Recent: a confirmed receipt with its item count. */
@@ -77,6 +79,8 @@ export type RecentReceipt = {
   category: string | null;
   /** The rate for "≈ $5.03" under a pound amount: the receipt's own, else today's. */
   lbpPerUsd: string;
+  /** The catalogue merchant, for its logo (D078); null keeps the initials. */
+  merchant?: string | null;
 };
 
 /** Everything Home needs for one month. */

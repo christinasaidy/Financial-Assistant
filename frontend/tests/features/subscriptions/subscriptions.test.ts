@@ -120,7 +120,7 @@ describe('ApiSubscriptionsRepository', () => {
     const repository = new ApiSubscriptionsRepository(http);
 
     const list = await repository.list();
-    expect(list.subscriptions[0]).toEqual({ id: 7, name: 'Netflix', amount: '9.99', currency: 'USD', repeats: 'monthly', nextPayment: '2026-12-02', categoryId: 9, remindDays: 2, monthlyShare: '9.99' });
+    expect(list.subscriptions[0]).toEqual({ id: 7, name: 'Netflix', amount: '9.99', currency: 'USD', repeats: 'monthly', nextPayment: '2026-12-02', categoryId: 9, remindDays: 2, monthlyShare: '9.99', merchant: null });
     expect([list.categoryId, list.lbpPerUsd]).toEqual([9, '89500.000000']);
 
     await repository.create({ name: 'Netflix', amount: '9.99', currency: 'USD', repeats: 'monthly', nextPayment: '2026-12-02', categoryId: 9, remindDays: null });

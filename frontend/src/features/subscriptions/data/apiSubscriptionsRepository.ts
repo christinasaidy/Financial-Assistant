@@ -26,6 +26,8 @@ export type SubscriptionDto = {
   remind_days: number | null;
   monthly_share: string;
   created_at: string;
+  /** The catalogue merchant, for its logo (D078). */
+  merchant?: string | null;
 };
 
 export type SubscriptionListDto = { subscriptions: SubscriptionDto[]; category_id: number | null; lbp_per_usd: string };
@@ -76,6 +78,7 @@ export function toSubscription(dto: SubscriptionDto): Subscription {
     categoryId: dto.category_id,
     remindDays: remindDays(dto.remind_days),
     monthlyShare: String(dto.monthly_share),
+    merchant: dto.merchant ?? null,
   };
 }
 

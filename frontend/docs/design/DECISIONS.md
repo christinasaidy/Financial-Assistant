@@ -1322,6 +1322,43 @@ considered, so the reasoning can be explained later.
   - "Yes" is English, so the reply to it comes in English even in an Arabizi conversation (the reply follows the
     latest message's language).
 
+## D078: Merchant logos from logo.dev, on a paper tile
+
+- **Status:** Accepted, 2026-12-01.
+  - **The request:** Christina asked for merchants' logos instead of initials, from logo.dev, for a catalogue of 246
+    merchants she made (Fatourati-Merchant-Catalog.pdf). She checked that logo.dev finds each one by its name, and
+    her free plan has 500,000 requests.
+  - **Options for the tile:** a paper tile, the logo filling the tile, or round. She chose the paper tile.
+  - **Options for unmatched rows on the Receipts tab:** keep an empty space, no space, or initials. She chose the
+    empty space.
+  - **Options for a receipt's page:** beside the shop name, or small on the top line. She chose beside the name.
+- **Decision:**
+  - **The catalogue** is in the backend (`app/domain/merchants`), with the names exactly as she checked them.
+  - **Matching** compares a receipt's shop name with the catalogue as words: no case, no accents, no apostrophes,
+    "&" as "and", "+" as "plus". The rules:
+    - a name of two words or more matches anywhere in the shop name;
+    - a one-word name matches only as the first word;
+    - a one-word name that is an everyday word (Happy, Mango, Gap...) matches only the whole shop name;
+    - "Lebanon" at the end may be left out;
+    - the longest match wins.
+  - Each receipt and subscription carries its `merchant` (or null).
+  - **The app loads the logo** from `img.logo.dev/name/<merchant>` with the publishable key
+    (`EXPO_PUBLIC_LOGO_DEV_TOKEN`), as a PNG at twice its size, with `fallback=404`, so an unknown name falls back
+    instead of showing a made-up monogram. Only the merchant's name leaves the phone.
+  - **The tile:** the logo at 70% of the tile, centred on a clean-paper square with a hairline chip-grey edge and
+    the initial tile's corners: 32 px in rows, 40 px beside a name.
+  - **Where it shows:**
+    - On Home (Recent receipts, Coming up), the logo takes the initial tile's place, and the initial tile comes back
+      if it cannot load.
+    - On the Receipts tab (the roll, search results, the Subscriptions list), a matched shop shows its logo, and the
+      others keep an empty space so names line up.
+    - On a receipt's page and a subscription's page, the logo sits beside the name, and there is nothing for an
+      unmatched shop.
+- **Consequences:**
+  - Without the key, no logo is asked for, and everything looks as before.
+  - The free plan's credit link to logo.dev is needed only for a commercial project, on its website or store
+    listing.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

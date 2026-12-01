@@ -51,6 +51,7 @@ export class HomeService {
             currency: receipt.currency,
             total: receipt.total,
             itemCount: await this.repository.itemCount(receipt.id),
+            merchant: receipt.merchant ?? null,
             category: receipt.categoryId === null ? null : (categoryNames.get(receipt.categoryId) ?? null),
             lbpPerUsd: receipt.lbpPerUsd ?? spending.lbpPerUsd,
           }),
