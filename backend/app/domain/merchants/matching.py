@@ -4,8 +4,9 @@ A receipt prints the shop its own way ("SPINNEYS ACHRAFIEH", "Zaatar W Zeit - Ha
 is compared as words: lower case, accents and apostrophes dropped ("mcdonald's" and "mcdonalds" are one word), "&" read
 as "and" and "+" as "plus" ("Pull&Bear" is "Pull and Bear", "Disney+" is "Disney Plus"), everything else a space.
 - A catalogue name of two words or more matches when its words appear together anywhere in the shop's name.
-- A one-word name ("Spinneys", "Zara") matches only as the shop's first word, so "Cafe Babel Tower" does not borrow a
-  logo by chance; "Spinneys Achrafieh" and "Zara ABC" still match.
+- A one-word name ("Spinneys", "Zara") matches only as the first word of the shop's name, or of a part of it after
+  " - ", "|", "/" or ",", so "Cafe Babel Tower" does not borrow a logo by chance, while "Spinneys Achrafieh", "Zara ABC"
+  and "Jnah - Dunkin" (the place first) still match.
 - A one-word name that is also an ordinary word or a person's name (Happy, Enab, Mounir...: EVERYDAY_WORDS) matches
   only the whole shop name, so "Happy Burger" keeps its initials while "Claude Max" finds Claude.
 - A catalogue name ending in "Lebanon" also matches without it ("Spinneys Lebanon" for "Spinneys Achrafieh").
@@ -23,6 +24,9 @@ _SYMBOLS = {"&": " and ", "+": " plus "}
 _NOT_WORD = re.compile(r"[^0-9a-z]+")
 _DROPPED = re.compile(r"[’'`.]")  # McDonald's -> mcdonalds, Booking.com -> bookingcom
 _COUNTRY = ("lebanon",)
+# Where a receipt splits its name into parts, as in "Jnah - Dunkin" or "Zaatar W Zeit | Hamra". A hyphen counts only
+# with spaces around it, so "Baskin-Robbins" stays one part.
+_PARTS = re.compile(r"\s+[-–—]\s+|\s*[|/,·]\s*")
 # One-word catalogue names that are also everyday words: they match only the whole shop name.
 # Kept short (Christina, 2026-12-01: "Claude Max" must find Claude): only ordinary words and people's names, which
 # often start other shops' names.
@@ -61,12 +65,13 @@ def merchant_for(shop_name: str | None) -> str | None:
     shop = words(shop_name)
     if not shop:
         return None
+    parts = [part for part in (words(piece) for piece in _PARTS.split(shop_name)) if part]
     for key, merchant in _keys():
-        if key == shop:
+        if key == shop or key in parts:
             return merchant
     for key, merchant in _keys():
         if len(key) == 1:
-            if shop[0] == key[0] and key[0] not in EVERYDAY_WORDS:
+            if key[0] not in EVERYDAY_WORDS and any(part[0] == key[0] for part in parts):
                 return merchant
         elif _contains(shop, key):
             return merchant

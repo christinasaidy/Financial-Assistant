@@ -1,12 +1,12 @@
 """The merchants whose logos the app shows (D078), from Christina's merchant catalogue (Fatourati-Merchant-Catalog.pdf,
-2026-12-01), and the ones she added since (Carrefour). She checked that logo.dev finds each one by this exact name, so
+2026-12-01), and her changes since (Carrefour and Atyab Farooj added, Barbar taken out). She checked that logo.dev finds each one by this exact name, so
 the name is what the app looks the logo up with (img.logo.dev/name/...). A shop that is not in the catalogue keeps its
 initial tile.
 """
 
 MERCHANTS: tuple[str, ...] = (
     # Food & restaurants: Lebanese fast food and sandwiches
-    "Zaatar w Zeit", "Malak Al Tawouk", "Barbar", "Sandwich W Noss", "Kababji", "Hawa Chicken",
+    "Zaatar w Zeit", "Malak Al Tawouk", "Atyab Farooj", "Sandwich W Noss", "Kababji", "Hawa Chicken",
     "Classic Burger Joint", "Shawarma W Noss", "Sandwich Abou Afif",
     # Diners and casual restaurants
     "Roadster Diner", "Crepaway", "Deek Duke", "Bartartine", "DIVVY", "Lakkis Farm", "Al Saniour", "Bou Melhem",

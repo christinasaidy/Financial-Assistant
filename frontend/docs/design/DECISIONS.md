@@ -1326,7 +1326,7 @@ considered, so the reasoning can be explained later.
 
 - **Status:** Accepted, 2026-12-01.
   - **The request:** Christina asked for merchants' logos instead of initials, from logo.dev, for a catalogue of 246
-    merchants she made (Fatourati-Merchant-Catalog.pdf); she added Carrefour after. She checked that logo.dev finds each one by its name, and
+    merchants she made (Fatourati-Merchant-Catalog.pdf); she added Carrefour and Atyab Farooj and took out Barbar after. She checked that logo.dev finds each one by its name, and
     her free plan has 500,000 requests.
   - **Options for the tile:** a paper tile, the logo filling the tile, or round. She chose the paper tile.
   - **Options for unmatched rows on the Receipts tab:** keep an empty space, no space, or initials. She chose the
@@ -1337,7 +1337,8 @@ considered, so the reasoning can be explained later.
   - **Matching** compares a receipt's shop name with the catalogue as words: no case, no accents, no apostrophes,
     "&" as "and", "+" as "plus". The rules:
     - a name of two words or more matches anywhere in the shop name;
-    - a one-word name matches only as the first word;
+    - a one-word name matches only as the first word of the name, or of a part after " - ", "|", "/" or ","
+      ("Jnah - Dunkin" finds Dunkin');
     - a one-word name that is an ordinary word or a person's name (Happy, Enab, Babel, Mounir, Loris, Reserved)
       matches only the whole shop name; brand words (Claude, Zoom, Mango...) match as the first word, so "Claude
       Max" finds Claude;
