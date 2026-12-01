@@ -23,6 +23,11 @@ import { ApiReceiptsRepository } from './features/receipts/data/apiReceiptsRepos
 import { ScanService } from './features/scan/application/scanService';
 import { ApiScanUploader } from './features/scan/data/apiScanUploader';
 import { ApiHomeRepository } from './features/home/data/apiHomeRepository';
+import { NotificationsService } from './features/notifications/application/notificationsService';
+import { ApiNotificationsRepository } from './features/notifications/data/apiNotificationsRepository';
+import { SubscriptionsService } from './features/subscriptions/application/subscriptionsService';
+import { ApiSubscriptionsRepository } from './features/subscriptions/data/apiSubscriptionsRepository';
+import { ExpoReminders } from './features/subscriptions/data/expoReminders';
 
 /** The services screens may use. Repositories and the HTTP client stay inside this file. */
 export type Container = {
@@ -32,6 +37,8 @@ export type Container = {
   assistant: AssistantService;
   receipts: ReceiptsService;
   scan: ScanService;
+  subscriptions: SubscriptionsService;
+  notifications: NotificationsService;
 };
 
 export function createContainer(): Container {
@@ -77,7 +84,12 @@ export function createContainer(): Container {
     photo: (id) => receiptsRepository.photo(id),
   });
 
-  return { auth, home, budgets, assistant, receipts, scan };
+  // Subscriptions (D065): the API, and the phone's own notifications for the reminders.
+  const subscriptions = new SubscriptionsService(new ApiSubscriptionsRepository(http), new ExpoReminders());
+
+  const notifications = new NotificationsService(new ApiNotificationsRepository(http));
+
+  return { auth, home, budgets, assistant, receipts, scan, subscriptions, notifications };
 }
 
 let instance: Container | null = null;

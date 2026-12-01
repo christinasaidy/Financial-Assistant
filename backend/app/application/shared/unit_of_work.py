@@ -21,6 +21,7 @@ from app.application.budgets.interfaces import BudgetRepository
 from app.application.categories.interfaces import CategoryRepository
 from app.application.notifications.interfaces import NotificationRepository
 from app.application.receipts.interfaces import ReceiptRepository, VendorRepository
+from app.application.subscriptions.interfaces import SubscriptionRepository
 
 
 class UnitOfWork(Protocol):
@@ -37,6 +38,7 @@ class UnitOfWork(Protocol):
     memories: MemoryRepository
     profile: ProfileRepository
     usage: UsageRepository
+    subscriptions: SubscriptionRepository
 
 
 class UnitOfWorkFactory(Protocol):

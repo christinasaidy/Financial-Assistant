@@ -16,7 +16,8 @@ from app.main import build_container
 from tests.integration.accounts import sign_up
 from tests.fakes import FakeReceiptExtractor
 
-SHARED = ["Groceries", "Dining", "Transport", "Utilities", "Health", "Shopping", "Entertainment", "Household"]
+SHARED = ["Groceries", "Dining", "Transport", "Utilities", "Health", "Shopping", "Entertainment", "Household",
+          "Subscriptions"]  # fmt: skip  (Subscriptions since migration 0019, D065)
 
 
 @pytest.fixture
@@ -57,7 +58,7 @@ def test_a_new_category_is_private_and_listed_after_the_shared_ones(client, sign
     assert (body["name"], body["is_shared"]) == ("Pets", False)
     assert isinstance(body["id"], int)
     listed = names(client, alice)
-    assert sorted(listed[:8]) == sorted(SHARED) and listed[8:] == ["Pets"]
+    assert sorted(listed[: len(SHARED)]) == sorted(SHARED) and listed[len(SHARED) :] == ["Pets"]
 
 
 def test_spaces_are_tidied(client, sign_in):
@@ -71,11 +72,11 @@ def test_the_same_name_twice_is_a_conflict(client, sign_in, first, second):
     assert create(client, alice, second).status_code == 409
 
 
-@pytest.mark.parametrize("name", ["groceries", "Household", "uncategorized", "Tax, discounts & rounding"])
+@pytest.mark.parametrize("name", ["groceries", "Household", "subscriptions", "uncategorized", "Tax, discounts & rounding"])
 def test_a_shared_or_assistant_name_is_a_conflict(client, sign_in, name):
     alice = sign_in()
     assert create(client, alice, name).status_code == 409
-    assert len(names(client, alice)) == 8  # nothing was added
+    assert len(names(client, alice)) == len(SHARED)  # nothing was added
 
 
 @pytest.mark.parametrize(("name", "code"), [("", 422), ("   ", 422), ("x" * 41, 422), ("x" * 40, 201)])
@@ -88,7 +89,7 @@ def test_at_most_50_private_categories(client, sign_in):
     for number in range(50):
         assert create(client, alice, f"Category {number}").status_code == 201
     assert create(client, alice, "One too many").status_code == 422
-    assert len(names(client, alice)) == 58
+    assert len(names(client, alice)) == len(SHARED) + 50
 
 
 def test_another_users_category_is_neither_seen_nor_usable(client, sign_in):

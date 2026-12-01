@@ -13,6 +13,7 @@ from app.infrastructure.database.message_repository import SqlMessageRepository
 from app.infrastructure.database.name_repository import SqlNameRepository
 from app.infrastructure.database.notification_repository import SqlNotificationRepository
 from app.infrastructure.database.receipt_repository import SqlReceiptRepository
+from app.infrastructure.database.subscription_repository import SqlSubscriptionRepository
 from app.infrastructure.database.turn_repository import SqlTurnRepository
 from app.infrastructure.database.usage_repository import SqlUsageRepository
 from app.infrastructure.database.vendor_repository import SqlVendorRepository
@@ -35,6 +36,7 @@ class SqlUnitOfWork:
         self.memories = SqlMemoryRepository(conn)
         self.profile = SqlProfileRepository(conn)
         self.usage = SqlUsageRepository(conn)
+        self.subscriptions = SqlSubscriptionRepository(conn)
 
 
 class SqlUnitOfWorkFactory:

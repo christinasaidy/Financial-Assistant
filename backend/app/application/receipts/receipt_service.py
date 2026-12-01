@@ -172,13 +172,23 @@ class ReceiptService:
         assert confirmed is not None
         return to_view(confirmed, self._today())
 
-    def create_manual(self, user_id: int, request: ConfirmReceiptRequest) -> ReceiptView:
-        """Fully manual entry: a receipt with no file, typed in and confirmed in one step."""
+    def create_manual(
+        self,
+        user_id: int,
+        request: ConfirmReceiptRequest,
+        then: Callable[[UnitOfWork, int], None] | None = None,
+    ) -> ReceiptView:
+        """Fully manual entry: a receipt with no file, typed in and confirmed in one step.
+
+        `then(work, receipt_id)` runs in the same transaction once the receipt is saved, so what it records (a
+        subscription's payment) is saved with the receipt or not at all."""
         with self._uow(user_id, serialized=True) as work:  # moves budgets: see UnitOfWorkFactory
             receipt_id = work.receipts.create(ReceiptStatus.NEEDS_REVIEW)
             draft = work.receipts.get(receipt_id)
             assert draft is not None
             self._apply_confirmation(work, draft, request)
+            if then is not None:
+                then(work, receipt_id)
             confirmed = work.receipts.get(receipt_id)
         assert confirmed is not None
         return to_view(confirmed, self._today())
