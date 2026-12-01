@@ -225,28 +225,28 @@ describe('a receipt’s page (screen 05)', () => {
   });
 });
 
-describe('a receipt’s photo (D064)', () => {
-  it('puts the photo beside the shop and the total on its own line, and opens the photo full screen', async () => {
-    const { router } = await renderReceipts(new FakeReceiptsRepository(), '/receipt/31');
+describe('a receipt’s photo (D064, D075)', () => {
+  it('switches between the details and the photo, as Review does, keeping the buttons', async () => {
+    await renderReceipts(new FakeReceiptsRepository(), '/receipt/31');
     await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
     expect(screen.getByTestId('receipt-shop').props.numberOfLines).toBe(2);
     expect(screen.queryByTestId('receipt-total-approx')).toBeNull(); // dollars: no ≈ line
+    expect(screen.getByRole('tab', { name: 'Details' }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.queryByTestId('receipt-photo-thumb')).toBeNull(); // the thumbnail is gone
 
-    await fireEvent.press(screen.getByRole('button', { name: 'See the photo of this receipt' }));
-    await waitFor(() => expect(screen.getByTestId('receipt-photo')).toBeTruthy());
-    expect(router.getPathname()).toBe('/receipt-photo');
-    expect(router.getSearchParams()).toMatchObject({ id: '31', shop: 'Spinneys Achrafieh' });
-    expect(screen.getByRole('header', { name: 'Spinneys Achrafieh' })).toBeTruthy();
-    expect(screen.getByText(/^18 Nov 2026 · /)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Photo' }));
+    await waitFor(() => expect(screen.getByTestId('receipt-photo-view')).toBeTruthy());
+    expect(screen.queryByTestId('receipt-sheet')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change category' })).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Close the photo' }));
-    await waitFor(() => expect(router.getPathname()).toBe('/receipt/31'));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Details' }));
+    await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
   });
 
-  it('leaves the thumbnail out for a receipt with no photo, and shows ≈ dollars under pounds', async () => {
+  it('has no switch for a receipt with no photo, and shows ≈ dollars under pounds', async () => {
     await renderReceipts(new FakeReceiptsRepository(), '/receipt/30');
     await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
-    expect(screen.queryByTestId('receipt-photo-thumb')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Photo' })).toBeNull();
     expect(screen.getByTestId('receipt-total').props.children).toBe('450,000 LBP');
     expect(screen.getByTestId('receipt-total-approx').props.children).toBe('≈ $5.03');
   });
@@ -255,19 +255,19 @@ describe('a receipt’s photo (D064)', () => {
     await renderReceipts(new FakeReceiptsRepository(), '/receipt/41');
     await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
     expect(screen.getByText('Added by hand')).toBeTruthy();
-    expect(screen.queryByTestId('receipt-photo-thumb')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Photo' })).toBeNull();
   });
 
   it('does not say it for a receipt with a photo (D069)', async () => {
     await renderReceipts(new FakeReceiptsRepository(), '/receipt/31');
-    await waitFor(() => expect(screen.getByTestId('receipt-photo-thumb')).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Photo' })).toBeTruthy());
     expect(screen.queryByText('Added by hand')).toBeNull();
   });
 
   it('does not say it for a scanned receipt whose file is a PDF, which has no photo to show (D069)', async () => {
     await renderReceipts(new FakeReceiptsRepository(), '/receipt/30');
     await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
-    expect(screen.queryByTestId('receipt-photo-thumb')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Photo' })).toBeNull();
     expect(screen.queryByText('Added by hand')).toBeNull();
   });
 

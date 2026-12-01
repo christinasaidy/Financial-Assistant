@@ -1264,6 +1264,22 @@ considered, so the reasoning can be explained later.
     deleted" with no amount, and opens nothing.
 - **Consequences:** none.
 
+## D075: A receipt's page switches between its details and its photo, like Review
+
+- **Status:** Accepted, 2026-12-01. Replaces D064's thumbnail on a receipt's page. Christina wanted a saved
+  receipt's page to work like Review, where Details / Photo swaps the receipt's values for the photo it was read
+  from, instead of a small thumbnail beside the shop that opened the photo full screen.
+- **Decision:**
+  - A receipt with a photo has the Details / Photo switch above its sheet, the same component as Review's (now
+    shared: `DetailsPhotoSwitch`).
+  - Photo shows the zoomable photo in the sheet's place, 508 tall, with "Pinch to zoom" where pinching works.
+  - Change category, Split items and Delete stay.
+  - A receipt with no photo (typed by hand, or a PDF) has no switch.
+- **Consequences:**
+  - The thumbnail is gone. The shop's name keeps its line (two lines at most) and the total its own line under it
+    (D064's A1).
+  - The full-screen photo page stays in the app but nothing opens it from a receipt for now.
+
 ## Open (not decided)
 
 From Christina, to discuss later:
