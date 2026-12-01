@@ -4,7 +4,11 @@ from app.application.notifications.budget_alerts import BudgetAlerts
 from app.application.shared.unit_of_work import UnitOfWorkFactory
 from app.domain.budgets.budget import validate_limit
 from app.domain.budgets.errors import BudgetNotFound, InvalidBudget
-from app.domain.spending.summary import month_range
+from app.domain.spending.summary import (
+    CategoryPurchase,
+    category_purchases,
+    month_range,
+)
 
 
 class BudgetService:
@@ -32,6 +36,15 @@ class BudgetService:
         start, _ = month_range(year, month)
         with self._uow(user_id) as work:
             return self._calculator.statuses(work, start)
+
+    def purchases(self, user_id: int, category_id: int, year: int, month: int) -> list[CategoryPurchase]:
+        """The month's confirmed receipts with spending in the category, newest first, each with that part (D073):
+        what a budget's page lists, adding up to its spent amount."""
+        start, end = month_range(year, month)
+        with self._uow(user_id) as work:
+            if category_id not in {category.id for category in work.categories.list_all()}:
+                raise InvalidBudget("Unknown category")
+            return category_purchases(work.receipts.list_confirmed_between(start, end), category_id)
 
     def delete_budget(self, user_id: int, category_id: int) -> None:
         """Remove the category's budget completely, for every month."""

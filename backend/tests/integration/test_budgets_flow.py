@@ -13,8 +13,8 @@ from app.infrastructure.config import Settings
 from app.infrastructure.database.connection import user_scoped_connection
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
-from tests.integration.accounts import sign_up
 from tests.fakes import FakeReceiptExtractor
+from tests.integration.accounts import sign_up
 
 
 @pytest.fixture
@@ -264,3 +264,33 @@ def test_pace_ignores_receipts_dated_after_today(client_on, alice, ids):
     groceries = budgets(client, alice, "2026-10")["Groceries"]
     assert groceries["spent"] == "300.00"  # the month still counts every receipt
     assert groceries["pace"] == {"projected": "310.00", "low_confidence": False, "projected_over": False}
+
+
+
+# --- A budget's page (D073) ---
+
+
+def test_a_budgets_purchases_add_up_to_what_it_has_spent(client, alice, ids):
+    groceries, household = ids["Groceries"], ids["Household"]
+    set_budget(client, alice, groceries, "2026-11", "100")
+    add(client, alice, "2026-11-03", "30.00", category=groceries)
+    add(client, alice, "2026-11-09", "895000", currency="LBP", category=groceries)  # $10 at 89,500
+    add(client, alice, "2026-11-12", "20.00", lines=[("Labneh", "6", groceries), ("Soap", "14", household)])
+    add(client, alice, "2026-10-30", "50.00", category=groceries)  # October
+    response = client.get(f"/budgets/{groceries}/purchases", params={"month": "2026-11"}, headers=alice)
+    assert response.status_code == 200, response.text
+    found = response.json()
+    assert [(p["receipt_date"], p["currency"], p["amount"], p["items"]) for p in found] == [
+        ("2026-11-12", "USD", "6.00", 1),
+        ("2026-11-09", "LBP", "895000.00", 0),
+        ("2026-11-03", "USD", "30.00", 0),
+    ]
+    assert budgets(client, alice, "2026-11")["Groceries"]["spent"] == "46.00"  # 30 + 10 + 6
+
+
+def test_another_users_purchases_and_an_unknown_category_are_not_shown(client, alice, ids, sign_in):
+    groceries = ids["Groceries"]
+    add(client, alice, "2026-11-03", "30.00", category=groceries)
+    bob = sign_in()
+    assert client.get(f"/budgets/{groceries}/purchases", params={"month": "2026-11"}, headers=bob).json() == []
+    assert client.get("/budgets/999999999/purchases", params={"month": "2026-11"}, headers=alice).status_code == 422
