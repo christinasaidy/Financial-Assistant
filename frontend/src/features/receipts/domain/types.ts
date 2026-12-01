@@ -119,3 +119,16 @@ export type ConfirmPayload = {
   categoryId: number | null;
   lines: ReceiptLine[];
 };
+
+/** A repeating payment as POST /subscriptions/paid takes it (D072): the subscription, from this payment on. */
+export type PaidSubscriptionPayload = {
+  name: string;
+  amount: string;
+  currency: Currency;
+  repeats: 'weekly' | 'monthly' | 'yearly';
+  /** The day of this first payment. */
+  firstPayment: string;
+  categoryId: number | null;
+  /** The receipt's line: what it was, or the name. */
+  description: string | null;
+};

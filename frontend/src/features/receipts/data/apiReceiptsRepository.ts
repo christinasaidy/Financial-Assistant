@@ -7,6 +7,7 @@ import {
   type Category,
   type ConfirmPayload,
   type Currency,
+  type PaidSubscriptionPayload,
   type PhotoSource,
   type Receipt,
   type ReceiptLine,
@@ -210,9 +211,25 @@ export class ApiReceiptsRepository implements ReceiptsRepository {
    * Saves a receipt typed in with no photo, already confirmed (POST /receipts/manual). `name_untitled_lines` asks the
    * backend to name an item that has no name from its description, in the user's own spelling ("Ride" -> "ride").
    */
-  createManual(payload: ConfirmPayload): Promise<Receipt> {
-    const body = { ...toConfirmBody(payload), name_untitled_lines: true };
+  createManual(payload: ConfirmPayload, requestKey?: string): Promise<Receipt> {
+    const body = { ...toConfirmBody(payload), name_untitled_lines: true, ...(requestKey ? { request_key: requestKey } : {}) };
     return this.call(async () => toReceipt(await this.http.request<ReceiptDto>('/receipts/manual', { method: 'POST', body })));
+  }
+
+  /** POST /subscriptions/paid (D072): the first payment as a receipt and the subscription, in one step. */
+  createPaidSubscription(payload: PaidSubscriptionPayload, requestKey: string): Promise<number> {
+    const body = {
+      name: payload.name,
+      amount: payload.amount,
+      currency: payload.currency,
+      repeats: payload.repeats,
+      next_payment: payload.firstPayment,
+      category_id: payload.categoryId,
+      remind_days: 2,
+      description: payload.description,
+      request_key: requestKey,
+    };
+    return this.call(async () => (await this.http.request<{ receipt_id: number }>('/subscriptions/paid', { method: 'POST', body })).receipt_id);
   }
 
   photo(id: number): Promise<PhotoSource> {

@@ -15,3 +15,9 @@ jest.mock('expo-secure-store', () => {
     }),
   };
 });
+// expo-crypto's randomUUID is native: under Jest use Node's, so a form's one-time key (D072) is a real key.
+jest.mock('expo-crypto', () => ({
+  ...jest.requireActual('expo-crypto'),
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories cannot use import
+  randomUUID: () => require('node:crypto').randomUUID(),
+}));

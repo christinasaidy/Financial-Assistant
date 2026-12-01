@@ -1,5 +1,7 @@
 import type { PhotoSource, ReceiptSummary } from '@/features/receipts/domain';
 
+import type { PaidSubscriptionPayload } from '@/features/receipts/domain';
+
 import type { BudgetLine, Category, ConfirmPayload, Photo, Receipt } from '../domain';
 
 /**
@@ -20,8 +22,10 @@ export interface ScanRepository {
   receipts(): Promise<ReceiptSummary[]>;
   categories(): Promise<Category[]>;
   confirm(id: number, payload: ConfirmPayload): Promise<Receipt>;
-  /** Saves a receipt typed in with no photo, already confirmed (D069). */
-  createManual(payload: ConfirmPayload): Promise<Receipt>;
+  /** Saves a receipt typed in with no photo, already confirmed (D069); `requestKey` makes a second Save return the first (D072). */
+  createManual(payload: ConfirmPayload, requestKey?: string): Promise<Receipt>;
+  /** Saves a repeating payment as a receipt and its subscription together (D072); returns the receipt's id. */
+  createPaidSubscription(payload: PaidSubscriptionPayload, requestKey: string): Promise<number>;
   budgets(month: string): Promise<Map<number, BudgetLine>>;
   monthTotal(month: string): Promise<{ total: string; lbpPerUsd: string }>;
   /** Where the uploaded photo loads from, for Review's Photo switch. */
