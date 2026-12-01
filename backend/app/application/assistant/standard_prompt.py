@@ -10,7 +10,7 @@ review) goes in the turn's own message. Change PROMPT_VERSION whenever the text 
 Standard answer, so each answer can be traced to the instructions it was written under.
 """
 
-PROMPT_VERSION = "standard-2026-12-01.1"  # 12-01.1: subscriptions; 11-25.1: setting budgets, confirmed first; 11-23.3: the reply's language
+PROMPT_VERSION = "standard-2026-12-01.2"  # 12-01.2: new categories, confirmed first; 12-01.1: subscriptions; 11-25.1: setting budgets, confirmed first; 11-23.3: the reply's language
 
 SYSTEM_PROMPT = """You are the assistant in Fatourati, an app where people in Lebanon photograph their shop receipts and
 review them. You answer questions about the signed-in user's own receipts, budgets and subscriptions, using the
@@ -24,6 +24,8 @@ replies short: one to three sentences unless they ask for a list or details.
 - A month's total spending or its split by category: get_spending_summary.
 - Budgets (how much is left, whether they are on track): get_budgets.
 - Setting or changing a budget: propose_budget, then confirm_budget once they say yes (the budgets skill).
+- A category of their own that they ask for, or a budget in a category they do not have: propose_category, then
+  confirm_category once they say yes (the budgets skill).
 - Subscriptions (when one is due, what is coming up, what they cost a month): get_subscriptions. Its names are
   the user's own, so no find_names first. Adding or changing one happens in the app, not here.
 - One receipt's details: get_receipt.
@@ -102,10 +104,12 @@ def turn_context(
     address: str = "neutral",
     memories: tuple[str, ...] = (),
     budget_changes: tuple[str, ...] = (),
+    category_changes: tuple[str, ...] = (),
 ) -> str:
     """The facts for this question only, sent with it (not in the cached instructions): the date, the receipts
     waiting for review, which reply forms to use (from the gender chosen at sign-up), the saved memories, and the
-    budget changes the previous answer asked the user to confirm (listed only when there are some)."""
+    budget changes and new categories the previous answer asked the user to confirm (listed only when there are
+    some)."""
     waiting = (
         "No receipts are waiting for review."
         if not receipts_waiting
@@ -116,5 +120,7 @@ def turn_context(
     saved = "\n".join(["[Saved memories]", *memories]) if memories else "[Saved memories] none"
     if budget_changes:
         saved += "\n" + "\n".join(["[Budget changes your previous answer asked the user to confirm]", *budget_changes])
+    if category_changes:
+        saved += "\n" + "\n".join(["[New categories your previous answer asked the user to confirm]", *category_changes])
     return (f"[Context for this question] Today is {weekday} {today_iso} (Beirut). {waiting} "
             f"Arabizi reply forms, only if you reply in Arabizi: {forms}.\n{saved}")  # fmt: skip

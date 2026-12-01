@@ -70,9 +70,14 @@ def run(tools, name, args):
         ("propose_budget", budget(limit_amount="0"), "The budget amount must be greater than zero"),
         ("propose_budget", budget(currency="EUR"), "currency must be one of: USD, LBP"),
         ("propose_budget", budget(user_id=2), "Unknown input field(s): user_id"),
+        ("propose_category", {"name": "Pets", "user_id": 2}, "Unknown input field(s): user_id"),
+        ("propose_category", {}, "Missing input field(s): name"),
+        ("confirm_category", {"name": 5}, "name must be text"),
         # Nothing was proposed in the previous answer: refused before anything is read or set.
         ("confirm_budget", budget(), "Your previous answer did not ask the user to confirm a budget change. Propose "
                                      "it with propose_budget and ask them first"),
+        ("confirm_category", {"name": "Pets"}, "Your previous answer did not ask the user to confirm a new category. "
+                                               "Propose it with propose_category and ask them first"),
     ],
 )
 def test_bad_calls_are_refused_before_anything_runs(tools, name, args, problem):
@@ -93,6 +98,6 @@ def test_the_tool_definitions_are_fixed_and_in_a_fixed_order():
     """They are part of the cached prefix: the same bytes for every request."""
     assert [spec.name for spec in SPECS] == ["query_receipts", "find_names", "get_receipt", "get_spending_summary",
                                              "get_budgets", "get_subscriptions", "propose_budget", "confirm_budget",
-                                             "save_memory", "update_memory", "forget_memory",
-                                             "search_memories"]  # fmt: skip
+                                             "propose_category", "confirm_category", "save_memory",
+                                             "update_memory", "forget_memory", "search_memories"]  # fmt: skip
     assert StandardTools.specs is SPECS
