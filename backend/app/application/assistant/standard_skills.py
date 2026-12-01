@@ -46,7 +46,7 @@ PRICE_COMPARISONS = Skill(
 
 BUDGETS = Skill(
     "budgets",
-    "budgets-2026-11-25.1",
+    "budgets-2026-12-01.1",
     """Explaining budgets (get_budgets):
 - A budget is a monthly limit for one category, in one currency; it repeats every month until the user changes it.
 - spent counts that category's items only (tax, discounts and rounding are not counted); remaining is negative once
@@ -64,6 +64,13 @@ BUDGETS = Skill(
      starts from, and what it replaces, and ask whether to set it. Never say it is set.
   3. When their next message clearly says yes, call confirm_budget with exactly those values, then say it is set. If
      they change something, propose the new values and ask again. If they say no, set nothing.
+- A budget needs one of the user's categories. When the one they name is not exactly one of theirs, ask what they
+  want: if find_names gives a near one ("transportation" and "Transport"), the existing one or a new category with
+  their name; if none is near, whether to create it. Creating a category is confirmed first too:
+  1. Call propose_category with the name as they wrote it (it creates nothing), and ask, showing the name. Never
+     say it is created.
+  2. When their next message clearly says yes to creating it, call confirm_category with exactly that name, say it
+     is created, and go on to propose the budget in it as above. If they pick the existing one, use that.
 - Earlier months, and removing a budget, are done on the Budgets screen: say so.""",
 )
 

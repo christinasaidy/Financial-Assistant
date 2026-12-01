@@ -6,12 +6,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/shared/theme';
 import { AppText, Button, Chip, PaperSheet, TextLink } from '@/shared/ui';
 
+import type { CategoriesService } from '@/features/categories/application/categoriesService';
+import { NewCategoryChip } from '@/features/categories/ui/NewCategoryChip';
+
 import type { ReceiptsService } from '../application/receiptsService';
-import { categoryName, itemName, lineCategory, ReceiptsError, type ReceiptPage } from '../domain';
+import { categoryName, itemName, lineCategory, ReceiptsError, type Category, type ReceiptPage } from '../domain';
 import { errorSentence, lineAmount } from './receiptsText';
 import { useReceiptsService } from './useReceipts';
 
-type Props = { service?: ReceiptsService };
+type Props = { service?: ReceiptsService; categoriesService?: CategoriesService };
 
 function useOnce(service: ReceiptsService, id: number) {
   const [page, setPage] = useState<ReceiptPage | null>(null);
@@ -69,12 +72,13 @@ function Waiting({ error }: { error: ReceiptsError | null }) {
 }
 
 /** Change category (D050): one category for the receipt; every item follows it. */
-export function ChangeCategoryScreen({ service }: Props) {
+export function ChangeCategoryScreen({ service, categoriesService }: Props) {
   const receipts = useReceiptsService(service);
   const id = Number(useLocalSearchParams<{ id: string }>().id);
   const { page, error } = useOnce(receipts, id);
   const router = useRouter();
   const [chosen, setChosen] = useState<number | null | undefined>(undefined);
+  const [added, setAdded] = useState<Category[]>([]); // categories made on this sheet with "+ New"
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const current = chosen === undefined ? (page?.receipt.categoryId ?? null) : chosen;
@@ -103,9 +107,16 @@ export function ChangeCategoryScreen({ service }: Props) {
       {page ? (
         <View style={styles.gap22}>
           <View accessibilityRole="radiogroup" accessibilityLabel="Category" style={styles.chips}>
-            {page.categories.map((category) => (
+            {[...page.categories, ...added].map((category) => (
               <Chip key={category.id} label={category.name} selected={category.id === current} onPress={() => setChosen(category.id)} testID={`category-${category.id}`} />
             ))}
+            <NewCategoryChip
+              service={categoriesService}
+              onCreated={(category) => {
+                setAdded([...added, category]);
+                setChosen(category.id);
+              }}
+            />
           </View>
           {failure ? (
             <AppText size={14} color="redText" accessibilityLiveRegion="polite">
@@ -120,12 +131,13 @@ export function ChangeCategoryScreen({ service }: Props) {
 }
 
 /** Split items (D050): a category per item, as chips under each item. */
-export function SplitItemsScreen({ service }: Props) {
+export function SplitItemsScreen({ service, categoriesService }: Props) {
   const receipts = useReceiptsService(service);
   const id = Number(useLocalSearchParams<{ id: string }>().id);
   const { page, error } = useOnce(receipts, id);
   const router = useRouter();
   const [chosen, setChosen] = useState<(number | null)[] | null>(null);
+  const [added, setAdded] = useState<Category[]>([]); // categories made on this sheet with "+ New"
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const current = chosen ?? page?.receipt.lines.map((line) => lineCategory(line, page.receipt)) ?? [];
@@ -170,7 +182,7 @@ export function SplitItemsScreen({ service }: Props) {
                 </AppText>
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.lineChips} accessibilityRole="radiogroup" accessibilityLabel={`${itemName(line)} category`}>
-                {page.categories.map((category) => (
+                {[...page.categories, ...added].map((category) => (
                   <Chip
                     key={category.id}
                     compact
@@ -180,6 +192,15 @@ export function SplitItemsScreen({ service }: Props) {
                     testID={`split-${index}-${category.id}`}
                   />
                 ))}
+                <NewCategoryChip
+                  compact
+                  service={categoriesService}
+                  testID={`split-${index}-new`}
+                  onCreated={(category) => {
+                    setAdded([...added, category]);
+                    setChosen(current.map((value, at) => (at === index ? category.id : value)));
+                  }}
+                />
               </ScrollView>
             </View>
           ))}

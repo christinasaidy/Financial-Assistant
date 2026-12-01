@@ -135,6 +135,7 @@ def build_container(
     # Standard: only when switched on with a key and a model (no paid call is ever made by accident). Its tools use
     # the same services, guard, rules and read-only role as the rest of the app.
     memories = MemoryService(uow)
+    categories = CategoryService(uow)
     closers: list[Callable[[], None]] = []
     wanted = standard_assistant is None and (standard_model is not None or settings.standard_assistant_configured)
     # Standard never runs without the owner's Arabizi rulings: a missing, edited or unreviewed pack leaves it
@@ -159,7 +160,7 @@ def build_container(
         standard_model = chat
     if wanted and pack is not None:
         tools = StandardTools(uow, guard, rules, query_runner, spending, budgets, receipts, memories=memories,
-                              subscriptions=subscriptions)
+                              subscriptions=subscriptions, categories=categories)
         limits = StandardLimits(
             max_tool_rounds=settings.standard_assistant_max_tool_rounds,
             max_tool_calls=settings.standard_assistant_max_tool_calls,
@@ -183,7 +184,7 @@ def build_container(
     return Container(
         auth=AuthService(users=SqlUserRepository(engine), tokens=token_verifier, files=storage, sign_ins=sign_ins),
         receipts=receipts,
-        categories=CategoryService(uow),
+        categories=categories,
         spending=spending,
         budgets=budgets,
         notifications=NotificationService(uow),

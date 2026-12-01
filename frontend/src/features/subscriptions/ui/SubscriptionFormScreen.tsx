@@ -1,10 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@/shared/theme';
 import { AppText, Button, Chip, PaperSheet, SegmentedChoice, TextField, TextLink } from '@/shared/ui';
+
+import type { CategoriesService } from '@/features/categories/application/categoriesService';
+import { NewCategoryChip } from '@/features/categories/ui/NewCategoryChip';
 
 import type { SubscriptionsService } from '../application/subscriptionsService';
 import {
@@ -47,7 +50,7 @@ function editableAmount(item: Subscription): string {
 type Errors = { name: string | null; amount: string | null; date: string | null; form: string | null };
 const noErrors: Errors = { name: null, amount: null, date: null, form: null };
 
-type Props = { service?: SubscriptionsService; today?: () => Date };
+type Props = { service?: SubscriptionsService; categoriesService?: CategoriesService; today?: () => Date };
 
 /**
  * Add or edit a subscription (D065), a sheet like the budget form on clean paper: NEW SUBSCRIPTION / Cancel, "Add
@@ -55,7 +58,7 @@ type Props = { service?: SubscriptionsService; today?: () => Date };
  * first, and chosen for a new one), REMIND ME (2 days before unless changed), Save subscription. Editing adds an
  * outlined Remove subscription, which asks first.
  */
-export function SubscriptionFormScreen({ service, today = () => new Date() }: Props) {
+export function SubscriptionFormScreen({ service, categoriesService, today = () => new Date() }: Props) {
   const subscriptions = useSubscriptionsService(service);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -233,6 +236,15 @@ export function SubscriptionFormScreen({ service, today = () => new Date() }: Pr
                 value={categoryId}
                 onChange={setCategoryId}
                 testIDPrefix="category"
+                extra={
+                  <NewCategoryChip
+                    service={categoriesService}
+                    onCreated={(category) => {
+                      setCategories([...categories, category]);
+                      setCategoryId(category.id);
+                    }}
+                  />
+                }
               />
               <ChipGroup label="Remind me" choices={remindChoices} value={remindDays} onChange={setRemindDays} testIDPrefix="remind" />
 
@@ -260,12 +272,15 @@ function ChipGroup<T>({
   value,
   onChange,
   testIDPrefix,
+  extra,
 }: {
   label: string;
   choices: { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
   testIDPrefix: string;
+  /** Sits at the end of the row, after the choices (the Category row's "+ New"). */
+  extra?: ReactNode;
 }) {
   return (
     <View>
@@ -282,6 +297,7 @@ function ChipGroup<T>({
             testID={`${testIDPrefix}-${String(choice.value)}`}
           />
         ))}
+        {extra}
       </View>
     </View>
   );

@@ -23,7 +23,12 @@ refused), it reuses the services the screens use, and its output is bounded. The
   BudgetService (as the Budgets screen does), and only with exactly the values the previous answer in the same
   conversation asked the user to confirm: never in the answer that asked, never with other values, never twice.
   Only from the current month onwards; removing a budget stays on the Budgets screen.
-These are the only writes: memories and budgets, never receipts or anything else.
+- propose_category, confirm_category (2026-12-01, D068): create a category of the user's own, confirmed first in the
+  same way. propose_category checks the name with the category rules (CategoryService) and creates nothing; the
+  answer must show the name. confirm_category creates it, and only with exactly the name the previous answer in the
+  same conversation asked the user to confirm: never in the answer that asked, never another name, never twice.
+  Renaming or deleting a category stays out of the assistant.
+These are the only writes: memories, budgets and new categories, never receipts or anything else.
 
 Results are JSON text for the model. Amounts stay exact (Decimal written as text), never rounded here.
 """
@@ -37,11 +42,12 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from app.application.assistant.dtos import BudgetProposal, QueryResult, ToolCall, ToolSpec
+from app.application.assistant.dtos import BudgetProposal, CategoryProposal, QueryResult, ToolCall, ToolSpec
 from app.application.assistant.interfaces import QueryRules, ReadOnlyQueryRunner, SqlGuard
 from app.application.assistant.memory_service import MemoryService, MemorySource
 from app.application.budgets.budget_service import BudgetService
 from app.application.budgets.dtos import SetBudgetRequest
+from app.application.categories.category_service import CategoryService
 from app.application.receipts.receipt_service import ReceiptService
 from app.application.shared.unit_of_work import UnitOfWorkFactory
 from app.application.spending.spending_service import SpendingService
@@ -60,13 +66,14 @@ from app.domain.assistant.names import MAX_SUGGESTIONS, KnownName, MatchStatus, 
 from app.domain.assistant.prompt import UserNames
 from app.domain.budgets.budget import validate_limit
 from app.domain.budgets.errors import InvalidBudget
+from app.domain.categories.errors import CategoryAlreadyExists, InvalidCategory
 from app.domain.receipts.errors import ReceiptNotFound
 from app.domain.shared.currency import Currency
 from app.domain.shared.spelling import CLOSE, score
 
 logger = logging.getLogger(__name__)
 
-TOOLS_VERSION = "standard-tools-2026-12-01.1"  # saved with every Standard answer, like the prompt's version
+TOOLS_VERSION = "standard-tools-2026-12-01.2"  # saved with every Standard answer, like the prompt's version
 _AMOUNT = re.compile(r"\d{1,13}(\.\d{1,2})?")  # a budget amount as the model writes it: digits, no separators
 MAX_RESULT_ROWS = 50  # rows of a query result shown to the model (the runner itself keeps at most 200)
 MAX_RESULT_CHARACTERS = 12_000
@@ -86,6 +93,7 @@ class ToolContext:
     conversation_id: int | None = None  # where a memory saved now was asked for
     question_message_id: int | None = None
     budget_proposals: tuple[BudgetProposal, ...] = ()  # what the previous answer asked to confirm
+    category_proposals: tuple[CategoryProposal, ...] = ()  # likewise for new categories
 
 
 @dataclass(frozen=True)
@@ -99,6 +107,8 @@ class ToolOutcome:
     memory_written: bool = False  # a memory was saved, corrected or forgotten (or already saved as asked)
     budget_proposal: BudgetProposal | None = None  # a change this answer asks the user to confirm
     budget_written: bool = False  # a confirmed budget change was set
+    category_proposal: CategoryProposal | None = None  # a new category this answer asks the user to confirm
+    category_written: bool = False  # a confirmed new category was created
 
 
 def _schema(properties: dict, required: Sequence[str]) -> dict:
@@ -198,6 +208,20 @@ SPECS = (
         ),
     ),
     ToolSpec(
+        "propose_category",
+        "Check a new category of the user's own that they asked for, and record it for them to confirm. It creates "
+        "nothing. name is the name the user wants, as they wrote it. Fails when the name is empty, over 40 "
+        "characters, already a category (whatever the capitals) or the user has too many. Then show the user the "
+        "name and ask them to confirm.",
+        _schema({"name": {"type": "string"}}, ["name"]),
+    ),
+    ToolSpec(
+        "confirm_category",
+        "Create a new category the user has just confirmed: only one your previous answer proposed (listed in the "
+        "question's context), with exactly the same name. Only when their latest message clearly says yes.",
+        _schema({"name": {"type": "string"}}, ["name"]),
+    ),
+    ToolSpec(
         "save_memory",
         "Save something the user explicitly asked you to remember. kind preference: how to answer them (text is the "
         'preference as a short sentence; alias, target_kind and target_name are ""). kind alias: their own name for '
@@ -252,6 +276,7 @@ class StandardTools:
         *,
         memories: MemoryService | None = None,
         subscriptions: SubscriptionService | None = None,
+        categories: CategoryService | None = None,
     ) -> None:
         self._uow = uow
         self._guard = guard
@@ -263,6 +288,7 @@ class StandardTools:
         self._clock = clock
         self._memories = memories
         self._subscriptions = subscriptions
+        self._categories = categories
         self._handlers = {
             "query_receipts": self._query_receipts,
             "find_names": self._find_names,
@@ -272,6 +298,8 @@ class StandardTools:
             "get_subscriptions": self._get_subscriptions,
             "propose_budget": self._propose_budget,
             "confirm_budget": self._confirm_budget,
+            "propose_category": self._propose_category,
+            "confirm_category": self._confirm_category,
             "save_memory": self._save_memory,
             "update_memory": self._update_memory,
             "forget_memory": self._forget_memory,
@@ -296,7 +324,8 @@ class StandardTools:
                 outcome = handler(user_id, call.input, context)
             except (UnsafeQuery, QueryRejected, QueryFailed) as exc:
                 outcome = _error(str(exc), sources_listed=False)
-            except (InvalidMemory, MemoryNotFound, TooManyMemories, InvalidBudget) as exc:
+            except (InvalidMemory, MemoryNotFound, TooManyMemories, InvalidBudget, InvalidCategory,
+                    CategoryAlreadyExists) as exc:
                 outcome = _error(str(exc), sources_listed=None)
             except Exception as exc:  # a bug or the database down: the model is told, the turn goes on
                 logger.exception("Standard tool %s failed", call.name)
@@ -630,6 +659,38 @@ class StandardTools:
         return ToolOutcome(_json(payload), False, (payload,), (), None, {"set": change.to_record()},
                            budget_written=True)  # fmt: skip
 
+    # --- new categories ---
+
+    def _category_service(self) -> CategoryService:
+        if self._categories is None:
+            raise InvalidCategory("Creating a category is not available")
+        return self._categories
+
+    def _propose_category(self, user_id: int, args: dict, context: ToolContext) -> ToolOutcome:
+        proposal = CategoryProposal(self._category_service().check_new(user_id, args["name"]))
+        payload = {
+            "proposed": {"name": proposal.name},
+            "note": "Nothing is created yet. Show the user this name and ask them to confirm. Create it with "
+            "confirm_category only after they answer yes, with exactly this name.",
+        }  # fmt: skip
+        return ToolOutcome(_json(payload), False, (payload,), (), None, {"proposal": proposal.to_record()},
+                           category_proposal=proposal)  # fmt: skip
+
+    def _confirm_category(self, user_id: int, args: dict, context: ToolContext) -> ToolOutcome:
+        if not context.category_proposals:
+            return _error("Your previous answer did not ask the user to confirm a new category. Propose it with "
+                          "propose_category and ask them first", sources_listed=None)  # fmt: skip
+        service = self._category_service()
+        name = " ".join(args["name"].split())
+        if CategoryProposal(name) not in context.category_proposals:  # only what the user was shown and asked about
+            waiting = "; ".join(repr(p.name) for p in context.category_proposals)
+            return _error("This is not the name the user was asked to confirm in your previous answer (waiting: "
+                          f"{waiting}). Propose the category with propose_category and ask them first",
+                          sources_listed=None)  # fmt: skip
+        created = service.create(user_id, name)
+        payload = {"created": {"name": created.name}}
+        return ToolOutcome(_json(payload), False, (payload,), (), None, {"created": {"name": created.name}},
+                           category_written=True)  # fmt: skip
 
     # --- memories ---
 
@@ -687,6 +748,11 @@ def memory_line(memory: Memory) -> str:
 def budget_line(proposal: BudgetProposal) -> str:
     """A change waiting for the user's answer, as the turn's context lists it."""
     return f"- {_describe(proposal)}"
+
+
+def category_line(proposal: CategoryProposal) -> str:
+    """A new category waiting for the user's answer, as the turn's context lists it."""
+    return f"- new category {proposal.name!r}"
 
 
 def _describe(proposal: BudgetProposal) -> str:

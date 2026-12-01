@@ -12,6 +12,8 @@ import { AssistantService } from './features/assistant/application/assistantServ
 import { ApiAssistantRepository } from './features/assistant/data/apiAssistantRepository';
 import { AuthService } from './features/auth/application/authService';
 import { BudgetsService } from './features/budgets/application/budgetsService';
+import { CategoriesService } from './features/categories/application/categoriesService';
+import { ApiCategoriesRepository } from './features/categories/data/apiCategoriesRepository';
 import { ApiBudgetsRepository } from './features/budgets/data/apiBudgetsRepository';
 import { ApiAuthRepository } from './features/auth/data/apiAuthRepository';
 import { entraConfig } from './features/auth/data/entraConfig';
@@ -34,6 +36,7 @@ export type Container = {
   auth: AuthService;
   home: HomeService;
   budgets: BudgetsService;
+  categories: CategoriesService;
   assistant: AssistantService;
   receipts: ReceiptsService;
   scan: ScanService;
@@ -65,6 +68,8 @@ export function createContainer(): Container {
 
   const budgets = new BudgetsService(new ApiBudgetsRepository(http));
 
+  const categories = new CategoriesService(new ApiCategoriesRepository(http));
+
   const assistant = new AssistantService(new ApiAssistantRepository(http));
 
   const receiptsRepository = new ApiReceiptsRepository(http);
@@ -90,7 +95,7 @@ export function createContainer(): Container {
 
   const notifications = new NotificationsService(new ApiNotificationsRepository(http));
 
-  return { auth, home, budgets, assistant, receipts, scan, subscriptions, notifications };
+  return { auth, home, budgets, categories, assistant, receipts, scan, subscriptions, notifications };
 }
 
 let instance: Container | null = null;

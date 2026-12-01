@@ -47,10 +47,34 @@ class BudgetProposal:
             return None
 
 
+@dataclass(frozen=True)
+class CategoryProposal:
+    """A new category the Standard assistant showed the user and asked them to confirm (2026-12-01). Nothing is
+    created until a later question confirms it with exactly this name (the confirm_category tool)."""
+
+    name: str  # already cleaned: trimmed, single spaces
+
+    def to_record(self) -> dict:
+        return {"name": self.name}
+
+    @staticmethod
+    def from_record(record: Mapping) -> "CategoryProposal | None":
+        """None for a record that is not a proposal (never trusted to be well formed)."""
+        name = record.get("name")
+        return CategoryProposal(name) if isinstance(name, str) and name else None
+
+
 def budget_proposals(execution: Mapping | None) -> tuple[BudgetProposal, ...]:
     """The changes an answer asked the user to confirm, from its saved execution record."""
     records = (execution or {}).get("budget_proposals") or []
     found = (BudgetProposal.from_record(record) for record in records if isinstance(record, Mapping))
+    return tuple(proposal for proposal in found if proposal is not None)
+
+
+def category_proposals(execution: Mapping | None) -> tuple[CategoryProposal, ...]:
+    """The new categories an answer asked the user to confirm, from its saved execution record."""
+    records = (execution or {}).get("category_proposals") or []
+    found = (CategoryProposal.from_record(record) for record in records if isinstance(record, Mapping))
     return tuple(proposal for proposal in found if proposal is not None)
 
 
@@ -125,6 +149,7 @@ class TurnRequest:
     memories: tuple[Memory, ...] = ()  # the user's saved memories (Standard only; never sent to Beta)
     # The budget changes the previous answer in this conversation asked the user to confirm: only these can be set.
     budget_proposals: tuple[BudgetProposal, ...] = ()
+    category_proposals: tuple[CategoryProposal, ...] = ()  # likewise for new categories
 
 
 @dataclass(frozen=True)

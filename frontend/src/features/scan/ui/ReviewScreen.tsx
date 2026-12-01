@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { CategoriesService } from '@/features/categories/application/categoriesService';
+import { NewCategoryChip } from '@/features/categories/ui/NewCategoryChip';
 import { itemName, quantityLabel } from '@/features/receipts/domain';
 import { formatApproxUsd, formatCell } from '@/shared/format/money';
 import { colors, fonts, radius, touchTarget } from '@/shared/theme';
@@ -30,7 +32,7 @@ import {
 import { useScanService } from './ReadingScreen';
 import { cell, money, newReceiptLabel, saveLabel, scanErrorSentence } from './scanText';
 
-type Props = { service?: ScanService; today?: () => Date };
+type Props = { service?: ScanService; categoriesService?: CategoriesService; today?: () => Date };
 
 type Loaded = { receipt: Receipt; categories: Category[]; invoiceNumber: number; lbpPerUsd: string };
 
@@ -44,7 +46,7 @@ type Amounts = Pick<Draft, 'currency' | 'total' | 'lines'>;
  * Tapping an item opens it to correct its name or amount, or remove it (D055). Details / Photo swaps the sheet for
  * the scanned photo, to check the reader's lines against it (D064).
  */
-export function ReviewScreen({ service, today = () => new Date() }: Props) {
+export function ReviewScreen({ service, categoriesService, today = () => new Date() }: Props) {
   const scan = useScanService(service);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -205,6 +207,13 @@ export function ReviewScreen({ service, today = () => new Date() }: Props) {
               {loaded.categories.map((category) => (
                 <Chip key={category.id} label={category.name} selected={category.id === draft.categoryId} onPress={() => change({ categoryId: category.id })} testID={`category-${category.id}`} />
               ))}
+              <NewCategoryChip
+                service={categoriesService}
+                onCreated={(category) => {
+                  setLoaded({ ...loaded, categories: [...loaded.categories, category] });
+                  change({ categoryId: category.id });
+                }}
+              />
             </View>
             {problems.category ? <ErrorLine text={problems.category} /> : null}
           </View>
