@@ -1126,6 +1126,8 @@ considered, so the reasoning can be explained later.
     "Choose a category." as Review does. A guess shows "Suggested from the store", as on Review.
   - A receipt's page says "Added by hand" (12.5, ink muted) under the shop name when no file (photo or PDF) was
     kept for it, in place of the photo thumbnail (D064).
+- **With D068:** the form's category row ends with the + New chip, like every other category row; a
+  category made there is selected. A delivery service ("Bolt Food", "Uber Eats") is not taken for a ride.
 - **Consequences:** no database column: the app reads `has_file` from the receipt, and the backend gives a typed
   item with no name the user's existing spelling of it.
 

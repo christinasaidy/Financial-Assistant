@@ -13,6 +13,7 @@ import { ReceiptsService } from '@/features/receipts/application/receiptsService
 import { ChangeCategoryScreen, SplitItemsScreen } from '@/features/receipts/ui/ReceiptSheets';
 import { ScanService } from '@/features/scan/application/scanService';
 import { ReviewScreen } from '@/features/scan/ui/ReviewScreen';
+import { ManualReceiptScreen } from '@/features/scan/ui/ManualReceiptScreen';
 import { SubscriptionFormScreen } from '@/features/subscriptions/ui/SubscriptionFormScreen';
 import { colors } from '@/shared/theme';
 
@@ -63,6 +64,14 @@ const screens = {
       { initialUrl: '/?id=100' },
     );
     await waitFor(() => expect(screen.getByTestId('review-sheet')).toBeTruthy());
+  },
+  async manualForm(categories: CategoriesService) {
+    const service = new ScanService(new FakeScanRepository());
+    await renderRouter(
+      { index: () => <ManualReceiptScreen service={service} categoriesService={categories} today={() => new Date(2026, 10, 26, 10)} /> },
+      { initialUrl: '/' },
+    );
+    await waitFor(() => expect(screen.getByLabelText('Shop')).toBeTruthy());
   },
 };
 

@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { CategoriesService } from '@/features/categories/application/categoriesService';
+import { NewCategoryChip } from '@/features/categories/ui/NewCategoryChip';
 import { colors } from '@/shared/theme';
 import { AppText, Button, Chip, PaperSheet, SegmentedChoice, TextField, TextLink } from '@/shared/ui';
 
@@ -16,7 +18,7 @@ const currencies = [
   { value: 'LBP', label: 'LBP' },
 ] as const;
 
-type Props = { service?: ScanService; today?: () => Date };
+type Props = { service?: ScanService; categoriesService?: CategoriesService; today?: () => Date };
 
 /**
  * Add a receipt by hand (D069), a sheet like the subscription form on clean paper: ADD WITHOUT A RECEIPT / Cancel,
@@ -24,7 +26,7 @@ type Props = { service?: ScanService; today?: () => Date };
  * the shop while it is typed (an earlier receipt from it, else Transport for a ride app) until the user picks one.
  * Saving files a confirmed receipt with one item and opens Filed, as a scan does.
  */
-export function ManualReceiptScreen({ service, today = () => new Date() }: Props) {
+export function ManualReceiptScreen({ service, categoriesService, today = () => new Date() }: Props) {
   const scan = useScanService(service);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -156,6 +158,13 @@ export function ManualReceiptScreen({ service, today = () => new Date() }: Props
                   {loaded.categories.map((category) => (
                     <Chip key={category.id} label={category.name} selected={category.id === categoryId} onPress={() => choose(category.id)} testID={`category-${category.id}`} />
                   ))}
+                  <NewCategoryChip
+                    service={categoriesService}
+                    onCreated={(category) => {
+                      setLoaded({ ...loaded, categories: [...loaded.categories, { id: category.id, name: category.name }] });
+                      choose(category.id);
+                    }}
+                  />
                 </View>
                 {problems.category ? (
                   <AppText size={13} color="redText" accessibilityLiveRegion="polite" style={styles.error}>
