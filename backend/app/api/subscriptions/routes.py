@@ -3,8 +3,11 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from app.api.container import Container
 from app.api.dependencies import get_container, get_current_user_id
 from app.api.subscriptions.schemas import (
+    PaidSubscriptionIn,
+    PaidSubscriptionOut,
     PaymentIn,
     PaymentOut,
+    SubscriptionDetailOut,
     SubscriptionIn,
     SubscriptionListOut,
     SubscriptionOut,
@@ -45,6 +48,29 @@ def create_subscription(
 ) -> SubscriptionOut:
     item = _service(container).create(user_id, body.to_values())
     return SubscriptionOut.from_subscription(item, monthly_share(item.amount, item.repeats))
+
+
+@router.post("/paid", status_code=status.HTTP_201_CREATED, response_model=PaidSubscriptionOut)
+def create_paid_subscription(
+    body: PaidSubscriptionIn,
+    user_id: int = Depends(get_current_user_id),
+    container: Container = Depends(get_container),
+) -> PaidSubscriptionOut:
+    """Something paid that repeats, added by hand (D072): its first payment as a receipt, and the subscription."""
+    item, receipt_id = _service(container).create_paid(user_id, body.to_values(), body.description, body.request_key)
+    return PaidSubscriptionOut(
+        subscription=SubscriptionOut.from_subscription(item, monthly_share(item.amount, item.repeats)), receipt_id=receipt_id
+    )
+
+
+@router.get("/{subscription_id}", response_model=SubscriptionDetailOut)
+def get_subscription(
+    subscription_id: int,
+    user_id: int = Depends(get_current_user_id),
+    container: Container = Depends(get_container),
+) -> SubscriptionDetailOut:
+    """One subscription for its own page (D072): its values, category and answered payments, newest first."""
+    return SubscriptionDetailOut.from_detail(_service(container).detail(user_id, subscription_id))
 
 
 @router.put("/{subscription_id}", response_model=SubscriptionOut)

@@ -63,3 +63,10 @@ export function errorSentence(error: SubscriptionsError, doing: 'load' | 'save' 
   if (doing === 'answer') return 'Fatourati could not save that. Try again in a moment.';
   return `Fatourati could not ${doing} this subscription. Try again in a moment.`;
 }
+
+/** The REMINDER line on a subscription's page (D072), in the form's own words. */
+export function remindWords(days: 0 | 1 | 2 | null): string {
+  if (days === null) return 'No reminder';
+  if (days === 0) return 'On the day';
+  return days === 1 ? '1 day before' : '2 days before';
+}

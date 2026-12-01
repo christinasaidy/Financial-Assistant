@@ -11,7 +11,13 @@ from decimal import Decimal
 from app.domain.receipts.receipt import Receipt, ReceiptLine
 from app.domain.receipts.status import ReceiptStatus
 from app.domain.shared.currency import Currency
-from app.domain.spending.summary import breakdown, combined_breakdown, month_range, rounded
+from app.domain.spending.summary import (
+    breakdown,
+    category_purchases,
+    combined_breakdown,
+    month_range,
+    rounded,
+)
 
 GROCERIES, HOUSEHOLD, DINING, HEALTH = 1, 2, 3, 4
 UNCATEGORIZED = None
@@ -69,7 +75,7 @@ def test_example_2_november():
         lines=[("Laban", "4", None), ("Chips", "6", None), ("Shampoo", "10", HEALTH)],
     )
     result = breakdown([carrefour], USD)
-    assert result.by_category == {GROCERIES: Decimal("10"), HEALTH: Decimal("10")}
+    assert result.by_category == {GROCERIES: Decimal(10), HEALTH: Decimal(10)}
     assert result.adjustments == Decimal("-1.20")
     assert result.total == Decimal("18.80")
 
@@ -94,9 +100,9 @@ def test_example_3_december_usd_part():
 
 def test_example_3_december_lbp_part():
     result = breakdown(DECEMBER, LBP)
-    assert result.total == Decimal("1650000")
-    assert result.by_category == {GROCERIES: Decimal("1350000"), UNCATEGORIZED: Decimal("250000")}
-    assert result.adjustments == Decimal("50000")
+    assert result.total == Decimal(1650000)
+    assert result.by_category == {GROCERIES: Decimal(1350000), UNCATEGORIZED: Decimal(250000)}
+    assert result.adjustments == Decimal(50000)
     assert result.receipt_count == 2
 
 
@@ -105,7 +111,7 @@ def test_example_3_december_lbp_part():
 
 
 def test_example_3_combined_in_usd():
-    result = rounded(combined_breakdown(DECEMBER, USD, fallback_lbp_per_usd=Decimal("89500")))
+    result = rounded(combined_breakdown(DECEMBER, USD, fallback_lbp_per_usd=Decimal(89500)))
     assert result.total == Decimal("30.44")  # 12 + 1,650,000 / 89,500 = 30.4358
     assert result.by_category == {
         DINING: Decimal("12.00"),
@@ -117,7 +123,7 @@ def test_example_3_combined_in_usd():
 
 
 def test_example_3_combined_in_lbp():
-    result = rounded(combined_breakdown(DECEMBER, LBP, fallback_lbp_per_usd=Decimal("89500")))
+    result = rounded(combined_breakdown(DECEMBER, LBP, fallback_lbp_per_usd=Decimal(89500)))
     assert result.total == Decimal("2724000.00")  # 1,650,000 + 12 x 89,500
     assert result.by_category[DINING] == Decimal("1074000.00")
 
@@ -125,13 +131,13 @@ def test_example_3_combined_in_lbp():
 def test_each_receipt_is_converted_at_its_own_saved_rate():
     old = receipt(LBP, "150000", category=GROCERIES, rate="15000")  # confirmed when the rate was 15,000
     new = receipt(LBP, "179000", category=GROCERIES, rate="89500")
-    result = combined_breakdown([old, new], USD, fallback_lbp_per_usd=Decimal("89500"))
-    assert result.total == Decimal("12")  # 10 + 2
+    result = combined_breakdown([old, new], USD, fallback_lbp_per_usd=Decimal(89500))
+    assert result.total == Decimal(12)  # 10 + 2
 
 
 def test_todays_rate_is_used_only_when_a_receipt_has_none():
-    result = combined_breakdown([receipt(LBP, "179000", category=GROCERIES)], USD, Decimal("89500"))
-    assert result.total == Decimal("2")
+    result = combined_breakdown([receipt(LBP, "179000", category=GROCERIES)], USD, Decimal(89500))
+    assert result.total == Decimal(2)
 
 
 # --- Rounding and months ---
@@ -139,7 +145,7 @@ def test_todays_rate_is_used_only_when_a_receipt_has_none():
 
 def test_rounded_numbers_still_add_up_to_the_total():
     three_thirds = [receipt(LBP, "1", category=cat, rate="3") for cat in (GROCERIES, DINING, HEALTH)]
-    result = rounded(combined_breakdown(three_thirds, USD, Decimal("3")))
+    result = rounded(combined_breakdown(three_thirds, USD, Decimal(3)))
     assert result.total == Decimal("1.00")
     assert sum(result.by_category.values()) + result.adjustments == result.total
 
@@ -152,3 +158,21 @@ def test_an_empty_month_is_all_zero():
 def test_month_range_end_is_the_first_day_of_the_next_month():
     assert month_range(2026, 10) == (date(2026, 10, 1), date(2026, 11, 1))
     assert month_range(2026, 12) == (date(2026, 12, 1), date(2027, 1, 1))
+
+
+
+# --- A budget's page (D073): the receipts behind a category's spending ---
+
+
+def test_a_categorys_purchases_are_its_lines_or_a_whole_receipt_and_add_up_to_its_spending():
+    found = category_purchases(OCTOBER, GROCERIES)
+    assert [(item.amount, item.items) for item in found] == [(Decimal(8), 2)]  # milk and bread, not the detergent
+    assert sum(item.amount for item in found) == breakdown(OCTOBER, USD).by_category[GROCERIES]
+    assert [(item.amount, item.items) for item in category_purchases(OCTOBER, DINING)] == [(Decimal("15.00"), 0)]
+
+
+def test_a_line_with_no_category_follows_its_receipt_and_tax_stays_out():
+    taxed = receipt(USD, "11.00", category=GROCERIES, lines=[("Labneh", "6", None), ("Soap", "4", HOUSEHOLD)])
+    (item,) = category_purchases([taxed], GROCERIES)
+    assert item.amount == Decimal(6)  # the 1.00 of tax is not Groceries
+    assert category_purchases([taxed], DINING) == []

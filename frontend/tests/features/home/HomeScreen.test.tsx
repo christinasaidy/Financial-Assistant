@@ -58,6 +58,7 @@ async function renderHome(home: FakeHomeRepository, auth = signedIn(), subs = no
       assistant: () => <Text>Assistant tab</Text>,
       settings: () => <Text>Settings screen</Text>,
       subscriptions: () => <Text>Subscriptions page</Text>,
+      'subscription/[id]': () => <Text>A subscription page</Text>,
       'subscription-form': () => <Text>New subscription form</Text>,
       notifications: () => <Text>Notifications page</Text>,
     },
@@ -326,6 +327,15 @@ describe('Coming up and the bell (D065)', () => {
     expect(coming.queryByText('Anghami Plus')).toBeNull(); // two only
     await fireEvent.press(screen.getByTestId('coming-up-see-all'));
     await waitFor(() => expect(router.getPathname()).toBe('/subscriptions'));
+  });
+
+  it('opens a subscription’s own page from its row, as a receipt row opens its receipt (D072)', async () => {
+    const router = await renderHome(new FakeHomeRepository(), signedIn(), new FakeSubscriptionsRepository());
+    await loaded();
+    await waitFor(() => expect(screen.getByTestId('coming-up')).toBeTruthy());
+    const first = within(screen.getByTestId('coming-up')).getAllByRole('button')[0];
+    await fireEvent.press(first as never);
+    await waitFor(() => expect(router.getPathname()).toMatch(/^\/subscription\/\d+$/));
   });
 
   it('invites a first subscription when there are none, and opens the form (D066)', async () => {

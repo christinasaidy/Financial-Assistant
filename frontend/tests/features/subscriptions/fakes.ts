@@ -9,8 +9,10 @@ import {
   type Category,
   type PlannedReminder,
   type Subscription,
+  type SubscriptionDetail,
   type SubscriptionDraft,
   type SubscriptionList,
+  type SubscriptionPayment,
 } from '@/features/subscriptions/domain';
 
 /** Monday 30 November 2026, 10:00. */
@@ -60,6 +62,17 @@ export class FakeSubscriptionsRepository implements SubscriptionsRepository {
   async list(): Promise<SubscriptionList> {
     this.record('list');
     return { subscriptions: [...this.items].sort((a, b) => a.nextPayment.localeCompare(b.nextPayment)), categoryId: SUBSCRIPTIONS_CATEGORY, lbpPerUsd: '89500.00' };
+  }
+
+  /** Each subscription's answered payments for its page (D072), newest first; none unless a test sets them. */
+  payments = new Map<number, SubscriptionPayment[]>();
+
+  async detail(id: number): Promise<SubscriptionDetail> {
+    this.record(`detail ${id}`);
+    const subscription = this.items.find((item) => item.id === id);
+    if (!subscription) throw new SubscriptionsError('rejected', 'No such subscription');
+    const categoryName = categories.find((category) => category.id === subscription.categoryId)?.name ?? null;
+    return { subscription, categoryName, payments: this.payments.get(id) ?? [], lbpPerUsd: '89500.00' };
   }
 
   async categories(): Promise<Category[]> {

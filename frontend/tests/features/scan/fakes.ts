@@ -1,6 +1,6 @@
 import type { ScanRepository } from '@/features/scan/application/interfaces';
 import type { BudgetLine, ConfirmPayload, Photo, Receipt } from '@/features/scan/domain';
-import { ReceiptsError } from '@/features/receipts/domain';
+import { ReceiptsError, type PaidSubscriptionPayload } from '@/features/receipts/domain';
 
 import { categories, line, receipt } from '../receipts/fakes';
 
@@ -76,8 +76,23 @@ export class FakeScanRepository implements ScanRepository {
     return { ...this.read, status: 'confirmed', shopName: payload.shopName, receiptDate: payload.receiptDate, currency: payload.currency, total: payload.total, categoryId: payload.categoryId };
   }
 
-  async createManual(payload: ConfirmPayload) {
+  /** The one-time key of each Save (D072). */
+  requestKeys: (string | undefined)[] = [];
+  /** What POST /subscriptions/paid was sent (D072). */
+  paid: PaidSubscriptionPayload | null = null;
+
+  async createPaidSubscription(payload: PaidSubscriptionPayload, requestKey: string) {
+    this.record('createPaidSubscription');
+    this.requestKeys.push(requestKey);
+    if (this.offline) throw new ReceiptsError('network', 'Could not reach the server');
+    this.paid = payload;
+    this.read = receipt(201, payload.name, payload.firstPayment, payload.amount, payload.currency, payload.categoryId, [], { hasFile: false });
+    return 201;
+  }
+
+  async createManual(payload: ConfirmPayload, requestKey?: string) {
     this.record('createManual');
+    this.requestKeys.push(requestKey);
     this.saved = payload;
     this.read = receipt(200, payload.shopName ?? '', payload.receiptDate, payload.total, payload.currency, payload.categoryId, payload.lines.map((item, index) => ({ ...item, id: index + 1 })), {
       hasFile: false,

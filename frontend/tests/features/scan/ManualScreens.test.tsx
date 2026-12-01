@@ -8,7 +8,7 @@ import { CameraScreen } from '@/features/scan/ui/CameraScreen';
 import { FiledScreen } from '@/features/scan/ui/FiledScreen';
 import { ManualReceiptScreen } from '@/features/scan/ui/ManualReceiptScreen';
 
-import { receipt } from '../receipts/fakes';
+import { categories, receipt } from '../receipts/fakes';
 import { FakeScanRepository } from './fakes';
 
 jest.setTimeout(30_000);
@@ -138,6 +138,60 @@ describe('the add-by-hand form', () => {
     await waitFor(() => expect(screen.getByText(/Can't reach Fatourati/)).toBeTruthy());
     expect(router.getPathname()).toBe('/scan/manual');
     expect(screen.getByLabelText('Shop').props.value).toBe('Bolt');
+  });
+
+  it('sends the same one-time key when Save is tried again after a lost answer (D072)', async () => {
+    const repository = new FakeScanRepository();
+    await openForm(repository);
+    await fireEvent.changeText(screen.getByLabelText('Shop'), 'Uber Eats');
+    await fireEvent.changeText(screen.getByLabelText('Amount'), '14.50');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Eating out' }));
+    const save = repository.createManual.bind(repository);
+    let first = true;
+    repository.createManual = async (payload, key) => {
+      if (first) {
+        first = false;
+        repository.requestKeys.push(key);
+        throw Object.assign(new Error('offline'), { code: 'network' });
+      }
+      return save(payload, key);
+    };
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByText(/Can't reach Fatourati/)).toBeTruthy());
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(repository.requestKeys).toHaveLength(2));
+    expect(repository.requestKeys[0]).toBeTruthy();
+    expect(repository.requestKeys[1]).toBe(repository.requestKeys[0]);
+  });
+
+  it('saves something that repeats as paid and as a subscription, in Subscriptions unless chosen (D072)', async () => {
+    const repository = new FakeScanRepository();
+    repository.categories = async () => [...categories, { id: 9, name: 'Subscriptions' }];
+    const { router } = await openForm(repository);
+    expect(screen.getByRole('radio', { name: 'Just once' }).props.accessibilityState.checked).toBe(true);
+    expect(screen.queryByTestId('repeats-note')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Shop'), 'Netflix');
+    await fireEvent.changeText(screen.getByLabelText('Amount'), '9.99');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Every month' }));
+    expect(screen.getByTestId('repeats-note')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Subscriptions' }).props.accessibilityState.checked).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/scan/filed'));
+    expect(repository.paid).toMatchObject({ name: 'Netflix', amount: '9.99', repeats: 'monthly', firstPayment: '2026-11-26', categoryId: 9 });
+    expect(repository.calls).not.toContain('createManual');
+  });
+
+  it('refuses a repeating payment dated after today', async () => {
+    const repository = new FakeScanRepository();
+    await openForm(repository);
+    await fireEvent.changeText(screen.getByLabelText('Shop'), 'Netflix');
+    await fireEvent.changeText(screen.getByLabelText('Amount'), '9.99');
+    await fireEvent.changeText(screen.getByLabelText('Date'), '30/11/2026');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Every month' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Eating out' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByText('Add a payment that repeats on the day you pay it.')).toBeTruthy());
+    expect(repository.paid).toBeNull();
   });
 
   it('saves nothing on Cancel', async () => {

@@ -71,6 +71,8 @@ const lineIcons = {
   cross: { strokeWidth: 2.2, paths: ['M6 6l12 12M18 6L6 18'] },
   /** Not in the design: drawn in its line style for the account button by the bell (D045). */
   account: { strokeWidth: 1.7, paths: ['M12 12.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4.5 20.5c1.3-3.6 4.2-5.5 7.5-5.5s6.2 1.9 7.5 5.5'] },
+  /** Not in the design: drawn in its line style for editing a budget (D073): a pencil at 45°, its tip bottom left. */
+  pencil: { strokeWidth: 1.7, paths: ['M4.5 19.5l1-4L15.8 5.2a2 2 0 0 1 2.8 0l.2.2a2 2 0 0 1 0 2.8L8.5 18.5z', 'M13.8 7.2l3 3'] },
 } as const;
 
 export type LineIconName = keyof typeof lineIcons;

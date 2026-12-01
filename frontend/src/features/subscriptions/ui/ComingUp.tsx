@@ -49,7 +49,7 @@ export function ComingUp({ list, today, onSeeAll, onOpen, onAdd, categoryNames }
               amount={amountText(item)}
               approx={approxText(item, list.lbpPerUsd)}
               tileInk={categoryInk(item.categoryId === null ? null : (categoryNames?.get(item.categoryId) ?? 'Subscriptions'))}
-              hint="Opens your subscriptions"
+              hint="Opens the subscription"
               onPress={() => onOpen(item.id)}
               testID={`coming-up-${item.id}`}
             />

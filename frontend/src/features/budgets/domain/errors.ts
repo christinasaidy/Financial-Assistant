@@ -5,7 +5,9 @@ export type BudgetsErrorCode =
   /** The backend refused the budget (a message it sends, e.g. an amount it cannot take). */
   | 'rejected'
   /** The backend answered with an error, or with something the app cannot read. */
-  | 'unexpected';
+  | 'unexpected'
+  /** A budget's page for a category with no budget that month (D073): removed, or not set yet. */
+  | 'not_found';
 
 export class BudgetsError extends Error {
   readonly code: BudgetsErrorCode;

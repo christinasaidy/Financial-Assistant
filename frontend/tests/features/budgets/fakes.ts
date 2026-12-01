@@ -1,5 +1,5 @@
 import type { BudgetsRepository } from '@/features/budgets/application/interfaces';
-import { BudgetsError, type Budget, type BudgetCurrency, type Category, type MonthSpending } from '@/features/budgets/domain';
+import { BudgetsError, type Budget, type BudgetCurrency, type BudgetPurchase, type Category, type MonthSpending } from '@/features/budgets/domain';
 
 export function budget(
   categoryId: number,
@@ -57,6 +57,14 @@ export class FakeBudgetsRepository implements BudgetsRepository {
   async spending(month: string): Promise<MonthSpending> {
     this.record(`spending ${month}`);
     return this.spendingByMonth.get(month) ?? { total: '0.00', categories: [], lbpPerUsd: '89500.00' };
+  }
+
+  /** Each category's purchases for a budget's page (D073), by category id; none unless a test sets them. */
+  purchasesByCategory = new Map<number, BudgetPurchase[]>();
+
+  async purchases(categoryId: number, month: string): Promise<BudgetPurchase[]> {
+    this.record(`purchases ${categoryId} ${month}`);
+    return this.purchasesByCategory.get(categoryId) ?? [];
   }
 
   async categories(): Promise<Category[]> {

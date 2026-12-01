@@ -8,7 +8,7 @@ import { NewCategoryChip } from '@/features/categories/ui/NewCategoryChip';
 import { itemName, quantityLabel } from '@/features/receipts/domain';
 import { formatApproxUsd, formatCell } from '@/shared/format/money';
 import { colors, fonts, radius, touchTarget } from '@/shared/theme';
-import { AppText, Button, Chip, DashedLine, DoubleRule, LineIcon, PaperSheet, TextLink, ZoomablePhoto, canPinchToZoom } from '@/shared/ui';
+import { AppText, Button, Chip, DashedLine, DetailsPhotoSwitch, DoubleRule, LineIcon, PaperSheet, TextLink, ZoomablePhoto, canPinchToZoom } from '@/shared/ui';
 
 import type { ScanService } from '../application/scanService';
 import {
@@ -155,7 +155,7 @@ export function ReviewScreen({ service, categoriesService, today = () => new Dat
 
       {loaded && draft ? (
         <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 30 }]} keyboardShouldPersistTaps="handled">
-          {hasPhoto ? <ShowingSwitch value={showing} onChange={setShowing} /> : null}
+          {hasPhoto ? <DetailsPhotoSwitch value={showing} onChange={setShowing} style={styles.showing} /> : null}
           {hasPhoto && showing === 'photo' ? (
             <View style={styles.photoPlace}>
               <ZoomablePhoto load={loadPhoto} label="Photo of the receipt you scanned" style={styles.photo} testID="review-photo" />
@@ -229,36 +229,6 @@ export function ReviewScreen({ service, categoriesService, today = () => new Dat
         </ScrollView>
       ) : null}
     </KeyboardAvoidingView>
-  );
-}
-
-/** Details / Photo above the sheet (D064), drawn like the USD / LBP switch. */
-function ShowingSwitch({ value, onChange }: { value: 'details' | 'photo'; onChange: (value: 'details' | 'photo') => void }) {
-  const choices = [
-    { value: 'details', label: 'Details' },
-    { value: 'photo', label: 'Photo' },
-  ] as const;
-  return (
-    <View accessibilityRole="tablist" accessibilityLabel="What to show" style={[styles.smallTrack, styles.showing]}>
-      {choices.map((choice) => {
-        const chosen = choice.value === value;
-        return (
-          <Pressable
-            key={choice.value}
-            accessibilityRole="tab"
-            accessibilityLabel={choice.label}
-            accessibilityState={{ selected: chosen }}
-            onPress={() => onChange(choice.value)}
-            style={[styles.smallSegment, styles.showingSegment, chosen ? styles.smallChosen : null]}
-            testID={`showing-${choice.value}`}
-          >
-            <AppText weight={chosen ? 600 : 500} size={13} color={chosen ? 'ink' : 'inkSoft'}>
-              {choice.label}
-            </AppText>
-          </Pressable>
-        );
-      })}
-    </View>
   );
 }
 
@@ -559,7 +529,6 @@ const styles = StyleSheet.create({
   qty: { width: 58 },
   amount: { width: 86 }, // fits a pound amount such as "1,800,000" on one line (D064)
   showing: { marginTop: 6, marginHorizontal: 14 },
-  showingSegment: { minHeight: 34 },
   photoPlace: { marginTop: 10, marginHorizontal: 14 },
   photo: { height: 508 },
   photoHint: { position: 'absolute', bottom: 12, left: 0, right: 0, textAlign: 'center' },

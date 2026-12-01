@@ -127,3 +127,31 @@ export function checkLimit(typed: string, currency: BudgetCurrency): { limit: st
   if (decimals > (currency === 'USD' ? 2 : 0)) return { problem: 'limit-too-precise' };
   return { limit: cleaned };
 }
+
+/** A part of the budget sheet's bar (D073): one budget's spending, in its category's ink. */
+export type SheetPart = { categoryId: number; name: string; percent: number };
+
+/**
+ * The budget sheet's bar in the budgets' inks (D073): each budget's spending in dollars as a share of what is
+ * budgeted (or of what is spent, once that is more), in percent with one decimal; the rest of the bar stays
+ * empty. In the order of the slips below it.
+ */
+export function sheetParts(budgets: readonly Budget[], lbpPerUsd: string): SheetPart[] {
+  const spent = budgets.map((budget) => inDollars(budget.spent, budget.currency, lbpPerUsd));
+  const budgeted = budgets.reduce((sum, budget) => sum + inDollars(budget.limit, budget.currency, lbpPerUsd), 0);
+  const whole = Math.max(budgeted, spent.reduce((sum, value) => sum + value, 0));
+  if (whole <= 0) return [];
+  return budgets
+    .map((budget, index) => ({ categoryId: budget.categoryId, name: budget.name, percent: Math.round(((spent[index] ?? 0) / whole) * 1000) / 10 }))
+    .filter((part) => part.percent > 0);
+}
+
+/**
+ * Over the limit (D071, D073): how much of the bar is the limit, the rest being what went past it, in percent
+ * with one decimal ("88.9" for 135.00 spent of 120). 100 when not over.
+ */
+export function withinLimitPercent(budget: Pick<Budget, 'spent' | 'limit'>): number {
+  const spent = number(budget.spent);
+  if (spent <= 0 || !isOver(budget)) return 100;
+  return Math.round((number(budget.limit) / spent) * 1000) / 10;
+}

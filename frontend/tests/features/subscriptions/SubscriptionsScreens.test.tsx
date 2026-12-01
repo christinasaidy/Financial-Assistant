@@ -3,10 +3,11 @@
  * router. Today is Monday 30 November 2026.
  */
 import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
-import { Alert, StyleSheet } from 'react-native';
+import { Alert, StyleSheet, Text } from 'react-native';
 
 import { NotificationsScreen } from '@/features/notifications/ui/NotificationsScreen';
 import { SubscriptionFormScreen } from '@/features/subscriptions/ui/SubscriptionFormScreen';
+import { SubscriptionScreen } from '@/features/subscriptions/ui/SubscriptionScreen';
 import { SubscriptionsScreen } from '@/features/subscriptions/ui/SubscriptionsScreen';
 import { colors } from '@/shared/theme';
 
@@ -25,6 +26,8 @@ async function renderSubscriptions(repository = new FakeSubscriptionsRepository(
     {
       subscriptions: () => <SubscriptionsScreen service={service} today={() => MONDAY} />,
       'subscription-form': () => <SubscriptionFormScreen service={service} today={() => MONDAY} />,
+      'subscription/[id]': () => <SubscriptionScreen service={service} today={() => MONDAY} />,
+      'receipt/[id]': () => <Text>Receipt page</Text>,
       notifications: () => <NotificationsScreen service={notifications} subscriptions={service} now={() => MONDAY} />,
     },
     { initialUrl },
@@ -106,13 +109,16 @@ describe('adding and changing one', () => {
     expect(repository.calls).not.toContain('create');
   });
 
-  it('opens a row filled in, saves a change and removes it after asking', async () => {
+  it('opens a row on its own page, edits it from there, and removes it after asking (D072)', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
       void buttons?.find((button) => button.style === 'destructive')?.onPress?.();
     });
     const { router, repository } = await renderSubscriptions();
     await waitFor(() => expect(screen.getByTestId('subscription-1')).toBeTruthy());
     await fireEvent.press(screen.getByTestId('subscription-1'));
+    await waitFor(() => expect(router.getPathname()).toBe('/subscription/1'));
+    await waitFor(() => expect(screen.getByTestId('subscription-sheet')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('subscription-edit'));
     await waitFor(() => expect(screen.getByRole('header', { name: 'Generator (ishtirak)' })).toBeTruthy());
     expect(screen.getByLabelText('Amount').props.value).toBe('800000');
     expect(screen.getByRole('radio', { name: 'LBP' }).props.accessibilityState).toMatchObject({ checked: true });
@@ -120,15 +126,45 @@ describe('adding and changing one', () => {
 
     await fireEvent.changeText(screen.getByLabelText('Amount'), '850,000');
     await fireEvent.press(screen.getByTestId('subscription-save'));
-    await waitFor(() => expect(router.getPathname()).toBe('/subscriptions'));
+    await waitFor(() => expect(router.getPathname()).toBe('/subscription/1')); // back on its page, reloaded
     expect(repository.items.find((item) => item.id === 1)?.amount).toBe('850000');
+    await waitFor(() => expect(screen.getByTestId('subscription-amount').props.children).toBe('850,000 LBP'));
 
-    await fireEvent.press(screen.getByTestId('subscription-1'));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove subscription' })).toBeTruthy());
-    await fireEvent.press(screen.getByRole('button', { name: 'Remove subscription' }));
+    await fireEvent.press(screen.getByTestId('subscription-remove'));
     await waitFor(() => expect(repository.calls).toContain('remove 1'));
+    await waitFor(() => expect(router.getPathname()).toBe('/subscriptions'));
     expect(alert.mock.calls[0]?.[0]).toBe('Remove Generator (ishtirak)?');
     alert.mockRestore();
+  });
+});
+
+describe('a subscription’s own page (D072)', () => {
+  it('shows its category and how often, the amount, next payment and reminder', async () => {
+    await renderSubscriptions(new FakeSubscriptionsRepository(), new FakeNotificationsRepository(), '/subscription/2');
+    await waitFor(() => expect(screen.getByTestId('subscription-sheet')).toBeTruthy());
+    const sheet = within(screen.getByTestId('subscription-sheet'));
+    expect(sheet.getByText('Netflix')).toBeTruthy();
+    expect(screen.getByTestId('subscription-amount').props.children).toBe('$9.99');
+    expect(within(screen.getByTestId('subscription-next')).getByText(/December/)).toBeTruthy();
+    expect(within(screen.getByTestId('subscription-reminder')).getByText('2 days before')).toBeTruthy();
+    expect(screen.queryByTestId('subscription-monthly')).toBeNull(); // monthly already
+    expect(screen.getByTestId('subscription-no-payments')).toBeTruthy();
+  });
+
+  it('lists its payments, newest first: a paid one opens its receipt, a skipped one does not', async () => {
+    const repository = new FakeSubscriptionsRepository();
+    repository.payments.set(2, [
+      { paymentDate: '2026-11-02', answer: 'skipped', receiptId: null, amount: null, currency: null },
+      { paymentDate: '2026-10-02', answer: 'paid', receiptId: 77, amount: '8.99', currency: 'USD' },
+      { paymentDate: '2026-09-02', answer: 'paid', receiptId: null, amount: null, currency: null }, // its receipt was deleted
+    ]);
+    const { router } = await renderSubscriptions(repository, new FakeNotificationsRepository(), '/subscription/2');
+    await waitFor(() => expect(screen.getByTestId('payment-2026-10-02')).toBeTruthy());
+    expect(within(screen.getByTestId('payment-2026-11-02')).getByText('Not this time')).toBeTruthy();
+    expect(within(screen.getByTestId('payment-2026-10-02')).getByText('$8.99')).toBeTruthy(); // what it cost then
+    expect(within(screen.getByTestId('payment-2026-09-02')).getByText('Paid · receipt deleted')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('payment-2026-10-02'));
+    await waitFor(() => expect(router.getPathname()).toBe('/receipt/77'));
   });
 });
 

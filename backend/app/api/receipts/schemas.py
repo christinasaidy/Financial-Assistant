@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.application.receipts.dtos import ConfirmReceiptRequest, ReceiptSearch, ReceiptView
 from app.domain.receipts.files import is_photo
@@ -36,6 +36,8 @@ class ConfirmBody(BaseModel):
     lbp_per_usd: Decimal | None = None
     # Only used by POST /receipts/manual: name a line that has no item name from its description (see ReceiptService).
     name_untitled_lines: bool = False
+    # Only used by POST /receipts/manual: the app's one-time key for this receipt, so a Save sent twice saves it once.
+    request_key: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
 
     def to_request(self) -> ConfirmReceiptRequest:
         return ConfirmReceiptRequest(
@@ -47,6 +49,7 @@ class ConfirmBody(BaseModel):
             lines=[ReceiptLine(**(line.model_dump() | {"search_words": tuple(line.search_words)})) for line in self.lines],
             lbp_per_usd=self.lbp_per_usd,
             name_untitled_lines=self.name_untitled_lines,
+            request_key=self.request_key,
         )
 
 

@@ -55,15 +55,17 @@ class SqlReceiptRepository:
     def __init__(self, conn: Connection) -> None:
         self._conn = conn
 
-    def create(self, status: ReceiptStatus, file_path: str | None = None, file_hash: str | None = None) -> int:
+    def create(
+        self, status: ReceiptStatus, file_path: str | None = None, file_hash: str | None = None, request_key: str | None = None
+    ) -> int:
         try:
             with self._conn.begin_nested():  # a savepoint, so a duplicate doesn't abort the transaction
                 return self._conn.execute(
                     text(
-                        "INSERT INTO receipts (user_id, status, file_path, file_hash) "
-                        "VALUES (app_user_id(), :status, :path, :hash) RETURNING id"
+                        "INSERT INTO receipts (user_id, status, file_path, file_hash, request_key) "
+                        "VALUES (app_user_id(), :status, :path, :hash, :key) RETURNING id"
                     ),
-                    {"status": status.value, "path": file_path, "hash": file_hash},
+                    {"status": status.value, "path": file_path, "hash": file_hash, "key": request_key},
                 ).scalar_one()
         except IntegrityError as exc:
             if getattr(exc.orig, "sqlstate", None) == UNIQUE_VIOLATION and file_hash:
@@ -75,6 +77,11 @@ class SqlReceiptRepository:
     def find_id_by_hash(self, file_hash: str) -> int | None:
         return self._conn.execute(
             text("SELECT id FROM receipts WHERE file_hash = :hash"), {"hash": file_hash}
+        ).scalar_one_or_none()
+
+    def find_id_by_request_key(self, request_key: str) -> int | None:
+        return self._conn.execute(
+            text("SELECT id FROM receipts WHERE request_key = :key"), {"key": request_key}
         ).scalar_one_or_none()
 
     def get(self, receipt_id: int) -> Receipt | None:

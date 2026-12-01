@@ -3,7 +3,7 @@ import { toApiMonth } from '@/shared/format/dates';
 
 import { categoryName, type PhotoSource, type ReceiptSummary } from '@/features/receipts/domain';
 
-import { filedNumbers, FLAGS, manualPayload, payloadFrom, readingState, type Category, type Draft, type Filed, type ManualDraft, type Photo, type Receipt } from '../domain';
+import { filedNumbers, FLAGS, manualPayload, paidSubscriptionPayload, payloadFrom, readingState, type Category, type Draft, type Filed, type ManualDraft, type Photo, type Receipt } from '../domain';
 import type { ScanRepository } from './interfaces';
 
 /**
@@ -109,9 +109,15 @@ export class ScanService {
     return { categories, receipts };
   }
 
-  /** Saves the checked add-by-hand form (the caller has checked it) as a confirmed receipt with one item; returns its id for the Filed screen. */
-  async saveManual(draft: ManualDraft): Promise<number> {
-    return (await this.repository.createManual(manualPayload(draft))).id;
+  /**
+   * Saves the checked add-by-hand form (the caller has checked it) as a confirmed receipt with one item; when it
+   * repeats, also as a subscription from this payment on (D072). Returns the receipt's id for the Filed screen.
+   * `requestKey` is made once per form: sending it again after a lost answer returns what the first Save made.
+   */
+  async saveManual(draft: ManualDraft, requestKey: string): Promise<number> {
+    const repeating = paidSubscriptionPayload(draft);
+    if (repeating) return this.repository.createPaidSubscription(repeating, requestKey);
+    return (await this.repository.createManual(manualPayload(draft), requestKey)).id;
   }
 
   /** The Filed screen for a saved receipt. */

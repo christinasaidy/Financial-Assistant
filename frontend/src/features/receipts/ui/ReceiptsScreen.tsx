@@ -1,8 +1,12 @@
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { getContainer } from '@/container';
+import type { SubscriptionsService } from '@/features/subscriptions/application/subscriptionsService';
+import { isDueSoon, type SubscriptionList } from '@/features/subscriptions/domain';
+import { amountText, approxText, dayBlock as subscriptionDay, subline } from '@/features/subscriptions/ui/subscriptionsText';
 import { monthName } from '@/shared/format/dates';
 import { colors, fonts, radius, touchTarget } from '@/shared/theme';
 import { AppText, Chip, LineIcon, PaperSheet, ReceiptRow, TextLink, type LineIconName } from '@/shared/ui';
@@ -14,6 +18,8 @@ import { useReceiptMonth, useReceiptSearch, useReceiptsService } from './useRece
 
 type Props = {
   service?: ReceiptsService;
+  /** The user's subscriptions, for the Subscriptions chip (D072); the app's from the container unless a test passes one. */
+  subscriptions?: SubscriptionsService;
   /** Today, for "This week" and the current month; tests fix it. */
   today?: () => Date;
 };
@@ -30,9 +36,10 @@ const ROLL_SHADOW = {
  * The Receipts tab (design/screens/13-receipts.png): the title with the month switcher (‹ Nov 2026 ›, always shown,
  * as on Budgets: D067) and the search button, the month and its total, filter chips, and one long creased roll of
  * the month's receipts grouped by week. Typing in search replaces the month with matches from every month (D054),
- * and the month switcher hides meanwhile.
+ * and the month switcher hides meanwhile. With subscriptions, a Subscriptions chip after All (D072) lists them, each
+ * opening its own page, over the month's subscription payments.
  */
-export function ReceiptsScreen({ service, today = () => new Date() }: Props) {
+export function ReceiptsScreen({ service, subscriptions, today = () => new Date() }: Props) {
   const receiptsService = useReceiptsService(service);
   const receipts = useReceiptMonth(receiptsService, today);
   const router = useRouter();
@@ -43,6 +50,7 @@ export function ReceiptsScreen({ service, today = () => new Date() }: Props) {
   const current = receipts.month.getFullYear() === now.getFullYear() && receipts.month.getMonth() === now.getMonth();
   const searching = search !== null && search.trim() !== '';
   const open = (id: number) => router.navigate({ pathname: '/receipt/[id]', params: { id: String(id) } });
+  const subscriptionList = useSubscriptionList(subscriptions);
 
   const changeMonth = (by: number) => {
     setFilter({ key: 'all' });
@@ -98,7 +106,16 @@ export function ReceiptsScreen({ service, today = () => new Date() }: Props) {
           </View>
         ) : null}
         {!searching && receipts.state.status === 'loaded' ? (
-          <MonthRoll data={receipts.state.data} filter={filter} onFilter={setFilter} today={now} onOpen={open} />
+          <MonthRoll
+            data={receipts.state.data}
+            filter={filter}
+            onFilter={setFilter}
+            today={now}
+            onOpen={open}
+            subscriptions={subscriptionList}
+            onOpenSubscription={(id) => router.navigate({ pathname: '/subscription/[id]', params: { id: String(id) } })}
+            onSeeSubscriptions={() => router.navigate('/subscriptions')}
+          />
         ) : null}
       </ScrollView>
     </View>
@@ -134,21 +151,49 @@ function IconButton({
   );
 }
 
+/** The user's subscriptions, loaded each time the tab comes into view; null until then, or when they cannot load. */
+function useSubscriptionList(service?: SubscriptionsService): SubscriptionList | null {
+  const subscriptions = useMemo(() => service ?? getContainer().subscriptions, [service]);
+  const [list, setList] = useState<SubscriptionList | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      subscriptions.load().then(
+        (loaded) => active && setList(loaded),
+        () => undefined,
+      );
+      return () => {
+        active = false;
+      };
+    }, [subscriptions]),
+  );
+  return list;
+}
+
 type RollProps = {
   data: ReceiptMonth;
   filter: Filter;
   onFilter: (filter: Filter) => void;
   today: Date;
   onOpen: (id: number) => void;
+  subscriptions: SubscriptionList | null;
+  onOpenSubscription: (id: number) => void;
+  onSeeSubscriptions: () => void;
 };
 
-function MonthRoll({ data, filter, onFilter, today, onOpen }: RollProps) {
-  const filters = filtersFor(data.receipts);
-  const shown = filterReceipts(data.receipts, filter);
+function MonthRoll({ data, filter, onFilter, today, onOpen, subscriptions, onOpenSubscription, onSeeSubscriptions }: RollProps) {
+  const items = subscriptions?.subscriptions ?? [];
+  const names = items.map((item) => item.name);
+  const filters = filtersFor(data.receipts, items.length > 0);
+  const shown = filterReceipts(data.receipts, filter, '', names);
   const narrowed = filter.key !== 'all';
   const groups = groupReceipts(shown, monthName(data.month), today);
   const empty =
-    data.receipts.length === 0 ? `No receipts in ${monthName(data.month)} yet. Tap Scan to add one.` : 'No receipts in this category yet.';
+    data.receipts.length === 0
+      ? `No receipts in ${monthName(data.month)} yet. Tap Scan to add one.`
+      : filter.key === 'subscriptions'
+        ? `No subscription payments in ${monthName(data.month)} yet.`
+        : 'No receipts in this category yet.';
 
   return (
     <>
@@ -161,13 +206,13 @@ function MonthRoll({ data, filter, onFilter, today, onOpen }: RollProps) {
         </AppText>
       </View>
 
-      {data.receipts.length > 0 ? (
+      {data.receipts.length > 0 || items.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chips} accessibilityRole="radiogroup">
           {filters.map((item) => (
             <Chip
               key={item.key === 'category' ? `c${item.id}` : item.key}
               compact
-              label={item.key === 'all' ? 'All' : item.key === 'other' ? 'Other' : item.name}
+              label={item.key === 'all' ? 'All' : item.key === 'other' ? 'Other' : item.key === 'subscriptions' ? 'Subscriptions' : item.name}
               selected={sameFilter(item, filter)}
               onPress={() => onFilter(item)}
             />
@@ -176,6 +221,41 @@ function MonthRoll({ data, filter, onFilter, today, onOpen }: RollProps) {
       ) : (
         <View style={styles.chipsSpace} />
       )}
+
+      {filter.key === 'subscriptions' && subscriptions ? (
+        <View testID="receipts-subscriptions">
+          <View style={styles.subsHead}>
+            <AppText cap color="ink" accessibilityRole="header">
+              Your subscriptions
+            </AppText>
+            <TextLink label="See all" onPress={onSeeSubscriptions} align="center" testID="receipts-subscriptions-see-all" />
+          </View>
+          <View style={styles.subsList}>
+            {items.map((item) => {
+              const { day, month } = subscriptionDay(item.nextPayment);
+              return (
+                <ReceiptRow
+                  key={item.id}
+                  on="bg"
+                  day={day}
+                  month={month}
+                  name={item.name}
+                  sub={subline(item, today)}
+                  subStrong={isDueSoon(item, today)}
+                  amount={amountText(item)}
+                  approx={approxText(item, subscriptions.lbpPerUsd)}
+                  hint="Opens the subscription"
+                  onPress={() => onOpenSubscription(item.id)}
+                  testID={`receipts-subscription-${item.id}`}
+                />
+              );
+            })}
+          </View>
+          <AppText cap color="ink" style={styles.paidHead}>
+            {`Paid in ${monthName(data.month)}`}
+          </AppText>
+        </View>
+      ) : null}
 
       <PaperSheet tear={null} shadow={ROLL_SHADOW} outerStyle={styles.rollPlace} style={styles.roll} testID="receipts-roll">
         {groups.length === 0 ? (
@@ -331,6 +411,9 @@ const styles = StyleSheet.create({
   chips: { gap: 8, paddingTop: 12, paddingHorizontal: 16, paddingBottom: 14, alignItems: 'center' },
   chipsSpace: { height: 14 },
   rollPlace: { flexGrow: 1, marginHorizontal: 14 },
+  subsHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: 20, marginBottom: 2, minHeight: 36 },
+  subsList: { marginHorizontal: 20, borderTopWidth: 1, borderTopColor: colors.ink },
+  paidHead: { marginTop: 18, marginBottom: 10, marginHorizontal: 20 },
   roll: { flexGrow: 1, paddingTop: 4, paddingHorizontal: 16 },
   groupTitle: { paddingTop: 16, paddingBottom: 10 },
   empty: { paddingVertical: 20 },

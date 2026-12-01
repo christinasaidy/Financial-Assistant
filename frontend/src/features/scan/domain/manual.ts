@@ -2,7 +2,7 @@
  * A receipt added by hand (D069): a Bolt or Uber ride has no paper receipt, so the user types the shop, the date, the
  * amount and a category, and what it was. It is saved as a confirmed receipt with one line. Plain TypeScript.
  */
-import type { Category, ConfirmPayload, Currency, ReceiptSummary } from '@/features/receipts/domain';
+import type { Category, ConfirmPayload, Currency, PaidSubscriptionPayload, ReceiptSummary } from '@/features/receipts/domain';
 
 import { displayDate, parseDate, tooPrecise } from './scan';
 
@@ -53,6 +53,20 @@ export function guessCategory(shopName: string, receipts: readonly ReceiptSummar
   return null;
 }
 
+/** How often it is paid (D072): just this once, or a subscription from today's payment on. */
+export type ManualRepeats = 'once' | 'weekly' | 'monthly' | 'yearly';
+
+/** The form's REPEATS row (D072), in order. */
+export const REPEATS_CHOICES: readonly { value: ManualRepeats; label: string }[] = [
+  { value: 'once', label: 'Just once' },
+  { value: 'weekly', label: 'Every week' },
+  { value: 'monthly', label: 'Every month' },
+  { value: 'yearly', label: 'Every year' },
+];
+
+/** The shared category a repeating payment is guessed into when nothing else is known (D065). */
+export const REPEATING_CATEGORY = 'Subscriptions';
+
 /** What the form holds, as typed. */
 export type ManualDraft = {
   shopName: string;
@@ -63,6 +77,8 @@ export type ManualDraft = {
   categoryId: number | null;
   /** "What was it?", optional. */
   what: string;
+  /** Just once, or a subscription from this payment on (D072). */
+  repeats: ManualRepeats;
 };
 
 /** The form as it opens: today's date, dollars, nothing else. */
@@ -75,16 +91,22 @@ export function emptyManualDraft(today: Date): ManualDraft {
     amount: '',
     categoryId: null,
     what: '',
+    repeats: 'once',
   };
 }
 
 export type ManualProblems = { shop?: string; date?: string; amount?: string; category?: string };
 
-/** What must be fixed before saving: a shop, a real date, a positive amount the currency allows, and a category. */
-export function checkManual(draft: ManualDraft): ManualProblems {
+/**
+ * What must be fixed before saving: a shop, a real date, a positive amount the currency allows, and a category.
+ * Something that repeats is added once it is paid, so its date is today or before (D072).
+ */
+export function checkManual(draft: ManualDraft, today: Date = new Date()): ManualProblems {
   const problems: ManualProblems = {};
   if (!draft.shopName.trim()) problems.shop = 'Enter the shop.';
-  if (parseDate(draft.date) === null) problems.date = 'Enter the date like 18/11/2026.';
+  const date = parseDate(draft.date);
+  if (date === null) problems.date = 'Enter the date like 18/11/2026.';
+  else if (draft.repeats !== 'once' && date > isoDay(today)) problems.date = 'Add a payment that repeats on the day you pay it.';
   const cleaned = draft.amount.replace(/,/g, '').trim();
   if (!/^\d+(\.\d+)?$/.test(cleaned) || Number.parseFloat(cleaned) <= 0) problems.amount = 'Enter the amount.';
   else {
@@ -126,5 +148,24 @@ export function manualPayload(draft: ManualDraft): ConfirmPayload {
         printedLatin: null,
       },
     ],
+  };
+}
+
+function isoDay(day: Date): string {
+  const two = (value: number) => String(value).padStart(2, '0');
+  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+}
+
+/** The checked form as a repeating payment (D072); null when it is paid just once. A reminder 2 days before, as the subscription form's default. */
+export function paidSubscriptionPayload(draft: ManualDraft): PaidSubscriptionPayload | null {
+  if (draft.repeats === 'once') return null;
+  return {
+    name: draft.shopName.trim(),
+    amount: draft.amount.replace(/,/g, '').trim(),
+    currency: draft.currency,
+    repeats: draft.repeats,
+    firstPayment: parseDate(draft.date) as string,
+    categoryId: draft.categoryId,
+    description: draft.what.trim() || null,
   };
 }

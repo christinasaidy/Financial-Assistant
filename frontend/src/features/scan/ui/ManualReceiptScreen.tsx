@@ -1,3 +1,4 @@
+import * as Crypto from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
@@ -9,7 +10,17 @@ import { colors } from '@/shared/theme';
 import { AppText, Button, Chip, PaperSheet, SegmentedChoice, TextField, TextLink } from '@/shared/ui';
 
 import type { ScanService } from '../application/scanService';
-import { checkManual, emptyManualDraft, guessCategory, type Category, type ManualDraft, type ManualProblems, type ReceiptSummary } from '../domain';
+import {
+  checkManual,
+  emptyManualDraft,
+  guessCategory,
+  REPEATING_CATEGORY,
+  REPEATS_CHOICES,
+  type Category,
+  type ManualDraft,
+  type ManualProblems,
+  type ReceiptSummary,
+} from '../domain';
 import { useScanService } from './ReadingScreen';
 import { scanErrorSentence } from './scanText';
 
@@ -38,6 +49,8 @@ export function ManualReceiptScreen({ service, categoriesService, today = () => 
   const [problems, setProblems] = useState<ManualProblems>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // One key for this form: a Save sent again after a lost answer returns what the first one saved (D072).
+  const [requestKey] = useState(() => Crypto.randomUUID());
 
   useEffect(() => {
     let active = true;
@@ -51,7 +64,9 @@ export function ManualReceiptScreen({ service, categoriesService, today = () => 
   }, [scan]);
 
   const guess = useMemo(() => (loaded ? guessCategory(draft.shopName, loaded.receipts, loaded.categories) : null), [loaded, draft.shopName]);
-  const categoryId = chosen ?? guess?.categoryId ?? null;
+  // Something that repeats goes in Subscriptions when the shop gives no better guess (D072).
+  const repeatingGuess = draft.repeats !== 'once' ? (loaded?.categories.find((category) => category.name === REPEATING_CATEGORY)?.id ?? null) : null;
+  const categoryId = chosen ?? guess?.categoryId ?? repeatingGuess;
 
   const change = (patch: Partial<ManualDraft>, field?: keyof ManualProblems) => {
     setDraft((current) => ({ ...current, ...patch }));
@@ -67,12 +82,12 @@ export function ManualReceiptScreen({ service, categoriesService, today = () => 
   async function save() {
     if (busy) return;
     const ready = { ...draft, categoryId };
-    const found = checkManual(ready);
+    const found = checkManual(ready, today());
     setProblems(found);
     if (Object.keys(found).length > 0) return;
     setBusy(true);
     try {
-      const id = await scan.saveManual(ready);
+      const id = await scan.saveManual(ready, requestKey);
       router.replace({ pathname: '/scan/filed', params: { id: String(id) } });
     } catch (error) {
       setFailure(scanErrorSentence(error));
@@ -144,6 +159,27 @@ export function ManualReceiptScreen({ service, categoriesService, today = () => 
                 testIDPrefix="currency"
               />
               <View>
+                <AppText cap color="fieldLabel" importantForAccessibility="no" accessibilityElementsHidden>
+                  Repeats
+                </AppText>
+                <View accessibilityRole="radiogroup" accessibilityLabel="Repeats" style={styles.chips}>
+                  {REPEATS_CHOICES.map((choice) => (
+                    <Chip
+                      key={choice.value}
+                      label={choice.label}
+                      selected={draft.repeats === choice.value}
+                      onPress={() => change({ repeats: choice.value }, 'date')}
+                      testID={`repeats-${choice.value}`}
+                    />
+                  ))}
+                </View>
+                {draft.repeats !== 'once' ? (
+                  <AppText size={12.5} color="inkMuted" style={styles.repeatNote} testID="repeats-note">
+                    Saved as paid on this date, and added to Coming up from the next payment.
+                  </AppText>
+                ) : null}
+              </View>
+              <View>
                 <View style={styles.between}>
                   <AppText cap color="fieldLabel" importantForAccessibility="no" accessibilityElementsHidden>
                     Category
@@ -205,4 +241,5 @@ const styles = StyleSheet.create({
   fields: { gap: 22 },
   chips: { marginTop: 10, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   error: { marginTop: 6 },
+  repeatNote: { marginTop: 8 },
 });

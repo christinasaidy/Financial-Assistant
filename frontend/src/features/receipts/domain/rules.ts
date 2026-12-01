@@ -65,14 +65,35 @@ export function groupByMonth<T extends { receiptDate: string }>(receipts: readon
   return groups;
 }
 
-/** A filter chip: All, a category, or Other (receipts with no category). */
-export type Filter = { key: 'all' } | { key: 'category'; id: number; name: string } | { key: 'other' };
+/** A filter chip: All, Subscriptions (D072), a category, or Other (receipts with no category). */
+export type Filter = { key: 'all' } | { key: 'subscriptions' } | { key: 'category'; id: number; name: string } | { key: 'other' };
 
-/** The chips (screen 13): All, the month's categories (most receipts first, then by name), then Other if any have none. */
-export function filtersFor(receipts: readonly ListedReceipt[]): Filter[] {
+/** The shared category subscriptions start in (D065); its own chip gives way to the Subscriptions chip (D072). */
+const SUBSCRIPTIONS = 'Subscriptions';
+
+function nameKey(name: string | null): string {
+  return (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * A subscription's payment (D072): a receipt in the Subscriptions category, or from a shop that is one of the user's
+ * subscriptions (a paid one is saved with the subscription's name as its shop, D065).
+ */
+export function isSubscriptionPayment(receipt: Pick<ListedReceipt, 'shopName' | 'category'>, subscriptionNames: readonly string[]): boolean {
+  if (receipt.category === SUBSCRIPTIONS) return true;
+  const shop = nameKey(receipt.shopName);
+  return shop !== '' && subscriptionNames.some((name) => nameKey(name) === shop);
+}
+
+/**
+ * The chips (screen 13): All, then Subscriptions when the user has any (D072), the month's categories (most receipts
+ * first, then by name; the Subscriptions category is the Subscriptions chip), then Other if any have none.
+ */
+export function filtersFor(receipts: readonly ListedReceipt[], hasSubscriptions = false): Filter[] {
   const counts = new Map<number, { name: string; count: number }>();
   for (const receipt of receipts) {
     if (receipt.categoryId === null || receipt.category === null) continue;
+    if (hasSubscriptions && receipt.category === SUBSCRIPTIONS) continue;
     const found = counts.get(receipt.categoryId) ?? { name: receipt.category, count: 0 };
     counts.set(receipt.categoryId, { ...found, count: found.count + 1 });
   }
@@ -80,7 +101,7 @@ export function filtersFor(receipts: readonly ListedReceipt[]): Filter[] {
     .sort(([, a], [, b]) => b.count - a.count || a.name.localeCompare(b.name))
     .map(([id, { name }]): Filter => ({ key: 'category', id, name }));
   const other = receipts.some((receipt) => receipt.categoryId === null) ? [{ key: 'other' } as const] : [];
-  return [{ key: 'all' }, ...categories, ...other];
+  return [{ key: 'all' }, ...(hasSubscriptions ? [{ key: 'subscriptions' } as const] : []), ...categories, ...other];
 }
 
 export function sameFilter(a: Filter, b: Filter): boolean {
@@ -89,9 +110,10 @@ export function sameFilter(a: Filter, b: Filter): boolean {
 }
 
 /** The receipts a chip and the search words keep. Search looks at the shop and the category. */
-export function filterReceipts(receipts: readonly ListedReceipt[], filter: Filter, search = ''): ListedReceipt[] {
+export function filterReceipts(receipts: readonly ListedReceipt[], filter: Filter, search = '', subscriptionNames: readonly string[] = []): ListedReceipt[] {
   const words = search.trim().toLowerCase();
   return receipts.filter((receipt) => {
+    if (filter.key === 'subscriptions' && !isSubscriptionPayment(receipt, subscriptionNames)) return false;
     if (filter.key === 'category' && receipt.categoryId !== filter.id) return false;
     if (filter.key === 'other' && receipt.categoryId !== null) return false;
     if (!words) return true;

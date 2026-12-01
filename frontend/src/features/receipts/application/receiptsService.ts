@@ -117,6 +117,15 @@ export class ReceiptsService {
   }
 
   /** Where a receipt's photo loads from (D064); only for a receipt with `hasPhoto`. */
+  /** Deletes a receipt (D074). Throws ReceiptsError. */
+  async remove(id: number): Promise<void> {
+    try {
+      await this.repository.remove(id);
+    } catch (error) {
+      throw asReceiptsError(error);
+    }
+  }
+
   photo(id: number): Promise<PhotoSource> {
     return this.repository.photo(id);
   }

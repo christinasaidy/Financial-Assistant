@@ -70,10 +70,10 @@ describe('the category guess', () => {
 
 describe('the form defaults, checks and payload', () => {
   const NOV_26 = new Date(2026, 10, 26, 10);
-  const filled: ManualDraft = { shopName: ' Bolt ', date: '25/11/2026', currency: 'USD', amount: '4.50', categoryId: TRANSPORT, what: '' };
+  const filled: ManualDraft = { shopName: ' Bolt ', date: '25/11/2026', currency: 'USD', amount: '4.50', categoryId: TRANSPORT, what: '', repeats: 'once' };
 
   it('starts with today date, dollars and nothing chosen', () => {
-    expect(emptyManualDraft(NOV_26)).toEqual({ shopName: '', date: '26/11/2026', currency: 'USD', amount: '', categoryId: null, what: '' });
+    expect(emptyManualDraft(NOV_26)).toEqual({ shopName: '', date: '26/11/2026', currency: 'USD', amount: '', categoryId: null, what: '', repeats: 'once' });
   });
 
   it('accepts a filled form, with an empty "What was it?"', () => {
@@ -110,9 +110,10 @@ describe('ScanService for a receipt added by hand', () => {
     const loaded = await service.loadManual();
     expect(loaded.categories).toBe(categories);
     expect(loaded.receipts).toHaveLength(1);
-    const id = await service.saveManual({ shopName: 'Bolt', date: '25/11/2026', currency: 'USD', amount: '4.50', categoryId: TRANSPORT, what: '' });
+    const id = await service.saveManual({ shopName: 'Bolt', date: '25/11/2026', currency: 'USD', amount: '4.50', categoryId: TRANSPORT, what: '', repeats: 'once' }, 'key-1');
     expect(id).toBe(200);
     expect(repository.saved?.lines).toHaveLength(1);
+    expect(repository.requestKeys).toEqual(['key-1']);
   });
 });
 
@@ -120,5 +121,27 @@ describe('"Added by hand" on a receipt', () => {
   it('is for a receipt with no file behind it, not a scanned photo or a PDF', () => {
     expect(addedByHand({ hasFile: false })).toBe(true);
     expect(addedByHand({ hasFile: true })).toBe(false);
+  });
+});
+
+describe('a payment that repeats (D072)', () => {
+  const NOV_26 = new Date(2026, 10, 26, 10);
+  const netflix: ManualDraft = { shopName: 'Netflix', date: '26/11/2026', currency: 'USD', amount: '9.99', categoryId: 9, what: '', repeats: 'monthly' };
+
+  it('is saved as a receipt and its subscription in one call, with the form’s key', async () => {
+    const repository = new FakeScanRepository();
+    const id = await new ScanService(repository).saveManual(netflix, 'key-2');
+    expect(id).toBe(201);
+    expect(repository.calls).toContain('createPaidSubscription');
+    expect(repository.calls).not.toContain('createManual');
+    expect(repository.paid).toEqual({ name: 'Netflix', amount: '9.99', currency: 'USD', repeats: 'monthly', firstPayment: '2026-11-26',
+                                      categoryId: 9, description: null });
+    expect(repository.requestKeys).toEqual(['key-2']);
+  });
+
+  it('must be dated today or before; a one-off may be dated later', () => {
+    expect(checkManual({ ...netflix, date: '27/11/2026' }, NOV_26).date).toBe('Add a payment that repeats on the day you pay it.');
+    expect(checkManual({ ...netflix, date: '26/11/2026' }, NOV_26)).toEqual({});
+    expect(checkManual({ ...netflix, date: '27/11/2026', repeats: 'once' }, NOV_26)).toEqual({});
   });
 });

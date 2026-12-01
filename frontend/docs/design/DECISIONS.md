@@ -1177,6 +1177,109 @@ considered, so the reasoning can be explained later.
     has pounds in it.
 - **Consequences:** Home only. The Subscriptions page's line ("$50.97 + 800,000 LBP · 89,500") still has its rate.
 
+## D072: One way to add what you pay for, and a subscription opens its own page
+
+- **Status:** Accepted, 2026-12-01, after Christina used D065 and D069 together.
+  - **Two ways to add:** she added Uber Eats by hand from Scan. It had no way to say it repeats, so it never
+    reached Coming up, and the hidden Subscriptions page and the Scan form drifted apart.
+  - **Rows did different things:** a Recent receipt opened its receipt, but Netflix in Coming up opened the list
+    of all subscriptions.
+  - **A double save:** on a bad connection a Save was sent twice and saved twice.
+  - **Options for adding:** a Repeats row in the hand form, one form for both, or a link between them. She chose
+    the Repeats row.
+  - **Options for a tapped subscription:** its own page like a receipt's, or straight to its edit form. She chose
+    its own page.
+  - **Options for finding them:** a Subscriptions chip on Receipts, leaving them under Coming up, or a row in
+    Settings. She chose the chip on Receipts.
+- **Decision:**
+  - **Repeats:** the hand form gets REPEATS: Just once (the default), Every week, Every month, Every year.
+    - Choosing one saves the payment as a receipt and makes the subscription from it, with the next payment one
+      period later and a reminder 2 days before, in one step on the backend (POST /subscriptions/paid). It then
+      shows in Coming up.
+    - Under the row: "Saved as paid on this date, and added to Coming up from the next payment."
+    - A repeating payment is dated today or before; otherwise: "Add a payment that repeats on the day you pay it."
+    - With no better guess from the shop, the category is Subscriptions.
+  - **One Save, one receipt:** the form makes a one-time key when it opens and sends it with every Save. The
+    backend keeps it on the receipt (migration 0020), and a Save sent again returns what the first one made.
+  - **A subscription's page,** in the receipt page's style:
+    - Back and SUBSCRIPTION;
+    - one creased slip with "Category · every month" in the category's ink (D070), then the name and amount;
+    - NEXT PAYMENT (cobalt when due soon), REMINDER, and A MONTH for a weekly or yearly one;
+    - PAYMENTS, newest first: a paid one shows what it cost then and opens its receipt; a skipped one says "Not
+      this time";
+    - Remove (asks first) and Edit at the bottom.
+    - Coming up, the Subscriptions page and the Receipts chip all open it.
+  - **The Subscriptions chip** comes right after All on Receipts, when the user has subscriptions. It shows "Your
+    subscriptions" (each opening its page, See all to the Subscriptions page), then the month's payments under
+    "Paid in November": receipts in the Subscriptions category or from a shop that is one of the subscriptions.
+    The Subscriptions category's own chip gives way to it.
+- **Consequences:**
+  - The Subscriptions page's form stays the way to edit.
+  - Rows on the Receipts tab are otherwise unchanged; tiles stay on Home (D070).
+
+## D073: Budgets in the invoice's look, and a budget opens its own page
+
+- **Status:** Accepted, 2026-12-01. Christina found that the Budgets tab did not match Home's invoice (D070,
+  D071), and that tapping a budget opened its edit form instead of what was bought in it.
+  - **Options for the look:** keep a slip per budget in the invoice's language, or one ruled sheet like Home's
+    table. She chose the slips.
+  - **Options for a tapped budget:** its own page, or the Receipts tab filtered to the category. She chose its own
+    page.
+  - **Options for the pencil:** on each slip and on the page, only on the page, or only on the slips. She chose
+    both.
+  - **The pencil icon:** I draw it in the app's line style (as the account icon, D045), and she can swap in her own.
+- **Decision:**
+  - **Slips:**
+    - the category's ink square before the name;
+    - spent / limit;
+    - a pencil (a 44 px button, an 18 px line icon) that opens the edit form;
+    - the bar in the ink, and over the limit the ink for the limit's share then red (D071).
+    - Tapping the slip opens the budget's page.
+  - **The budget sheet's bar:** each budget's spending in its ink, as a share of what is budgeted (or of what is
+    spent, once more), 2 px apart, the rest empty.
+  - **A budget's page,** like a receipt's or a subscription's:
+    - Back, BUDGET and the pencil;
+    - one creased slip with the category in its ink and the month, the spent amount (mono 34, red when over) "of"
+      the limit, its bar, what is left and the pace;
+    - then PURCHASES: the month's receipts with spending in the category, newest first. Each shows its part in the
+      category (its lines, or the whole receipt when it has none, in its own currency with "≈ $" under pounds) and
+      opens its receipt.
+    - A double rule and "Total · N receipts" with the spent amount close it.
+    - The parts are counted exactly as the budget's spending is (a line with no category follows its receipt; tax,
+      discounts and rounding stay out), so they add up to it. GET /budgets/{id}/purchases gives them.
+    - With nothing yet: "Nothing in Groceries in November 2026 yet."
+- **Consequences:** The pencil joins the line icons as the second one not in the design (with the account icon).
+
+## D074: A receipt can be deleted from its page
+
+- **Status:** Accepted, 2026-12-01. Christina noticed there was no way to delete a receipt (the backend could
+  already). The look follows the app's existing pattern for removing something (D065's Remove subscription), so
+  no new choice was needed.
+- **Decision:**
+  - At the end of a receipt's page, under the slip: an outlined "Delete receipt" button.
+  - It asks first: "Delete this receipt?" / "It comes off your invoice and budgets. This cannot be undone." with
+    Cancel and Delete.
+  - Deleting removes the receipt and its photo, then goes back to where it was opened.
+  - A subscription payment whose receipt was deleted stays paid on the subscription's page, as "Paid · receipt
+    deleted" with no amount, and opens nothing.
+- **Consequences:** none.
+
+## D075: A receipt's page switches between its details and its photo, like Review
+
+- **Status:** Accepted, 2026-12-01. Replaces D064's thumbnail on a receipt's page. Christina wanted a saved
+  receipt's page to work like Review, where Details / Photo swaps the receipt's values for the photo it was read
+  from, instead of a small thumbnail beside the shop that opened the photo full screen.
+- **Decision:**
+  - A receipt with a photo has the Details / Photo switch above its sheet, the same component as Review's (now
+    shared: `DetailsPhotoSwitch`).
+  - Photo shows the zoomable photo in the sheet's place, 508 tall, with "Pinch to zoom" where pinching works.
+  - Change category, Split items and Delete stay.
+  - A receipt with no photo (typed by hand, or a PDF) has no switch.
+- **Consequences:**
+  - The thumbnail is gone. The shop's name keeps its line (two lines at most) and the total its own line under it
+    (D064's A1).
+  - The full-screen photo page stays in the app but nothing opens it from a receipt for now.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

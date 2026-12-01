@@ -101,3 +101,29 @@ def rounded(result: Breakdown) -> Breakdown:
     by_category = {key: amount.quantize(CENT, ROUND_HALF_UP) for key, amount in result.by_category.items()}
     adjustments = total - sum(by_category.values(), Decimal(0))
     return replace(result, total=total, by_category=by_category, adjustments=adjustments)
+
+
+@dataclass(frozen=True)
+class CategoryPurchase:
+    """A receipt's part in one category (D073, a budget's page), counted exactly as its spending is (above)."""
+
+    receipt: Receipt
+    amount: Decimal  # the category's lines (or the whole total of a receipt with no lines), in the receipt's currency
+    items: int  # its lines in the category; 0 for a receipt with no lines
+
+
+def category_purchases(receipts: Sequence[Receipt], category_id: int) -> list[CategoryPurchase]:
+    """The receipts with spending in `category_id`, newest first, each with that part. In one currency, they add up
+    to the category's spending in `breakdown` (tax, discounts and rounding stay out, as there)."""
+    found: list[CategoryPurchase] = []
+    for receipt in receipts:
+        if receipt.currency is None or receipt.total is None:
+            continue
+        if receipt.lines:
+            ours = (effective_category(line.category_id, receipt.primary_category_id) == category_id for line in receipt.lines)
+            lines = [line for line, mine in zip(receipt.lines, ours, strict=True) if mine]
+            if lines:
+                found.append(CategoryPurchase(receipt, sum((line.line_total for line in lines), Decimal(0)), len(lines)))
+        elif receipt.primary_category_id == category_id:
+            found.append(CategoryPurchase(receipt, receipt.total, 0))
+    return sorted(found, key=lambda item: (item.receipt.receipt_date or date.min, item.receipt.id), reverse=True)

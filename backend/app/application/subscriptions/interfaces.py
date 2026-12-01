@@ -3,6 +3,7 @@ from typing import Protocol
 
 from app.domain.subscriptions.subscription import (
     Answer,
+    Payment,
     Subscription,
     SubscriptionValues,
 )
@@ -17,6 +18,12 @@ class SubscriptionRepository(Protocol):
     def get(self, subscription_id: int) -> Subscription | None: ...
 
     def add(self, values: SubscriptionValues, anchor_day: int) -> Subscription: ...
+
+    def payments(self, subscription_id: int, limit: int) -> list[Payment]:
+        """Its answered payment dates, newest first."""
+
+    def paid_with(self, receipt_id: int) -> int | None:
+        """The subscription whose payment is this receipt, if any."""
 
     def update(self, subscription_id: int, values: SubscriptionValues, anchor_day: int) -> Subscription | None:
         """None when there is no such subscription for this user."""

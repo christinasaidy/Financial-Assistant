@@ -32,6 +32,8 @@ class ConfirmReceiptRequest:
     lbp_per_usd: Decimal | None = None
     # Manual entry only: a line with no item name is named from its description, in the user's own spelling.
     name_untitled_lines: bool = False
+    # Manual entry only: the app's one-time key for this receipt; a second Save with it returns the first (0020).
+    request_key: str | None = None
 
 
 @dataclass(frozen=True)

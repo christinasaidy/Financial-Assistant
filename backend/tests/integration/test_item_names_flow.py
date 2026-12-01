@@ -18,8 +18,8 @@ from app.infrastructure.database.connection import user_scoped_connection
 from app.infrastructure.database.receipt_repository import SqlReceiptRepository
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 from app.main import build_container
-from tests.integration.accounts import sign_up
 from tests.fakes import FakeReceiptExtractor
+from tests.integration.accounts import sign_up
 
 
 @pytest.fixture
@@ -290,3 +290,40 @@ def test_the_database_and_python_agree_on_which_names_are_short_enough(engine, c
     with user_scoped_connection(engine, alice_id) as conn:
         in_sql = SqlReceiptRepository(conn).known_item_names(10, MAX_NAME_WORDS)
     assert sorted(in_sql) == sorted(name for name in names if len(name.split()) <= MAX_NAME_WORDS)
+
+
+# --- A Save sent twice saves once (migration 0020) ---
+
+
+def test_a_save_sent_twice_with_its_key_saves_one_receipt(client, sign_in):
+    """A bad connection: the first Save reaches the server, its answer is lost, the user saves again."""
+    headers, _ = sign_in()
+    body = {"vendor_name": "Uber Eats", "receipt_date": "2026-11-30", "currency": "USD", "total": "14.50",
+            "lines": [{"description": "Dinner", "line_total": "14.50"}], "name_untitled_lines": True,
+            "request_key": "5f0c3d2e-8a41-4b7e-9c10-2b6f1e9a7d33"}  # fmt: skip
+    first = client.post("/receipts/manual", json=body, headers=headers)
+    again = client.post("/receipts/manual", json=body, headers=headers)
+    assert (first.status_code, again.status_code) == (201, 201), again.text
+    assert again.json()["id"] == first.json()["id"]
+    assert [item["vendor_name"] for item in client.get("/receipts", headers=headers).json()] == ["Uber Eats"]
+
+
+def test_a_new_key_or_no_key_is_a_new_receipt_and_keys_are_per_user(client, sign_in):
+    (alice, _), (bob, _) = sign_in(), sign_in()
+    body = {"vendor_name": "Bolt", "receipt_date": "2026-11-30", "currency": "USD", "total": "4.50",
+            "lines": [{"description": "Ride", "line_total": "4.50"}]}  # fmt: skip
+    key = {"request_key": "a1b2c3d4-0000-4000-8000-000000000001"}
+    assert client.post("/receipts/manual", json=body | key, headers=alice).status_code == 201
+    assert client.post("/receipts/manual", json=body, headers=alice).status_code == 201  # no key: a second ride
+    assert client.post("/receipts/manual", json=body | {"request_key": "a1b2c3d4-0000-4000-8000-000000000002"},
+                       headers=alice).status_code == 201  # fmt: skip
+    assert len(client.get("/receipts", headers=alice).json()) == 3
+    assert client.post("/receipts/manual", json=body | key, headers=bob).status_code == 201  # Bob's own receipt
+    assert len(client.get("/receipts", headers=bob).json()) == 1
+
+
+def test_a_malformed_key_is_refused(client, sign_in):
+    headers, _ = sign_in()
+    body = {"vendor_name": "Bolt", "receipt_date": "2026-11-30", "currency": "USD", "total": "4.50",
+            "lines": [{"description": "Ride", "line_total": "4.50"}], "request_key": "x; DROP"}  # fmt: skip
+    assert client.post("/receipts/manual", json=body, headers=headers).status_code == 422

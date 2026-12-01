@@ -50,3 +50,27 @@ export type BudgetDraft = {
   /** As typed, already checked: "250", "62.5", "3000000". */
   limit: string;
 };
+
+/** A receipt's part in a budget's category (D073), from GET /budgets/{id}/purchases. */
+export type BudgetPurchase = {
+  receiptId: number;
+  shopName: string | null;
+  /** "2026-11-18". */
+  receiptDate: string | null;
+  currency: BudgetCurrency;
+  /** The category's part of the receipt, in the receipt's own currency. */
+  amount: string;
+  /** The receipt's own rate, for "≈ $" under pounds; null when it has none. */
+  lbpPerUsd: string | null;
+  /** Its lines in the category; 0 for a receipt saved without lines. */
+  items: number;
+};
+
+/** What a budget's own page shows (D073): the budget, and the month's purchases in its category, newest first. */
+export type BudgetPage = {
+  month: Date;
+  budget: Budget;
+  purchases: BudgetPurchase[];
+  /** Today's rate, for a purchase in pounds with no rate of its own. */
+  lbpPerUsd: string;
+};

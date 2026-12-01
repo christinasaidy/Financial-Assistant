@@ -2,7 +2,7 @@ import { toApiMonth } from '@/shared/format/dates';
 
 import { BudgetsError } from '../domain/errors';
 import { unbudgetedCategories } from '../domain/rules';
-import type { BudgetDraft, BudgetMonth } from '../domain/types';
+import type { BudgetDraft, BudgetMonth, BudgetPage } from '../domain/types';
 import type { BudgetsRepository } from './interfaces';
 
 function asBudgetsError(error: unknown): BudgetsError {
@@ -35,6 +35,27 @@ export class BudgetsService {
         (a, b) => Number.parseFloat(b.percentUsed) - Number.parseFloat(a.percentUsed) || a.name.localeCompare(b.name),
       );
       return { month: first, budgets: ordered, spending, unbudgeted: unbudgetedCategories(categories, budgets) };
+    } catch (error) {
+      throw asBudgetsError(error);
+    }
+  }
+
+  /**
+   * A budget's own page (D073): its status for the month and the month's purchases in its category, which add up
+   * to what it has spent. Throws BudgetsError ('not_found' when the category has no budget that month).
+   */
+  async loadBudget(categoryId: number, month: Date): Promise<BudgetPage> {
+    const first = new Date(month.getFullYear(), month.getMonth(), 1);
+    const apiMonth = toApiMonth(first);
+    try {
+      const [budgets, purchases, spending] = await Promise.all([
+        this.repository.budgets(apiMonth),
+        this.repository.purchases(categoryId, apiMonth),
+        this.repository.spending(apiMonth),
+      ]);
+      const budget = budgets.find((item) => item.categoryId === categoryId);
+      if (!budget) throw new BudgetsError('not_found', 'This category has no budget that month');
+      return { month: first, budget, purchases, lbpPerUsd: spending.lbpPerUsd };
     } catch (error) {
       throw asBudgetsError(error);
     }

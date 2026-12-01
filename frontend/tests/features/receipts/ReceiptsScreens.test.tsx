@@ -4,7 +4,7 @@
  */
 
 import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
-import { Share } from 'react-native';
+import { Alert, Share, Text } from 'react-native';
 
 import { ReceiptsService } from '@/features/receipts/application/receiptsService';
 import { ReceiptPhotoScreen } from '@/features/receipts/ui/ReceiptPhotoScreen';
@@ -12,17 +12,28 @@ import { ReceiptScreen } from '@/features/receipts/ui/ReceiptScreen';
 import { ChangeCategoryScreen, SplitItemsScreen } from '@/features/receipts/ui/ReceiptSheets';
 import { ReceiptsScreen } from '@/features/receipts/ui/ReceiptsScreen';
 
-import { FakeReceiptsRepository } from './fakes';
+import { FakeSubscriptionsRepository, subscriptionsService } from '../subscriptions/fakes';
+import { FakeReceiptsRepository, receipt } from './fakes';
 
 jest.setTimeout(30_000);
 
 const today = () => new Date(2026, 10, 26, 10);
 
-async function renderReceipts(repository = new FakeReceiptsRepository(), initialUrl = '/') {
+/** No subscriptions unless a test passes them, so the Subscriptions chip (D072) stays out of the other tests. */
+function noSubscriptions() {
+  const repository = new FakeSubscriptionsRepository();
+  repository.items = [];
+  return repository;
+}
+
+async function renderReceipts(repository = new FakeReceiptsRepository(), initialUrl = '/', subs = noSubscriptions()) {
   const service = new ReceiptsService(repository);
+  const subscriptions = subscriptionsService(subs).service;
   const router = await renderRouter(
     {
-      index: () => <ReceiptsScreen service={service} today={today} />,
+      index: () => <ReceiptsScreen service={service} subscriptions={subscriptions} today={today} />,
+      'subscription/[id]': () => <Text>A subscription page</Text>,
+      subscriptions: () => <Text>Subscriptions page</Text>,
       'receipt/[id]': () => <ReceiptScreen service={service} />,
       'receipt-photo': () => <ReceiptPhotoScreen service={service} />,
       'receipt-category': () => <ChangeCategoryScreen service={service} />,
@@ -214,28 +225,28 @@ describe('a receipt’s page (screen 05)', () => {
   });
 });
 
-describe('a receipt’s photo (D064)', () => {
-  it('puts the photo beside the shop and the total on its own line, and opens the photo full screen', async () => {
-    const { router } = await renderReceipts(new FakeReceiptsRepository(), '/receipt/31');
+describe('a receipt’s photo (D064, D075)', () => {
+  it('switches between the details and the photo, as Review does, keeping the buttons', async () => {
+    await renderReceipts(new FakeReceiptsRepository(), '/receipt/31');
     await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
     expect(screen.getByTestId('receipt-shop').props.numberOfLines).toBe(2);
     expect(screen.queryByTestId('receipt-total-approx')).toBeNull(); // dollars: no ≈ line
+    expect(screen.getByRole('tab', { name: 'Details' }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.queryByTestId('receipt-photo-thumb')).toBeNull(); // the thumbnail is gone
 
-    await fireEvent.press(screen.getByRole('button', { name: 'See the photo of this receipt' }));
-    await waitFor(() => expect(screen.getByTestId('receipt-photo')).toBeTruthy());
-    expect(router.getPathname()).toBe('/receipt-photo');
-    expect(router.getSearchParams()).toMatchObject({ id: '31', shop: 'Spinneys Achrafieh' });
-    expect(screen.getByRole('header', { name: 'Spinneys Achrafieh' })).toBeTruthy();
-    expect(screen.getByText(/^18 Nov 2026 · /)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Photo' }));
+    await waitFor(() => expect(screen.getByTestId('receipt-photo-view')).toBeTruthy());
+    expect(screen.queryByTestId('receipt-sheet')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change category' })).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Close the photo' }));
-    await waitFor(() => expect(router.getPathname()).toBe('/receipt/31'));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Details' }));
+    await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
   });
 
-  it('leaves the thumbnail out for a receipt with no photo, and shows ≈ dollars under pounds', async () => {
+  it('has no switch for a receipt with no photo, and shows ≈ dollars under pounds', async () => {
     await renderReceipts(new FakeReceiptsRepository(), '/receipt/30');
     await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
-    expect(screen.queryByTestId('receipt-photo-thumb')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Photo' })).toBeNull();
     expect(screen.getByTestId('receipt-total').props.children).toBe('450,000 LBP');
     expect(screen.getByTestId('receipt-total-approx').props.children).toBe('≈ $5.03');
   });
@@ -244,19 +255,19 @@ describe('a receipt’s photo (D064)', () => {
     await renderReceipts(new FakeReceiptsRepository(), '/receipt/41');
     await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
     expect(screen.getByText('Added by hand')).toBeTruthy();
-    expect(screen.queryByTestId('receipt-photo-thumb')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Photo' })).toBeNull();
   });
 
   it('does not say it for a receipt with a photo (D069)', async () => {
     await renderReceipts(new FakeReceiptsRepository(), '/receipt/31');
-    await waitFor(() => expect(screen.getByTestId('receipt-photo-thumb')).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Photo' })).toBeTruthy());
     expect(screen.queryByText('Added by hand')).toBeNull();
   });
 
   it('does not say it for a scanned receipt whose file is a PDF, which has no photo to show (D069)', async () => {
     await renderReceipts(new FakeReceiptsRepository(), '/receipt/30');
     await waitFor(() => expect(screen.getByTestId('receipt-sheet')).toBeTruthy());
-    expect(screen.queryByTestId('receipt-photo-thumb')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Photo' })).toBeNull();
     expect(screen.queryByText('Added by hand')).toBeNull();
   });
 
@@ -285,3 +296,62 @@ describe('a receipt’s photo (D064)', () => {
   });
 });
 
+describe('the Subscriptions chip (D072)', () => {
+  it('is not there without subscriptions', async () => {
+    await renderReceipts();
+    await waitFor(() => expect(screen.getByTestId('receipts-roll')).toBeTruthy());
+    expect(screen.queryByRole('radio', { name: 'Subscriptions' })).toBeNull();
+  });
+
+  it('comes after All, lists the subscriptions and shows only their payments, each opening its page', async () => {
+    const repository = new FakeReceiptsRepository();
+    const netflixPaid = receipt(50, 'Netflix', '2026-11-02', '9.99', 'USD', 2, [], { hasFile: false });
+    repository.byId.set(50, netflixPaid);
+    const { router } = await renderReceipts(repository, '/', new FakeSubscriptionsRepository());
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Subscriptions' })).toBeTruthy());
+    const chips = screen.getAllByRole('radio').map((chip) => chip.props.accessibilityLabel);
+    expect(chips.slice(0, 2)).toEqual(['All', 'Subscriptions']);
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Subscriptions' }));
+    const list = within(screen.getByTestId('receipts-subscriptions'));
+    expect(list.getByText('Netflix')).toBeTruthy();
+    expect(list.getByText('Paid in November')).toBeTruthy();
+    const roll = within(screen.getByTestId('receipts-roll'));
+    expect(roll.getByText('Netflix')).toBeTruthy(); // paid as "Netflix", whatever its category
+    expect(roll.queryByText('Spinneys Achrafieh')).toBeNull();
+    expect(screen.getByTestId('receipts-total').props.children).toBe('1 receipt shown');
+
+    await fireEvent.press(screen.getByTestId('receipts-subscription-2'));
+    await waitFor(() => expect(router.getPathname()).toBe('/subscription/2'));
+  });
+});
+
+describe('deleting a receipt (D074)', () => {
+  it('asks first, then deletes it and goes back; it is gone from the month', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      void buttons?.find((button) => button.style === 'destructive')?.onPress?.();
+    });
+    const { router, repository } = await renderReceipts();
+    await waitFor(() => expect(screen.getByTestId('receipt-31')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('receipt-31'));
+    await waitFor(() => expect(screen.getByTestId('receipt-delete')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('receipt-delete'));
+    await waitFor(() => expect(repository.calls).toContain('remove 31'));
+    expect(alert.mock.calls[0]?.[0]).toBe('Delete this receipt?');
+    await waitFor(() => expect(router.getPathname()).toBe('/'));
+    await waitFor(() => expect(screen.queryByTestId('receipt-31')).toBeNull());
+  });
+
+  it('keeps it on Cancel', async () => {
+    jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      void buttons?.find((button) => button.style === 'cancel')?.onPress?.();
+    });
+    const { router, repository } = await renderReceipts();
+    await waitFor(() => expect(screen.getByTestId('receipt-31')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('receipt-31'));
+    await waitFor(() => expect(screen.getByTestId('receipt-delete')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('receipt-delete'));
+    expect(repository.calls).not.toContain('remove 31');
+    expect(router.getPathname()).toBe('/receipt/31');
+  });
+});

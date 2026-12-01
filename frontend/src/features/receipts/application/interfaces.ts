@@ -27,4 +27,6 @@ export interface ReceiptsRepository {
   confirm(id: number, payload: ConfirmPayload): Promise<Receipt>;
   /** Where the receipt's photo loads from (only for a receipt with `hasPhoto`). */
   photo(id: number): Promise<PhotoSource>;
+  /** Deletes the receipt and its photo (D074); it comes off the month's totals and budgets. */
+  remove(id: number): Promise<void>;
 }
