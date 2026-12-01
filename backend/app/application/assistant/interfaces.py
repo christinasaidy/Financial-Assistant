@@ -3,7 +3,13 @@ from datetime import date
 from decimal import Decimal
 from typing import Protocol
 
-from app.application.assistant.dtos import ChatRequest, ChatResponse, QueryResult, TurnRequest, WorkflowAnswer
+from app.application.assistant.dtos import (
+    ChatRequest,
+    ChatResponse,
+    QueryResult,
+    TurnRequest,
+    WorkflowAnswer,
+)
 from app.domain.assistant.conversation import (
     DEFAULT_MODE,
     AnswerDetails,

@@ -18,6 +18,7 @@ from app.application.assistant.dtos import (
     WorkflowAnswer,
     budget_proposals,
     category_proposals,
+    receipt_proposals,
 )
 from app.application.assistant.interfaces import (
     AssistantModel,
@@ -33,7 +34,13 @@ from app.domain.assistant.answer import ReplyForm
 from app.domain.assistant.answer_checks import ListIncomplete
 from app.domain.assistant.app_messages import for_question
 from app.domain.assistant.arabizi import address_for
-from app.domain.assistant.checks import AppAsks, AppRefuses, AppReplies, OnePharmacy, is_arabizi
+from app.domain.assistant.checks import (
+    AppAsks,
+    AppRefuses,
+    AppReplies,
+    OnePharmacy,
+    is_arabizi,
+)
 from app.domain.assistant.conversation import (
     DEFAULT_MODE,
     AnswerDetails,
@@ -71,11 +78,11 @@ from app.domain.assistant.prompt import (
     VIEW_CATEGORIES,
     Exchange,
     Gender,
-    prompt_gender,
     UserNames,
     answer_repair_prompt,
     build_answer_prompt,
     build_prompt,
+    prompt_gender,
     recent_exchanges,
     repair_prompt,
 )
@@ -293,6 +300,7 @@ class AssistantService:
             # question may set or create.
             previous = work.turns.previous_execution(turn.conversation_id, turn.id) if standard else None
             proposals, new_categories = budget_proposals(previous), category_proposals(previous)
+            new_receipts = receipt_proposals(previous)
         if turn.mode is AssistantMode.BETA:
             history = recent_exchanges(messages, self._history_exchanges, self._history_characters)
             content, details = self._answer(user_id, turn.question, history, waiting, prompt_gender(signed_up))
@@ -306,7 +314,8 @@ class AssistantService:
             return _not_available("not_configured")
         before = tuple(message for message in messages if message.id != turn.question_message_id)
         request = TurnRequest(user_id, turn.conversation_id, turn.id, turn.question, before, waiting,
-                              turn.question_message_id, address, memories, proposals, new_categories)  # fmt: skip
+                              turn.question_message_id, address, memories, proposals, new_categories,
+                              new_receipts)  # fmt: skip
         return self._standard.answer(request)
 
     def _finish_turn(self, user_id: int, turn: Turn, answer: WorkflowAnswer) -> AskResult:

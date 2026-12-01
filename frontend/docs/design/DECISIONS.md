@@ -1280,6 +1280,26 @@ considered, so the reasoning can be explained later.
     (D064's A1).
   - The full-screen photo page stays in the app but nothing opens it from a receipt for now.
 
+## D076: The Standard assistant adds something paid with no receipt, confirmed first
+
+- **Status:** Accepted, 2026-12-01. The assistant part of D069, planned with Christina when she asked for adding
+  receipts by hand (a Bolt ride, a delivery). It follows the budget and category tools' confirm-first pattern
+  (2026-11-25, D068), so the details below are my calls. Beta does not change (its prompt is a training contract).
+- **Decision:**
+  - **`propose_receipt`** takes the shop, the day paid (today or earlier), the amount and currency, one of the
+    user's categories (exact name), "what was it" and whether it repeats. It checks them and saves nothing. The
+    answer must show the shop and the amount and ask; an answer that does not is sent back.
+  - **`confirm_receipt`** works only in the user's next message, with exactly the values shown, as the hand form
+    does (D069): one item, the user's own item name. It uses a one-time key, so confirming twice saves once (D072).
+    One that repeats (weekly, monthly, yearly) is saved as a receipt and its subscription together, as the form's
+    Repeats does (D072), reminded 2 days before.
+  - **An answer saying it added or saved something** without a confirm_receipt that succeeded is sent back. The
+    memory and category checks no longer mistake "I've added the receipt" for their own claims.
+  - **The Standard prompt** gets one routing line: pick the category from the user's (a ride is Transport), and
+    ask when none fits.
+- **Consequences:** Prompt standard-2026-12-01.3, tools standard-tools-2026-12-01.3. Receipts added by hand become
+  the fourth kind of write the assistant can make (after memories, budgets and categories).
+
 ## Open (not decided)
 
 From Christina, to discuss later:

@@ -34,7 +34,11 @@ from app.application.assistant.dtos import (
     WorkflowAnswer,
 )
 from app.application.assistant.interfaces import StandardChatModel
-from app.application.assistant.standard_prompt import PROMPT_VERSION, SYSTEM_PROMPT, turn_context
+from app.application.assistant.standard_prompt import (
+    PROMPT_VERSION,
+    SYSTEM_PROMPT,
+    turn_context,
+)
 from app.application.assistant.standard_skills import Skill, instructions
 from app.application.assistant.standard_tools import (
     TOOLS_VERSION,
@@ -44,11 +48,19 @@ from app.application.assistant.standard_tools import (
     budget_line,
     category_line,
     memory_line,
+    receipt_line,
 )
 from app.domain.assistant import answer as answers
 from app.domain.assistant import arabizi
 from app.domain.assistant.arabizi import ArabiziWords
-from app.domain.assistant.conversation import AnswerDetails, AnswerKind, Attempt, Message, MessageRole, Step
+from app.domain.assistant.conversation import (
+    AnswerDetails,
+    AnswerKind,
+    Attempt,
+    Message,
+    MessageRole,
+    Step,
+)
 from app.domain.assistant.errors import ModelFailed, UnusableReply
 from app.domain.assistant.prompt import WEEKDAYS
 from app.domain.assistant.usage import CallTokens, Pricing, turn_usage
@@ -68,6 +80,12 @@ _MEMORY_CLAIM = re.compile(
 _BUDGET_CLAIM = re.compile(
     r"\b(i'?ve|i have)\s+(now\s+)?(set|updated|changed|created)\b|\bbudget\s+(is|has been|was)\s+(now\s+)?"
     r"(set|updated|changed)\b",
+    re.IGNORECASE,
+)
+# An answer saying a receipt was added or saved (English only, as above). "Should I add it?" is not a claim (D076).
+_RECEIPT_CLAIM = re.compile(
+    r"\b(i'?ve|i have)\s+(now\s+)?(added|saved|logged|recorded)\b|\b(receipt|it)\s+(is|has been|was)\s+(now\s+)?"
+    r"(added|saved|logged|recorded)\b",
     re.IGNORECASE,
 )
 # An answer saying a category was created (English only, as above). "Should I create it?" is not a claim.
@@ -124,11 +142,13 @@ class StandardWorkflow:
         run = _Run(self._clock(), self._today())
         context = ToolContext(run.today, "\n".join([*_questions(request.history), request.question]),
                               request.conversation_id, request.question_message_id,
-                              request.budget_proposals, request.category_proposals)  # fmt: skip
+                              request.budget_proposals, request.category_proposals,
+                              request.receipt_proposals)  # fmt: skip
         opening = turn_context(run.today.isoformat(), WEEKDAYS[run.today.weekday()], request.receipts_waiting,
                                request.address.value, tuple(memory_line(m) for m in request.memories),
                                tuple(budget_line(p) for p in request.budget_proposals),
-                               tuple(category_line(p) for p in request.category_proposals))  # fmt: skip
+                               tuple(category_line(p) for p in request.category_proposals),
+                               tuple(receipt_line(p) for p in request.receipt_proposals))  # fmt: skip
         own_words = [request.question, *(m.content for m in request.history), *(m.text for m in request.memories)]
         messages = [*_history(request.history, self._limits), ChatMessage("user", (TextPart(opening),
                                                                                     TextPart(request.question)))]
@@ -203,15 +223,18 @@ class StandardWorkflow:
                 logger.warning("Standard answer broke the Arabizi rulings: %s", "; ".join(spelling))
                 found += [f"{problem} (follow the lebanese_arabizi skill)" for problem in spelling]
         about_budget = run.budget_written and "budget" in text.casefold()  # "I've updated your budget"
-        if _MEMORY_CLAIM.search(text) and not run.memory_written and not about_budget:
+        if _MEMORY_CLAIM.search(text) and not run.memory_written and not about_budget and not run.receipt_written:
             found.append("it says a memory was saved, changed or forgotten, but no memory tool succeeded")
         about_category = run.category_written and "categor" in text.casefold()  # "I've created the category"
         if _BUDGET_CLAIM.search(text) and not run.budget_written and not about_category:
             found.append("it says a budget was set or changed, but confirm_budget did not succeed (propose_budget "
                          "sets nothing: ask the user to confirm)")  # fmt: skip
-        if _CATEGORY_CLAIM.search(text) and not run.category_written:
+        if _CATEGORY_CLAIM.search(text) and not run.category_written and not run.receipt_written:
             found.append("it says a category was created, but confirm_category did not succeed (propose_category "
                          "creates nothing: ask the user to confirm)")  # fmt: skip
+        if _RECEIPT_CLAIM.search(text) and not run.receipt_written and not run.category_written:
+            found.append("it says a receipt was added, but confirm_receipt did not succeed (propose_receipt saves "
+                         "nothing: ask the user to confirm)")  # fmt: skip
         for category in run.category_proposals:  # the user must see the name they are asked to confirm
             if category.name.casefold() not in text.casefold():
                 found.append(f"it asks to confirm a new category without showing its name ({category.name!r})")
@@ -220,6 +243,10 @@ class StandardWorkflow:
             if proposal.limit_amount not in shown:
                 found.append(f"it asks to confirm a budget without showing its amount ({proposal.limit_amount} "
                              f"{proposal.currency.value} for {proposal.category!r})")  # fmt: skip
+        for receipt in run.receipt_proposals:  # the user must see the shop and amount they are asked to confirm
+            if receipt.shop.casefold() not in text.casefold() or receipt.amount not in shown:
+                found.append(f"it asks to confirm a receipt without showing its shop and amount ({receipt.shop!r}, "
+                             f"{receipt.amount} {receipt.currency.value})")  # fmt: skip
         return found
 
     def _run_tool(self, user_id: int, call, context: ToolContext, run: "_Run") -> ToolResult:
@@ -270,6 +297,7 @@ class StandardWorkflow:
             # What the user was asked to confirm: only an answer that was shown, and passed its checks, can ask.
             "budget_proposals": [p.to_record() for p in run.proposals] if outcome == "answered" else [],
             "category_proposals": [p.to_record() for p in run.category_proposals] if outcome == "answered" else [],
+            "receipt_proposals": [p.to_record() for p in run.receipt_proposals] if outcome == "answered" else [],
         }
         return WorkflowAnswer(text, details, execution, usage)
 
@@ -303,6 +331,16 @@ class _Run:
     @property
     def category_written(self) -> bool:
         return any(o.category_written and not o.is_error for o in self._outcomes)
+
+    @property
+    def receipt_written(self) -> bool:
+        return any(o.receipt_written and not o.is_error for o in self._outcomes)
+
+    @property
+    def receipt_proposals(self) -> list:
+        """The receipts this answer asks the user to confirm (each once)."""
+        found = [o.receipt_proposal for o in self._outcomes if not o.is_error and o.receipt_proposal is not None]
+        return list(dict.fromkeys(found))
 
     @property
     def category_proposals(self) -> list:
