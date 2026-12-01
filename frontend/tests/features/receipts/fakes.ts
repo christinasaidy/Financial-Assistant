@@ -80,6 +80,11 @@ export class FakeReceiptsRepository implements ReceiptsRepository {
     return [...this.byId.values()].map(({ lines: _lines, flags: _flags, ...summary }) => summary);
   }
 
+  async remove(id: number) {
+    this.record(`remove ${id}`);
+    if (!this.byId.delete(id)) throw new ReceiptsError('refused', 'Receipt not found');
+  }
+
   async receipt(id: number) {
     this.record(`receipt ${id}`);
     const found = this.byId.get(id);

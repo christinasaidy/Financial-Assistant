@@ -176,15 +176,16 @@ function Fact({ label, value, strong = false, testID }: { label: string; value: 
 /** A paid one opens its receipt; a skipped one just says so. */
 function PaymentRow({ name, payment, lbpPerUsd, onReceipt }: { name: string; payment: SubscriptionPayment; lbpPerUsd: string; onReceipt: (id: number) => void }) {
   const { day, month } = dayBlock(payment.paymentDate);
-  const paid = payment.answer === 'paid' && payment.amount !== null && payment.currency !== null;
-  const priced = paid ? { amount: payment.amount as string, currency: payment.currency as 'USD' | 'LBP' } : null;
+  const paid = payment.answer === 'paid';
+  const priced = paid && payment.amount !== null && payment.currency !== null ? { amount: payment.amount, currency: payment.currency } : null;
+  const sub = !paid ? 'Not this time' : payment.receiptId === null ? 'Paid · receipt deleted' : 'Paid';
   return (
     <ReceiptRow
       on="paper"
       day={day}
       month={month}
       name={name}
-      sub={paid ? 'Paid' : 'Not this time'}
+      sub={sub}
       amount={priced ? amountText(priced) : '—'}
       approx={priced ? approxText(priced, lbpPerUsd) : null}
       onPress={paid && payment.receiptId !== null ? () => onReceipt(payment.receiptId as number) : undefined}

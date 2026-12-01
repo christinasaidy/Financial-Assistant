@@ -156,11 +156,13 @@ describe('a subscription’s own page (D072)', () => {
     repository.payments.set(2, [
       { paymentDate: '2026-11-02', answer: 'skipped', receiptId: null, amount: null, currency: null },
       { paymentDate: '2026-10-02', answer: 'paid', receiptId: 77, amount: '8.99', currency: 'USD' },
+      { paymentDate: '2026-09-02', answer: 'paid', receiptId: null, amount: null, currency: null }, // its receipt was deleted
     ]);
     const { router } = await renderSubscriptions(repository, new FakeNotificationsRepository(), '/subscription/2');
     await waitFor(() => expect(screen.getByTestId('payment-2026-10-02')).toBeTruthy());
     expect(within(screen.getByTestId('payment-2026-11-02')).getByText('Not this time')).toBeTruthy();
     expect(within(screen.getByTestId('payment-2026-10-02')).getByText('$8.99')).toBeTruthy(); // what it cost then
+    expect(within(screen.getByTestId('payment-2026-09-02')).getByText('Paid · receipt deleted')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('payment-2026-10-02'));
     await waitFor(() => expect(router.getPathname()).toBe('/receipt/77'));
   });

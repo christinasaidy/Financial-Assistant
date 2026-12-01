@@ -232,6 +232,12 @@ export class ApiReceiptsRepository implements ReceiptsRepository {
     return this.call(async () => (await this.http.request<{ receipt_id: number }>('/subscriptions/paid', { method: 'POST', body })).receipt_id);
   }
 
+  remove(id: number): Promise<void> {
+    return this.call(async () => {
+      await this.http.request(`/receipts/${id}`, { method: 'DELETE' });
+    });
+  }
+
   photo(id: number): Promise<PhotoSource> {
     return this.call(() => this.http.source(`/receipts/${id}/photo`));
   }

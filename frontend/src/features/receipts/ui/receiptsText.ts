@@ -114,8 +114,9 @@ export function shareText(receipt: Receipt, category: string | null): string {
   return [head, ...lines, `Total ${total}`].join('\n');
 }
 
-export function errorSentence(error: ReceiptsError, doing: 'load' | 'save'): string {
+export function errorSentence(error: ReceiptsError, doing: 'load' | 'save' | 'delete'): string {
   if (error.code === 'network') return "Can't reach Fatourati. Check your connection and try again.";
   if (error.code === 'refused') return error.message;
+  if (doing === 'delete') return 'Fatourati could not delete this receipt. Try again in a moment.';
   return doing === 'load' ? 'The server could not send the receipts.' : 'Fatourati could not save this. Try again in a moment.';
 }

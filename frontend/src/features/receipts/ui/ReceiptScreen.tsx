@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatMoney } from '@/shared/format/money';
@@ -8,7 +8,7 @@ import { colors, radius, touchTarget } from '@/shared/theme';
 import { AppText, Button, DashedLine, DoubleRule, LineIcon, PaperSheet, TextLink, usePhotoAddress } from '@/shared/ui';
 
 import type { ReceiptsService } from '../application/receiptsService';
-import { addedByHand, categoryName, itemName, quantityLabel, type PhotoSource, type ReceiptPage } from '../domain';
+import { addedByHand, categoryName, itemName, quantityLabel, ReceiptsError, type PhotoSource, type ReceiptPage } from '../domain';
 import { budgetAfter, errorSentence, lineAmount, photoWhen, receiptApprox, receiptLabel, receiptWhen, shareText, totalLabel } from './receiptsText';
 import { useReceiptPage, useReceiptsService } from './useReceipts';
 
@@ -30,6 +30,29 @@ export function ReceiptScreen({ service }: Props) {
   const hasPhoto = loaded?.receipt.hasPhoto === true;
   const loadPhoto = useCallback(() => receipts.photo(id), [receipts, id]);
   const { address: photo } = usePhotoAddress(hasPhoto ? loadPhoto : null);
+
+  const [deleting, setDeleting] = useState(false);
+
+  // Deleting asks first, like removing a subscription (D065, D074), then goes back to where the receipt was opened.
+  const remove = () => {
+    Alert.alert('Delete this receipt?', 'It comes off your invoice and budgets. This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          setDeleting(true);
+          try {
+            await receipts.remove(id);
+            router.back();
+          } catch (error) {
+            setDeleting(false);
+            Alert.alert(errorSentence(error instanceof ReceiptsError ? error : new ReceiptsError('unexpected', String(error)), 'delete'));
+          }
+        },
+      },
+    ]);
+  };
 
   const share = () => {
     if (!loaded) return;
@@ -73,6 +96,9 @@ export function ReceiptScreen({ service }: Props) {
                 })
               }
             />
+            <View style={styles.deletePlace}>
+              <Button kind="secondary" label="Delete receipt" onPress={remove} busy={deleting} testID="receipt-delete" />
+            </View>
           </ScrollView>
           <View style={styles.buttons}>
             <View style={styles.half}>
@@ -250,4 +276,5 @@ const styles = StyleSheet.create({
   fill3: { height: 3 },
   buttons: { flexDirection: 'row', gap: 10, marginHorizontal: 16, marginTop: 8, marginBottom: 28 },
   half: { flex: 1 },
+  deletePlace: { marginTop: 18, marginHorizontal: 16 },
 });

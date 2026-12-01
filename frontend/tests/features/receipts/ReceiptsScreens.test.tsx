@@ -4,7 +4,7 @@
  */
 
 import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
-import { Share, Text } from 'react-native';
+import { Alert, Share, Text } from 'react-native';
 
 import { ReceiptsService } from '@/features/receipts/application/receiptsService';
 import { ReceiptPhotoScreen } from '@/features/receipts/ui/ReceiptPhotoScreen';
@@ -323,5 +323,35 @@ describe('the Subscriptions chip (D072)', () => {
 
     await fireEvent.press(screen.getByTestId('receipts-subscription-2'));
     await waitFor(() => expect(router.getPathname()).toBe('/subscription/2'));
+  });
+});
+
+describe('deleting a receipt (D074)', () => {
+  it('asks first, then deletes it and goes back; it is gone from the month', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      void buttons?.find((button) => button.style === 'destructive')?.onPress?.();
+    });
+    const { router, repository } = await renderReceipts();
+    await waitFor(() => expect(screen.getByTestId('receipt-31')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('receipt-31'));
+    await waitFor(() => expect(screen.getByTestId('receipt-delete')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('receipt-delete'));
+    await waitFor(() => expect(repository.calls).toContain('remove 31'));
+    expect(alert.mock.calls[0]?.[0]).toBe('Delete this receipt?');
+    await waitFor(() => expect(router.getPathname()).toBe('/'));
+    await waitFor(() => expect(screen.queryByTestId('receipt-31')).toBeNull());
+  });
+
+  it('keeps it on Cancel', async () => {
+    jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      void buttons?.find((button) => button.style === 'cancel')?.onPress?.();
+    });
+    const { router, repository } = await renderReceipts();
+    await waitFor(() => expect(screen.getByTestId('receipt-31')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('receipt-31'));
+    await waitFor(() => expect(screen.getByTestId('receipt-delete')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('receipt-delete'));
+    expect(repository.calls).not.toContain('remove 31');
+    expect(router.getPathname()).toBe('/receipt/31');
   });
 });

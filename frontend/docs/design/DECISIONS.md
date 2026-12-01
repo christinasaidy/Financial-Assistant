@@ -1250,6 +1250,20 @@ considered, so the reasoning can be explained later.
     - With nothing yet: "Nothing in Groceries in November 2026 yet."
 - **Consequences:** The pencil joins the line icons as the second one not in the design (with the account icon).
 
+## D074: A receipt can be deleted from its page
+
+- **Status:** Accepted, 2026-12-01. Christina noticed there was no way to delete a receipt (the backend could
+  already). The look follows the app's existing pattern for removing something (D065's Remove subscription), so
+  no new choice was needed.
+- **Decision:**
+  - At the end of a receipt's page, under the slip: an outlined "Delete receipt" button.
+  - It asks first: "Delete this receipt?" / "It comes off your invoice and budgets. This cannot be undone." with
+    Cancel and Delete.
+  - Deleting removes the receipt and its photo, then goes back to where it was opened.
+  - A subscription payment whose receipt was deleted stays paid on the subscription's page, as "Paid · receipt
+    deleted" with no amount, and opens nothing.
+- **Consequences:** none.
+
 ## Open (not decided)
 
 From Christina, to discuss later:
