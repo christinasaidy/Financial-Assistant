@@ -97,3 +97,34 @@ def test_a_check_run_trains_on_the_longest_examples_longest_first():
     examples = [{"input_ids": [0] * n, "labels": []} for n in (3, 9, 1, 7, 5)]
     assert [len(e["input_ids"]) for e in longest_first(examples, 3)] == [9, 7, 5]
     assert len(longest_first(examples, 80)) == 5
+
+
+def test_a_continuation_run_reads_the_adapter_it_starts_from(tmp_path):  # ft6 -> ft7 (2026-12-02)
+    from research.finetune.examples import starting_adapter
+
+    (tmp_path / "adapter_config.json").write_text(json.dumps(
+        {"r": 16, "lora_alpha": 32, "base_model_name_or_path": "Qwen/Qwen3.5-4B"}), encoding="utf-8")
+    (tmp_path / "adapter_model.safetensors").write_bytes(b"weights")
+    start = starting_adapter(tmp_path, "Qwen/Qwen3.5-4B")
+    assert (start.rank, start.alpha, start.base) == (16, 32, "Qwen/Qwen3.5-4B")
+    with pytest.raises(ValueError, match="trained on Qwen/Qwen3.5-4B, not Qwen/Qwen3.5-9B"):
+        starting_adapter(tmp_path, "Qwen/Qwen3.5-9B")
+    with pytest.raises(ValueError, match="no adapter"):
+        starting_adapter(tmp_path / "missing", "Qwen/Qwen3.5-4B")
+
+
+def test_the_ft6_adapter_on_the_laptop_is_one_it_can_continue():
+    """The real ft6 adapter, when it is on this laptop: its rank and base are what the continuation run expects."""
+    import tarfile
+    import tempfile
+    from pathlib import Path
+
+    from research.finetune.examples import starting_adapter
+
+    archive = Path.home() / "Desktop" / "fyp_models" / "ft6-adapter.tgz"
+    if not archive.exists():
+        pytest.skip("the ft6 adapter is not on this machine")
+    with tempfile.TemporaryDirectory() as folder, tarfile.open(archive) as tar:
+        tar.extractall(folder, members=[m for m in tar.getmembers() if m.name.startswith("adapter/")], filter="data")
+        start = starting_adapter(Path(folder) / "adapter", "Qwen/Qwen3.5-4B")
+    assert (start.rank, start.alpha) == (16, 32)

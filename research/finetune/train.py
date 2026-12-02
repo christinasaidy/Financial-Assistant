@@ -3,6 +3,7 @@
     python train.py --data /workspace/data --out /root/ft-4b              # the real run
     python train.py --data /workspace/data --out /root/ft-test --max-steps 5   # a quick check that it all works
     python train.py --data /workspace/data --out /root/x --lengths-only        # only the token lengths, no GPU
+    python train.py --data /workspace/data --out /root/ft7 --from-adapter /root/ft6/adapter --lr 5e-5 --epochs 1         --revision 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a     # continue training ft6 (2026-12-02)
 
 Every example is tokenized before the model is loaded; the run prints the longest in real tokens and stops if any
 is over --max-length (8,192 since the pre-flight check, 2026-11-24), naming all of them. A check run (--max-steps) trains on the
@@ -12,6 +13,11 @@ Only the language part of Qwen3.5 is trained (it is served with --language-model
 it is, so the merged model has exactly the base model's shape and vLLM serves it the same way. Each example is the
 chat text vLLM builds for the app's prompt with thinking off, then the reply; only the reply is learned. At the end
 the adapter is saved on its own and also merged into a full model in --out, ready for serve.sh.
+
+--from-adapter continues an earlier run's adapter instead of starting a new one: its rank and target layers are the
+ones it was trained with (--rank is ignored), and it must be put on the same base commit. ft6 recorded no commit (the
+loaded config gave none), but Qwen/Qwen3.5-4B's last change on the Hub is 2026-03-02 (sha 851bf6e8...), before ft6's
+run of 2026-12-01, so that is its base. The commit is now looked up on the Hub when --revision is left out.
 """
 
 import argparse
@@ -21,16 +27,16 @@ import sys
 from pathlib import Path
 
 import torch
-from peft import LoraConfig, get_peft_model
+from peft import LoraConfig, PeftModel, get_peft_model
 from transformers import AutoModelForImageTextToText, AutoProcessor, AutoTokenizer, Trainer, TrainingArguments
 
 try:
     from research.finetune.examples import (MAX_LENGTH, TooLong, checkpoint_settings, encode_all, latest_checkpoint,
-                                            longest_first, pad, read_pairs)  # fmt: skip
+                                            longest_first, pad, read_pairs, starting_adapter)  # fmt: skip
 except ImportError:  # on the pod the files sit side by side
     sys.path.insert(0, str(Path(__file__).parent))
     from examples import (MAX_LENGTH, TooLong, checkpoint_settings, encode_all, latest_checkpoint, longest_first, pad,
-                          read_pairs)  # fmt: skip
+                          read_pairs, starting_adapter)  # fmt: skip
 
 SEED = 20261108
 LINEAR_SKIP = ("visual", "vision", "lm_head", "embed")  # never adapt these
@@ -51,7 +57,15 @@ def main() -> int:
     parser.add_argument("--max-length", type=int, default=MAX_LENGTH)
     parser.add_argument("--max-steps", type=int, default=-1, help="stop early, for a quick check")
     parser.add_argument("--lengths-only", action="store_true", help="print the token lengths and stop")
+    parser.add_argument("--from-adapter", type=Path, help="continue this adapter folder (adapter_config.json and "
+                        "adapter_model.safetensors) instead of starting a new one")
     args = parser.parse_args()
+    start = starting_adapter(args.from_adapter, args.base) if args.from_adapter else None  # checked before any download
+    if args.revision is None:  # pin the commit, so the record says exactly which base this adapter fits
+        from huggingface_hub import HfApi
+
+        args.revision = HfApi().model_info(args.base).sha
+    print("base:", args.base, "commit", args.revision, flush=True)
     random.seed(SEED)
     torch.manual_seed(SEED)
 
@@ -89,12 +103,16 @@ def main() -> int:
     revision = getattr(model.config, "_commit_hash", None) or args.revision
     print("base revision:", revision, flush=True)
     model.config.use_cache = False
-    targets = sorted({name.rsplit(".", 1)[-1] for name, module in model.named_modules()
-                      if isinstance(module, torch.nn.Linear) and not any(s in name for s in LINEAR_SKIP)})
-    print("LoRA on:", targets, flush=True)
-    config = LoraConfig(r=args.rank, lora_alpha=2 * args.rank, lora_dropout=0.05, target_modules=targets,
-                        exclude_modules=r".*(visual|vision).*", task_type="CAUSAL_LM")  # fmt: skip
-    model = get_peft_model(model, config)
+    if start is not None:
+        model = PeftModel.from_pretrained(model, str(start.path), is_trainable=True)
+        print(f"continuing the adapter in {start.path} (rank {start.rank}, alpha {start.alpha})", flush=True)
+    else:
+        targets = sorted({name.rsplit(".", 1)[-1] for name, module in model.named_modules()
+                          if isinstance(module, torch.nn.Linear) and not any(s in name for s in LINEAR_SKIP)})
+        print("LoRA on:", targets, flush=True)
+        config = LoraConfig(r=args.rank, lora_alpha=2 * args.rank, lora_dropout=0.05, target_modules=targets,
+                            exclude_modules=r".*(visual|vision).*", task_type="CAUSAL_LM")  # fmt: skip
+        model = get_peft_model(model, config)
     model.print_trainable_parameters()
     model.enable_input_require_grads()
 
@@ -139,7 +157,8 @@ def main() -> int:
     tokenizer.save_pretrained(args.out)
     AutoProcessor.from_pretrained(args.base, revision=args.revision).save_pretrained(args.out)
     (args.out / "training.json").write_text(json.dumps({
-        "base": args.base, "base_revision": revision, "epochs": args.epochs, "lr": args.lr, "rank": args.rank, "batch": args.batch,
+        "base": args.base, "base_revision": revision, "from_adapter": str(start.path) if start else None,
+        "epochs": args.epochs, "lr": args.lr, "rank": start.rank if start else args.rank, "batch": args.batch,
         "accumulate": args.accumulate, "max_steps": args.max_steps, "seed": SEED, "train": len(splits["train"]),
         "validation": len(splits["validation"]), "longest_tokens": longest, "log": trainer.state.log_history,
     }, indent=2))  # fmt: skip
