@@ -52,7 +52,8 @@ def test_no_reviewed_line_is_dropped_and_one_gold_gets_a_corrected_target():
 
 
 def test_the_golds_the_apps_checks_disagree_with_are_listed_with_their_reason():
-    assert {spec for spec, _ in A.GOLD_DISAGREES_WITH_THE_APP} == {"ft6-b2-sh15", "ft6-cd-j7", "ft6-cd-n7_8", "ft6-cd-n6_11", "b5-sl-v-68"}
+    # b5-sl-v-68 (djej for 'whole chicken') left on 2026-12-02: the app agrees with it now
+    assert {spec for spec, _ in A.GOLD_DISAGREES_WITH_THE_APP} == {"ft6-b2-sh15", "ft6-cd-j7", "ft6-cd-n7_8", "ft6-cd-n6_11"}
     assert all(why.startswith(("check_dates", "check_meaning")) for why in A.GOLD_DISAGREES_WITH_THE_APP.values())
 
 
@@ -159,7 +160,7 @@ def _user_with(brand: str) -> int:
 
 
 def test_in_the_mix_the_rows_she_wanted_back_pass_the_apps_own_checks_and_the_listed_ones_are_there_as_approved():
-    """j17, vs25, vs28 as stored (shops unswapped), b3-36-3 as a question back; question texts untouched. The four golds
+    """j17, vs25, vs28 as stored (shops unswapped), b3-36-3 as a question back; question texts untouched. The golds
     of GOLD_DISAGREES_WITH_THE_APP are in the mix, and the app still disagrees with each."""
     from dataclasses import replace
 
@@ -192,7 +193,7 @@ def test_in_the_mix_the_rows_she_wanted_back_pass_the_apps_own_checks_and_the_li
 HISTORY_DEPENDENT = {"ft6-cd-j7", "ft6-cd-n7_8", "ft6-cd-n6_11"}  # refused with some of the earlier turns the mix adds, not with others
 
 
-def test_in_the_mix_the_four_golds_the_app_disagrees_with_are_there_and_it_still_disagrees():
+def test_in_the_mix_the_golds_the_app_disagrees_with_are_there_and_it_still_disagrees():
     from app.domain.assistant.errors import QueryRejected, UnusableReply
     from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 
