@@ -491,8 +491,10 @@ def seed_user(services: Services, user: SyntheticUser) -> int:
     email = f"dataset-{user.number:02d}-{uuid.uuid4()}@{EMAIL_DOMAIN}"
     identity = VerifiedIdentity(str(uuid.uuid4()), "research", email, "Dataset", None, "prefer_not_to_say")
     user_id = services.auth.provision(identity)
+    shared = {category.name for category in services.categories.list_all(user_id)}
     for name in user.private_categories:
-        services.categories.create(user_id, name)
+        if name not in shared:  # "Subscriptions" is the app's own category since D065 (migration 0019)
+            services.categories.create(user_id, name)
     ids = {category.name: category.id for category in services.categories.list_all(user_id)}
     for receipt in user.receipts:
         services.receipts.create_manual(user_id, ConfirmReceiptRequest(

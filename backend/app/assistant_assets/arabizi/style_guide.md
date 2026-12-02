@@ -49,7 +49,8 @@ Accepted variants and every rejected spelling the code enforces are in forms.jso
 - (2026-11-16) "shtret" was my own invention, not hers.
 - (2026-11-21) **sarafet = I spent; "sarfet" is wrong**.
 - (2026-11-22) **"sraft" is wrong** (her view): use sarafet.
-- (2026-11-22) "fershet sean" and "shteret / ma shteret" are WRONG (her list's errors), never use.
+- (2026-11-22) "fershet sean" is WRONG (her list's error), never use.
+- (2026-11-22) on 2026-12-01 she said "Shteret is fine" (she had written "ma shteret/shtrit/shtarayt wala gharad" herself) — shteret is an accepted spelling beside shtrit / shtarayt.
 - (2026-11-22) **retib** = salary, "el retib" = the salary; **retibe is wrong**.
 - (2026-11-19) NEVER "li fet" / "li fetou" (rarely used): "that passed" = li ata3 / li ata3o / ataoo, el madi, li mara2.
 - (2026-11-16) Biscuits: "biscuits" or "baskot", NEVER "baskawit". Chewing gum: **3elke** (not 3elka).
