@@ -22,11 +22,13 @@ import argparse
 import json
 
 from research.dataset import build
+from research.dataset import ft6_requests as r
 from research.dataset import ft6_words as w
 
 RAW_DIR = build.RAW_DIR / "ft7" / "words"
 DRAFTS = RAW_DIR / "drafts.txt"  # English (generated from phrasing tables)
 ARABIZI = RAW_DIR / "drafts_arabizi.txt"  # Arabizi and mixed, from the writer, for her review
+HERS = RAW_DIR / "drafts_her.txt"  # her review of 2026-12-02: her alternatives and her new questions
 JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEW_FILE = w.REVIEW_FILE.parent / "ft7_words_review.md"
 REVIEWED = RAW_DIR / "reviewed.json"
@@ -62,15 +64,28 @@ def b_whyspent(a, p, s, d):
             f"{w._w(_why_condition(a, d), p)} ORDER BY line_total_usd DESC LIMIT {BIGGEST}")
 
 
-BUILDERS = {"listbrand": b_listbrand, "boughtatbrand": b_boughtatbrand, "whyspent": b_whyspent}
+def b_shopoften(a, p, s, d):
+    """ "How often do I go to <shop>" with no period: visits in the last 3 complete months, and per month (the
+    two-column shape the data teaches, fixes.py)."""
+    return ("SELECT COUNT(DISTINCT receipt_id) AS visits, ROUND(COUNT(DISTINCT receipt_id) / 3.0, 1) AS visits_per_month "
+            f"FROM receipts{w._w(w._shop(a, d), w.PERIODS['c3m'])}")
+
+
+# ft6_requests' price builders under names of their own (ft6_words has another b_usualat: an item list at a shop).
+BUILDERS = {"listbrand": b_listbrand, "boughtatbrand": b_boughtatbrand, "whyspent": b_whyspent,
+            "shopoften": b_shopoften, "usualprice": r.b_usualat, "latestat": r.b_latestat,
+            "lastreceipt": r.b_lastreceipt}
 WHAT = {"listbrand": "every line of {a}, with its brand", "boughtatbrand": "what was bought at {a}, with the brands",
-        "whyspent": "the {n} biggest lines of {a}, biggest first".replace("{n}", str(BIGGEST))}  # fmt: skip
+        "whyspent": "the {n} biggest lines of {a}, biggest first".replace("{n}", str(BIGGEST)),
+        "shopoften": "visits to {a} in the last 3 complete months, and per month",
+        "usualprice": "the usual price of {a}: average, lowest and highest", "latestat": "the latest price of {a}",
+        "lastreceipt": "the latest receipt from {a}"}  # fmt: skip
 w.BUILDERS.update(BUILDERS)
 w.WHAT.update(WHAT)
 
 
 def read_drafts():
-    return w.read_drafts(DRAFTS) + (w.read_drafts(ARABIZI) if ARABIZI.exists() else [])
+    return [draft for path in (DRAFTS, ARABIZI, HERS) if path.exists() for draft in w.read_drafts(path)]
 
 
 def audit(drafts=None, mix=None) -> dict:
