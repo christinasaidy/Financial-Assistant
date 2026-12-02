@@ -36,11 +36,13 @@ from enum import StrEnum
 
 from app.domain.assistant.errors import QueryRejected
 from app.domain.assistant.mentions import (
+    COMMON_WORDS,
     NAME_WORD,
     Mentions,
     Typed,
     WordTable,
     fold,
+    is_everyday,
     places,
     same_word_loosely,
     spelling_words,
@@ -152,8 +154,9 @@ _DEFAULT_WAY = ("if their word is not one of their items, use the category it be
 
 
 def check_names(facts: QueryFacts, asked: Asked, names: UserNames, mentions: Mentions,
-                bought: Mapping[str, str] | None = None) -> None:  # fmt: skip
-    """`bought`: the category the user's receipts give each item they bought (receipts first)."""
+                bought: Mapping[str, str] | None = None, own: Mapping[str, Sequence[str]] | None = None) -> None:  # fmt: skip
+    """`bought`: the category the user's receipts give each item they bought (receipts first). `own`: the words saved
+    with each of the user's items (see `_own_word_written`)."""
     typed = asked.typed
     missing: list[NameFilter] = []
     kinds: dict[str, set[str]] = {}
@@ -162,6 +165,8 @@ def check_names(facts: QueryFacts, asked: Asked, names: UserNames, mentions: Men
     for name in (*facts.names, *left_out):
         if name.column == "item_name":
             found = mentions.item(name.value, typed)
+            if found is None and own and _own_word_written(name.value, own, names, mentions, typed):
+                found = "name"
             if found is None:
                 missing.append(name)
             elif found != "name":
@@ -195,6 +200,40 @@ def check_names(facts: QueryFacts, asked: Asked, names: UserNames, mentions: Men
             listed = ", ".join(f"'{item}'" for item in all_of_kind)
             raise QueryRejected(f"The user asked about all their {kind} items, not only some: use item_name IN "
                                 f"({listed})")  # fmt: skip
+
+
+def _own_word_written(item: str, own: Mapping[str, Sequence[str]], names: UserNames, mentions: Mentions,
+                      typed: Typed) -> bool:  # fmt: skip
+    """Whether the user typed a word saved with this item on their receipts (the reader's search words, the printed
+    text in Latin letters) that is specific enough to name it: "tfe7tein" for argileh two apples, "marquq" for chicken
+    sandwich (her receipts, 2026-12-02). Not a word saved with two of the user's items ("aoun", "barilla"), nor one of
+    `_specific`'s general words ("7up" and "mirinda" are saved under pepsi)."""
+    words = own.get(item, ())
+    if not words:
+        return False
+    owners: dict[tuple[str, ...], set[str]] = {}
+    for other, spellings in own.items():
+        for spelling in spellings:
+            owners.setdefault(words_of(spelling), set()).add(other)
+    return written([word for word in words if len(owners.get(words_of(word), ())) == 1
+                    and _specific(word, item, names, mentions)], typed)  # fmt: skip
+
+
+def _specific(word: str, item: str, names: UserNames, mentions: Mentions) -> bool:
+    """Not a shop or brand, not a word the table gives another item, a kind or a category, not everyday words only,
+    not only words under 4 letters ("box", "big")."""
+    plain = words_of(word)
+    if not plain or all(len(part) < 4 for part in plain) or all(part in COMMON_WORDS or is_everyday(part)
+                                                                 for part in plain):  # fmt: skip
+        return False
+    if any(words_of(brand) == plain for brand in names.brands):
+        return False
+    alone = Typed.of([word])
+    if any(mentions.vendor(shop, alone) for shop in {*mentions.table.shops, *names.vendors}):
+        return False
+    if any(other != item for _, other in mentions.typed_items(alone)):
+        return False
+    return not (mentions.typed_kinds(alone) or mentions.typed_category_words(alone, mentions.table.categories))
 
 
 # What the prompt's rules leave out on their own (bills and subscriptions are not visits; the rounding line).
@@ -729,9 +768,10 @@ def _days(period: tuple[date | None, date | None]) -> str:
 
 
 def check_query(facts: QueryFacts, previous: QueryFacts | None, asked: Asked, names: UserNames,
-                mentions: Mentions, bought: Mapping[str, str] | None = None) -> None:  # fmt: skip
+                mentions: Mentions, bought: Mapping[str, str] | None = None,
+                own: Mapping[str, Sequence[str]] | None = None) -> None:  # fmt: skip
     """Raise QueryRejected (NotMentioned for check 1) with the first problem found. `bought`: the category the
     user's receipts give each item they bought."""
     check_pharmacies(facts, asked, names)
-    check_names(facts, asked, names, mentions, bought)
+    check_names(facts, asked, names, mentions, bought, own)
     check_kept_filters(facts, previous, asked)

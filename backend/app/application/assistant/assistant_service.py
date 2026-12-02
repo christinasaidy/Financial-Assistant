@@ -361,7 +361,7 @@ class AssistantService:
         names = self.prompt_names(user_id)
         attempts: list[Attempt] = []
         outcome = self._write_sql(user_id, question, names, list(history), attempts, self.item_categories(user_id),
-                                  gender)  # fmt: skip
+                                  gender, self.item_words(user_id))  # fmt: skip
         return QuestionOutcome(
             result=outcome if isinstance(outcome, QueryResult) else None,
             reply=outcome if isinstance(outcome, answers.ModelReply) else None,
@@ -379,6 +379,12 @@ class AssistantService:
                 categories=[category.name for category in work.categories.list_all()] + list(VIEW_CATEGORIES),
                 brands=[brand.name for brand in work.names.brands(BRAND_NAMES_LIMIT)],
             )  # fmt: skip
+
+    def item_words(self, user_id: int) -> dict[str, tuple[str, ...]]:
+        """The words saved with each of the user's items (the receipt reader's search words, the printed text in Latin
+        letters), for the meaning check: a word the word table does not know can still name the user's own item."""
+        with self._uow(user_id) as work:
+            return {known.name: spellings for known, spellings in work.names.item_spellings(ITEM_NAMES_LIMIT)}
 
     def item_categories(self, user_id: int) -> dict[str, str]:
         """The category the user's own receipts give each item they bought (the one on most of its lines), read
@@ -518,6 +524,7 @@ class AssistantService:
     def _write_sql(
         self, user_id: int, question: str, names: UserNames, history: list[Exchange], attempts: list[Attempt],
         item_categories: dict[str, str] | None = None, gender: Gender = Gender.NOT_GIVEN,
+        item_words: dict[str, tuple[str, ...]] | None = None,
     ) -> QueryResult | answers.ModelReply | None:
         """The query's result, or the model's clarifying question, refusal or reply. None if both attempts failed
         or the model could not be reached (it already waited and retried once by then)."""
@@ -539,7 +546,7 @@ class AssistantService:
                     written = self._guard.check(reply.text)
                     sql = self._rules.prepare(written, names, today)
                     self._rules.check_dates(sql, asked, today)
-                    self._rules.check_meaning(written, question, history, names, today, item_categories)
+                    self._rules.check_meaning(written, question, history, names, today, item_categories, item_words)
                     # "where did I buy it?" over every shop, not the latest purchase only (her pepsi chat)
                     sql = self._rules.every_shop(sql, question, history[-1].question if history else None) or sql
                     try:

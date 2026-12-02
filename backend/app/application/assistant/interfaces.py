@@ -50,8 +50,11 @@ class QueryRules(Protocol):
         (item_name, category, lines), most lines first: "receipts first" (2026-11-25)."""
 
     def check_meaning(self, sql: str, question: str, history: Sequence[Exchange], names: UserNames,
-                      today: date, item_categories: Mapping[str, str] | None = None) -> None:  # fmt: skip
-        """`item_categories`: the category the user's receipts give each item they bought (the word table is used
+                      today: date, item_categories: Mapping[str, str] | None = None,
+                      item_words: Mapping[str, Sequence[str]] | None = None) -> None:  # fmt: skip
+        """`item_words`: the words saved with each of the user's items (search words, printed text in Latin
+        letters); a specific one the user typed names that item when the word table does not know it.
+        `item_categories`: the category the user's receipts give each item they bought (the word table is used
         only for what they never bought). Raise QueryRejected if the SQL (as written, with CURRENT_DATE read as
         `today`) filters on a name the user never mentioned (NotMentioned, with the question the app asks after the repair), leaves out some of a kind
         the user named, reads a pharmacy word the wrong way, or, on a short follow-up, drops the previous turn's

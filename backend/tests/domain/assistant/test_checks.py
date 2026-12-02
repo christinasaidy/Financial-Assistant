@@ -166,6 +166,42 @@ def test_a_bought_item_names_the_category_its_receipts_give_it():  # receipts fi
     checks.check_names(facts, Asked("aday dafa3et 3al javel?"), NAMES, MENTIONS, {"bleach": "Health"})
 
 
+# The words saved with the user's items (the reader's search words), shaped like hers of 2026-12-02.
+OWN = {
+    "argileh two apples": ("argileh two apples", "tfe7tein", "nargileh"),
+    "chicken sandwich": ("chicken sandwich", "marquq", "aoun", "farrouj"),
+    "basmati rice": ("basmati rice", "aoun"),
+    "chicken box": ("chicken box", "box", "tandif"),
+    "pepsi": ("pepsi", "spinneys"),
+    "pasta sauce": ("pasta sauce", "barilla"),
+}
+OWN_NAMES = UserNames([*OWN, "whole chicken"], NAMES.vendors, NAMES.categories, ["barilla"])
+
+
+@pytest.mark.parametrize("item, question", [
+    ("argileh two apples", "aday sarafet 3al tfe7tein?"),
+    ("argileh two apples", "how much on nargileh this month"),
+    ("chicken sandwich", "kam marra jebet marquq?"),
+])  # fmt: skip
+def test_a_specific_word_saved_with_the_users_item_names_it(item, question):
+    with pytest.raises(NotMentioned):
+        checks.check_names(items(item), Asked(question), OWN_NAMES, MENTIONS)
+    checks.check_names(items(item), Asked(question), OWN_NAMES, MENTIONS, None, OWN)
+
+
+@pytest.mark.parametrize("item, question", [
+    ("chicken sandwich", "aday sarafet 3al aoun?"),  # saved with two of the user's items
+    ("chicken box", "kam marra jebet box?"),  # under 4 letters
+    ("chicken sandwich", "aday sarafet 3al farrouj?"),  # the table's word for another item
+    ("pepsi", "aday sarafet bi spinneys?"),  # a shop
+    ("pasta sauce", "aday sarafet 3al barilla?"),  # one of the user's brands
+    ("chicken box", "aday sarafet 3al tandif?"),  # a kind word
+])  # fmt: skip
+def test_a_general_word_saved_with_the_users_item_does_not_name_it(item, question):
+    with pytest.raises(NotMentioned):
+        checks.check_names(items(item), Asked(question), OWN_NAMES, MENTIONS, None, OWN)
+
+
 def test_an_item_of_another_kind_is_sent_back():
     with pytest.raises(NotMentioned, match="'lipstick'"):
         names_check(items("lip balm", "lipstick"), "bi ab sarafet aktar 3al skincare?")

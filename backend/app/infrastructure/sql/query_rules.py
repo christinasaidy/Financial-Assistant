@@ -301,7 +301,8 @@ class SqlGlotQueryRules:
                 "AND category IS NOT NULL GROUP BY item_name, category ORDER BY lines DESC")  # fmt: skip
 
     def check_meaning(self, sql: str, question: str, history: Sequence[Exchange], names: UserNames,
-                      today: date, item_categories: Mapping[str, str] | None = None) -> None:  # fmt: skip
+                      today: date, item_categories: Mapping[str, str] | None = None,
+                      item_words: Mapping[str, Sequence[str]] | None = None) -> None:  # fmt: skip
         from app.infrastructure.sql.query_facts import read_facts  # it reads dates with this module's helpers
 
         earlier = checks.previous_exchange(history)
@@ -312,7 +313,7 @@ class SqlGlotQueryRules:
             except QueryRejected:  # an earlier reply that is not SQL any more: nothing to keep
                 previous = None
         checks.check_query(read_facts(sql, today), previous, checks.Asked(question, tuple(history)), names,
-                           self._mentions, item_categories)  # fmt: skip
+                           self._mentions, item_categories, item_words)  # fmt: skip
 
     def check_question_back(self, text: str, question: str, history: Sequence[Exchange], names: UserNames) -> None:
         checks.check_pharmacy_question(text, checks.Asked(question, tuple(history)), names)
