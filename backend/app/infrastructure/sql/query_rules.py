@@ -201,8 +201,8 @@ class SqlGlotQueryRules:
             facts = read_facts(result.sql, today)
         except QueryRejected:
             return
-        named = None if name_known else answer_checks.name_problem(text, question, result.columns, facts, self._table,
-                                                                                 result.rows)
+        named = None if name_known else answer_checks.name_problem(
+            text, question, result.columns, facts, self._table, result.rows)
         problem = (named or answer_checks.day_problem(text, result.columns, result.rows, facts, today))  # fmt: skip
         if problem:
             raise UnusableReply(problem)
@@ -234,75 +234,6 @@ class SqlGlotQueryRules:
         tree.set("limit", None)
         tree.set("offset", None)
         return tree.sql(dialect="postgres")
-
-    def every_shop(self, sql: str, question: str, earlier: str | None = None) -> str | None:
-        """For "where did I buy it?" answered with the latest purchase only: the same filters, one row per shop with
-        its count and latest date, so an item bought at two shops shows both (her pepsi chat, 2026-12-01: "from
-        where" gave Le poulet, then "was it the same place" gave New Foodies alone). None when the query is not that
-        shape, or when the question or the one before it asks for one time ("ekher marra", "last", "abel").
-        Training lines taught the latest-only answer for a plain "where did i buy it?", so the app widens it."""
-        if not _WHERE.search(fold_text(question)) or _ONE_TIME.search(fold_text(question)):
-            return None
-        if earlier is not None and _ONE_TIME.search(fold_text(earlier)):
-            return None
-        try:
-            tree = _parse(sql)
-        except QueryRejected:
-            return None
-        if not isinstance(tree, exp.Select) or _is_aggregate(tree) or tree.args.get("joins"):
-            return None
-        source = tree.args.get("from_") or tree.args.get("from")
-        if source is None or not isinstance(source.this, exp.Table) or source.this.name != "purchases":
-            return None
-        columns = {projection.alias_or_name for projection in tree.expressions}
-        if "vendor" not in columns or not columns <= _WHERE_COLUMNS:
-            return None
-        limit = tree.args.get("limit")
-        if limit is None or limit.expression is None or limit.expression.sql() != "1":
-            return None
-        order = tree.args.get("order")
-        first = order.expressions[0] if order is not None and order.expressions else None
-        if first is None or not first.args.get("desc") or not _is_receipt_date(first.this):
-            return None
-        widened = tree.copy()
-        for key in ("order", "limit", "offset", "distinct"):
-            widened.set(key, None)
-        widened.set("expressions", [
-            exp.column("vendor"),
-            exp.Count(this=exp.Distinct(expressions=[exp.column("receipt_id")])).as_("times"),
-            exp.Max(this=exp.column("receipt_date")).as_("last_date"),
-        ])  # fmt: skip
-        newest_first = exp.Ordered(this=exp.column("last_date"), desc=True, nulls_first=True)  # Postgres's own default
-        widened = widened.group_by("vendor").order_by(newest_first, exp.Ordered(this=exp.column("vendor"), nulls_first=False))
-        return widened.sql(dialect="postgres")
-
-    def with_brand(self, sql: str) -> str | None:
-        """A query listing purchase lines with their item, with the brand added after the item when it is not there,
-        so the answer can say it (her chips chat, 2026-12-02: "shu jebet chips" never fetched "master"). None for any
-        other shape: sums, counts, GROUP BY, DISTINCT (a brand would split its rows), joins, SELECT *, or a view
-        other than purchases. Extra columns change no row and no evaluation score (scoring.results_match)."""
-        try:
-            tree = _parse(sql)
-        except QueryRejected:
-            return None
-        if (not isinstance(tree, exp.Select) or _is_aggregate(tree) or tree.args.get("joins")
-                or tree.args.get("distinct") or tree.args.get("group")):  # fmt: skip
-            return None
-        source = tree.args.get("from_") or tree.args.get("from")
-        if source is None or not isinstance(source.this, exp.Table) or source.this.name != "purchases":
-            return None
-        names = [projection.alias_or_name for projection in tree.expressions]
-        if any(isinstance(projection, exp.Star) or isinstance(projection.this, exp.Star)
-               for projection in tree.expressions):  # fmt: skip
-            return None
-        at = next((names.index(column) for column in ("item_name", "item") if column in names), None)
-        if at is None or "brand" in names:
-            return None
-        widened = tree.copy()
-        projections = list(widened.expressions)
-        projections.insert(at + 1, exp.column("brand"))
-        widened.set("expressions", projections)
-        return widened.sql(dialect="postgres")
 
     def failure_hint(self, sql: str, error: str) -> str:
         """The database's error, with the view that has a missing column (C1, 2026-11-25: after "column category does
@@ -445,18 +376,6 @@ class SqlGlotQueryRules:
                 kind = _NAME_COLUMNS[named[0].name]
                 found[kind] |= {side.this for side in sides if isinstance(side, exp.Literal) and side.is_string}
         return found
-
-
-# "where": the place words of a "where did I buy it?" question; "one time": the words that ask for one purchase.
-_WHERE = re.compile(r"(?<![a-z0-9])(wein|wen|wayn|wain|where|ma7al|mahal|ma7el)(?![a-z0-9])")
-_ONE_TIME = re.compile(r"(?<![a-z0-9])(ekher|akher|e5er|a5er|ekhir|akhir|a5ir|last|latest|recent|recently|abel|2abel|"
-                       r"abl|2abl|ablo|2ablo|abla|2abla|before|previous|awal|awwal|2awal|first)"
-                       r"(?![a-z0-9])")  # fmt: skip
-_WHERE_COLUMNS = frozenset({"receipt_date", "vendor", "receipt_id", "item_name", "item", "brand"})
-
-
-def fold_text(text: str) -> str:
-    return " ".join(text.lower().split())
 
 
 def _parse(sql: str) -> exp.Expression:

@@ -81,12 +81,6 @@ class QueryRules(Protocol):
     def without_limit(self, sql: str) -> str | None:
         """The same query with no LIMIT or OFFSET, or None when it is not one plain SELECT."""
 
-    def every_shop(self, sql: str, question: str, earlier: str | None = None) -> str | None:
-        """For "where did I buy it?" answered with the latest purchase only: one row per shop, or None."""
-
-    def with_brand(self, sql: str) -> str | None:
-        """A query listing purchase lines with their item, with the brand added after it; None for other shapes."""
-
     def failure_hint(self, sql: str, error: str) -> str:
         """The database's error for the repair, saying which view has a column the query's view lacks."""
 
