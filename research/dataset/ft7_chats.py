@@ -17,7 +17,10 @@ builders added. The parts:
 - dropshops: "and everything together?" after a shop's total keeps the period and drops the shop;
 - empty: a turn whose query finds nothing on purpose ("~" in the drafts): the app answers it itself with its no-match
   line, and the next turn goes on from there; or the final turn finds nothing (the query is still the right one);
-- reaction: the user reacts to an answer ("c'est trop", "no comment", "lae too much hek", her list) -> a short REPLY.
+- reaction: the user reacts to an answer ("c'est trop", "no comment", "lae too much hek", "an bayn ktir", her list) ->
+  a short REPLY; "w er / wer / wayr / w ayr lay hal2ad saref" after a total asks WHY (the breakdown of that total);
+- rude: insults and swearing (bekrahak, ks emak, ayre fik, inta ghabe, kos ekhtak), alone or after a bad or canned
+  answer -> a short REPLY (after a bad answer, a short sorry and an offer to try again: her call, 2-12-2026).
 """
 
 import argparse
@@ -32,16 +35,17 @@ ARABIZI = RAW_DIR / "drafts_arabizi.txt"  # Arabizi and mixed, from the writer, 
 JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEWED = RAW_DIR / "reviewed.json"
 REVIEW_FILE = c.REVIEW_FILE.parent / "ft7_chats_review.md"
-PARTS = ("followup", "everyshop", "lastmonth", "dropshops", "empty", "reaction")
+PARTS = ("followup", "everyshop", "lastmonth", "dropshops", "empty", "reaction", "rude")
 TITLES = {"followup": "A ft7 kind inside a conversation", "everyshop": "\"Where did I buy it?\" lists every shop",
           "lastmonth": "\"And last month?\" after how often", "dropshops": "Everything together, same period",
-          "empty": "A query that finds nothing", "reaction": "Reactions to an answer"}  # fmt: skip
+          "empty": "A query that finds nothing", "reaction": "Reactions to an answer",
+          "rude": "Insults and swearing"}  # fmt: skip
 c.BUILDERS.update(f7.BUILDERS)
 c.WHAT.update(f7.WHAT)
 
 
 def read_drafts() -> list:
-    return [chat for path in (DRAFTS, ARABIZI) if path.exists() for chat in c.read_drafts(path, PARTS, ("empty",))]
+    return [chat for path in (DRAFTS, ARABIZI) if path.exists() for chat in c.read_drafts(path, PARTS, ("empty", "rude"))]
 
 
 def main(argv=None) -> int:

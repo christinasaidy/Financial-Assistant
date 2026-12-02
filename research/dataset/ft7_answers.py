@@ -32,7 +32,8 @@ from research.dataset import ft6_answers as a
 
 RAW_DIR = build.RAW_DIR / "ft7" / "answers"
 JOBS_FILE = RAW_DIR / "jobs.jsonl"
-ANSWERS_FILE = RAW_DIR / "answers.json"
+ANSWERS_FILE = RAW_DIR / "answers.json"  # English (mine)
+ARABIZI_ANSWERS = RAW_DIR / "answers_arabizi.json"  # Arabizi and mixed (the writer's), for her review
 REVIEWED = RAW_DIR / "reviewed.json"
 DATA_DIR = build.DATA_DIR / "ft7"
 REVIEW_FILE = a.REVIEW_FILE.parent / "ft7_answers_review.md"
@@ -99,6 +100,10 @@ def plan(lines: dict[str, dict] | None = None) -> list[dict]:
     return jobs
 
 
+def written() -> dict[str, dict]:
+    return {**a.read_written(ANSWERS_FILE), **(a.read_written(ARABIZI_ANSWERS) if ARABIZI_ANSWERS.exists() else {})}
+
+
 def replay(reviewed_file: Path = REVIEWED, jobs_file: Path = JOBS_FILE, out_dir: Path = DATA_DIR) -> dict:
     jobs = {j["job_id"]: j for j in a.read_jobs(jobs_file)}
     reviewed = json.loads(reviewed_file.read_text(encoding="utf-8"))
@@ -134,10 +139,10 @@ def main(argv=None) -> int:
     if args.prepare:
         print(json.dumps(a.prepare(plan(), JOBS_FILE), ensure_ascii=False, indent=1)[:2000])
     elif args.check:
-        problems = a.check_all(a.read_jobs(JOBS_FILE), a.read_written(ANSWERS_FILE))
+        problems = a.check_all(a.read_jobs(JOBS_FILE), written())
         print(json.dumps(problems, ensure_ascii=False, indent=1))
     elif args.review:
-        REVIEW_FILE.write_text(a.review(a.read_jobs(JOBS_FILE), a.read_written(ANSWERS_FILE)), encoding="utf-8")
+        REVIEW_FILE.write_text(a.review(a.read_jobs(JOBS_FILE), written()), encoding="utf-8")
         print("written", REVIEW_FILE)
     else:
         print(replay())
