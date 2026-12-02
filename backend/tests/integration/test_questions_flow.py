@@ -798,7 +798,8 @@ def test_a_list_that_leaves_items_out_is_repaired_and_then_written_by_the_app(cl
 
     assert "leaves out" in model.answer_prompts[1] and "name every item" in model.answer_prompts[1]
     assert answer["content"].startswith("You bought: ")
-    assert all(part in answer["content"] for part in ("laban ($3.75)", "water ($3.00)", "bread ($1.25)"))
+    # the brand when all of an item's lines have the same one (her chips chat, 2026-12-02)
+    assert all(part in answer["content"] for part in ("laban taanayel ($3.75)", "water sohat ($3.00)", "bread ($1.25)"))
 
 
 def test_an_answer_that_does_not_name_the_shop_is_repaired(client, model, alice):

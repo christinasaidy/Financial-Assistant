@@ -276,6 +276,34 @@ class SqlGlotQueryRules:
         widened = widened.group_by("vendor").order_by(newest_first, exp.Ordered(this=exp.column("vendor"), nulls_first=False))
         return widened.sql(dialect="postgres")
 
+    def with_brand(self, sql: str) -> str | None:
+        """A query listing purchase lines with their item, with the brand added after the item when it is not there,
+        so the answer can say it (her chips chat, 2026-12-02: "shu jebet chips" never fetched "master"). None for any
+        other shape: sums, counts, GROUP BY, DISTINCT (a brand would split its rows), joins, SELECT *, or a view
+        other than purchases. Extra columns change no row and no evaluation score (scoring.results_match)."""
+        try:
+            tree = _parse(sql)
+        except QueryRejected:
+            return None
+        if (not isinstance(tree, exp.Select) or _is_aggregate(tree) or tree.args.get("joins")
+                or tree.args.get("distinct") or tree.args.get("group")):  # fmt: skip
+            return None
+        source = tree.args.get("from_") or tree.args.get("from")
+        if source is None or not isinstance(source.this, exp.Table) or source.this.name != "purchases":
+            return None
+        names = [projection.alias_or_name for projection in tree.expressions]
+        if any(isinstance(projection, exp.Star) or isinstance(projection.this, exp.Star)
+               for projection in tree.expressions):  # fmt: skip
+            return None
+        at = next((names.index(column) for column in ("item_name", "item") if column in names), None)
+        if at is None or "brand" in names:
+            return None
+        widened = tree.copy()
+        projections = list(widened.expressions)
+        projections.insert(at + 1, exp.column("brand"))
+        widened.set("expressions", projections)
+        return widened.sql(dialect="postgres")
+
     def failure_hint(self, sql: str, error: str) -> str:
         """The database's error, with the view that has a missing column (C1, 2026-11-25: after "column category does
         not exist" on receipts, the retry dropped the category instead of moving to category_spending)."""

@@ -493,3 +493,25 @@ def test_one_time_asked_or_no_where_keeps_the_query(question, earlier):
 ])  # fmt: skip
 def test_other_shapes_are_left_alone(sql):
     assert rules.every_shop(sql, "mn wein?", None) is None
+
+
+CHIPS_LINES = ("SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases WHERE item_name = 'chips' "
+               "ORDER BY receipt_date")
+
+
+def test_a_list_of_lines_gets_the_brand_after_the_item():  # her chips chat, 2026-12-02
+    assert SqlGlotQueryRules().with_brand(CHIPS_LINES) == (
+        "SELECT receipt_date, vendor, item_name, brand, currency, line_total FROM purchases WHERE item_name = 'chips' "
+        "ORDER BY receipt_date")
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT DISTINCT item_name FROM purchases",  # a brand would split its rows
+    "SELECT currency, SUM(line_total) AS total FROM purchases WHERE item_name = 'chips' GROUP BY currency",
+    "SELECT * FROM purchases WHERE item_name = 'chips'",
+    "SELECT item_name, brand, line_total FROM purchases",  # already there
+    "SELECT receipt_date, vendor FROM purchases",  # no item
+    "SELECT receipt_date, category, amount FROM category_spending",
+])  # fmt: skip
+def test_other_queries_get_no_brand(sql):
+    assert SqlGlotQueryRules().with_brand(sql) is None

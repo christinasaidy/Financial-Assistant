@@ -2,6 +2,7 @@
 Do not change an expected value to make a test pass."""
 
 from datetime import date
+from decimal import Decimal
 
 from app.domain.assistant import answer_checks as ac
 from app.domain.assistant.checks import NameFilter, QueryFacts
@@ -63,6 +64,28 @@ def test_the_app_writes_the_list_in_her_shape():  # her approved "socks ($10.00)
     assert ac.app_list("shu jebet mn ABC?", LIST, rows) == (
         "Fi: socks ($10.00, 450,000 LBP), perfume ($94.35) w bed sheets ($22.65).")
     assert ac.app_list("what did I buy at ABC?", LIST, rows[:2]) == "You bought: socks ($10.00) and perfume ($94.35)."
+
+
+CHIPS = ["receipt_date", "vendor", "item_name", "brand", "currency", "line_total"]
+TWO_CHIPS = [(date(2026, 10, 30), "New Foodies", "chips", "master", "LBP", Decimal("90000.00"))] * 2
+
+
+def test_an_item_on_two_lines_does_not_read_as_one_purchase():  # her chips chat, 2026-12-02
+    lines = QueryFacts(names=(NameFilter("item_name", "chips"),), shape="list")
+    problem = ac.list_problem("Jebte chips men New Foodies bi 30 October 2026, b 90,000 LBP.", CHIPS, TWO_CHIPS,
+                              lines, TABLE)  # fmt: skip
+    assert problem == ("The answer reads as one purchase, but chips is on 2 lines (90,000, 90,000): give each line, "
+                       "their total, or how many times")  # fmt: skip
+    for answer in ("Jebte chips master martain men New Foodies, kel wa7de b 90,000 LBP.",
+                   "Jebte chips master men New Foodies: 90,000 LBP w 90,000 LBP.",
+                   "You bought chips at New Foodies for 180,000 LBP in all.",
+                   "You bought master chips twice at New Foodies, 90,000 LBP each."):
+        assert ac.list_problem(answer, CHIPS, TWO_CHIPS, lines, TABLE) is None, answer
+    assert ac.list_problem("Jebte chips b 90,000 LBP.", CHIPS, TWO_CHIPS[:1], lines, TABLE) is None  # one line
+
+
+def test_the_app_writes_the_brand_in_its_list():
+    assert ac.app_list("shu jebet chips?", CHIPS, TWO_CHIPS) == "Fi: chips master (90,000 LBP, 90,000 LBP)."
 
 
 def test_three_al_and_la_before_a_shop_become_three_and():  # her ruling, 2026-11-25 (items 5, 9, 37)

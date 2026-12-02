@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from datetime import date, timedelta
 from decimal import Decimal
 
+from app.domain.assistant.answer import numbers_in
 from app.domain.assistant.checks import QueryFacts, is_arabizi
 from app.domain.assistant.errors import UnusableReply
 from app.domain.assistant.mentions import Typed, WordTable, fold, words_of, written
@@ -127,7 +128,45 @@ def list_problem(answer: str, columns: Sequence[str], rows: Sequence[Sequence[ob
     missing = [item for item in items if not _says(answer, _spellings("item_name", item, table))]
     if missing:
         return f"The answer leaves out {', '.join(missing)}: name every item, with its amount"
+    return _lines_problem(answer, columns, rows)
+
+
+def _lines_problem(answer: str, columns: Sequence[str], rows: Sequence[Sequence[object]]) -> str | None:
+    """An item on several lines must not read as one purchase (her chips chat, 2026-12-02: two chips lines of 90,000
+    LBP came back and the answer said "Jebte chips ... b 90,000 LBP"). It passes with the item's total, one amount
+    per line, or how many times (the training answers' forms: "martain", "twice", "3 marrat")."""
+    index = _item_index(columns)
+    amount = next((columns.index(c) for c in ("line_total", "line_total_usd", "line_total_lbp") if c in columns), None)
+    if index is None or amount is None:  # no amount paid per line (a price history): not purchases to add up
+        return None
+    lines: dict[str, list[Decimal]] = {}
+    for row in rows:
+        if row[index] is not None:
+            value = row[amount]
+            lines.setdefault(str(row[index]), []).append(Decimal(str(value)) if value is not None else Decimal(0))
+    written_numbers = numbers_in(answer)
+    folded = fold(answer)
+    for item, amounts in lines.items():
+        count = len(amounts)
+        if count < 2:
+            continue
+        if sum(amounts) in written_numbers or sum(written_numbers.count(value) for value in set(amounts)) >= count:
+            continue
+        if re.search(_times_pattern(count), folded):
+            continue
+        shown = ", ".join(_money_plain(value) for value in amounts)
+        return (f"The answer reads as one purchase, but {item} is on {count} lines ({shown}): give each line, their "
+                "total, or how many times")
     return None
+
+
+def _times_pattern(count: int) -> str:
+    words = r"martain|martein|marten|martayn|twice|tnen|tnein|two times" if count == 2 else r"(?!)"
+    return rf"(?<![a-z0-9])(?:{words}|{count}\s*(?:marrat|marat|times|x)|x\s*{count})(?![a-z0-9])"
+
+
+def _money_plain(value: Decimal) -> str:
+    return f"{value:,.2f}".rstrip("0").rstrip(".")
 
 
 def _money(value: object, currency: str | None) -> str:
@@ -139,21 +178,27 @@ def _money(value: object, currency: str | None) -> str:
 
 def app_list(question: str, columns: Sequence[str], rows: Sequence[Sequence[object]]) -> str:
     """The list in the shape of her approved list answers ("socks ($10.00) w perfume ($94.35)"): each item once, with
-    its amounts in order. ⚠ The Arabizi opening "Fi:" is for her review (no "you": the gender is not given)."""
+    its brand when all its lines have the same one ("chips master"), and its amounts in order. ⚠ The Arabizi opening "Fi:" is for her review (no "you": the gender is not given)."""
     index = _item_index(columns)
     amount = next((columns.index(c) for c in ("line_total", "line_total_usd", "line_total_lbp") if c in columns), None)
     currency = columns.index("currency") if "currency" in columns else None
+    brand = columns.index("brand") if "brand" in columns else None
     usd_only = amount is not None and columns[amount].endswith("_usd")
     lbp_only = amount is not None and columns[amount].endswith("_lbp")
     amounts: dict[str, list[str]] = {}
+    brands: dict[str, set[str]] = {}
     for row in rows:
         if index is None or row[index] is None:
             continue
         shown = amounts.setdefault(str(row[index]), [])
+        if brand is not None:  # "" for a line with no brand: then no brand is shown for the item
+            brands.setdefault(str(row[index]), set()).add(str(row[brand] or ""))
         if amount is not None and row[amount] is not None:
             paid_in = "USD" if usd_only else "LBP" if lbp_only else (row[currency] if currency is not None else "USD")
             shown.append(_money(row[amount], paid_in))
-    parts = [f"{item} ({', '.join(paid)})" if paid else item for item, paid in amounts.items()]
+    named = {item: f"{item} {next(iter(brands[item]))}" if len(brands.get(item, ())) == 1 and "" not in brands[item]
+             else item for item in amounts}  # fmt: skip
+    parts = [f"{named[item]} ({', '.join(paid)})" if paid else named[item] for item, paid in amounts.items()]
     arabizi = is_arabizi(question)
     joined = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} {'w' if arabizi else 'and'} {parts[-1]}"
     return f"Fi: {joined}." if arabizi else f"You bought: {joined}."

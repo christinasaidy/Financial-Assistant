@@ -549,6 +549,7 @@ class AssistantService:
                     self._rules.check_meaning(written, question, history, names, today, item_categories, item_words)
                     # "where did I buy it?" over every shop, not the latest purchase only (her pepsi chat)
                     sql = self._rules.every_shop(sql, question, history[-1].question if history else None) or sql
+                    sql = self._rules.with_brand(sql) or sql  # the brand in a list of lines (her chips chat)
                     try:
                         outcome: QueryResult | answers.ModelReply = self.run_query(user_id, sql)
                     except QueryFailed as exc:  # say which view has a missing column (C1, 2026-11-25)
