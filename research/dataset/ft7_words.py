@@ -25,7 +25,8 @@ from research.dataset import build
 from research.dataset import ft6_words as w
 
 RAW_DIR = build.RAW_DIR / "ft7" / "words"
-DRAFTS = RAW_DIR / "drafts.txt"
+DRAFTS = RAW_DIR / "drafts.txt"  # English (generated from phrasing tables)
+ARABIZI = RAW_DIR / "drafts_arabizi.txt"  # Arabizi and mixed, from the writer, for her review
 JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEW_FILE = w.REVIEW_FILE.parent / "ft7_words_review.md"
 REVIEWED = RAW_DIR / "reviewed.json"
@@ -69,7 +70,7 @@ w.WHAT.update(WHAT)
 
 
 def read_drafts():
-    return w.read_drafts(DRAFTS)
+    return w.read_drafts(DRAFTS) + (w.read_drafts(ARABIZI) if ARABIZI.exists() else [])
 
 
 def audit(drafts=None, mix=None) -> dict:
