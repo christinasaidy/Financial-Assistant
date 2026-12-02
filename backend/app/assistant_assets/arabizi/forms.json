@@ -69,6 +69,36 @@
     "neutral": "REPLY: Sorry, ma 2deret se3ed! Fi shi tene fiye se3ed fi?"
    },
    {
+    "man": "REPLY: Ouf, okay! Shu fie se3dak bi masroufak?",
+    "woman": "REPLY: Ouf, okay! Shu fie se3dik bi masroufik?",
+    "neutral": "REPLY: Ouf, okay! Shu fie se3ed bel masrouf?"
+   },
+   {
+    "man": "REPLY: Okay okay, ma fi mshekle. Fiye farjik el masrouf taba3ak hal shaher?",
+    "woman": "REPLY: Okay okay, ma fi mshekle. Fiye farjike el masrouf taba3ik hal shaher?",
+    "neutral": "REPLY: Okay okay, ma fi mshekle. Fiye farje el masrouf taba3 hal shaher?"
+   },
+   {
+    "man": "REPLY: Basita, fi su2al 3an el masrouf fiye se3edak fi?",
+    "woman": "REPLY: Basita, fi su2al 3an el masrouf fiye se3dik fi?",
+    "neutral": "REPLY: Basita, fi su2al 3an el masrouf fiye se3ed fi?"
+   },
+   {
+    "man": "REPLY: Sorry! Fiye se3dak bshi tene?",
+    "woman": "REPLY: Sorry! Fiye se3dik bshi tene?",
+    "neutral": "REPLY: Sorry! Fi shi tene fiye se3ed fi?"
+   },
+   {
+    "man": "REPLY: Sorry ktir, ma3lesh! Fiye se3dak bi shi tene?",
+    "woman": "REPLY: Sorry ktir, ma3lesh! Fiye se3dik bi shi tene?",
+    "neutral": "REPLY: Sorry ktir, ma3lesh! Fi shi tene fiye se3ed fi?"
+   },
+   {
+    "man": "REPLY: Sorry, ma 2deret se3dak! Fi shi tene be2dar se3ed fi?",
+    "woman": "REPLY: Sorry, ma 2deret se3dik! Fi shi tene be2dar se3ed fi?",
+    "neutral": "REPLY: Sorry, ma 2deret se3ed! Fi shi tene be2dar se3ed fi?"
+   },
+   {
     "man": "REPLY: fie jewbak 3an masroufak men fawatirak: adde sarafet, aa shu, wen",
     "woman": "REPLY: fie jewbik 3an masroufik men fawatirik: adde sarafte, aa shu, wen",
     "neutral": "REPLY: fie jeweb 3an el masruf men el fwatir: adde, aa shu, wen"

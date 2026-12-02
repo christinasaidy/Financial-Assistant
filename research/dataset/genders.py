@@ -62,6 +62,22 @@ FORMS = (
     Forms("REPLY: Sorry, ma 2deret se3dak! Fi shi tene fiye se3dak fi?",
           "REPLY: Sorry, ma 2deret se3dik! Fi shi tene fiye se3dik fi?",
           "REPLY: Sorry, ma 2deret se3ed! Fi shi tene fiye se3ed fi?"),
+    # Her replies to swearing and insults, 2026-12-02 (reports/ft7_chats_review.md, her message): the man's and the
+    # woman's forms are hers; the neutral ones (no "you") are drafts for her review.
+    Forms("REPLY: Ouf, okay! Shu fie se3dak bi masroufak?", "REPLY: Ouf, okay! Shu fie se3dik bi masroufik?",
+          "REPLY: Ouf, okay! Shu fie se3ed bel masrouf?"),
+    Forms("REPLY: Okay okay, ma fi mshekle. Fiye farjik el masrouf taba3ak hal shaher?",
+          "REPLY: Okay okay, ma fi mshekle. Fiye farjike el masrouf taba3ik hal shaher?",
+          "REPLY: Okay okay, ma fi mshekle. Fiye farje el masrouf taba3 hal shaher?"),
+    Forms("REPLY: Basita, fi su2al 3an el masrouf fiye se3edak fi?", "REPLY: Basita, fi su2al 3an el masrouf fiye se3dik fi?",
+          "REPLY: Basita, fi su2al 3an el masrouf fiye se3ed fi?"),
+    Forms("REPLY: Sorry! Fiye se3dak bshi tene?", "REPLY: Sorry! Fiye se3dik bshi tene?",
+          "REPLY: Sorry! Fi shi tene fiye se3ed fi?"),
+    Forms("REPLY: Sorry ktir, ma3lesh! Fiye se3dak bi shi tene?", "REPLY: Sorry ktir, ma3lesh! Fiye se3dik bi shi tene?",
+          "REPLY: Sorry ktir, ma3lesh! Fi shi tene fiye se3ed fi?"),
+    Forms("REPLY: Sorry, ma 2deret se3dak! Fi shi tene be2dar se3ed fi?",
+          "REPLY: Sorry, ma 2deret se3dik! Fi shi tene be2dar se3ed fi?",
+          "REPLY: Sorry, ma 2deret se3ed! Fi shi tene be2dar se3ed fi?"),
     # Table C.
     Forms("REPLY: fie jewbak 3an masroufak men fawatirak: adde sarafet, aa shu, wen",  # sarafet: her ruling of 2026-11-23
           "REPLY: fie jewbik 3an masroufik men fawatirik: adde sarafte, aa shu, wen",
