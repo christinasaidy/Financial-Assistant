@@ -94,14 +94,14 @@ def test_an_existing_users_receipts_are_as_before(number, extension, today, dige
     assert hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest() == digest
 
 
-def test_the_apps_word_table_leaves_the_100_new_items_out_and_this_modules_table_has_them():
-    """2026-11-30: their words collide with everyday words in the matcher (date/dates, hala2, mahal~ma3assal,
-    fatura~fotor), so the app's table (assistant_assets/names/word_table.json) is the one of batches 1-4: 207 items.
-    item_names builds its own table with them, in memory, for the swap, the padding and the unseen-item test."""
+def test_the_apps_word_table_and_this_modules_table_both_have_the_100_new_items():
+    """Left out of the app's table on 2026-11-30 (their words collided with everyday words in the matcher), put back on
+    2026-12-02 once the everyday-words list kept those words from naming an item: the app's table
+    (assistant_assets/names/word_table.json) and item_names' own table are the same 307 items."""
     from app.infrastructure.sql.word_table import load_word_table
 
     app = load_word_table()
-    assert len(app.items) == 207 and not set(app.items) & set(I.new_item_names())
+    assert len(app.items) == 307 and set(I.new_item_names()) <= set(app.items)
     table = I._table()
     assert len(table.items) == 307
     for name in I.new_item_names():

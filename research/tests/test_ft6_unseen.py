@@ -12,9 +12,10 @@ def test_control_and_held_out_golds_both_pass_the_apps_checks_with_the_full_tabl
     assert found["control reject"] == [] and found["held-out reject"] == []
 
 
-def test_the_apps_own_table_cannot_read_the_held_out_items_which_is_why_scoring_uses_the_full_one():
-    app = U.check(SqlGlotQueryRules())  # the app's 207-item table
-    assert app["control pass"] == 51 and app["held-out pass"] < 51 and app["held-out reject"]
+def test_the_apps_own_table_reads_the_held_out_items_too_since_batch_5_joined_it():
+    app = U.check(SqlGlotQueryRules())  # the app's table: 307 items since 2026-12-02 (207 before, which could not)
+    assert (app["control pass"], app["held-out pass"]) == (51, 51)
+    assert app["control reject"] == [] and app["held-out reject"] == []
 
 
 def test_the_held_out_user_has_the_renamed_items_without_brands_and_only_held_out_names_replace_items():
