@@ -142,7 +142,9 @@ def main(argv=None) -> int:
         problems = a.check_all(a.read_jobs(JOBS_FILE), written())
         print(json.dumps(problems, ensure_ascii=False, indent=1))
     elif args.review:
-        REVIEW_FILE.write_text(a.review(a.read_jobs(JOBS_FILE), written()), encoding="utf-8")
+        a.KINDS = tuple(dict.fromkeys((*a.KINDS, *(f"ft7-{kind}" for kind in WANT if kind != "followup"))))
+        text = a.review(a.read_jobs(JOBS_FILE), written()).replace("# Fine-tune 6: answers", "# Fine-tune 7: answers", 1)
+        REVIEW_FILE.write_text(text, encoding="utf-8")
         print("written", REVIEW_FILE)
     else:
         print(replay())
