@@ -169,10 +169,11 @@ def test_a_bought_item_names_the_category_its_receipts_give_it():  # receipts fi
 # The words saved with the user's items (the reader's search words), shaped like hers of 2026-12-02.
 OWN = {
     "argileh two apples": ("argileh two apples", "tfe7tein", "nargileh"),
-    "chicken sandwich": ("chicken sandwich", "marquq", "aoun", "farrouj"),
+    "chicken sandwich": ("chicken sandwich", "marquq", "aoun", "farrouj", "djej"),
     "basmati rice": ("basmati rice", "aoun"),
     "chicken box": ("chicken box", "box", "tandif"),
-    "pepsi": ("pepsi", "spinneys"),
+    "pepsi": ("pepsi", "spinneys", "mirinda"),  # her line is printed "PEPSI 7UP MIRNDA"
+    "cleaning spray": ("cleaning spray", "clorox"),  # the table's word for bleach, which this user never bought
     "pasta sauce": ("pasta sauce", "barilla"),
 }
 OWN_NAMES = UserNames([*OWN, "whole chicken"], NAMES.vendors, NAMES.categories, ["barilla"])
@@ -182,6 +183,9 @@ OWN_NAMES = UserNames([*OWN, "whole chicken"], NAMES.vendors, NAMES.categories, 
     ("argileh two apples", "aday sarafet 3al tfe7tein?"),
     ("argileh two apples", "how much on nargileh this month"),
     ("chicken sandwich", "kam marra jebet marquq?"),
+    ("pepsi", "aday sarafet 3al mirinda?"),  # on the everyday list, still her item's word
+    ("cleaning spray", "aday sarafet 3al clorox?"),
+    ("chicken box", "kam marra jebet box?"),  # printed "box qarsha 3 mini dragon twister"
 ])  # fmt: skip
 def test_a_specific_word_saved_with_the_users_item_names_it(item, question):
     with pytest.raises(NotMentioned):
@@ -191,8 +195,8 @@ def test_a_specific_word_saved_with_the_users_item_names_it(item, question):
 
 @pytest.mark.parametrize("item, question", [
     ("chicken sandwich", "aday sarafet 3al aoun?"),  # saved with two of the user's items
-    ("chicken box", "kam marra jebet box?"),  # under 4 letters
-    ("chicken sandwich", "aday sarafet 3al farrouj?"),  # the table's word for another item
+    ("chicken sandwich", "aday sarafet 3al farrouj?"),  # the table's word for an item the user owns
+    ("chicken sandwich", "aday sarafet 3al djej?"),  # the table's chicken, in two of the user's names
     ("pepsi", "aday sarafet bi spinneys?"),  # a shop
     ("pasta sauce", "aday sarafet 3al barilla?"),  # one of the user's brands
     ("chicken box", "aday sarafet 3al tandif?"),  # a kind word

@@ -42,7 +42,6 @@ from app.domain.assistant.mentions import (
     Typed,
     WordTable,
     fold,
-    is_everyday,
     places,
     same_word_loosely,
     spelling_words,
@@ -206,8 +205,8 @@ def _own_word_written(item: str, own: Mapping[str, Sequence[str]], names: UserNa
                       typed: Typed) -> bool:  # fmt: skip
     """Whether the user typed a word saved with this item on their receipts (the reader's search words, the printed
     text in Latin letters) that is specific enough to name it: "tfe7tein" for argileh two apples, "marquq" for chicken
-    sandwich (her receipts, 2026-12-02). Not a word saved with two of the user's items ("aoun", "barilla"), nor one of
-    `_specific`'s general words ("7up" and "mirinda" are saved under pepsi)."""
+    sandwich (her receipts, 2026-12-02). Not a word saved with two of the user's items (the brand "aoun" on her rice and
+    her beans), nor one `_specific` leaves out."""
     words = own.get(item, ())
     if not words:
         return False
@@ -220,20 +219,27 @@ def _own_word_written(item: str, own: Mapping[str, Sequence[str]], names: UserNa
 
 
 def _specific(word: str, item: str, names: UserNames, mentions: Mentions) -> bool:
-    """Not a shop or brand, not a word the table gives another item, a kind or a category, not everyday words only,
-    not only words under 4 letters ("box", "big")."""
+    """Not only question words ("price", "total") or one- and two-letter words (a size, a stray letter), not a shop or
+    brand (that is a shop or brand filter), not a kind or a category, and not the table's
+    word for an item the user owns or for one whose name is in several of their items' names ("djej" is the table's
+    chicken, in four of hers). The table's word for an item the user does not own counts: her pepsi line is printed
+    "PEPSI 7UP MIRNDA", and 7up is the table's soda, which she never bought."""
     plain = words_of(word)
-    if not plain or all(len(part) < 4 for part in plain) or all(part in COMMON_WORDS or is_everyday(part)
-                                                                 for part in plain):  # fmt: skip
+    if not plain or all(len(part) < 3 or part in COMMON_WORDS for part in plain):
         return False
     if any(words_of(brand) == plain for brand in names.brands):
         return False
     alone = Typed.of([word])
     if any(mentions.vendor(shop, alone) for shop in {*mentions.table.shops, *names.vendors}):
         return False
-    if any(other != item for _, other in mentions.typed_items(alone)):
+    if any(other != item and _owned_or_general(other, names) for _, other in mentions.typed_items(alone)):
         return False
     return not (mentions.typed_kinds(alone) or mentions.typed_category_words(alone, mentions.table.categories))
+
+
+def _owned_or_general(other: str, names: UserNames) -> bool:
+    words = set(words_of(other))
+    return other in names.items or sum(words <= set(words_of(mine)) for mine in names.items) >= 2
 
 
 # What the prompt's rules leave out on their own (bills and subscriptions are not visits; the rounding line).
