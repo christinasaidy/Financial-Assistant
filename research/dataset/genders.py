@@ -78,6 +78,11 @@ FORMS = (
     Forms("REPLY: Sorry, ma 2deret se3dak! Fi shi tene be2dar se3ed fi?",
           "REPLY: Sorry, ma 2deret se3dik! Fi shi tene be2dar se3ed fi?",
           "REPLY: Sorry, ma 2deret se3ed! Fi shi tene be2dar se3ed fi?"),
+    # Her closing replies of 2026-12-02 (reports/ft7_short_review.md): man / woman hers, neutral drafted (drops 3endak).
+    Forms("REPLY: Yalla tamem, ana hon bas ykun 3endak fi su2al.", "REPLY: Yalla tamem, ana hon bas ykun 3endik fi su2al.",
+          "REPLY: Yalla tamem, ana hon bas ykun fi su2al."),
+    Forms("REPLY: Tayeb! Ana hon bas ysir 3endak su2al.", "REPLY: Tayeb! Ana hon bas ysir 3endik su2al.",
+          "REPLY: Tayeb! Ana hon bas ysir fi su2al."),
     # Table C.
     Forms("REPLY: fie jewbak 3an masroufak men fawatirak: adde sarafet, aa shu, wen",  # sarafet: her ruling of 2026-11-23
           "REPLY: fie jewbik 3an masroufik men fawatirik: adde sarafte, aa shu, wen",

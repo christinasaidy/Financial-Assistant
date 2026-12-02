@@ -20,7 +20,11 @@ builders added. The parts:
 - reaction: the user reacts to an answer ("c'est trop", "no comment", "lae too much hek", "an bayn ktir", her list) ->
   a short REPLY; "w er / wer / wayr / w ayr lay hal2ad saref" after a total asks WHY (the breakdown of that total);
 - rude: insults and swearing (bekrahak, ks emak, ayre fik, inta ghabe, kos ekhtak), alone or after a bad or canned
-  answer -> a short REPLY (after a bad answer, a short sorry and an offer to try again: her call, 2-12-2026).
+  answer -> a short REPLY (after a bad answer, a short sorry and an offer to try again: her call, 2-12-2026);
+- short: one-word turns the data lacked (counted 2026-12-02: "no" 6 lines, all after a question back, never lae / lah;
+  a bare "why" 0; "ok" ending a chat 11, mostly merci): lae / la2 / lah / la / no ending a chat -> a short REPLY;
+  ley / lay / leh / lesh / laysh after a total -> its breakdown (as "w er lay hal2ad"); ok / okay / k / tamam / tayeb /
+  meshe / khalas / cool after an answer -> a short closing REPLY, never a new answer.
 """
 
 import argparse
@@ -35,11 +39,11 @@ ARABIZI = RAW_DIR / "drafts_arabizi.txt"  # Arabizi and mixed, from the writer, 
 JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEWED = RAW_DIR / "reviewed.json"
 REVIEW_FILE = c.REVIEW_FILE.parent / "ft7_chats_review.md"
-PARTS = ("followup", "everyshop", "lastmonth", "dropshops", "empty", "reaction", "rude")
+PARTS = ("followup", "everyshop", "lastmonth", "dropshops", "empty", "reaction", "rude", "short")
 TITLES = {"followup": "A ft7 kind inside a conversation", "everyshop": "\"Where did I buy it?\" lists every shop",
           "lastmonth": "\"And last month?\" after how often", "dropshops": "Everything together, same period",
           "empty": "A query that finds nothing", "reaction": "Reactions to an answer",
-          "rude": "Insults and swearing"}  # fmt: skip
+          "rude": "Insults and swearing", "short": "One-word turns: no, why, ok"}  # fmt: skip
 c.BUILDERS.update(f7.BUILDERS)
 c.WHAT.update(f7.WHAT)
 
