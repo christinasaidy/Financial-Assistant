@@ -70,8 +70,6 @@ def _kind_of(row: dict) -> str | None:
 
 def plan(lines: dict[str, dict] | None = None) -> list[dict]:
     """Jobs from the approved ft7 lines: per kind, a seeded pick spread over users and languages."""
-    from research.dataset.rerender import read_prompt
-    from research.dataset.users import gender_of
 
     lines = ft7_lines() if lines is None else lines
     if PICKS_FILE.exists():
@@ -97,8 +95,8 @@ def plan(lines: dict[str, dict] | None = None) -> list[dict]:
 
 
 def _job(job_id: str, spec: str, lines: dict[str, dict]) -> dict:
-    from research.dataset.rerender import read_prompt  # noqa: PLC0415
-    from research.dataset.users import gender_of  # noqa: PLC0415
+    from research.dataset.rerender import read_prompt
+    from research.dataset.users import gender_of
 
     row = lines[spec]
     labels, parts = row["labels"], read_prompt(row["messages"][0]["content"])
