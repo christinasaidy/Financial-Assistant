@@ -1,5 +1,6 @@
 """The four checks on what the SQL step meant (approved by the user on 2026-11-25, with her rulings of the same day).
-Each test is one of the behaviours she approved; do not change an expected value to make a test pass."""
+Do not change an expected value just to make a test pass. Her rulings are not fixed (her words, 2026-12-02): a
+behaviour may change when a better one is found, with a dated note on the test saying why."""
 
 from datetime import date
 
@@ -84,9 +85,10 @@ def test_the_fuel_stations_are_not_the_fuel():  # her ruling, 2026-11-25: only t
                     "adde sraft 3al benzine men awal September?")  # fmt: skip
 
 
-def test_a_broad_category_is_not_offered_for_a_missing_item():  # djej with no chicken item: the app asks (2026-11-25)
-    with pytest.raises(NotMentioned, match="the user has no 'chicken' item: reply CLARIFY that you cannot find djej"):
-        names_check(items("whole chicken"), "aday dafa3et 3al djej hal shaher?")
+def test_the_tables_chicken_word_names_the_users_one_chicken_item():
+    # Changed 2026-12-02: on 2026-11-25 "djej" with no item called chicken made the app ask back; she said on
+    # 2026-12-02 that earlier rulings are not fixed, and "djej" for her only chicken item is the sensible answer.
+    names_check(items("whole chicken"), "aday dafa3et 3al djej hal shaher?")
 
 
 def test_a_category_word_is_offered_for_the_wrong_item():
@@ -176,7 +178,7 @@ OWN = {
     "cleaning spray": ("cleaning spray", "clorox"),  # the table's word for bleach, which this user never bought
     "pasta sauce": ("pasta sauce", "barilla"),
 }
-OWN_NAMES = UserNames([*OWN, "whole chicken"], NAMES.vendors, NAMES.categories, ["barilla"])
+OWN_NAMES = UserNames([*OWN, "whole chicken"], NAMES.vendors, NAMES.categories, ["barilla", "aoun"])
 
 
 @pytest.mark.parametrize("item, question", [
@@ -186,6 +188,7 @@ OWN_NAMES = UserNames([*OWN, "whole chicken"], NAMES.vendors, NAMES.categories, 
     ("pepsi", "aday sarafet 3al mirinda?"),  # on the everyday list, still her item's word
     ("cleaning spray", "aday sarafet 3al clorox?"),
     ("chicken box", "kam marra jebet box?"),  # printed "box qarsha 3 mini dragon twister"
+    ("chicken sandwich", "aday sarafet 3al farrouj?"),  # saved on its line, though the table gives it whole chicken
 ])  # fmt: skip
 def test_a_specific_word_saved_with_the_users_item_names_it(item, question):
     with pytest.raises(NotMentioned):
@@ -194,9 +197,7 @@ def test_a_specific_word_saved_with_the_users_item_names_it(item, question):
 
 
 @pytest.mark.parametrize("item, question", [
-    ("chicken sandwich", "aday sarafet 3al aoun?"),  # saved with two of the user's items
-    ("chicken sandwich", "aday sarafet 3al farrouj?"),  # the table's word for an item the user owns
-    ("chicken sandwich", "aday sarafet 3al djej?"),  # the table's chicken, in two of the user's names
+    ("chicken sandwich", "aday sarafet 3al aoun?"),  # one of the user's brands, on two of their items
     ("pepsi", "aday sarafet bi spinneys?"),  # a shop
     ("pasta sauce", "aday sarafet 3al barilla?"),  # one of the user's brands
     ("chicken box", "aday sarafet 3al tandif?"),  # a kind word
@@ -204,6 +205,19 @@ def test_a_specific_word_saved_with_the_users_item_names_it(item, question):
 def test_a_general_word_saved_with_the_users_item_does_not_name_it(item, question):
     with pytest.raises(NotMentioned):
         checks.check_names(items(item), Asked(question), OWN_NAMES, MENTIONS, None, OWN)
+
+
+def test_the_tables_word_for_an_item_the_user_never_bought_asks_for_all_their_items_named_with_it():
+    every = ("chicken sandwich", "chicken box", "whole chicken")  # "djej" is the table's chicken; she has no "chicken"
+    checks.check_names(items(*every), Asked("aday sarafet 3al djej?"), OWN_NAMES, MENTIONS, None, OWN)
+    with pytest.raises(QueryRejected, match="all their 'chicken' items"):
+        checks.check_names(items("chicken sandwich"), Asked("aday sarafet 3al djej?"), OWN_NAMES, MENTIONS, None, OWN)
+
+
+def test_a_word_saved_on_two_of_the_users_items_names_both():  # her "PEPSI 7UP MIRNDA" line and her 7up
+    own = {**OWN, "7up": ("7up",), "pepsi": ("pepsi", "7up", "mirinda")}
+    names = UserNames([*OWN_NAMES.items, "7up"], NAMES.vendors, NAMES.categories, [*OWN_NAMES.brands, "7up"])
+    checks.check_names(items("7up", "pepsi"), Asked("aday sarafet 3al 7up?"), names, MENTIONS, None, own)
 
 
 def test_an_item_of_another_kind_is_sent_back():

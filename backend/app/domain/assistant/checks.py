@@ -167,6 +167,8 @@ def check_names(facts: QueryFacts, asked: Asked, names: UserNames, mentions: Men
             if found is None and own and _own_word_written(name.value, own, names, mentions, typed):
                 found = "name"
             if found is None:
+                found = _table_word_in_name(name.value, names, mentions, typed)
+            if found is None:
                 missing.append(name)
             elif found != "name":
                 kinds.setdefault(found, set()).add(name.value)
@@ -204,42 +206,44 @@ def check_names(facts: QueryFacts, asked: Asked, names: UserNames, mentions: Men
 def _own_word_written(item: str, own: Mapping[str, Sequence[str]], names: UserNames, mentions: Mentions,
                       typed: Typed) -> bool:  # fmt: skip
     """Whether the user typed a word saved with this item on their receipts (the reader's search words, the printed
-    text in Latin letters) that is specific enough to name it: "tfe7tein" for argileh two apples, "marquq" for chicken
-    sandwich (her receipts, 2026-12-02). Not a word saved with two of the user's items (the brand "aoun" on her rice and
-    her beans), nor one `_specific` leaves out."""
-    words = own.get(item, ())
-    if not words:
-        return False
-    owners: dict[tuple[str, ...], set[str]] = {}
-    for other, spellings in own.items():
-        for spelling in spellings:
-            owners.setdefault(words_of(spelling), set()).add(other)
-    return written([word for word in words if len(owners.get(words_of(word), ())) == 1
-                    and _specific(word, item, names, mentions)], typed)  # fmt: skip
+    text in Latin letters), unless `_specific` leaves it out: "tfe7tein" for argileh two apples, "7up" for her pepsi
+    line printed "PEPSI 7UP MIRNDA" as well as for her 7up (her receipts, 2026-12-02)."""
+    return written([word for word in own.get(item, ()) if _specific(word, names, mentions)], typed)
 
 
-def _specific(word: str, item: str, names: UserNames, mentions: Mentions) -> bool:
-    """Not only question words ("price", "total") or one- and two-letter words (a size, a stray letter), not a shop or
-    brand (that is a shop or brand filter), not a kind or a category, and not the table's
-    word for an item the user owns or for one whose name is in several of their items' names ("djej" is the table's
-    chicken, in four of hers). The table's word for an item the user does not own counts: her pepsi line is printed
-    "PEPSI 7UP MIRNDA", and 7up is the table's soda, which she never bought."""
+def _specific(word: str, names: UserNames, mentions: Mentions) -> bool:
+    """Left out: question words ("price", "total") and one- and two-letter words (a size); a brand or shop of hers
+    (a brand or shop filter answers it: "aoun" on her rice and beans), unless it is also one of her items' names
+    ("7up"); a kind or a category word; and the table's word for an item she never bought whose name is in several of
+    her items' names ("djej", the table's chicken, in four of hers: `_table_word_in_name` asks for all of them)."""
     plain = words_of(word)
     if not plain or all(len(part) < 3 or part in COMMON_WORDS for part in plain):
         return False
-    if any(words_of(brand) == plain for brand in names.brands):
+    if any(words_of(brand) == plain for brand in names.brands) and not any(words_of(item) == plain
+                                                                          for item in names.items):  # fmt: skip
         return False
     alone = Typed.of([word])
     if any(mentions.vendor(shop, alone) for shop in {*mentions.table.shops, *names.vendors}):
         return False
-    if any(other != item and _owned_or_general(other, names) for _, other in mentions.typed_items(alone)):
+    if any(_in_several(other, names) for _, other in mentions.typed_items(alone) if other not in names.items):
         return False
     return not (mentions.typed_kinds(alone) or mentions.typed_category_words(alone, mentions.table.categories))
 
 
-def _owned_or_general(other: str, names: UserNames) -> bool:
+def _in_several(other: str, names: UserNames) -> bool:
     words = set(words_of(other))
-    return other in names.items or sum(words <= set(words_of(mine)) for mine in names.items) >= 2
+    return sum(words <= set(words_of(mine)) for mine in names.items) >= 2
+
+
+def _table_word_in_name(item: str, names: UserNames, mentions: Mentions, typed: Typed) -> str | None:
+    """The user typed the table's word for an item they never bought, and that item's name is a word of this item's
+    name: "djej" (the table's chicken) for chicken box. Like the word "chicken" itself, it then stands for all of the
+    user's items with that word in their name (check_names asks for all of them)."""
+    for _, other in mentions.typed_items(typed):
+        other_words = words_of(other)
+        if other not in names.items and len(other_words) == 1 and other_words[0] in mentions.table.name_words(item):
+            return NAME_WORD + other_words[0]
+    return None
 
 
 # What the prompt's rules leave out on their own (bills and subscriptions are not visits; the rounding line).
