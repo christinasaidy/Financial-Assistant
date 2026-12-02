@@ -63,7 +63,7 @@ FORMS = (
           "REPLY: Sorry, ma 2deret se3dik! Fi shi tene fiye se3dik fi?",
           "REPLY: Sorry, ma 2deret se3ed! Fi shi tene fiye se3ed fi?"),
     # Her replies to swearing and insults, 2026-12-02 (reports/ft7_chats_review.md, her message): the man's and the
-    # woman's forms are hers; the neutral ones (no "you") are drafts for her review.
+    # woman's forms are hers; the neutral ones (no "you") were drafted and she approved them the same day.
     Forms("REPLY: Ouf, okay! Shu fie se3dak bi masroufak?", "REPLY: Ouf, okay! Shu fie se3dik bi masroufik?",
           "REPLY: Ouf, okay! Shu fie se3ed bel masrouf?"),
     Forms("REPLY: Okay okay, ma fi mshekle. Fiye farjik el masrouf taba3ak hal shaher?",
