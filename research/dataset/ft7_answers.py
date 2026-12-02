@@ -41,6 +41,7 @@ SOURCES = ("words", "chats")
 # kind -> (the source lines' builder words, how many jobs)
 WANT = {"brand": 18, "why": 18, "usual": 16, "list": 8, "total": 14, "price": 4, "followup": 24}  # jobs per kind
 SEED = 20261204
+PICKS_FILE = RAW_DIR / "picks.json"  # job_id -> source spec, frozen once her review started (new lines never reshuffle)
 
 
 def ft7_lines(data_dir: Path = DATA_DIR) -> dict[str, dict]:
@@ -73,6 +74,8 @@ def plan(lines: dict[str, dict] | None = None) -> list[dict]:
     from research.dataset.users import gender_of
 
     lines = ft7_lines() if lines is None else lines
+    if PICKS_FILE.exists():
+        return [_job(job_id, spec, lines) for job_id, spec in json.loads(PICKS_FILE.read_text(encoding="utf-8")).items()]
     rng = random.Random(SEED)
     jobs, index = [], 0
     for kind, count in WANT.items():
@@ -89,15 +92,22 @@ def plan(lines: dict[str, dict] | None = None) -> list[dict]:
                 break
         for spec in chosen:
             index += 1
-            row = lines[spec]
-            labels, parts = row["labels"], read_prompt(row["messages"][0]["content"])
-            user = labels["user"]
-            jobs.append({"job_id": f"f7a-{kind}-{index:03d}", "kind": "followup" if kind == "followup" else "ft7-" + kind,
-                         "source": spec, "spec": spec, "file": row["file"], "template": labels.get("template", ""),
-                         "user": user, "source_user": user, "split": labels["split"], "language": labels["language"],
-                         "gender": str(gender_of(user)), "question": parts.question,
-                         "earlier": [e.question for e in parts.history], "sql": row["messages"][-1]["content"]})  # fmt: skip
+            jobs.append(_job(f"f7a-{kind}-{index:03d}", spec, lines))
     return jobs
+
+
+def _job(job_id: str, spec: str, lines: dict[str, dict]) -> dict:
+    from research.dataset.rerender import read_prompt  # noqa: PLC0415
+    from research.dataset.users import gender_of  # noqa: PLC0415
+
+    row = lines[spec]
+    labels, parts = row["labels"], read_prompt(row["messages"][0]["content"])
+    user, kind = labels["user"], job_id.split("-")[1]
+    return {"job_id": job_id, "kind": "followup" if kind == "followup" else "ft7-" + kind, "source": spec, "spec": spec,
+            "file": row["file"], "template": labels.get("template", ""), "user": user, "source_user": user,
+            "split": labels["split"], "language": labels["language"], "gender": str(gender_of(user)),
+            "question": parts.question, "earlier": [e.question for e in parts.history],
+            "sql": row["messages"][-1]["content"]}  # fmt: skip
 
 
 def written() -> dict[str, dict]:
