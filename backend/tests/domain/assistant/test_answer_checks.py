@@ -90,3 +90,19 @@ def test_an_item_named_by_its_arabizi_word_is_named():  # her chat: "kam mara je
 def test_an_english_answer_is_left_as_it_is():
     assert ac.fix_place_words("You paid $9.00 at la Rotisserie.", ["Rotisserie"], TABLE) == (
         "You paid $9.00 at la Rotisserie.")
+
+
+def test_a_follow_up_need_not_repeat_the_name_it_got_from_the_chat():  # her pepsi chat, 2026-12-01
+    pepsi = QueryFacts(names=(NameFilter("item_name", "pepsi"),), shape="list")
+    columns, rows = ("receipt_date", "vendor"), [(date(2026, 11, 28), "Le poulet")]
+    answer = "Mn Le poulet, bi 28 November 2026."
+    assert ac.name_problem(answer, "from where", columns, pepsi, TABLE, rows) is None
+    # the question says it: the answer still has to
+    assert ac.name_problem(answer, "mn wein jebt el pepsi?", columns, pepsi, TABLE, rows) == (
+        "The answer does not say which item it is about: name pepsi")
+
+
+def test_a_follow_up_that_names_another_one_is_still_sent_back():  # item 5 again, with the rows' words left out
+    answer = "Sarafet 3al spinneys $457.60."
+    assert ac.name_problem(answer, "eh", TOTALS, shop("Bou Khalil"), TABLE, [("USD", 457.60, 457.60)]) == (
+        "The answer does not say which shop it is about: name Bou Khalil")
