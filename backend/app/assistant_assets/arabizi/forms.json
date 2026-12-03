@@ -49,9 +49,9 @@
     "neutral": "CLARIFY: ma la2ayt fatoura bi {x}, ya3ne {y}?"
    },
    {
-    "man": "CLARIFY: ma edert le2e fatoura 3an {x}, 2asdak {y}?",
-    "woman": "CLARIFY: ma edert le2e fatoura 3an {x}, 2asdik {y}?",
-    "neutral": "CLARIFY: ma edert le2e fatoura 3an {x}, ya3ne {y}?"
+    "man": "CLARIFY: ma edert le2e fatoura fiha {x}, 2asdak {y}?",
+    "woman": "CLARIFY: ma edert le2e fatoura fiha {x}, 2asdik {y}?",
+    "neutral": "CLARIFY: ma edert le2e fatoura fiha {x}, ya3ne {y}?"
    },
    {
     "man": "CLARIFY: aya mahal azdak?",
