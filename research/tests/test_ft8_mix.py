@@ -78,3 +78,27 @@ def test_old_ask_backs_take_her_forms_in_the_reply_and_the_history():
     assert "fatoura fiha el ajar" in text or "fatoura fiya el ajar" in text  # an article: fiha / fiya only
     assert ", 2asdak toys?" in fixed["messages"][1]["content"]
     assert m.fix_ask_back(fixed) == fixed and m.fix_ask_back(row("x")) == row("x")
+
+
+def test_old_gendered_replies_and_every_warning_are_kept(dirs):
+    old, ft7, new, out, blind = dirs
+    for split in ("train", "validation"):
+        rows = [json.loads(x) for x in (old / f"{split}.jsonl").read_text(encoding="utf-8").splitlines()]
+        rows += [row(f"w{split}{i}", "reply", "TALK", f"REPLY: Ouf! Yala maaley, ntebhe tene mara. {i}", f"ndemet {i}")
+                 for i in range(6)] + [row(f"m{split}", "reply", "TALK", "REPLY: Ouf! Yala maaley, ntebeh tene mara.", "ndemt")]
+        write(old / f"{split}.jsonl", rows)
+    report = m.build(old, ft7, new, out, {"train": 20, "validation": 20}, {"train": 8, "validation": 8},
+                     {"train": 5, "validation": 5}, blind)
+    assert report["train"]["ft6 replies in a woman's form or ntebeh"] == 7
+    assert m.gender_form(row("x", answer="REPLY: hahaha, fie se3dik b shi tene?")) == "woman"
+    assert m.gender_form(row("x", answer="REPLY: hahaha, fie se3dak b shi tene?")) == "man"
+    assert m.gender_form(row("x", answer="REPLY: Walaw")) is None
+
+
+def test_gendered_sample_keeps_every_warning_and_balances_the_forms():
+    rows = [row(f"w{i}", "reply", "T", f"REPLY: hahaha, fie se3dik b shi tene? {i}") for i in range(10)]
+    rows += [row(f"m{i}", "reply", "T", f"REPLY: hahaha, fie se3dak b shi tene? {i}") for i in range(10)]
+    rows += [row("n", "reply", "T", "REPLY: Ouf! Yala maaley, ntebeh tene mara.")]
+    picked = m.gendered_sample(rows, 4, "seed")
+    assert rows[-1] in picked
+    assert sum(m.gender_form(r) == "woman" for r in picked) == 4 and sum(m.gender_form(r) == "man" for r in picked) == 4

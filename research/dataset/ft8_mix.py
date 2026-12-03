@@ -13,6 +13,10 @@ Her ask-back wording (2026-12-03, "there is no such thing as ma l2it fatoura 3an
 histories) that say "ma edert le2e fatoura 3an X" take her forms instead ("fatoura fiha / fiya X", "fatourit X",
 "fatoura khasa bl X"), seeded per line, in the reply and in the earlier turns the prompt shows (fix_ask_back).
 
+Old replies in each gender's form are forced in, GENDERED_EACH of each, every "ntebeh / ntebhe" among them: ft6's mix
+held 120 in a woman's form and ft6 gave the woman's form on the tweets' first try 193 times in 200; ft7's mix held 29
+and ft7 fell to 171 (mostly "ntebeh" to a woman). Both forms, so the man's does not lose in turn.
+
 Refused before anything is written if a question copies a test question (every repo test set, the ft6 exam and the
 held-out tests in fyp_blind, her ft7 chat included when they are on this machine), or a line names one of the 40
 items kept out for the unseen-item test.
@@ -66,6 +70,41 @@ def fix_ask_back(row: dict) -> dict:
     return {"messages": messages, "labels": {**row["labels"], "ask_back_wording": True}}
 
 
+# The gendered words of the replies (genders.py), to keep both forms in the sample (see the module's docstring).
+_WOMAN_FORM = re.compile(r"(?<![\w])(ntebhe|3endik|masarifik|masroufik|kifik|ente|baddik|badik|se3dik|fiki|azdik|2asdik|"
+                         r"ta3rfe|tshoufe)(?![\w])", re.IGNORECASE)
+_WARNING = re.compile(r"(?<![\w])(ntebeh|ntebhe)(?![\w])")
+
+
+_MAN_FORM = re.compile(r"(?<![\w])(ntebeh|3endak|masarifak|masroufak|kifak|enta|baddak|badak|se3dak|fik|azdak|2asdak|"
+                       r"ta3ref|tshuf)(?![\w])", re.IGNORECASE)
+GENDERED_EACH = {"train": 50, "validation": 8}  # old replies in each form forced in (both forms, so neither wins)
+
+
+def gender_form(row: dict) -> str | None:
+    """ "woman" / "man" for an old reply written in that form, else None."""
+    reply = row["messages"][-1]["content"]
+    if not reply.startswith("REPLY"):
+        return None
+    return "woman" if _WOMAN_FORM.search(reply) else "man" if _MAN_FORM.search(reply) else None
+
+
+def keeps_gender(row: dict) -> bool:
+    """An old reply in a gendered form (or a ntebeh / ntebhe one)."""
+    return gender_form(row) is not None
+
+
+def gendered_sample(rows: list[dict], each: int, seed: str) -> list[dict]:
+    """Every ntebeh / ntebhe reply, then old replies of each form up to `each` per form (seeded)."""
+    rng = random.Random(seed)
+    picked = [r for r in rows if _WARNING.search(r["messages"][-1]["content"]) and keeps_gender(r)]
+    for form in ("woman", "man"):
+        pool = [r for r in rows if gender_form(r) == form and r not in picked]
+        rng.shuffle(pool)
+        picked += pool[:max(0, each - sum(gender_form(r) == form for r in picked))]
+    return picked
+
+
 def is_clarify(row: dict) -> bool:
     return row["messages"][-1]["content"].startswith("CLARIFY")
 
@@ -112,7 +151,8 @@ def build(old_dir: Path = OLD_DIR, ft7_dir: Path = FT7_DIR, new_dir: Path = NEW_
         old = [row for row in old if str(row["labels"].get("spec")) not in leaking]
         fixed = {id(row): new for row in old if (new := m7.retargeted_where(row)) is not None}
         clarify = clarify_sample(old, forced[split], f"{SEED}/{split}/clarify")
-        must = [row for row in old if id(row) in fixed] + [row for row in clarify if id(row) not in fixed]
+        gendered = [row for row in gendered_sample(old, GENDERED_EACH[split], f"{SEED}/{split}/gender") if id(row) not in fixed]
+        must = [row for row in old if id(row) in fixed] + [row for row in clarify if id(row) not in fixed] + gendered
         chosen = m7.sample(old, sizes[split], must, f"{SEED}/{split}")
         chosen = [fixed.get(id(row), row) for row in chosen]
         ft7 = [row | {"labels": {**row["labels"], "source": f"ft7/{name}"}}
@@ -126,6 +166,7 @@ def build(old_dir: Path = OLD_DIR, ft7_dir: Path = FT7_DIR, new_dir: Path = NEW_
         source = Counter(str(r["labels"].get("source", "ft6")).split("/")[0] for r in rows)
         report[split] = {"lines": len(rows), "ft8": source["ft8"], "ft7": source["ft7"], "ft6": source["ft6"],
                          "ft6 CLARIFY": sum(is_clarify(r) for r in chosen), "where fixed": len(fixed),
+                         "ft6 replies in a woman's form or ntebeh": sum(keeps_gender(r) for r in chosen),
                          "old leaking left out": len(leaking),
                          "ask-back wording fixed": sum(bool(r["labels"].get("ask_back_wording")) for r in rows),
                          "CLARIFY share": round(sum(is_clarify(r) for r in rows) / len(rows), 3),
