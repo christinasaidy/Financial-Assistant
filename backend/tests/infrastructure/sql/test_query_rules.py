@@ -258,6 +258,7 @@ def dates_checked(where: str, asked: str) -> None:
     ("where", "asked"),
     [
         (YESTERDAY, "shu dafa3et 3al dekhan mberha"),
+        (YESTERDAY, "adde dafa3et 3al music subscription mbrh?"),  # her chats' spelling (2026-11-28)
         (YESTERDAY, "How much did I spend on Monday?"),
         (YESTERDAY, "how much did i spend on salad yday?"),  # texting (pre-flight, 2026-11-24)
         ("receipt_date = '2026-11-02'", "adde sraft nhar el tanayn"),
