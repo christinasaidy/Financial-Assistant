@@ -277,6 +277,27 @@ def test_loader_refuses_a_bad_chat(tmp_path):
         load_chats(bad)
 
 
+def test_a_chat_holds_up_to_seven_turns(tmp_path):
+    """6 earlier turns: the app's own history (DEFAULT_HISTORY_EXCHANGES); her ft7 chat failed 6 turns in."""
+    def chat(n):
+        turns = ", ".join('{"question": "q%d", "accept": [{"reply": "REPLY"}], "history_reply": "REPLY: ok"}' % i
+                          for i in range(n))
+        return '{"chats": [{"id": "X", "user": "T1", "language": "arabizi", "turns": [%s]}]}' % turns
+
+    path = tmp_path / "c.json"
+    path.write_text(chat(7), encoding="utf-8")
+    assert len(load_chats(path)[0].turns) == 7
+    path.write_text(chat(8), encoding="utf-8")
+    with pytest.raises(SetError, match="2 to 7 turns"):
+        load_chats(path)
+
+
+def test_loader_reads_the_reply_not_check(tmp_path):
+    path = tmp_path / "r.json"
+    path.write_text('{"questions": [{"id": "B", "user": "T1", "language": "arabizi", "question": "wow", '
+                    '"accept": [{"reply": "REPLY"}], "checks": {"reply_not": ["eh, ktir"]}}]}', encoding="utf-8")
+    assert load_behaviours(path)[0].checks.reply_not == ("eh, ktir",)
+
 def test_loader_refuses_a_clarify_check_without_its_text(tmp_path):
     bad = tmp_path / "b.json"
     bad.write_text('{"questions": [{"id": "B", "user": "T1", "language": "en", "question": "q", '

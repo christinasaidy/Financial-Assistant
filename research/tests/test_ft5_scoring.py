@@ -56,6 +56,15 @@ def test_clarify_must_name_both_pharmacies():
     assert not s.score_question(q, replied(ReplyForm.UNSUPPORTED), (None,)).correct
 
 
+
+def test_reply_must_not_hold_a_stock_line():
+    q = question(Checks(reply_not=("eh, ktir", "nshalla 3al kheir")), (Accepted(reply=ReplyForm.REPLY),), "wow")
+    assert s.score_question(q, replied(ReplyForm.REPLY, "Baddik tshoufe 3a shu ra7o?"), (None,)).correct
+    wrong = s.score_question(q, replied(ReplyForm.REPLY, "Eh, KTIR! Fi shi tene?"), (None,))
+    assert not wrong.correct and "eh, ktir" in wrong.reason
+    assert not s.score_question(q, replied(ReplyForm.REPLY, "Hahaha, nshalla 3al kheir!"), (None,)).correct
+    assert not s.score_question(q, answered(EXPECTED[0]), (None,)).correct  # a query is still wrong for a REPLY
+
 ITEM = AnswerItem("A", "T1", "aday sarafet hal shaher?", "arabizi", Gender.WOMAN, "SELECT ...",
                   ("19,840,000 LBP", "$441.65", "martain|2 marrat"), "ref")  # fmt: skip
 ROWS = result(["currency", "total_spent", "total_spent_usd"],
