@@ -17,8 +17,9 @@ from dataclasses import dataclass
 from app.domain.assistant.mentions import fold
 from app.domain.assistant.prompt import Exchange
 
-# Spellings her list lacks that her chat used ("Badak sheflak", "w enta? Badak tshuf"), or common ones (R3, 2026-11-25).
-EXTRA_MASCULINE = ("badak", "inta", "kifak", "3endak", "aandak", "fwatirak")
+# Spellings her list lacks that her chat used ("Badak sheflak", "w enta? Badak tshuf"), or common ones (R3, 2026-11-25);
+# "fhemtak" (I understood you, to a man) reached her in ft8's "Sorry, yimken ma fhemtak mnih! Fiki..." (2026-12-03).
+EXTRA_MASCULINE = ("badak", "inta", "kifak", "3endak", "aandak", "fwatirak", "fhemtak")
 # Her approved neutral lines (forms.json), shown when the repair fails too.
 FALLBACK_REPLY = "hahaha, fi shi tene fie se3ed fi?"
 FALLBACK_CLARIFY = "7a2 shu bel zabt? fi tafasil aktar?"
