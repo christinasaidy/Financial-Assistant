@@ -14,6 +14,7 @@ from app.domain.assistant.prompt import (
     UserNames,
     build_answer_prompt,
     build_prompt,
+    history_result,
     recent_exchanges,
     repair_prompt,
 )
@@ -139,6 +140,48 @@ def test_each_exchange_is_the_question_and_the_sql_never_the_numbers_shown():
     exchanges = recent_exchanges(messages, 6, 6000)
     assert exchanges[0].shown == "You spent $8.00."
     assert "$8.00" not in build_prompt("and last?", NAMES, TODAY, exchanges, gender=Gender.NOT_GIVEN)
+
+
+def answered(content: str, sql: str, result: str | None) -> Message:
+    return Message(next(_ids), MessageRole.ASSISTANT, content, datetime(2026, 11, 3, tzinfo=timezone.utc),
+                   AnswerDetails(AnswerKind.ANSWER, sql=sql, result=result))  # fmt: skip
+
+
+def test_with_results_each_query_is_followed_by_its_result_and_never_by_the_sentence_shown():  # 2026-12-04
+    messages = [question("benzine hal shaher?"), answered("Dafa3et $84.00.", "SELECT 84", "USD | 84.00 | 84.00"),
+                question("hi"), reply("Ahla!", AnswerKind.REPLY), question("wow")]  # fmt: skip
+    exchanges = recent_exchanges(messages, 6, 6000, with_results=True)
+    assert [e.result for e in exchanges] == ["USD | 84.00 | 84.00", ""]
+    prompt = build_prompt("wow", NAMES, TODAY, exchanges, gender=Gender.NOT_GIVEN)
+    assert ("Question: benzine hal shaher?\nReply: SELECT 84\nResult: USD | 84.00 | 84.00\n"
+            "Question: hi\nReply: REPLY: Ahla!\n\nQuestion: wow") in prompt  # fmt: skip
+    assert "Dafa3et" not in prompt
+
+
+def test_results_stay_out_while_the_setting_is_off_and_older_answers_have_none():
+    messages = [question("benzine?"), answered("$84.00.", "SELECT 84", "USD | 84.00"), question("w er")]
+    assert "Result:" not in build_prompt("w er", NAMES, TODAY, recent_exchanges(messages, 6, 6000),
+                                         gender=Gender.NOT_GIVEN)  # fmt: skip
+    older = [question("benzine?"), answered("$84.00.", "SELECT 84", None), question("w er")]
+    assert recent_exchanges(older, 6, 6000, with_results=True) == [Exchange("benzine?", "SELECT 84")]
+
+
+def test_the_character_cap_counts_the_results():
+    messages = [question("a" * 10), answered("x", "S" * 10, "R" * 50), question("b" * 10),
+                answered("y", "T" * 10, "R" * 50), question("c")]  # fmt: skip
+    assert len(recent_exchanges(messages, 6, 139, with_results=True)) == 1
+    assert len(recent_exchanges(messages, 6, 139)) == 2
+
+
+def test_a_result_shows_its_first_three_rows_values_as_the_answer_prompt_writes_them():
+    assert history_result([("USD", Decimal("84"), Decimal("84.0000"))]) == "USD | 84 | 84"
+    assert history_result([("USD", Decimal("16.2011"), None)]) == "USD | 16.20 | null"
+    rows = [(date(2026, 11, day), "Spinneys", Decimal("5.50")) for day in range(1, 7)]
+    assert history_result(rows) == ("2026-11-01 | Spinneys | 5.50; 2026-11-02 | Spinneys | 5.50; "
+                                    "2026-11-03 | Spinneys | 5.50 (and 3 more rows)")  # fmt: skip
+    assert history_result([]) == "nothing found"
+    long = history_result([("x" * 400,)])
+    assert len(long) == 300 and long.endswith("...")
 
 
 def test_clarify_reply_and_unsupported_are_sent_with_their_prefix_and_failures_are_left_out():

@@ -83,6 +83,7 @@ from app.domain.assistant.prompt import (
     answer_repair_prompt,
     build_answer_prompt,
     build_prompt,
+    history_result,
     prompt_gender,
     recent_exchanges,
     repair_prompt,
@@ -133,6 +134,7 @@ class AssistantService:
         history_exchanges: int = DEFAULT_HISTORY_EXCHANGES,
         history_characters: int = DEFAULT_HISTORY_CHARACTERS,
         *,
+        history_results: bool = False,
         standard: StandardAssistant | None = None,
         beta_available: bool = True,
         turn_timeout_seconds: float = DEFAULT_TURN_TIMEOUT_SECONDS,
@@ -151,6 +153,7 @@ class AssistantService:
         self._today = today
         self._history_exchanges = history_exchanges
         self._history_characters = history_characters
+        self._history_results = history_results
         self._standard = standard
         self._beta_available = beta_available
         self._turn_timeout = turn_timeout_seconds
@@ -305,7 +308,8 @@ class AssistantService:
             proposals, new_categories = budget_proposals(previous), category_proposals(previous)
             new_receipts = receipt_proposals(previous)
         if turn.mode is AssistantMode.BETA:
-            history = recent_exchanges(messages, self._history_exchanges, self._history_characters)
+            history = recent_exchanges(messages, self._history_exchanges, self._history_characters,
+                                       with_results=self._history_results)
             content, details = self._answer(user_id, turn.question, history, waiting, prompt_gender(signed_up))
             models = sorted({attempt.model for attempt in details.attempts})
             execution = {"workflow": "beta", "models": models, "outcome": details.kind.value,
@@ -438,11 +442,12 @@ class AssistantService:
         result = outcome.result
         if answers.is_empty_result(result.rows):  # nothing matched: no need to ask the model to say so
             return finished(AnswerKind.ANSWER, for_question(question).no_matches, sql=result.sql,
-                            row_count=len(result.rows))
+                            row_count=len(result.rows), result=history_result(()))
         receipt_ids = self._sources(user_id, result.sql)
         text = self._write_answer(question, result, receipt_ids, attempts, gender,
                                   earlier_questions=tuple(e.question for e in history))  # fmt: skip
-        found: dict[str, object] = {"sql": result.sql, "receipt_ids": receipt_ids or (), "row_count": len(result.rows)}
+        found: dict[str, object] = {"sql": result.sql, "receipt_ids": receipt_ids or (), "row_count": len(result.rows),
+                                    "result": history_result(result.rows)}
         if text is None:  # no answer passed the number check: show the result itself
             text = for_question(question).table_intro
             found |= {"columns": tuple(result.columns), "rows": answers.as_text(result.rows)}
@@ -477,7 +482,7 @@ class AssistantService:
         if rest is None:
             return None
         attempts.append(Attempt(Step.SQL, APP_WRITER, written))
-        found: dict[str, object] = {"sql": sql, "row_count": len(rest)}
+        found: dict[str, object] = {"sql": sql, "row_count": len(rest), "result": history_result(rest)}
         rest_result = QueryResult(sql, result.columns, rest, result.truncated and bool(rest))
         text = self._write_answer(question, rest_result, None, attempts, gender,
                                   earlier_questions=tuple(e.question for e in history), name_known=True,
@@ -515,7 +520,8 @@ class AssistantService:
         text = self._write_answer(earlier.question, result, receipt_ids, attempts, gender,
                                   earlier_questions=tuple(e.question for e in history[:-1]), name_known=True,
                                   simpler=(earlier.shown, question))  # fmt: skip
-        found: dict[str, object] = {"sql": result.sql, "receipt_ids": receipt_ids or (), "row_count": len(result.rows)}
+        found: dict[str, object] = {"sql": result.sql, "receipt_ids": receipt_ids or (), "row_count": len(result.rows),
+                                    "result": history_result(result.rows)}
         if text is None:
             text = for_question(question).table_intro
             found |= {"columns": tuple(result.columns), "rows": answers.as_text(result.rows)}

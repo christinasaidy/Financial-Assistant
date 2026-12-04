@@ -99,6 +99,8 @@ class AnswerDetails:
     # Only for an answer shown as a table: the result as text, exactly as it was shown.
     columns: tuple[str, ...] | None = None
     rows: tuple[tuple[str | None, ...], ...] | None = None
+    # An answer's query result in one line (prompt.history_result), for the next question's chat history.
+    result: str | None = None
 
 
 @dataclass(frozen=True)

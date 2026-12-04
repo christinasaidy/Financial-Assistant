@@ -253,6 +253,26 @@ class Exchange:
     # What the app showed for it (the answer sentence or its own question back), for the checks only: the model's
     # prompt never holds it. "w ghayro?" may leave out the names that answer showed (C1, 2026-11-25).
     shown: str = field(default="", compare=False)
+    # What its query returned, as history_result writes it, so "wow" or "explain this number" knows the amount
+    # (2026-12-04). Empty for a reply, a question back, a refusal, and while the setting is off.
+    result: str = field(default="", compare=False)
+
+
+HISTORY_RESULT_ROWS = 3
+HISTORY_RESULT_CHARACTERS = 300
+
+
+def history_result(rows: Sequence[Sequence[object]]) -> str:
+    """An earlier query's result as the chat history shows it, on one line: its first rows, values as the answer
+    prompt writes them, and how many more there were; "nothing found" when it matched nothing."""
+    if not rows:
+        return "nothing found"
+    text = "; ".join(" | ".join(_shown(value) for value in row) for row in rows[:HISTORY_RESULT_ROWS])
+    if len(text) > HISTORY_RESULT_CHARACTERS:
+        text = text[: HISTORY_RESULT_CHARACTERS - 3].rstrip() + "..."
+    if len(rows) > HISTORY_RESULT_ROWS:
+        text += f" (and {len(rows) - HISTORY_RESULT_ROWS} more rows)"
+    return text
 
 
 def build_prompt(
@@ -272,6 +292,8 @@ def build_prompt(
         parts += ["", "Earlier in this chat:"]
         for exchange in history:
             parts += [f"Question: {exchange.question}", f"Reply: {exchange.reply}"]
+            if exchange.result:
+                parts.append(f"Result: {exchange.result}")
     parts += ["", f"Question: {question}", "Reply:"]
     return "\n".join(parts)
 
@@ -286,22 +308,26 @@ def repair_prompt(prompt: str, previous_reply: str | None, problem: str) -> str:
     )
 
 
-def recent_exchanges(messages: Sequence[Message], max_exchanges: int, max_characters: int) -> list[Exchange]:
+def recent_exchanges(
+    messages: Sequence[Message], max_exchanges: int, max_characters: int, *, with_results: bool = False
+) -> list[Exchange]:
     """The chat to send with a new question (oldest first): at most `max_exchanges` earlier exchanges and
     `max_characters` of their text, dropping the oldest whole exchanges first.
 
     An exchange is a question followed by its answer. A question with no answer (the server stopped while
-    answering) and an answer that failed are left out, since neither says anything about what was meant."""
+    answering) and an answer that failed are left out, since neither says anything about what was meant.
+    `with_results` adds each query's saved result (answers saved before 2026-12-04 have none)."""
     exchanges: list[Exchange] = []
     for question, answer in zip(messages, messages[1:]):
         if question.role is not MessageRole.USER or answer.role is not MessageRole.ASSISTANT:
             continue
         reply = _reply_of(answer)
         if reply is not None:
-            exchanges.append(Exchange(question.content, reply, answer.content))
+            result = (answer.details.result or "") if with_results and answer.details is not None else ""
+            exchanges.append(Exchange(question.content, reply, answer.content, result))
 
     kept = exchanges[-max_exchanges:] if max_exchanges > 0 else []
-    while kept and sum(len(e.question) + len(e.reply) for e in kept) > max_characters:
+    while kept and sum(len(e.question) + len(e.reply) + len(e.result) for e in kept) > max_characters:
         kept.pop(0)
     return kept
 

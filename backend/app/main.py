@@ -214,6 +214,7 @@ def build_container(
             settings.assistant_history_exchanges,
             settings.assistant_history_characters,
             standard=standard_assistant,
+            history_results=settings.assistant_history_results,
             beta_available=beta_available,
             turn_timeout_seconds=settings.assistant_turn_timeout_seconds,
             standard_quota=StandardQuota(

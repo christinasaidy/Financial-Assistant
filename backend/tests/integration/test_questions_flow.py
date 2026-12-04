@@ -236,6 +236,18 @@ def test_e2_and_last_month_uses_the_earlier_question_and_sql_never_its_numbers(c
     assert "Earlier questions" not in model.answer_prompts[0]
 
 
+def test_with_history_results_the_next_question_sees_what_the_query_returned(client, container, model, alice):
+    headers, user_id, _ = alice  # 2026-12-04
+    container.assistant._history_results = True  # settings.assistant_history_results, as main.py passes it
+    model.sql_replies, model.answer_replies = [E1_SQL, "REPLY: Badak nshuf el tafasil?"], [E1_ANSWER]
+    first = ask(client, headers, "How much did I spend on groceries this month?")
+
+    ask(client, headers, "wow", first["conversation_id"])
+
+    assert saved_details(container, user_id, first).result == "USD | 8.00 | 8.00"
+    assert f"Reply: {E1_SQL}\nResult: USD | 8.00 | 8.00\n\nQuestion: wow\nReply:" in model.sql_prompts[1]
+
+
 # --- E3-E8: items and prices ---
 
 
