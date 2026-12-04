@@ -1,0 +1,39 @@
+"""The fine-tune 10 mix (research/dataset/ft10_mix.py): the audit's conflicts answered one way (2026-12-04)."""
+
+import pytest
+
+from research.dataset import ft10_mix as m
+
+KADRI_SUM = ("SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE vendor = "
+             "'{}' AND receipt_date >= date_trunc('month', CURRENT_DATE) GROUP BY currency")  # fmt: skip
+
+
+def row(spec, prompt="Question: q\nReply:", gold="CLARIFY: Which months exactly?", user=35):
+    return {"messages": [{"role": "user", "content": prompt}, {"role": "assistant", "content": gold}],
+            "labels": {"spec": spec, "kind": "clarify", "template": "T", "language": "english", "user": user}}
+
+
+def test_compare_month_to_month_is_the_trend_query_as_its_twins_ask_it():
+    new = m.relabelled(row("b5-talk-t-319"))
+    assert new["messages"][-1]["content"] == m.TREND and new["labels"]["kind"] == "sql"
+    assert m.relabelled(row("b5-talk-t-316")) is None
+
+
+def test_the_three_batch5_reactions_are_still_relabelled():
+    assert set(m.RELABEL) >= {"b5-talk-t-130", "b5-talk-t-131", "b5-talk-t-126", "b5-talk-t-305", "ft6-ch-cd-f28"}
+
+
+def test_kam_mara_rehet_3a_kadri_and_the_other_one_after_it_are_visits():
+    old = row("b5-rare-c-6.3", "Question: kam mara rehet 3a Kadri this month?\nReply: " + KADRI_SUM.format("Kadri")
+              + "\n\nQuestion: and 3nd el tene?\nReply:", KADRI_SUM.format("Carrefour"))  # fmt: skip
+    new = m.visits_fixed(old)
+    assert ("Reply: SELECT COUNT(DISTINCT receipt_id) AS visits FROM receipts WHERE vendor = 'Kadri' AND receipt_date >="
+            " date_trunc('month', CURRENT_DATE)\n") in new["messages"][0]["content"]  # fmt: skip
+    assert new["messages"][1]["content"] == ("SELECT COUNT(DISTINCT receipt_id) AS visits FROM receipts WHERE vendor = "
+                                             "'Carrefour' AND receipt_date >= date_trunc('month', CURRENT_DATE)")  # fmt: skip
+    assert m.visits_fixed(row("ft6-ch-e07")) is None  # "la2, baddi kam mara msh adde" corrects a sum on purpose
+
+
+def test_the_visits_fix_refuses_a_line_it_no_longer_matches():
+    with pytest.raises(ValueError, match="no longer applies"):
+        m.visits_fixed(row("b5-rare-c-6.9"))

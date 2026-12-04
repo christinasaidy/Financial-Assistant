@@ -1,0 +1,159 @@
+"""The fine-tune 10 mix: one fixed mix, trained from the base model (her call of 2026-12-04, after ft7-ft8 each fixed
+what they aimed at and broke something else, and the mixes drifted: REPLY 4.5% -> 10.8%, CLARIFY 8.2% -> 12.9%, brand
+filters 4.3% -> 2.9% between ft6's mix and ft8's).
+
+- The whole ft6 mix (data/mix), ft6's shares, with ft7's and ft8's fixes (every shop for "where", the brand on line
+  lists, her ask-back wording) and the conflicts found by the audit of 2026-12-04 (all in the "why so much" area):
+  the three batch-5 "ley hal2ad defe3" reactions (ft9_mix.RELABEL), "Ma 3am 2e2dar efham leh el majmou3 hal2ad" asked
+  back after one total, "w ayr 3anjad saraft hal2ad?" answered "Eh, ktir!" (her test D: "w er ktir def3a aal X" is
+  the lines), "compare month to month" asked back while the same request elsewhere is the trend query, and a chat
+  where "kam mara rehet 3a Kadri" was answered with a sum (b5-rare-c-6).
+- Every line she reviewed for ft7, ft8 and ft9 (data/ft7, data/ft8, data/ft9), once each.
+- Refused before anything is written if a question copies a test question or names a kept-out item, as ft9_mix.
+
+Written twice: data/mix10_plain (the history as ft6-ft8 saw it) and, with `--results`, data/mix10 (each earlier
+query's result under it, history_results; needs the database). The plain one is the fallback if the results do worse.
+
+    python -m research.dataset.ft10_mix             # -> data/mix10_plain
+    python -m research.dataset.ft10_mix --results   # data/mix10_plain -> data/mix10
+"""
+
+import argparse
+import json
+import random
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+from research.dataset import ft7_mix as m7
+from research.dataset import ft8_mix as m8
+from research.dataset import ft9_mix as m9
+from research.dataset.audit_fixes import dropped_copies
+from research.dataset.mix import DATA_DIR, SPLITS, test_copy_check
+
+OLD_DIR = DATA_DIR / "mix"
+SOURCES = {"ft7": ("words", "chats", "answers"), "ft8": ("chats",), "ft9": ("chats",)}
+PLAIN_DIR = DATA_DIR / "mix10_plain"
+OUT_DIR = DATA_DIR / "mix10"
+SEED = "fyp-dataset/mix-ft10"
+TREND = ("SELECT date_trunc('month', receipt_date) AS month, SUM(total_usd) AS total_spent_usd FROM receipts WHERE "
+         "receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '6 months' GROUP BY month ORDER BY month")  # fmt: skip
+# spec -> (builder, argument, period), or the SQL itself (the audit of 2026-12-04)
+RELABEL = {**m9.RELABEL,
+           "b5-talk-t-305": ("whyspent", "fuel", "tm"),  # after "adesh dafa3et benzine hal shaher?"
+           "ft6-ch-cd-f28": ("bycat", "", "tm"),  # after this month's whole total
+           "b5-talk-t-318": TREND, "b5-talk-t-319": TREND}  # as b5-talk-t-316 / 317 ask it  # fmt: skip
+_VISITS_SUM = re.compile(r"SELECT currency, SUM\(total\) AS total_spent, SUM\(total_usd\) AS total_spent_usd FROM receipts "
+                         r"WHERE (vendor = '[^']+' AND [^\n]*?) GROUP BY currency")  # fmt: skip
+
+
+def relabelled(row: dict) -> dict | None:
+    spec = row["labels"].get("spec")
+    if spec not in RELABEL:
+        return None
+    if isinstance(RELABEL[spec], str):
+        sql = RELABEL[spec]
+        return {"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": sql}],
+                "labels": {**row["labels"], "kind": "sql", "why_relabelled": True}}  # fmt: skip
+    saved = m9.RELABEL
+    m9.RELABEL = RELABEL
+    try:
+        return m9.relabelled(row)
+    finally:
+        m9.RELABEL = saved
+
+
+def visits_fixed(row: dict) -> dict | None:
+    """b5-rare-c-6: "kam mara rehet 3a Kadri" answered with a sum, and "w el teni?" after it too: both visits."""
+    if not str(row["labels"].get("spec", "")).startswith("b5-rare-c-6."):
+        return None
+    count = r"SELECT COUNT(DISTINCT receipt_id) AS visits FROM receipts WHERE \1"
+    prompt, gold = row["messages"][0]["content"], row["messages"][-1]["content"]
+    new_prompt, fixed = _VISITS_SUM.subn(count, prompt)
+    new_gold, fixed_gold = _VISITS_SUM.subn(count, gold)
+    if not (fixed and fixed_gold):
+        raise ValueError(f"{row['labels']['spec']}: the visits fix no longer applies")
+    return {"messages": [{**row["messages"][0], "content": new_prompt}, {**row["messages"][-1], "content": new_gold}],
+            "labels": {**row["labels"], "visits_fixed": True}}  # fmt: skip
+
+
+def _read(path: Path) -> list[dict]:
+    with path.open(encoding="utf-8") as lines:
+        return [json.loads(line) for line in lines if line.strip()]
+
+
+def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PLAIN_DIR, blind: Path = m7.BLIND) -> dict:
+    from research.dataset.ft6_words import test_questions
+
+    blind_files = m7.BLIND_FILES
+    m7.BLIND_FILES = m8.BLIND_FILES
+    try:
+        copied = test_copy_check([*test_questions(), *m7.blind_questions(blind)])
+    finally:
+        m7.BLIND_FILES = blind_files
+    report, splits = {}, {}
+    for split in SPLITS:
+        old = _read(old_dir / f"{split}.jsonl")
+        leaking = m7.leaks(old, copied)
+        old = [row for row in old if str(row["labels"].get("spec")) not in leaking]
+        old = [m7.retargeted_where(row) or relabelled(row) or visits_fixed(row) or row for row in old]
+        new, missing = [], []
+        for source, names in SOURCES.items():
+            for name in names:
+                path = data_dir / source / f"{name}_{split}.jsonl"
+                if not path.exists():
+                    missing.append(f"{source}/{name}")
+                    continue
+                new += [row | {"labels": {**row["labels"], "source": f"{source}/{name}"}} for row in _read(path)]
+        rows = dropped_copies([m8.fix_ask_back(m7.brand_row(row)) for row in [*old, *new]])
+        random.Random(f"{SEED}/{split}/order").shuffle(rows)
+        splits[split] = rows
+        source = Counter(str(r["labels"].get("source", "ft6")).split("/")[0] for r in rows)
+        share = lambda test: round(sum(map(test, rows)) / len(rows), 3)  # noqa: E731
+        report[split] = {"lines": len(rows), **{s: source[s] for s in ("ft6", "ft7", "ft8", "ft9")},
+                         "not there yet": missing,
+                         "relabelled": sum(bool(r["labels"].get("why_relabelled")) for r in rows),
+                         "visits fixed": sum(bool(r["labels"].get("visits_fixed")) for r in rows),
+                         "where fixed": sum(bool(r["labels"].get("where_fixed")) for r in rows),
+                         "brand filter share": share(m9.is_brand_filter), "CLARIFY share": share(m8.is_clarify),
+                         "REPLY share": share(lambda r: r["messages"][-1]["content"].startswith("REPLY")),
+                         "old leaking left out": len(leaking)}  # fmt: skip
+    found = {spec: problems for rows in splits.values() for spec, problems in m7.leaks(rows, copied).items()}
+    if found:
+        raise m9.LeakError("; ".join(f"{spec}: {', '.join(problems)}" for spec, problems in sorted(found.items())))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for split, rows in splits.items():
+        (out_dir / f"{split}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+                                                encoding="utf-8")  # fmt: skip
+    return report
+
+
+def with_results(plain_dir: Path = PLAIN_DIR, out_dir: Path = OUT_DIR) -> dict:
+    from research.dataset.history_results import add_results  # noqa: PLC0415  (needs the database)
+
+    report = {}
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for split in SPLITS:
+        rows, counts = add_results(_read(plain_dir / f"{split}.jsonl"))
+        (out_dir / f"{split}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+                                                encoding="utf-8")  # fmt: skip
+        report[split] = dict(counts)
+    return report
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--results", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        report = with_results() if args.results else build()
+    except m9.LeakError as exc:
+        print("REFUSED, the mix leaks:", *str(exc).split("; "), sep="\n  ")
+        return 1
+    print(json.dumps(report, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
