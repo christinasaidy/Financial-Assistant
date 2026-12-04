@@ -87,6 +87,7 @@ def build_evaluation(settings: Settings, model: AssistantModel, today: date, sto
         assistant=AssistantService(
             uow, SqlGlotGuard(), SqlReadOnlyQueryRunner(create_db_engine(settings.readonly_database_url)),
             SqlGlotQueryRules(table), model, on_day,
+            history_results=settings.assistant_history_results,  # ASSISTANT_HISTORY_RESULTS: on for ft10, as the app
         ),  # fmt: skip
         receipts=ReceiptService(uow, storage, reader, settings.default_lbp_per_usd, alerts, on_day),
         categories=CategoryService(uow),
