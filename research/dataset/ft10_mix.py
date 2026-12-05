@@ -34,7 +34,7 @@ from research.dataset.audit_fixes import dropped_copies
 from research.dataset.mix import DATA_DIR, SPLITS, test_copy_check
 
 OLD_DIR = DATA_DIR / "mix"
-SOURCES = {"ft7": ("words", "chats", "answers"), "ft8": ("chats",), "ft9": ("chats",), "ft10": ("chats",),
+SOURCES = {"ft7": ("words", "chats", "answers"), "ft8": ("chats",), "ft9": ("chats",), "ft10": ("chats", "answers"),
            "her": ("lines",)}
 # Her decision of 2026-12-05: her own sentences (held-out A, C, her chat D) are training lines (her_lines.py), so only
 # the tweets (B, not hers) and the exam stay test-only.
@@ -247,6 +247,20 @@ def contradicts_a_rule(row: dict) -> bool:
                 and not re.search(r"FILTER|- SUM|difference|diff", gold, re.I))  # fmt: skip
 
 
+# Her rule of 2026-12-05: from 11 on, the singular ("12 mara / marra", "13 marra / mara"), never "marat / marrat".
+_ELEVEN_PLUS = re.compile(r"\b(1[1-9]|[2-9]\d|\d{3,}) (marat|marrat|mrar)\b", re.I)
+
+
+def eleven_plus(row: dict) -> dict | None:
+    gold = row["messages"][-1]["content"]
+    if not _ELEVEN_PLUS.search(gold):
+        return None
+    pick = int(hashlib.sha256(str(row["labels"].get("spec")).encode()).hexdigest(), 16)
+    new = _ELEVEN_PLUS.sub(lambda m: f"{m.group(1)} {'marra' if pick % 2 else 'mara'}", gold)
+    return {"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": new}],
+            "labels": {**row["labels"], "eleven_plus": True}}
+
+
 def every_shop(row: dict) -> dict | None:
     prompt, gold = row["messages"][0]["content"], row["messages"][-1]["content"]
     question = prompt.rsplit("Question: ", 1)[-1]
@@ -306,6 +320,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
         rows = [neutral_reaction(row) or row for row in [*old, *new]]
         rows = [reaction_offer(row) or row for row in rows]
         rows = [every_shop(row) or insult_sorry(row) or row for row in rows]
+        rows = [eleven_plus(row) or row for row in rows]
         broken = sum(map(contradicts_a_rule, rows))
         rows = [row for row in rows if not contradicts_a_rule(row)]
         rows = dropped_copies([m8.fix_ask_back(m7.brand_row(row)) for row in rows])

@@ -98,6 +98,8 @@ def b_onceshops(a, p, s, d):
     """Shops visited only once (R34, m-t-165's form): bills and the user's subscriptions left out."""
     subs = [x for x in d.shops if x in SUBSCRIPTIONS]
     leave = "category NOT IN ('Utilities', 'Tax, discounts & rounding')" + (f" AND vendor NOT IN ({_names('|'.join(subs))})" if subs else "")
+    if a:  # "mata3em ... mara wehde bas": the restaurants only (her line, 2026-12-05)
+        leave = f"category = '{a}'"
     return (f"SELECT vendor, MIN(receipt_date) AS receipt_date FROM category_spending{c._w(leave, p)} GROUP BY vendor "
             "HAVING COUNT(DISTINCT receipt_id) = 1 ORDER BY receipt_date")
 
