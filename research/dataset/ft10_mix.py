@@ -246,7 +246,9 @@ SORRY = ("REPLY: Sorry, ma 2deret se3ed! Fi shi tene be2dar se3ed fi?", "REPLY: 
 # - a visits ranking that keeps the bills in ("tab w el ba2yin?" after the right ranking, R13).
 _ASKS_DIFFERENCE = re.compile(r"\b(aday|adde|adesh|addesh|adaysh|shu|sho|what'?s|how much|show me)\b.{0,12}\b(el |l |the )?"
                               r"(fare2|far2|difference)\b|\bfare2 (bi|ben|bayn)\b|\bdifference (between|in)\b", re.I)  # fmt: skip
-CONTRADICTS_A_RULE = frozenset({"kc-list-2", "kc-there-3"})
+# d3-C3-9 "el budget taba3 el beyt kafe?": "kafe" (enough) is read as the item café, so the app sends its budget
+# query back (2026-12-05)
+CONTRADICTS_A_RULE = frozenset({"kc-list-2", "kc-there-3", "d3-C3-9"})
 
 
 def contradicts_a_rule(row: dict) -> bool:
@@ -343,6 +345,50 @@ def places_rule(row: dict) -> dict | None:
             "labels": {**row["labels"], **({"places_rule": True} if changed != gold else {})}}
 
 
+# Her calls of 2026-12-05 ("add budgets", subscriptions due soon): the assistant reads two more views (migration 0024).
+# Every training prompt gets the app's new text, and the old lines that refused a budget question read the budgets
+# view unless they set or change a budget, ask advice, or ask about someone else's or next month's (budgets_subs).
+BUDGETS_PROMPT = (
+    ("- UNSUPPORTED, when the receipts cannot answer it (budgets, predictions, prices in shops in general, anything else);",
+     "- UNSUPPORTED, when the views cannot answer it (setting a budget, predictions, prices in shops in general, anything\n"
+     "  else);"),
+    ("The query may read only these three views. Each shows only this user's confirmed receipts.",
+     "The query may read only these five views. Each shows only this user's own confirmed receipts, budgets and\n"
+     "subscriptions."),
+    ("value (total_lbp, line_total_lbp, amount_lbp) at the rate saved with its receipt.\n",
+     "value (total_lbp, line_total_lbp, amount_lbp) at the rate saved with its receipt.\n"
+     "budgets(month, category, currency, monthly_limit, spent, remaining)\n"
+     "  the user's monthly budget per category, one row per month (month is its first day) up to this month; spent is\n"
+     "  that category's spending that month in the budget's currency, and remaining is monthly_limit - spent.\n"
+     "subscriptions(name, category, amount, currency, repeats, next_payment)\n"
+     "  what the user pays regularly; repeats is 'weekly', 'monthly' or 'yearly'; next_payment is the next date it is due.\n"),
+    ("  the future, income or a budget (\"w marti?\", \"w el shaher el jeye?\") is UNSUPPORTED.",
+     "  the future or income (\"w marti?\", \"w el shaher el jeye?\") is UNSUPPORTED."),
+)  # fmt: skip
+_TODAY_LINE = re.compile(r"^Today: (\d{4}-\d\d-\d\d)", re.M)
+
+
+def budgets_rule(row: dict) -> dict | None:
+    from datetime import date  # noqa: PLC0415
+
+    from research.dataset.budgets_subs import budget_gold  # noqa: PLC0415
+
+    prompt, gold = row["messages"][0]["content"], row["messages"][-1]["content"]
+    if BUDGETS_PROMPT[1][0] not in prompt:
+        return None
+    for old, new in BUDGETS_PROMPT:
+        prompt = prompt.replace(old, new)
+    labels = dict(row["labels"])
+    if gold == "UNSUPPORTED":
+        question = prompt.rsplit("Question: ", 1)[-1].split("\n")[0]
+        today = date.fromisoformat(_TODAY_LINE.search(prompt).group(1))
+        new_gold = budget_gold(question, today, gender_of(row), labels.get("language") == "english")
+        if new_gold is not None:
+            gold, labels["budget_flipped"] = new_gold, True
+    first, *rest = row["messages"]
+    return {"messages": [{**first, "content": prompt}, *rest[:-1], {**rest[-1], "content": gold}], "labels": labels}
+
+
 # Found by the Period line's check (2026-12-05): two ft6 queries drop the period their question names ("since
 # january" with no date filter), and three answers from the same specs say "this month / this year" over every
 # receipt. Left out: they teach exactly what the Period line is for.
@@ -392,6 +438,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
         rows = [every_shop(row) or insult_sorry(row) or row for row in rows]
         rows = [eleven_plus(row) or row for row in rows]
         rows = [places_rule(row) or row for row in rows]
+        rows = [budgets_rule(row) or row for row in rows]
         broken = sum(map(contradicts_a_rule, rows))
         rows = [row for row in rows if not contradicts_a_rule(row)]
         rows = dropped_copies([m8.fix_ask_back(m7.brand_row(row)) for row in rows])
@@ -417,6 +464,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                          "contradicting a rule, dropped": broken,
                          "every shop": sum(bool(r["labels"].get("every_shop")) for r in rows),
                          "places rule": sum(bool(r["labels"].get("places_rule")) for r in rows),
+                         "budget lines answered now": sum(bool(r["labels"].get("budget_flipped")) for r in rows),
                          "answers with a period": sum(bool(r["labels"].get("period_line")) for r in rows),
                          "answers left out (no query found)": no_period,
                          "dropping the period the question names, left out": wrong_period,

@@ -286,7 +286,10 @@ class SqlGlotQueryRules:
 
         earlier = checks.previous_exchange(history)
         previous = None
-        if earlier is not None:
+        # A budget's month or a subscription's due date is not a receipt period (0024): "w el budget?" after "ekher
+        # jem3ten" asks this month's budgets, so the earlier question's period is not carried over to it.
+        own_dates = any(table.name in ("budgets", "subscriptions") for table in _parse(sql).find_all(exp.Table))
+        if earlier is not None and not own_dates:
             try:
                 previous = read_facts(earlier.reply, today)
             except QueryRejected:  # an earlier reply that is not SQL any more: nothing to keep

@@ -147,6 +147,27 @@ c.WHAT.update({"priciestall": "the priciest thing bought", "lastshop": "the last
                "lirareceipts": "the receipts paid in lira", "lastreceiptat": "the last receipt from {a}",
                "pharmacies": "visits to every pharmacy", "pharmaciestotal": "spent at every pharmacy"})  # what the review says each one gives
 
+# Budgets and subscriptions (0024, her calls of 2026-12-05): the views, not receipts. The argument is a category or
+# nothing (every budget); the month is the builder's ("budgetslm": last month's).
+from research.dataset import budgets_subs as bs  # noqa: E402
+
+_LAST_MONTH = "date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'"
+c.BUILDERS.update({
+    "budgets": lambda a, p, s, d: bs.budget_sql(a or None),
+    "budgetslm": lambda a, p, s, d: bs.budget_sql(a or None, _LAST_MONTH),
+    "budgetsused": lambda a, p, s, d: bs.budget_sql(None, used_up=True),
+    "budgethist": lambda a, p, s, d: bs.budget_history_sql(a),
+    "subs": lambda a, p, s, d: bs.SUBSCRIPTIONS_SQL,
+    "subsdue": lambda a, p, s, d: bs.subscriptions_due_sql(int(a) if a else None),
+    "subsmonthly": lambda a, p, s, d: bs.SUBSCRIPTIONS_MONTHLY_SQL,
+})  # fmt: skip
+c.WHAT.update({"budgets": "this month's budget (for {a}, or every one) with spent and remaining",
+               "budgetslm": "last month's budget (for {a}, or every one) with spent and remaining",
+               "budgetsused": "the budgets used up this month", "budgethist": "{a}'s budget month by month",
+               "subs": "every subscription with its price and next payment",
+               "subsdue": "the subscriptions due in the next {a} days (none: by the end of this month)",
+               "subsmonthly": "what the monthly subscriptions add up to"})  # fmt: skip
+
 
 HER_LINES = build.DATA_DIR / "her" / "lines_train.jsonl"
 

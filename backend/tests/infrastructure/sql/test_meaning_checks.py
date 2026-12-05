@@ -196,3 +196,12 @@ def test_a_follow_up_after_a_list_keeps_the_list():  # her chat, "w el shaher el
 @pytest.mark.parametrize("question", ["w aday kallafne?", "w kam marra?", "and how much was it in total?"])
 def test_a_follow_up_after_a_list_may_ask_for_a_total(question):
     check(MONEY.format(a="total", view="receipts", where="vendor = 'Happy'"), question, ABC_HISTORY)
+
+
+def test_w_el_budget_after_a_dated_question_reads_this_months_budgets():  # 0024, 2026-12-05
+    earlier = Exchange("aday sarafet bel lira 3and Spinneys hal shaher?",
+                       f"SELECT SUM(total_lbp) AS total_spent_lbp FROM receipts WHERE vendor = 'Spinneys' AND {THIS_MONTH}")
+    check("SELECT category, currency, monthly_limit, spent, remaining FROM budgets WHERE month = "
+          "date_trunc('month', CURRENT_DATE) ORDER BY category", "w el budget?", [earlier])  # fmt: skip
+    check("SELECT name, amount, currency, repeats, next_payment FROM subscriptions ORDER BY next_payment",
+          "w el subscriptions?", [earlier])  # fmt: skip
