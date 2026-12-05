@@ -13,7 +13,12 @@ from app.application.receipts.dtos import (
     UploadReceiptRequest,
     to_view,
 )
-from app.application.receipts.interfaces import FileStorage, ReceiptExtractor
+from app.application.receipts.interfaces import (
+    FileArchive,
+    FileLink,
+    FileStorage,
+    ReceiptExtractor,
+)
 from app.application.shared.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.domain.notifications.notification import (
     receipt_failed_notification,
@@ -76,6 +81,10 @@ class ReceiptService:
 
     Every method that touches user data opens one unit of work, so its changes are saved
     together or not at all, and always as the given user.
+
+    Files are saved on the laptop first and read from there. With an `archive` (D083), each file is then copied to
+    the cloud once its reading is over (write-behind: saving in the cloud first was measured 2.2 s slower per scan);
+    the phone loads archived photos from the cloud, and a photo whose laptop copy is gone is read from the cloud.
     """
 
     def __init__(
@@ -86,9 +95,11 @@ class ReceiptService:
         default_lbp_per_usd: Decimal,
         alerts: BudgetAlerts,
         today: Callable[[], date] = date.today,
+        archive: FileArchive | None = None,
     ) -> None:
         self._uow = uow
         self._storage = storage
+        self._archive = archive  # the cloud copy of the files (D083); None: files stay on the laptop only
         self._extractor = extractor
         self._default_lbp_per_usd = default_lbp_per_usd  # saved on receipts confirmed without a rate
         self._alerts = alerts  # budget notifications, checked after anything that changes spending
@@ -121,13 +132,21 @@ class ReceiptService:
         return to_view(receipt, self._today())
 
     def process(self, user_id: int, receipt_id: int) -> None:
-        """Read an uploaded receipt with the vision model and save the result as a draft for review."""
+        """Read an uploaded receipt with the vision model and save the result as a draft for review. Then, with an
+        archive, copy its file to the cloud: only after the reading, so the copy never shares the upload with it."""
+        file_path = self._read(user_id, receipt_id)
+        if file_path is not None:
+            self._archive_file(user_id, receipt_id, file_path)
+
+    def _read(self, user_id: int, receipt_id: int) -> str | None:
+        """The reading itself. Returns the file it claimed (whatever came of the reading), or None when there was
+        nothing to claim."""
         with self._uow(user_id) as work:
             # Checked and claimed in one step, so two calls for the same receipt cannot both read it. The claim
             # is an attempt number: only this attempt may save a result (second code review, finding 10).
             claim = work.receipts.claim_for_processing(receipt_id, _CLAIMABLE)
             if claim is None:
-                return
+                return None
             categories = work.categories.list_all()
             recent = work.receipts.known_item_names(KNOWN_NAMES_LIMIT, MAX_NAME_WORDS)
             known_names = names_for_prompt(recent, KNOWN_NAMES_LIMIT)  # the domain rule stays the authority
@@ -138,12 +157,12 @@ class ReceiptService:
         )
         if extracted is None:
             self._mark_failed(user_id, receipt_id, claim.attempt)
-            return
+            return claim.file_path
         if not extracted.is_receipt:
             # An answer, not an error, so it is not retried: the user retakes it or fills it in by hand.
             logger.info("Receipt %s is not a receipt, the reader says", receipt_id)
             self._mark_failed(user_id, receipt_id, claim.attempt, NOT_A_RECEIPT)
-            return
+            return claim.file_path
 
         # From here the receipt is `processing`. Any error building or saving the draft is caught and the receipt is
         # marked `failed`, so the user can enter it by hand. That is a best effort, not a guarantee: if the database
@@ -166,11 +185,12 @@ class ReceiptService:
                 if not work.receipts.save_extraction(receipt_id, claim.attempt, extracted, vendor_id, lines):
                     # Deleted, finished another way, or claimed by a later attempt while the model was reading.
                     logger.info("Receipt %s changed while it was being read; this result was discarded", receipt_id)
-                    return
+                    return claim.file_path
                 work.notifications.add(receipt_ready_notification(receipt_id, extracted.vendor_name))
         except Exception:
             logger.exception("Could not save the draft for receipt %s; marking it failed", receipt_id)
             self._mark_failed(user_id, receipt_id, claim.attempt)
+        return claim.file_path
 
     # --- review ---
 
@@ -250,11 +270,26 @@ class ReceiptService:
             raise PhotoNotFound
         assert receipt.file_path is not None
         try:
-            content = self._storage.read(receipt.file_path)
+            content = self._read_file(receipt.file_path, receipt.file_archived)
         except FileNotFoundError:
             logger.warning("Receipt %s points at a photo that is not stored", receipt_id)
             raise PhotoNotFound from None
         return ReceiptPhoto(content, content_type_for(receipt.file_path))
+
+    def photo_link(self, user_id: int, receipt_id: int) -> FileLink | None:
+        """A private, time-limited cloud link to the receipt's photo, for the phone to load it directly. None when
+        the photo is not archived (the archive is off, or the copy is not made yet): the phone then loads it through
+        `photo`. Only the receipt's owner gets one: the lookup runs as that user."""
+        with self._uow(user_id) as work:
+            receipt = work.receipts.get(receipt_id)
+        if receipt is None:
+            raise ReceiptNotFound
+        if not is_photo(receipt.file_path):
+            raise PhotoNotFound
+        assert receipt.file_path is not None
+        if self._archive is None or not receipt.file_archived:
+            return None
+        return self._archive.link(receipt.file_path)
 
     def search(self, user_id: int, query: str) -> ReceiptSearch:
         """The confirmed receipts matching `query` in every month, newest first (see `domain.receipts.search`)."""
@@ -304,8 +339,12 @@ class ReceiptService:
         check; run the clean-up by hand, at a quiet time, and look at the dry run first."""
         cutoff = datetime.now(UTC) - ORPHAN_MIN_AGE
         orphans: dict[int, list[str]] = {}
-        for user_id in self._storage.user_ids():
-            old_files = [file.path for file in self._storage.list_files(user_id) if file.modified_at <= cutoff]
+        stores: list[FileStorage | FileArchive] = [self._storage, *([self._archive] if self._archive else [])]
+        for user_id in sorted({user_id for store in stores for user_id in store.user_ids()}):
+            # A path names the same file on the laptop and in the archive: listed once, removed from both.
+            old_files = sorted(
+                {file.path for store in stores for file in store.list_files(user_id) if file.modified_at <= cutoff}
+            )
             if not old_files:
                 continue
             with self._uow(user_id) as work:  # as that user, so row-level security shows exactly their receipts
@@ -324,7 +363,52 @@ class ReceiptService:
                 removed[user_id] = done
         return removed
 
+    # --- the cloud copy (D083) ---
+
+    def archive_missing_files(self, copy: bool) -> dict[int, list[str]]:
+        """The files with no cloud copy yet, by user: every file from before the archive, and any copy that failed
+        after a reading. With `copy`, copies them and returns those copied; without, only lists them. Nothing to do
+        without an archive."""
+        if self._archive is None:
+            return {}
+        found: dict[int, list[str]] = {}
+        for user_id in self._storage.user_ids():
+            with self._uow(user_id) as work:  # as that user, so row-level security shows exactly their receipts
+                missing = work.receipts.files_to_archive()
+            paths = [path for receipt_id, path in missing if not copy or self._archive_file(user_id, receipt_id, path)]
+            if paths:
+                found[user_id] = paths
+        return found
+
+    def _archive_file(self, user_id: int, receipt_id: int, file_path: str) -> bool:
+        """Copy the receipt's file to the archive and record it. A failure is logged, not raised: the laptop's copy
+        is untouched, and `archive_missing_files` copies it later."""
+        if self._archive is None:
+            return False
+        try:
+            self._archive.save(file_path, self._storage.read(file_path), content_type_for(file_path))
+            with self._uow(user_id) as work:
+                marked = work.receipts.mark_file_archived(receipt_id, file_path)
+        except Exception:
+            logger.exception("Could not copy the file of receipt %s to the archive; it stays on the laptop", receipt_id)
+            return False
+        if not marked:
+            # Deleted while it was copied: its removal may have run before the copy existed, so remove the copy now.
+            self._remove_archived(file_path)
+        return marked
+
     # --- helpers ---
+
+    def _read_file(self, path: str, archived: bool) -> bytes:
+        """The file from the laptop, or from the archive when the laptop's copy is gone. Raises FileNotFoundError
+        when neither has it."""
+        try:
+            return self._storage.read(path)
+        except FileNotFoundError:
+            if self._archive is None or not archived:
+                raise
+            logger.warning("The file %s is not on the laptop; reading the archived copy", path)
+            return self._archive.read(path)
 
     def _apply_confirmation(self, work: UnitOfWork, receipt: Receipt, request: ConfirmReceiptRequest) -> None:
         """Apply the user's reviewed values to a receipt, inside the caller's transaction."""
@@ -379,11 +463,23 @@ class ReceiptService:
         self._alerts.check(work)  # covers confirming, correcting and manual entry
 
     def _remove_file(self, path: str) -> bool:
+        """Remove the file from the laptop and from the archive. False when either copy is left behind."""
         try:
             self._storage.delete(path)
-            return True
         except Exception:
             logger.exception("Could not remove the receipt file %s; it is left for the orphan clean-up", path)
+            self._remove_archived(path)
+            return False
+        return self._remove_archived(path)
+
+    def _remove_archived(self, path: str) -> bool:
+        if self._archive is None:
+            return True
+        try:
+            self._archive.delete(path)
+            return True
+        except Exception:
+            logger.exception("Could not remove the archived file %s; it is left for the orphan clean-up", path)
             return False
 
     def _mark_failed(self, user_id: int, receipt_id: int, attempt: int, reason: str | None = None) -> None:
@@ -399,7 +495,7 @@ class ReceiptService:
     ) -> ExtractedReceipt | None:
         # Any failure here returns None, and the caller marks the receipt `failed` (best effort, see `process`).
         try:
-            content = self._storage.read(file_path)
+            content = self._storage.read(file_path)  # an upload being read has no cloud copy yet
             content_type = content_type_for(file_path)
         except Exception:
             logger.exception("Could not read the stored file for receipt %s", receipt_id)

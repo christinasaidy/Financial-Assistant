@@ -156,3 +156,11 @@ class ReceiptSearchOut(BaseModel):
                 for hit in search.hits
             ],
         )
+
+
+class PhotoLinkOut(BaseModel):
+    """Where the phone loads a receipt's photo from directly: a private link to the cloud copy that expires (D083).
+    `url` is null when the photo is not in the cloud: the phone loads GET /receipts/{id}/photo instead."""
+
+    url: str | None
+    expires_at: datetime | None

@@ -9,7 +9,7 @@ from app.application.auth.interfaces import (
     UserRepository,
     VerifiedIdentity,
 )
-from app.application.receipts.interfaces import FileStorage
+from app.application.receipts.interfaces import FileArchive, FileStorage
 from app.domain.users.errors import InvalidToken
 from app.domain.users.user import User, UserProfile, profile_from_claims
 
@@ -33,10 +33,12 @@ class AuthService:
         tokens: TokenVerifier,
         files: FileStorage,
         sign_ins: SignInAccounts | None = None,
+        archive: FileArchive | None = None,
     ) -> None:
         self._users = users
         self._tokens = tokens
         self._files = files  # the receipt images, so a deleted account leaves none behind
+        self._archive = archive  # their cloud copies (D083), removed with them
         # Deletes the person's Microsoft sign-in with their account. None (not configured, the research scripts)
         # deletes only the Fatourati account.
         self._sign_ins = sign_ins
@@ -88,12 +90,14 @@ class AuthService:
         `delete_waiting_sign_ins` does that, after the response (docs/auth-migration-notes.md)."""
         if not self._users.delete(user_id, delete_sign_in=self._sign_ins is not None):
             raise InvalidToken("Account no longer exists")
-        for stored in self._files.list_files(user_id):
-            try:
-                self._files.delete(stored.path)
-            except Exception:
-                logger.exception("Could not remove %s of a deleted account; it is left for the orphan clean-up",
-                                 stored.path)  # fmt: skip
+        stores: list[FileStorage | FileArchive] = [self._files, *([self._archive] if self._archive else [])]
+        for store in stores:  # the laptop's copies and the cloud ones (D083)
+            for stored in store.list_files(user_id):
+                try:
+                    store.delete(stored.path)
+                except Exception:
+                    logger.exception("Could not remove %s of a deleted account; it is left for the orphan clean-up",
+                                     stored.path)  # fmt: skip
 
     def delete_waiting_sign_ins(self) -> None:
         """Delete the Microsoft sign-ins of deleted accounts: the newest first, so the caller's own. Run after

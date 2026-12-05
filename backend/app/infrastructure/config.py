@@ -26,6 +26,12 @@ class Settings(BaseSettings):
 
     # Where uploaded receipt files are kept (relative to the folder the API runs from).
     upload_dir: str = "uploads"
+    # The cloud copy of the receipt files (D083): "azure" copies each file to Azure Blob Storage once it is read, and
+    # the phone loads archived photos from there; "off" keeps them on the laptop only (the demo-day fallback). The
+    # connection string (portal > storage account > Access keys) is a secret; the container must be private.
+    file_archive: str = "off"
+    azure_storage_connection_string: str | None = None
+    azure_storage_container: str = "receipts"
 
     # Vision model for reading receipts. Without a key every upload ends as `failed`
     # and the user enters the receipt by hand.

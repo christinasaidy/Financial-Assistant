@@ -24,3 +24,11 @@ def _no_real_emails(monkeypatch):
     """No test sends a real email through Resend: summary emails are off whatever backend/.env says. Tests that
     email pass a FakeEmailSender to build_container instead."""
     monkeypatch.setenv("RESEND_API_KEY", "")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_azure_storage(monkeypatch):
+    """No test writes to or deletes from the real Azure Storage container: the file archive is off whatever
+    backend/.env says (D083). Tests of the archive pass a fake one, or answer AzureBlobArchive with MockTransport."""
+    monkeypatch.setenv("FILE_ARCHIVE", "off")
+    monkeypatch.setenv("AZURE_STORAGE_CONNECTION_STRING", "")
