@@ -31,7 +31,11 @@ ITEMS = ("f10-bud-01", "f10-bud-02", "f10-bud-03", "f10-bud-04", "f10-bud-05", "
          # against last, one subscription, the priciest, "bi hay el fatoura", and one-row results without "aktar"
          "f10-bw-01", "f10-bw-03", "f10-bw-09", "f10-bw-11", "f10-bw-15", "f10-bw-17", "f10-bw-19", "f10-bw-21",
          "f10-bw-23", "f10-bw-25", "f10-bw-27", "f10-sb-01", "f10-sb-04", "f10-fr2-01", "f10-fr2-02", "f10-fr2-07",
-         "f10-fr2-08")  # fmt: skip
+         "f10-fr2-08",
+         # her review 3: a budget already over (negative per day / per week), the reason, since when, "too many?", a
+         # month's budgets, and one-row results answered without "aktar"
+         "f10-bw-24b", "f10-bw-35", "f10-bw-33", "f10-sb-06", "f10-sb-11", "f10-bw-34a", "f10-one-01", "f10-one-02",
+         "f10-one-03")  # fmt: skip
 VALIDATION = frozenset({"f10-bud-07", "f10-sub-05", "f10-frd-12", "f10-bw-21", "f10-fr2-07"})
 GENDERS = ("man", "woman", "not given")
 

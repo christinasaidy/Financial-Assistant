@@ -280,6 +280,21 @@ def b_lastcatreceipt(a, p, s, d):
             "ORDER BY line_total_usd DESC")  # fmt: skip
 
 
+def b_budgetperweek(a, p, s, d):
+    """ "aday byeb2ale budget lal dining per week": what is left, per week until the month ends."""
+    days = "((date_trunc('month', CURRENT_DATE) + INTERVAL '1 month')::date - CURRENT_DATE)"
+    return (f"SELECT category, currency, remaining, {days} AS days_left, ROUND(remaining * 7 / {days}, 2) AS per_week "
+            f"FROM budgets WHERE month = {bs.THIS_MONTH} AND category = '{a}'")  # fmt: skip
+
+
+def b_shopsince(a, p, s, d):
+    """ "aymta balashet edfa3 netflix / adey sarle meshterek netflix": the first receipt from it, and how many since."""
+    return f"SELECT MIN(receipt_date) AS first_date, COUNT(DISTINCT receipt_id) AS payments FROM receipts WHERE vendor = '{a}'"
+
+
+c.BUILDERS.update({"budgetperweek": b_budgetperweek, "shopsince": b_shopsince})
+c.WHAT.update({"budgetperweek": "what is left of the {a} budget per week until the month ends",
+               "shopsince": "the first receipt from {a}, and how many since"})
 c.BUILDERS.update({"budgetwhen": b_budgetwhen, "budgetsmon": b_budgetsmon, "budgetsweek": b_budgetsweek,
                    "budgetpct": b_budgetpct, "budgetclosest": b_budgetclosest, "budgetperday": b_budgetperday,
                    "budgetmonthsover": b_budgetmonthsover, "budgetvs": b_budgetvs, "subone": b_subone,
