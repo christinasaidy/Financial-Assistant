@@ -1553,6 +1553,44 @@ considered, so the reasoning can be explained later.
   - The personal Azure trial ends on 2026-12-27, after the demo; to keep the photos past then, move them to a lasting
     account (copy the container, change the connection string).
 
+## D084: The assistant's message field grows with the question
+
+- **Status:** Accepted, 2026-12-05.
+  - **The request:** Christina asked to change how typed text shows above the keyboard in the assistant chat. The
+    field was one line, so a long question slid sideways out of sight.
+  - **Options:**
+    - The field grows upward as you type, up to about five lines, then scrolls inside itself (WhatsApp, iMessage).
+    - The chat stays pinned above the keyboard, which can be dragged away.
+    - Both.
+  - She chose the field that grows.
+- **Decision:**
+  - The message field wraps and grows upward one line at a time (16 px text on 22 px lines) up to five lines, then
+    scrolls inside itself. With one line it is 44 px tall, as before.
+  - The send button stays at the bottom right of the field as it grows.
+  - The return key still sends.
+- **Consequences:** a question can no longer hold a line break (return sends). Arabizi Beta gets the same field.
+
+## D085: The assistant's latest messages stay above the keyboard
+
+- **Status:** Accepted, 2026-12-05.
+  - **The request:** Christina: the messages on screen hid behind the keyboard when it opened. The conversation got
+    shorter but stayed where it was, so the latest question and answer ended up out of view. It should work like
+    every chat app: whatever is above the field stays above it when the keyboard opens.
+  - **Options (asked with D084):** the chat pinned above the keyboard, which can be dragged away; the field that grows;
+    both. She first chose the growing field, then explained this was what she meant: both are kept.
+  - **A first attempt failed her test:** React Native's KeyboardAvoidingView with a scroll to the end on every
+    resize was laggy and missed most times. The react-native-keyboard-controller docs (guide "Building chat app")
+    say KeyboardAvoidingView is poorly suited to chats (dropped frames, double scrolls) and give chat components.
+- **Decision:**
+  - The conversation is react-native-keyboard-controller's KeyboardChatScrollView and the field sits in a
+    KeyboardStickyView: both move with the keyboard frame by frame, by the keyboard's height above the tab bar. The
+    messages above the field always lift with it (the library's "always", as in Telegram).
+  - The field floats over the end of the conversation, which leaves room for it; as the field grows (D084) the
+    conversation makes room for the extra lines.
+  - Dragging the conversation down pulls the keyboard away with the finger (iPhone).
+- **Consequences:** a new message still scrolls the conversation to its end. Tests use a small stand-in for
+  react-native-reanimated (tests/mocks), as its own mock cannot load under Jest here.
+
 ## Open (not decided)
 
 From Christina, to discuss later:
