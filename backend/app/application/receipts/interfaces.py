@@ -82,6 +82,13 @@ class ReceiptRepository(Protocol):
     def file_paths(self) -> set[str]:
         """The stored-file paths of all of the user's receipts."""
 
+    def files_to_archive(self) -> list[tuple[int, str]]:
+        """(receipt id, file path) of the user's receipts whose file has no copy in the cloud archive yet."""
+
+    def mark_file_archived(self, receipt_id: int, file_path: str) -> bool:
+        """Record that the receipt's file was copied to the archive. False when the receipt is gone or now points at
+        another file."""
+
     def category_history(self, name_keys: Sequence[str]) -> dict[str, list[int]]:
         """For each name key (see `normalization.name_key`: the same words in any order), the categories the user
         confirmed for lines with that key before, oldest first."""
@@ -130,6 +137,39 @@ class FileStorage(Protocol):
     def list_files(self, user_id: int) -> list[StoredFile]:
         """The files this storage saved for the user, including any left half-written. Nothing else: a file it
         did not name itself is never listed, so it can never be cleaned up by mistake."""
+
+
+@dataclass(frozen=True)
+class FileLink:
+    """A private, time-limited address the phone loads a file from directly."""
+
+    url: str
+    expires_at: datetime  # timezone-aware
+
+
+class FileArchive(Protocol):
+    """The cloud copy of the receipt files (D083): written behind, after a receipt is read, under the same paths as
+    FileStorage. The laptop's copy stays the working one; the archive keeps a file when the laptop's is gone and lets
+    the phone load photos from anywhere."""
+
+    def save(self, path: str, content: bytes, content_type: str) -> None:
+        """Store (or overwrite) the file at `path`, a path FileStorage gave."""
+
+    def read(self, path: str) -> bytes:
+        """The file's bytes. Raises FileNotFoundError when nothing is archived at this path."""
+
+    def delete(self, path: str) -> None:
+        """Remove the file; nothing archived at this path is not an error."""
+
+    def user_ids(self) -> list[int]:
+        """The users that have archived files."""
+
+    def list_files(self, user_id: int) -> list[StoredFile]:
+        """The user's archived files, with when each was archived. Only names FileStorage could have given."""
+
+    def link(self, path: str) -> FileLink:
+        """A read-only link to the file that expires. Links made close together are the same, so the phone's
+        cache can keep the photo."""
 
 
 class ReceiptExtractor(Protocol):

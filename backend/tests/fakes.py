@@ -1,8 +1,8 @@
 """In-memory stand-ins for the interfaces, so services and the API can be tested without a database."""
 
 import threading
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from datetime import UTC, datetime
 
 from app.application.assistant.dtos import (
     ChatRequest,
@@ -14,7 +14,7 @@ from app.application.assistant.dtos import (
     WorkflowAnswer,
 )
 from app.application.auth.interfaces import VerifiedIdentity, WaitingSignIn
-from app.application.receipts.interfaces import StoredFile
+from app.application.receipts.interfaces import FileLink, StoredFile
 from app.domain.assistant.conversation import AnswerDetails, AnswerKind, Attempt, Step
 from app.domain.assistant.usage import TurnUsage
 from app.domain.receipts.errors import ExtractionFailed
@@ -101,6 +101,42 @@ class InMemoryFileStorage:
 
     def list_files(self, user_id: int) -> list[StoredFile]:
         return [StoredFile(path, datetime.now(UTC)) for path in self.files.get(user_id, [])]
+
+
+class InMemoryFileArchive:
+    """The cloud copy of receipt files (D083), in memory. `failing` makes every save raise, as Azure unreachable
+    would; `saved_hook` runs inside a save, to change things while a copy is being made; `age` dates the listing."""
+
+    def __init__(self) -> None:
+        self.files: dict[str, bytes] = {}
+        self.failing = False
+        self.saved_hook = None
+        self.age = timedelta(0)
+
+    def save(self, path: str, content: bytes, content_type: str) -> None:
+        if self.failing:
+            raise ConnectionError("Azure Storage is unreachable")
+        if self.saved_hook:
+            self.saved_hook(path)
+        self.files[path] = content
+
+    def read(self, path: str) -> bytes:
+        if path not in self.files:
+            raise FileNotFoundError(path)
+        return self.files[path]
+
+    def delete(self, path: str) -> None:
+        self.files.pop(path, None)
+
+    def user_ids(self) -> list[int]:
+        return sorted({int(path.split("/")[0]) for path in self.files})
+
+    def list_files(self, user_id: int) -> list[StoredFile]:
+        when = datetime.now(UTC) - self.age
+        return [StoredFile(path, when) for path in sorted(self.files) if path.startswith(f"{user_id}/")]
+
+    def link(self, path: str) -> FileLink:
+        return FileLink(f"https://archive.test/{path}?sig=x", datetime(2026, 12, 6, tzinfo=UTC))
 
 
 class FakeTokenVerifier:
