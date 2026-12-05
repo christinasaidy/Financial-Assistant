@@ -145,6 +145,15 @@ def audit_fixed(row: dict) -> dict | None:
 _MONEY = re.compile(r"\b(masari|masare|mosriye|mosriyete|mesriyye|fulus|flous|money|ma3ash|ma3ashe)\b", re.I)
 
 
+def gender_of(row: dict) -> str:
+    """The user's gender as the line's own prompt states it (the ft9 / ft10 / her lines carry no gender label)."""
+    prompt = row["messages"][0]["content"]
+    for gender, line in (("woman", "The user is a woman."), ("man", "The user is a man.")):
+        if line in prompt:
+            return gender
+    return "not given"
+
+
 def neutral_reaction(row: dict) -> dict | None:
     """A "REPLY: Eh, ktir..." reaction as one of her neutral offers, in the user's form."""
     if not row["messages"][-1]["content"].startswith("REPLY: Eh, ktir"):
@@ -152,9 +161,57 @@ def neutral_reaction(row: dict) -> dict | None:
     question = row["messages"][0]["content"].rsplit("Question: ", 1)[-1]
     # "3a shu ra7o" only when the user speaks of the money itself (her ruling, 2026-12-05); otherwise the first offer
     pick = 1 if _MONEY.search(question) else 0
-    reply = NEUTRAL[pick][row["labels"].get("gender") if row["labels"].get("gender") in ("man", "woman") else "not given"]
+    reply = NEUTRAL[pick][gender_of(row)]
     return {"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": reply}],
             "labels": {**row["labels"], "neutral_reaction": True}}
+
+
+# Her answers of 2026-12-05 on the offers after a reaction:
+# - a plain surprise gets "nshuf el tafasil sawa" or her "fie / be2dar farjik / farjike kif tole3 hal2ad?" (one each by
+#   the line); with no gender given, "Fina nshuf el tafasil sawa." (hers has a "you");
+# - a complaint right after a query was shown ("ya wayle adey sarafet" after the shopping total) is about that number,
+#   "not an invitation to requery": its sympathy stays, and "farjik 3a shu sarafet aktar shi" becomes hers;
+# - a complaint as the first message keeps "farjik 3a shu sarafet aktar shi" (nothing was shown yet);
+# - "3a shu ra7o" only when the user speaks of the money itself.
+HOW_IT_CAME = {"man": ("Fie farjik kif tole3 hal2ad?", "Be2dar farjik kif tole3 hal2ad?"),
+               "woman": ("Fie farjike kif tole3 hal2ad?", "Be2dar farjike kif tole3 hal2ad?")}
+_OFFERS = {"nshuf": ("Badak nshuf el tafasil sawa?", "Badik nshuf el tafasil sawa?", "Fina nshuf el tafasil sawa."),
+           "farjik": ("Badak farjik 3a shu sarafet aktar shi?", "Badik farjike aa shu sarafti aktar shi?",
+                      "Fina nshuf el tafasil hasab el category."),
+           "ra7o": ("Baddak tshouf 3a shu ra7o?", "Baddik tshoufe 3a shu ra7o?", "Fina nshuf 3a shu ra7o.")}  # fmt: skip
+_LAST_REPLY = re.compile(r"\nReply: (.*)\n\nQuestion: [^\n]*\nReply:$")
+
+
+def reaction_offer(row: dict) -> dict | None:
+    """A reaction's offer as her answers set it (above), or None when the line has no such offer or keeps it."""
+    gold = row["messages"][-1]["content"]
+    found = next(((kind, text) for kind, forms in _OFFERS.items() for text in forms
+                  if gold.startswith("REPLY:") and gold.endswith(text)), None)  # fmt: skip
+    if found is None:
+        return None
+    kind, text = found
+    prompt = row["messages"][0]["content"]
+    question = prompt.rsplit("Question: ", 1)[-1]
+    last = _LAST_REPLY.search(prompt)
+    after_query = bool(last and last.group(1).startswith(("SELECT", "WITH")))
+    sympathy = gold[len("REPLY:"):-len(text)].strip()
+    if kind == "ra7o" and _MONEY.search(question):
+        return None
+    if kind == "farjik" and sympathy and not after_query:  # a first-message complaint: an invitation fits
+        return None
+    gender = gender_of(row)
+    pick = int(hashlib.sha256(str(row["labels"].get("spec")).encode()).hexdigest(), 16)
+    if gender == "not given":
+        offer = _OFFERS["nshuf"][2]
+    elif kind == "farjik" and sympathy:  # a complaint about the number just shown: about that number
+        offer = HOW_IT_CAME[gender][pick % 2]
+    else:  # a plain surprise: hers or "nshuf el tafasil sawa", one each by the line
+        offer = (HOW_IT_CAME[gender][pick % 2], _OFFERS["nshuf"][0 if gender == "man" else 1])[pick // 2 % 2]
+    new = f"REPLY: {sympathy} {offer}" if sympathy else f"REPLY: {offer}"
+    if new == gold:
+        return None
+    return {"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": new}],
+            "labels": {**row["labels"], "reaction_offer": True}}
 
 
 def _read(path: Path) -> list[dict]:
@@ -189,6 +246,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
         dropped = sum(audit_dropped(row) for row in old)
         old = [audit_fixed(row) or row for row in old if not audit_dropped(row)]
         rows = [neutral_reaction(row) or row for row in [*old, *new]]
+        rows = [reaction_offer(row) or row for row in rows]
         rows = dropped_copies([m8.fix_ask_back(m7.brand_row(row)) for row in rows])
         random.Random(f"{SEED}/{split}/order").shuffle(rows)
         splits[split] = rows

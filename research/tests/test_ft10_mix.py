@@ -13,6 +13,12 @@ def row(spec, prompt="Question: q\nReply:", gold="CLARIFY: Which months exactly?
             "labels": {"spec": spec, "kind": "clarify", "template": "T", "language": "english", "user": user}}
 
 
+def said(gender, prompt):
+    """A prompt with the user's gender line, as every real line states it."""
+    line = {"woman": "The user is a woman.", "man": "The user is a man.", "not given": "The user's gender is not given."}
+    return f"{line[gender]}\n\n{prompt}"
+
+
 def test_compare_month_to_month_is_the_trend_query_as_its_twins_ask_it():
     new = m.relabelled(row("b5-talk-t-319"))
     assert new["messages"][-1]["content"] == m.TREND and new["labels"]["kind"] == "sql"
@@ -41,8 +47,7 @@ def test_the_visits_fix_refuses_a_line_it_no_longer_matches():
 
 def test_a_bare_reaction_gets_one_of_her_neutral_offers_in_the_users_form():  # her call, 2026-12-05
     for gender in ("man", "woman", "not given"):
-        old = row("ft6-ch-cd-js1", "Question: yiii hal2ad?\nReply:", "REPLY: Eh, ktir!")
-        old["labels"]["gender"] = gender
+        old = row("ft6-ch-cd-js1", said(gender, "Question: yiii hal2ad?\nReply:"), "REPLY: Eh, ktir!")
         new = m.neutral_reaction(old)["messages"][-1]["content"]
         assert new in {offer[gender] for offer in m.NEUTRAL} and "ktir" not in new
     assert m.neutral_reaction(row("x", gold="REPLY: Ahla w sahla!")) is None
@@ -77,9 +82,35 @@ def test_her_audit_spellings_apply_to_every_question_and_nothing_else():
 
 
 def test_3a_shu_ra7o_only_when_the_user_speaks_of_the_money():  # her ruling, 2026-12-05
-    plain = row("p", "Question: aanjad!\nReply:", "REPLY: Eh, ktir!")
-    plain["labels"]["gender"] = "woman"
+    plain = row("p", said("woman", "Question: aanjad!\nReply:"), "REPLY: Eh, ktir!")
     assert m.neutral_reaction(plain)["messages"][-1]["content"] == "REPLY: Badik nshuf el tafasil sawa?"
-    money = row("q", "Question: wer kel hal masari?\nReply:", "REPLY: Eh, ktir!")
-    money["labels"]["gender"] = "woman"
+    money = row("q", said("woman", "Question: wer kel hal masari?\nReply:"), "REPLY: Eh, ktir!")
     assert m.neutral_reaction(money)["messages"][-1]["content"] == "REPLY: Baddik tshoufe 3a shu ra7o?"
+
+
+def _reaction(spec, prompt, gold, gender="woman"):
+    return m.reaction_offer(row(spec, said(gender, prompt), gold))
+
+
+def test_a_complaint_right_after_a_total_is_about_that_number():  # her answer, 2026-12-05
+    new = _reaction("c48", "Question: adesh sarafet bel majmou3 el shaher li mara2?\nReply: SELECT 1\n\n"
+                           "Question: ana t3ebet men kel hal dafe3\nReply:",
+                    "REPLY: Ouf, ajedik! Badik farjike aa shu sarafti aktar shi?")  # fmt: skip
+    assert new["messages"][-1]["content"] in ("REPLY: Ouf, ajedik! Fie farjike kif tole3 hal2ad?",
+                                              "REPLY: Ouf, ajedik! Be2dar farjike kif tole3 hal2ad?")
+
+
+def test_a_first_message_complaint_keeps_its_invitation():
+    assert _reaction("y", "Question: ya wayle 3a hal masrouf\nReply:",
+                     "REPLY: Ma3ik 7a2, kel shi sar ghale! Badik farjike aa shu sarafti aktar shi?") is None
+
+
+def test_a_plain_surprise_gets_hers_or_nshuf_and_no_gender_keeps_fina():
+    for spec in ("a", "b", "c", "d", "e"):
+        new = _reaction(spec, "Question: aday saraft?\nReply: SELECT 1\n\nQuestion: wow\nReply:",
+                        "REPLY: Baddik tshoufe 3a shu ra7o?")  # fmt: skip
+        assert new["messages"][-1]["content"] in ("REPLY: Fie farjike kif tole3 hal2ad?",
+                                                  "REPLY: Be2dar farjike kif tole3 hal2ad?",
+                                                  "REPLY: Badik nshuf el tafasil sawa?")
+    none = _reaction("f", "Question: aanjad!\nReply:", "REPLY: Badak nshuf el tafasil sawa?", gender="not given")
+    assert none["messages"][-1]["content"] == "REPLY: Fina nshuf el tafasil sawa."
