@@ -105,6 +105,17 @@ describe.each(Object.entries(screens))('making a category on %s', (name, open) =
     expect(flat(chips.at(-1)?.props.style)).toMatchObject({ backgroundColor: 'transparent', borderColor: colors.chipBorder });
   });
 
+  it('on the Category page, shows the form in place of the list, not in a second sheet over it (D086)', async () => {
+    if (!page) return;
+    await fireEvent.press(newOne());
+    // Two sheets closing at once left the screen dimmed on the iPhone: the form is part of the page itself.
+    expect(within(screen.getByTestId('category-page')).getByTestId('new-category-sheet')).toBeTruthy();
+    expect(screen.queryByRole('radiogroup', { name: 'Category' })).toBeNull();
+    await fireEvent.press(sheet().getByRole('link', { name: 'Cancel' }));
+    expect(screen.getByRole('radio', { name: 'Groceries' })).toBeTruthy(); // back to the list, still on the page
+    expect(screen.getByTestId('category-page')).toBeTruthy();
+  });
+
   it('opens the NEW CATEGORY sheet and makes the category, which is chosen', async () => {
     await fireEvent.press(newOne());
     expect(screen.getByText('New category')).toBeTruthy();

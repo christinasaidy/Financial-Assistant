@@ -1517,6 +1517,19 @@ considered, so the reasoning can be explained later.
     counts toward the Standard monthly cap.
   - Beta never sees memories, and nothing is noticed in Beta conversations.
 
+## D086: "+ New category" opens in the Category page itself
+
+- **Status:** Accepted, 2026-12-05.
+  - **The problem:** Christina, adding a receipt by hand: the screen went dark when she made a new category. The
+    Category page (D081) is a full-screen sheet, and its "+ New category" opened the NEW CATEGORY sheet on top of it.
+    Making the category closed both at once, which the iPhone cannot do for two stacked sheets: the dimmed backdrop
+    stayed.
+- **Decision:** on the Category page, "+ New category" shows the NEW CATEGORY form in place of the list, on the same
+  page: the cap and Cancel, the Name field, Create category, 30 px under the top as in the sheet. Cancel goes back to
+  the list; Create category makes the category, chooses it and closes the page. The "+ New" chip on rows of chips
+  (budget form, Change category, Split items) keeps its own sheet: nothing else is open under it.
+- **Consequences:** only one sheet is ever open on the add-by-hand form, Review and the subscription form.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

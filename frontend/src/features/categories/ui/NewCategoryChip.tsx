@@ -13,8 +13,6 @@ type Props = {
   onCreated: (category: Category) => void;
   /** The smaller chip of Split items' rows. */
   compact?: boolean;
-  /** A chip at the end of a row of chips, or the "+ New category" link at the end of the Category page (D081). */
-  look?: 'chip' | 'link';
   /** Each screen sets its own, so chips on one screen do not share ids. */
   testID?: string;
   service?: CategoriesService;
@@ -30,21 +28,53 @@ function sentence(error: unknown): string {
 
 /**
  * The "+ New" chip at the end of a category row (D068): an outlined chip that opens the NEW CATEGORY sheet, on
- * the budget form's clean paper (D046): the cap and Cancel, a Name field, Create category. The backend's own
- * sentence shows under the field when it refuses the name.
+ * the budget form's clean paper (D046).
  */
-export function NewCategoryChip({ onCreated, compact = false, look = 'chip', testID = 'new-category', service }: Props) {
+export function NewCategoryChip({ onCreated, compact = false, testID = 'new-category', service }: Props) {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <Chip label="+ New" role="button" compact={compact} onPress={() => setOpen(true)} testID={testID} />
+      <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
+        <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <PaperSheet color="paperClean" crease={0.15} creaseTileWidth={520} tear={null} shadow={null} outerStyle={styles.fill} style={styles.fill}>
+            <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 22 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+              {open ? (
+                <NewCategoryForm
+                  service={service}
+                  onCancel={() => setOpen(false)}
+                  onCreated={(category) => {
+                    setOpen(false);
+                    onCreated(category);
+                  }}
+                />
+              ) : null}
+            </ScrollView>
+          </PaperSheet>
+        </KeyboardAvoidingView>
+      </Modal>
+    </>
+  );
+}
+
+type FormProps = {
+  onCreated: (category: Category) => void;
+  onCancel: () => void;
+  service?: CategoriesService;
+};
+
+/**
+ * The NEW CATEGORY form: the cap and Cancel, a Name field, Create category. The backend's own sentence shows under
+ * the field when it refuses the name. It starts empty each time it is shown. Shown in the "+ New" chip's sheet, and
+ * in place of the list on the Category page (D081), which is already a full-screen page: a second sheet on top of
+ * it could not close together with it, and left the screen dimmed (D086).
+ */
+export function NewCategoryForm({ onCreated, onCancel, service }: FormProps) {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const show = () => {
-    setName('');
-    setError(null);
-    setOpen(true);
-  };
 
   const create = async () => {
     if (busy) return;
@@ -52,7 +82,6 @@ export function NewCategoryChip({ onCreated, compact = false, look = 'chip', tes
     setError(null);
     try {
       const category = await categoriesServiceOf(service).create(name);
-      setOpen(false);
       setBusy(false);
       onCreated(category);
     } catch (caught) {
@@ -62,43 +91,30 @@ export function NewCategoryChip({ onCreated, compact = false, look = 'chip', tes
   };
 
   return (
-    <>
-      {look === 'link' ? (
-        <TextLink label="+ New category" size={15} onPress={show} testID={testID} />
-      ) : (
-        <Chip label="+ New" role="button" compact={compact} onPress={show} testID={testID} />
-      )}
-      <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
-        <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined} testID="new-category-sheet">
-          <PaperSheet color="paperClean" crease={0.15} creaseTileWidth={520} tear={null} shadow={null} outerStyle={styles.fill} style={styles.fill}>
-            <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 22 + insets.bottom }]} keyboardShouldPersistTaps="handled">
-              <View style={styles.between}>
-                <AppText cap color="cobalt">
-                  New category
-                </AppText>
-                <TextLink label="Cancel" onPress={() => setOpen(false)} testID="new-category-cancel" />
-              </View>
-              <View style={styles.fields}>
-                <TextField
-                  label="Name"
-                  value={name}
-                  onChangeText={(value) => {
-                    setName(value);
-                    setError(null);
-                  }}
-                  error={error}
-                  autoFocus
-                  autoCapitalize="sentences"
-                  returnKeyType="done"
-                  onSubmitEditing={() => void create()}
-                />
-                <Button label="Create category" onPress={() => void create()} busy={busy} />
-              </View>
-            </ScrollView>
-          </PaperSheet>
-        </KeyboardAvoidingView>
-      </Modal>
-    </>
+    <View testID="new-category-sheet">
+      <View style={styles.between}>
+        <AppText cap color="cobalt">
+          New category
+        </AppText>
+        <TextLink label="Cancel" onPress={onCancel} testID="new-category-cancel" />
+      </View>
+      <View style={styles.fields}>
+        <TextField
+          label="Name"
+          value={name}
+          onChangeText={(value) => {
+            setName(value);
+            setError(null);
+          }}
+          error={error}
+          autoFocus
+          autoCapitalize="sentences"
+          returnKeyType="done"
+          onSubmitEditing={() => void create()}
+        />
+        <Button label="Create category" onPress={() => void create()} busy={busy} />
+      </View>
+    </View>
   );
 }
 
