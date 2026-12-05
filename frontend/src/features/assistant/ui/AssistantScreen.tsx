@@ -1,6 +1,9 @@
-import { useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useCallback, useContext, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { KeyboardChatScrollView, KeyboardStickyView, type KeyboardChatScrollViewRef } from 'react-native-keyboard-controller';
+import { useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BottomTabBarHeightContext } from 'expo-router/js-tabs';
 
 import { monthName } from '@/shared/format/dates';
 import { colors, fonts, radius, touchTarget } from '@/shared/theme';
@@ -32,7 +35,19 @@ export function AssistantScreen({ service, today = () => new Date() }: Props) {
   const assistant = useAssistant(useAssistantService(service));
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState('');
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const conversation = useRef<KeyboardChatScrollViewRef>(null);
+  // The keyboard rises from the bottom of the screen, over the tab bar: the conversation and the field move up by the
+  // part of it above the tab bar (0 outside the tabs, as in tests).
+  const tabBarHeight = useContext(BottomTabBarHeightContext) ?? 0;
+  // How much taller the field (and a notice above it) is than one line: the conversation makes room for it.
+  const extraContentPadding = useSharedValue(0);
+  const onDockLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      extraContentPadding.set(withTiming(Math.max(event.nativeEvent.layout.height - DOCK_HEIGHT, 0), { duration: 250 }));
+    },
+    [extraContentPadding],
+  );
+  const toLatest = useCallback(() => conversation.current?.scrollToEnd({ animated: true }), []);
   const { mode, state } = assistant;
   const now = today();
   const blocked = unavailableSentence(assistant.modeStatus);
@@ -50,7 +65,7 @@ export function AssistantScreen({ service, today = () => new Date() }: Props) {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={styles.screen}>
       <View style={[styles.header, { paddingTop: insets.top + 14 }]}>
         <AppText weight={600} size={20} tracking={-0.01} accessibilityRole="header">
           Assistant
@@ -68,84 +83,104 @@ export function AssistantScreen({ service, today = () => new Date() }: Props) {
 
       <ModeSwitch mode={mode} onChange={assistant.setMode} />
 
-      <ScrollView
-        ref={scroll}
-        style={styles.fill}
-        contentContainerStyle={[styles.messages, mode === 'beta' ? styles.betaMessages : null]}
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
-        keyboardShouldPersistTaps="handled"
-        testID="conversation"
-      >
-        {mode === 'beta' ? <BetaNote /> : null}
-        {state.status === 'loading' ? <ActivityIndicator color={colors.inkMuted} accessibilityLabel="Loading" /> : null}
-        {state.status === 'failed' ? (
-          <View style={styles.problem}>
-            <AppText size={14} color="inkMuted">
-              {state.error}
-            </AppText>
-            <TextLink label="Try again" onPress={assistant.retry} />
-          </View>
-        ) : null}
-        {byDay(state.messages).map((group) => (
-          <View key={group.day} style={[styles.group, mode === 'beta' ? styles.betaGroup : null]}>
-            <DaySeparator createdAt={group.first} today={now} />
-            {group.messages.map((message) =>
-              message.role === 'user' ? (
-                <UserBubble key={message.id} message={message} mode={mode} />
-              ) : (
-                [
-                  <AnswerCard key={message.id} message={message} mode={mode} ratable={message.id === ratable} onRate={(item, rating) => void assistant.rate(item, rating)} />,
-                  message.noted?.length ? <NotedLines key={`noted-${message.id}`} noted={message.noted} /> : null,
-                ]
-              ),
-            )}
-          </View>
-        ))}
-        {awaiting ? <ConfirmButtons awaiting={awaiting} onAnswer={(answer) => void send(answer)} /> : null}
-        {state.pending ? <PendingCard mode={mode} /> : null}
-        {mode === 'standard' && state.status === 'ready' && !state.pending && !blocked && !awaiting ? (
-          <View style={styles.suggestions}>
-            {['Where can I cut back?', `Compare to ${lastMonth}`].map((suggestion) => (
-              <Chip key={suggestion} role="button" label={suggestion} onPress={() => void send(suggestion)} />
-            ))}
-          </View>
-        ) : null}
-      </ScrollView>
-
-      {blocked || (state.status === 'ready' && state.error) ? (
-        <AppText size={13} color={blocked ? 'inkMuted' : 'redText'} style={styles.notice} accessibilityLiveRegion="polite" testID="assistant-notice">
-          {blocked ?? state.error}
-        </AppText>
-      ) : null}
-
-      <View style={styles.composer}>
-        <TextInput
-          value={draft}
-          onChangeText={setDraft}
-          placeholder={placeholders[mode]}
-          placeholderTextColor={colors.placeholder}
-          selectionColor={colors.cobalt}
-          accessibilityLabel="Message"
-          returnKeyType="send"
-          submitBehavior="blurAndSubmit"
-          onSubmitEditing={() => canSend && void send(draft)}
-          autoCapitalize={mode === 'beta' ? 'none' : 'sentences'}
-          autoCorrect={mode !== 'beta'}
-          style={styles.input}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Send"
-          accessibilityState={{ disabled: !canSend }}
-          disabled={!canSend}
-          onPress={() => void send(draft)}
-          style={({ pressed }) => [styles.send, { backgroundColor: pressed ? colors.cobaltPressed : colors.cobalt, opacity: canSend ? 1 : 0.5 }]}
-          testID="send"
+      <View style={styles.fill}>
+        {/*
+          The conversation and the field move with the keyboard, frame by frame (react-native-keyboard-controller's chat
+          components): the latest messages always stay right above the field, and dragging the conversation down
+          pulls the keyboard away (D085). The field floats over the conversation's end, which leaves room for it.
+        */}
+        <KeyboardChatScrollView
+          ref={conversation}
+          style={styles.fill}
+          contentContainerStyle={[styles.messages, mode === 'beta' ? styles.betaMessages : null]}
+          offset={tabBarHeight}
+          extraContentPadding={extraContentPadding}
+          automaticallyAdjustContentInsets={false}
+          contentInsetAdjustmentBehavior="never"
+          onContentSizeChange={toLatest}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          testID="conversation"
         >
-          <LineIcon name="send" size={18} color="white" />
-        </Pressable>
+          {mode === 'beta' ? <BetaNote /> : null}
+          {state.status === 'loading' ? <ActivityIndicator color={colors.inkMuted} accessibilityLabel="Loading" /> : null}
+          {state.status === 'failed' ? (
+            <View style={styles.problem}>
+              <AppText size={14} color="inkMuted">
+                {state.error}
+              </AppText>
+              <TextLink label="Try again" onPress={assistant.retry} />
+            </View>
+          ) : null}
+          {byDay(state.messages).map((group) => (
+            <View key={group.day} style={[styles.group, mode === 'beta' ? styles.betaGroup : null]}>
+              <DaySeparator createdAt={group.first} today={now} />
+              {group.messages.map((message) =>
+                message.role === 'user' ? (
+                  <UserBubble key={message.id} message={message} mode={mode} />
+                ) : (
+                  [
+                    <AnswerCard key={message.id} message={message} mode={mode} ratable={message.id === ratable} onRate={(item, rating) => void assistant.rate(item, rating)} />,
+                    message.noted?.length ? <NotedLines key={`noted-${message.id}`} noted={message.noted} /> : null,
+                  ]
+                ),
+              )}
+            </View>
+          ))}
+          {awaiting ? <ConfirmButtons awaiting={awaiting} onAnswer={(answer) => void send(answer)} /> : null}
+          {state.pending ? <PendingCard mode={mode} /> : null}
+          {mode === 'standard' && state.status === 'ready' && !state.pending && !blocked && !awaiting ? (
+            <View style={styles.suggestions}>
+              {['Where can I cut back?', `Compare to ${lastMonth}`].map((suggestion) => (
+                <Chip key={suggestion} role="button" label={suggestion} onPress={() => void send(suggestion)} />
+              ))}
+            </View>
+          ) : null}
+        </KeyboardChatScrollView>
+
+        <KeyboardStickyView offset={{ opened: tabBarHeight }} style={styles.dock}>
+          <View onLayout={onDockLayout} style={styles.dockContent}>
+            {blocked || (state.status === 'ready' && state.error) ? (
+              <AppText size={13} color={blocked ? 'inkMuted' : 'redText'} style={styles.notice} accessibilityLiveRegion="polite" testID="assistant-notice">
+                {blocked ?? state.error}
+              </AppText>
+            ) : null}
+
+            <View style={styles.composer}>
+              <TextInput
+                value={draft}
+                onChangeText={setDraft}
+                placeholder={placeholders[mode]}
+                placeholderTextColor={colors.placeholder}
+                selectionColor={colors.cobalt}
+                accessibilityLabel="Message"
+                // A long question wraps and the field grows upward, up to five lines, then scrolls inside itself. The
+                // return key still sends.
+                multiline
+                scrollEnabled
+                returnKeyType="send"
+                submitBehavior="blurAndSubmit"
+                onSubmitEditing={() => canSend && void send(draft)}
+                autoCapitalize={mode === 'beta' ? 'none' : 'sentences'}
+                autoCorrect={mode !== 'beta'}
+                style={styles.input}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Send"
+                accessibilityState={{ disabled: !canSend }}
+                disabled={!canSend}
+                onPress={() => void send(draft)}
+                style={({ pressed }) => [styles.send, { backgroundColor: pressed ? colors.cobaltPressed : colors.cobalt, opacity: canSend ? 1 : 0.5 }]}
+                testID="send"
+              >
+                <LineIcon name="send" size={18} color="white" />
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardStickyView>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -205,6 +240,14 @@ function BetaNote() {
   );
 }
 
+/** The field's dock with one line: the field (44) in the composer's padding (4 + 4) and border (1 + 1), its margin (10). */
+const DOCK_HEIGHT = 44 + 8 + 2 + 10;
+
+/** The message field grows with the question up to five lines (D084). */
+const INPUT_LINE_HEIGHT = 22;
+const INPUT_MAX_LINES = 5;
+const INPUT_PADDING = (44 - INPUT_LINE_HEIGHT) / 2;
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   fill: { flex: 1 },
@@ -221,7 +264,9 @@ const styles = StyleSheet.create({
   },
   segmentName: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   badge: { borderWidth: 1, borderColor: colors.cobalt, borderRadius: 4, paddingVertical: 2, paddingHorizontal: 4 },
-  messages: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 12, gap: 14, flexGrow: 1 },
+  messages: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 12 + DOCK_HEIGHT, gap: 14, flexGrow: 1 },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  dockContent: { backgroundColor: colors.bg },
   betaMessages: { paddingTop: 10, gap: 10 },
   group: { gap: 14 },
   betaGroup: { gap: 10 },
@@ -245,7 +290,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginBottom: 10,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     gap: 8,
     backgroundColor: colors.paperClean,
     borderWidth: 1,
@@ -255,6 +300,18 @@ const styles = StyleSheet.create({
     paddingRight: 4,
     paddingLeft: 14,
   },
-  input: { flex: 1, minHeight: 44, fontFamily: fonts.sans.regular, fontSize: 16, color: colors.ink, paddingVertical: 0 },
+  // One line sits centred in 44 px like before; the send button stays at the bottom as the field grows.
+  input: {
+    flex: 1,
+    minHeight: 44,
+    maxHeight: INPUT_LINE_HEIGHT * INPUT_MAX_LINES + INPUT_PADDING * 2,
+    fontFamily: fonts.sans.regular,
+    fontSize: 16,
+    lineHeight: INPUT_LINE_HEIGHT,
+    color: colors.ink,
+    paddingTop: INPUT_PADDING,
+    paddingBottom: INPUT_PADDING,
+    textAlignVertical: 'top',
+  },
   send: { width: 44, height: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
 });

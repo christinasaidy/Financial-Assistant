@@ -1517,6 +1517,80 @@ considered, so the reasoning can be explained later.
     counts toward the Standard monthly cap.
   - Beta never sees memories, and nothing is noticed in Beta conversations.
 
+## D083: Receipt photos copied to Azure Blob Storage, and opened from there
+
+- **Status:** Accepted, 2026-12-05.
+  - **The request:** Christina asked whether receipt photos should live in Azure as blobs, then asked for research on
+    keeping scans fast before anything was built.
+  - **The test (pass mark fixed first: at most 0.5 s slower):** the same photo read by Gemini 5 times each way.
+    - Sent inline, as today: 5.8 s median.
+    - Saved to Azure first and read by Gemini from a link: 8.0 s median. Gemini runs in Google's cloud and fetches
+      the photo across clouds, so this failed. The readings were identical; Gemini cannot run on Azure.
+    - Downloading the photo from Azure on its own: 0.74 s median.
+  - **Options:**
+    - A (write-behind): the laptop keeps the file and Gemini reads it inline as now; once the reading is over, the
+      backend copies the file to Azure and the phone opens photos from Azure links.
+    - B (save to Azure first, the textbook claim-check): failed the test above.
+    - C: the laptop only, as before.
+  - She chose A.
+- **Decision:**
+  - After every reading, read or refused, the backend copies the file to the private container "receipts" in her
+    personal Azure storage account, under the same path as on the laptop. A failed copy is logged and the file stays
+    on the laptop; `python -m app.archive_files --copy` copies whatever is missing (also used once for the photos from
+    before D083).
+  - The phone asks `GET /receipts/{id}/photo-link` and loads the photo straight from Azure through a read-only SAS
+    link. Links are cut at 6-hour boundaries and last until the end of the next window (6 to 12 hours), so the same
+    photo keeps the same link and the phone's image cache keeps it. No link (not copied yet, a PDF, or the archive
+    off): the photo loads from the backend as before.
+  - If the laptop copy is gone, the backend reads the Azure copy instead.
+  - Deleting a receipt or an account removes both copies; the orphan clean-up looks in both places.
+  - The setting `FILE_ARCHIVE` in backend/.env: `azure` turns it on, `off` (the default) keeps everything on the
+    laptop. Tests always run with it off and never reach Azure.
+- **Consequences:**
+  - No change on screen.
+  - The account key stays in backend/.env; the phone only ever sees one-photo, read-only links that expire.
+  - Migration 0023 adds `receipts.file_archived_at`.
+  - The personal Azure trial ends on 2026-12-27, after the demo; to keep the photos past then, move them to a lasting
+    account (copy the container, change the connection string).
+
+## D084: The assistant's message field grows with the question
+
+- **Status:** Accepted, 2026-12-05.
+  - **The request:** Christina asked to change how typed text shows above the keyboard in the assistant chat. The
+    field was one line, so a long question slid sideways out of sight.
+  - **Options:**
+    - The field grows upward as you type, up to about five lines, then scrolls inside itself (WhatsApp, iMessage).
+    - The chat stays pinned above the keyboard, which can be dragged away.
+    - Both.
+  - She chose the field that grows.
+- **Decision:**
+  - The message field wraps and grows upward one line at a time (16 px text on 22 px lines) up to five lines, then
+    scrolls inside itself. With one line it is 44 px tall, as before.
+  - The send button stays at the bottom right of the field as it grows.
+  - The return key still sends.
+- **Consequences:** a question can no longer hold a line break (return sends). Arabizi Beta gets the same field.
+
+## D085: The assistant's latest messages stay above the keyboard
+
+- **Status:** Accepted, 2026-12-05.
+  - **The request:** Christina: the messages on screen hid behind the keyboard when it opened. The conversation got
+    shorter but stayed where it was, so the latest question and answer ended up out of view. It should work like
+    every chat app: whatever is above the field stays above it when the keyboard opens.
+  - **Options (asked with D084):** the chat pinned above the keyboard, which can be dragged away; the field that grows;
+    both. She first chose the growing field, then explained this was what she meant: both are kept.
+  - **A first attempt failed her test:** React Native's KeyboardAvoidingView with a scroll to the end on every
+    resize was laggy and missed most times. The react-native-keyboard-controller docs (guide "Building chat app")
+    say KeyboardAvoidingView is poorly suited to chats (dropped frames, double scrolls) and give chat components.
+- **Decision:**
+  - The conversation is react-native-keyboard-controller's KeyboardChatScrollView and the field sits in a
+    KeyboardStickyView: both move with the keyboard frame by frame, by the keyboard's height above the tab bar. The
+    messages above the field always lift with it (the library's "always", as in Telegram).
+  - The field floats over the end of the conversation, which leaves room for it; as the field grows (D084) the
+    conversation makes room for the extra lines.
+  - Dragging the conversation down pulls the keyboard away with the finger (iPhone).
+- **Consequences:** a new message still scrolls the conversation to its end. Tests use a small stand-in for
+  react-native-reanimated (tests/mocks), as its own mock cannot load under Jest here.
+
 ## D086: "+ New category" opens in the Category page itself
 
 - **Status:** Accepted, 2026-12-05.
