@@ -79,6 +79,13 @@ def test_the_category_of_the_word_passes():
     names_check(QueryFacts(names=(NameFilter("category", "Transport"),)), "adde sraft 3al benzine men awal September?")
 
 
+def test_her_shopera_is_the_shopping_category():  # her chat, "ley def3a hal2ad aal shopera" (2026-12-05)
+    from app.infrastructure.sql.word_table import load_word_table  # the app's own table, not this file's
+
+    checks.check_names(QueryFacts(names=(NameFilter("category", "Shopping"),)), Asked("ley def3a hal2ad aal shopera"),
+                       UserNames(["shirt"], [], ["Shopping", "Groceries"]), Mentions(load_word_table()))  # fmt: skip
+
+
 def test_the_fuel_stations_are_not_the_fuel():  # her ruling, 2026-11-25: only the Transport category is right
     with pytest.raises(NotMentioned):
         names_check(QueryFacts(names=(NameFilter("vendor", "Total"), NameFilter("vendor", "Coral"))),

@@ -18,7 +18,7 @@
     "Subscriptions": ["eshtiraket", "ishtirakat", "subscriptions", "abonnements", "eshtirak"],
     "Shopping": [],
     "Utilities": [],
-    "suggested": {"Shopping": ["shopping", "tasawwo2"], "Utilities": ["fwetir el bet", "kahraba w internet"]},
+    "suggested": {"Shopping": ["shopping", "tasawwo2", "shopera"], "Utilities": ["fwetir el bet", "kahraba w internet"]},
     "ambiguous": ["aghrad el bet: Groceries or Household, never used alone as a filter"]
   },
   "group_words": {
