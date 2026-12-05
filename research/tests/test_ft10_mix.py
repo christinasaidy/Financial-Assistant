@@ -37,3 +37,16 @@ def test_kam_mara_rehet_3a_kadri_and_the_other_one_after_it_are_visits():
 def test_the_visits_fix_refuses_a_line_it_no_longer_matches():
     with pytest.raises(ValueError, match="no longer applies"):
         m.visits_fixed(row("b5-rare-c-6.9"))
+
+
+def test_a_bare_reaction_gets_one_of_her_neutral_offers_in_the_users_form():  # her call, 2026-12-05
+    for gender in ("man", "woman", "not given"):
+        old = row("ft6-ch-cd-js1", "Question: yiii hal2ad?\nReply:", "REPLY: Eh, ktir!")
+        old["labels"]["gender"] = gender
+        new = m.neutral_reaction(old)["messages"][-1]["content"]
+        assert new in {offer[gender] for offer in m.NEUTRAL} and "ktir" not in new
+    assert m.neutral_reaction(row("x", gold="REPLY: Ahla w sahla!")) is None
+
+
+def test_w_er_hal2ad_dafa3et_after_a_total_is_the_breakdown():
+    assert m.RELABEL["ft6-ch-cd-f27"] == ("bycat", "", "tw")

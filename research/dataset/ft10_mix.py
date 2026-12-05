@@ -19,6 +19,7 @@ query's result under it, history_results; needs the database). The plain one is 
 """
 
 import argparse
+import hashlib
 import json
 import random
 import re
@@ -43,7 +44,15 @@ TREND = ("SELECT date_trunc('month', receipt_date) AS month, SUM(total_usd) AS t
 RELABEL = {**m9.RELABEL,
            "b5-talk-t-305": ("whyspent", "fuel", "tm"),  # after "adesh dafa3et benzine hal shaher?"
            "ft6-ch-cd-f28": ("bycat", "", "tm"),  # after this month's whole total
+           "ft6-ch-cd-f27": ("bycat", "", "tw"),  # "w er hal2ad dafa3et?" after this week's whole total
            "b5-talk-t-318": TREND, "b5-talk-t-319": TREND}  # as b5-talk-t-316 / 317 ask it  # fmt: skip
+# Her call of 2026-12-05: a bare reaction ("hal2ad?!", "w er", "3anjad?", "😭") gets a neutral offer, never "Eh, ktir!"
+# (the model never sees the amount, so "Eh, ktir!" is a guess, and ~20 such lines tied "hal2ad" to it). Her two
+# approved offers of ft8 (raw/ft8/forms.json), in the user's form, one per line by its spec.
+NEUTRAL = ({"man": "REPLY: Badak nshuf el tafasil sawa?", "woman": "REPLY: Badik nshuf el tafasil sawa?",
+            "not given": "REPLY: Fina nshuf el tafasil sawa."},
+           {"man": "REPLY: Badak farjik 3a shu sarafet aktar shi?", "woman": "REPLY: Badik farjike aa shu sarafti aktar shi?",
+            "not given": "REPLY: Fina nshuf el tafasil hasab el category."})  # fmt: skip
 _VISITS_SUM = re.compile(r"SELECT currency, SUM\(total\) AS total_spent, SUM\(total_usd\) AS total_spent_usd FROM receipts "
                          r"WHERE (vendor = '[^']+' AND [^\n]*?) GROUP BY currency")  # fmt: skip
 
@@ -78,6 +87,16 @@ def visits_fixed(row: dict) -> dict | None:
             "labels": {**row["labels"], "visits_fixed": True}}  # fmt: skip
 
 
+def neutral_reaction(row: dict) -> dict | None:
+    """A "REPLY: Eh, ktir..." reaction as one of her neutral offers, in the user's form."""
+    if not row["messages"][-1]["content"].startswith("REPLY: Eh, ktir"):
+        return None
+    pick = int(hashlib.sha256(str(row["labels"].get("spec")).encode()).hexdigest(), 16) % len(NEUTRAL)
+    reply = NEUTRAL[pick][row["labels"].get("gender") if row["labels"].get("gender") in ("man", "woman") else "not given"]
+    return {"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": reply}],
+            "labels": {**row["labels"], "neutral_reaction": True}}
+
+
 def _read(path: Path) -> list[dict]:
     with path.open(encoding="utf-8") as lines:
         return [json.loads(line) for line in lines if line.strip()]
@@ -106,7 +125,8 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                     missing.append(f"{source}/{name}")
                     continue
                 new += [row | {"labels": {**row["labels"], "source": f"{source}/{name}"}} for row in _read(path)]
-        rows = dropped_copies([m8.fix_ask_back(m7.brand_row(row)) for row in [*old, *new]])
+        rows = [neutral_reaction(row) or row for row in [*old, *new]]
+        rows = dropped_copies([m8.fix_ask_back(m7.brand_row(row)) for row in rows])
         random.Random(f"{SEED}/{split}/order").shuffle(rows)
         splits[split] = rows
         source = Counter(str(r["labels"].get("source", "ft6")).split("/")[0] for r in rows)
@@ -115,6 +135,8 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                          "not there yet": missing,
                          "relabelled": sum(bool(r["labels"].get("why_relabelled")) for r in rows),
                          "visits fixed": sum(bool(r["labels"].get("visits_fixed")) for r in rows),
+                         "neutral reactions": sum(bool(r["labels"].get("neutral_reaction")) for r in rows),
+                         "Eh ktir left": sum(r["messages"][-1]["content"].startswith("REPLY: Eh, ktir") for r in rows),
                          "where fixed": sum(bool(r["labels"].get("where_fixed")) for r in rows),
                          "brand filter share": share(m9.is_brand_filter), "CLARIFY share": share(m8.is_clarify),
                          "REPLY share": share(lambda r: r["messages"][-1]["content"].startswith("REPLY")),
