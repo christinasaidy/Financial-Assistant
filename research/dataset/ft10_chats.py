@@ -50,6 +50,49 @@ c.WHAT.update({"priciestall": "the priciest thing bought", "lastshop": "the last
                "ghele": "how much {a}'s price went up"})  # what the review says each one gives
 
 
+HER_LINES = build.DATA_DIR / "her" / "lines_train.jsonl"
+
+
+def her_sentences() -> set[str]:
+    """Every question of hers in training (her_lines.py: her own turns and their earlier ones)."""
+    import re  # noqa: PLC0415
+
+    found: set[str] = set()
+    if HER_LINES.exists():
+        for line in HER_LINES.read_text(encoding="utf-8").splitlines():
+            found |= set(re.findall(r"^Question: (.*)$", json.loads(line)["messages"][0]["content"], re.M))
+    return found
+
+
+# Forms she wrote herself in reports/ft10_review.md ("kef/kif tghayar ... se3r el benzine?"): kept although one is also a
+# question of the repo's sets (its score there is no longer unseen; the report says so).
+WRITTEN_IN_HER_REVIEW = frozenset({"kif tghayar se3r el burger?", "kef tghayar se3r el benzine?",
+                                   "kif tghayar se3r el benzine?"})
+
+
+def test_copies(questions: list[str]) -> dict[str, list[str]]:
+    """ft8's copy check, against every test question except hers: her sentences are training lines now (her decision
+    of 2026-12-05), and these drafts are variants of them on purpose."""
+    from research.evaluation.ft5_leak import leaks, near_copies  # noqa: PLC0415
+
+    hers = her_sentences()
+    # held-out C is her rewrite of the repo's sets ("kif tghayar se3r el burger?" -> her "kef t8ayar se3r el burger?"):
+    # a repo test question that is hers in another spelling, or shares 8 words with one of hers, is the same item
+    tests = [q for q in w.test_questions() if q not in hers and not leaks([q], list(hers)) and not near_copies([q], list(hers))]
+    found: dict[str, list[str]] = {}
+    for question in questions:
+        if question in WRITTEN_IN_HER_REVIEW:
+            continue
+        why = [f"leak: {hit}" for hit in leaks(tests, [question])]
+        why += [f"spelling copy: {hit}" for hit in near_copies(tests, [question])]
+        if why:
+            found[question] = why
+    return found
+
+
+c.test_copies = test_copies  # this batch's review and replay
+
+
 def read_drafts() -> list:
     chats = c.read_drafts(ARABIZI, PARTS, PARTS) if ARABIZI.exists() else []  # a first turn may stand alone
     for chat in chats:

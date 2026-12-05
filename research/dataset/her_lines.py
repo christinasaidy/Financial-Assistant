@@ -86,6 +86,16 @@ TEXTS = {"S14a": "REPLY: Wala yhemmik! Ana hon eza fi shi tene.", "S14b": "REPLY
          "S14e": "REPLY: Wala yhemmik, nhar sa3id!", "B37": "CLARIFY: azdak ekher 10 iyem mn hal shaher?"}  # fmt: skip
 
 
+# Her typos that are not words (her review of 2026-12-05: "shopera is not a word, I misspelled shopping")
+TYPOS = {"aal shopera": "aal shopping"}
+
+
+def her_typos(prompt: str) -> str:
+    for typo, word in TYPOS.items():
+        prompt = prompt.replace(typo, word)
+    return prompt
+
+
 def questions_of(path: Path) -> tuple[dict, list]:
     from research.evaluation.ft5_sets import load_behaviours, load_chats, load_users  # noqa: PLC0415
 
@@ -132,7 +142,7 @@ def build(blind: Path = m7.BLIND, out_dir: Path = OUT_DIR) -> dict:
                             except (UnsafeQuery, QueryRejected, QueryFailed) as exc:
                                 refused.append({"set": name, "id": question.id, "problem": str(exc)[:200]})
                                 continue
-                        rows.append({"messages": [{"role": "user", "content": _prompt_of(run, question, question.history)},
+                        rows.append({"messages": [{"role": "user", "content": her_typos(_prompt_of(run, question, question.history))},
                                                   {"role": "assistant", "content": gold}],
                                      "labels": {"spec": f"her-{name}-{question.id}", "source": f"her/{name}",
                                                 "kind": gold.split(":")[0].lower() if gold[:1] in "CRU" else "sql",

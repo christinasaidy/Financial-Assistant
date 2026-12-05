@@ -34,7 +34,8 @@ from research.dataset.audit_fixes import dropped_copies
 from research.dataset.mix import DATA_DIR, SPLITS, test_copy_check
 
 OLD_DIR = DATA_DIR / "mix"
-SOURCES = {"ft7": ("words", "chats", "answers"), "ft8": ("chats",), "ft9": ("chats",), "her": ("lines",)}
+SOURCES = {"ft7": ("words", "chats", "answers"), "ft8": ("chats",), "ft9": ("chats",), "ft10": ("chats",),
+           "her": ("lines",)}
 # Her decision of 2026-12-05: her own sentences (held-out A, C, her chat D) are training lines (her_lines.py), so only
 # the tweets (B, not hers) and the exam stay test-only.
 TEST_ONLY = ("held_out_b.json", "items_exam/exam/exam_ft6.jsonl")
@@ -54,14 +55,17 @@ RELABEL = {**m9.RELABEL,
 # approved offers of ft8 (raw/ft8/forms.json), in the user's form, one per line by its spec.
 NEUTRAL = ({"man": "REPLY: Badak nshuf el tafasil sawa?", "woman": "REPLY: Badik nshuf el tafasil sawa?",
             "not given": "REPLY: Fina nshuf el tafasil sawa."},
-           {"man": "REPLY: Badak farjik 3a shu sarafet aktar shi?", "woman": "REPLY: Badik farjike aa shu sarafti aktar shi?",
-            "not given": "REPLY: Fina nshuf el tafasil hasab el category."})  # fmt: skip
+           # her own reply in her ft7 chat (held-out D); "Badik farjike aa shu sarafti aktar shi?" is NOT for a surprised
+           # user (her review of 2026-12-05: a generic invitation). ⚠ the not-given form is mine, for her review
+           {"man": "REPLY: Baddak tshouf 3a shu ra7o?", "woman": "REPLY: Baddik tshoufe 3a shu ra7o?",
+            "not given": "REPLY: Fina nshuf 3a shu ra7o."})  # fmt: skip
 # Wrong golds the ft6 audit of 2026-12-05 found (838 flagged queries checked): spec -> (old text, new text) in the gold
 TM = "receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'"
 TW = "receipt_date >= date_trunc('week', CURRENT_DATE) AND receipt_date < date_trunc('week', CURRENT_DATE) + INTERVAL '1 week'"
 GOLD_FIXES = {"ft6-ch-cd-n10_10": (TM, TW)}  # "def3a ktir aal tyeb hal jemaa, 2ele adesh": this week, not this month
 # Her review of the ft6 audit (reports/ft6_audit_review.md, 2026-12-05): lines she cannot read are dropped (wherever
 # the question appears, its own turn or an earlier one), and her spelling fixes apply to every question.
+NOT_HERS_COPIES = frozenset({"ft6-ch-f9a-bra17"})  # "kam marra jebet HP?" is a repo test question
 AUDIT_DROPS = (re.compile(r"\bel (shahrain|shahrein|set shhour|sab3a ayyam|sab3a ayam|7 iyem) el shaher li mara2", re.I),
                re.compile(r"tfajja?3ne aktar", re.I), re.compile(r"\bbi (2ab|ab|7ab) m2ass?am", re.I),
                re.compile(r"\b(hayda|heda) bas (li|yalli|yali) jebton", re.I))  # fmt: skip
@@ -175,7 +179,8 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                 if not path.exists():
                     missing.append(f"{source}/{name}")
                     continue
-                new += [row | {"labels": {**row["labels"], "source": f"{source}/{name}"}} for row in _read(path)]
+                new += [row | {"labels": {**row["labels"], "source": f"{source}/{name}"}} for row in _read(path)
+                        if row["labels"].get("spec") not in NOT_HERS_COPIES]
         dropped = sum(audit_dropped(row) for row in old)
         old = [audit_fixed(row) or row for row in old if not audit_dropped(row)]
         rows = [neutral_reaction(row) or row for row in [*old, *new]]
@@ -184,7 +189,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
         splits[split] = rows
         source = Counter(str(r["labels"].get("source", "ft6")).split("/")[0] for r in rows)
         share = lambda test: round(sum(map(test, rows)) / len(rows), 3)  # noqa: E731
-        report[split] = {"lines": len(rows), **{s: source[s] for s in ("ft6", "ft7", "ft8", "ft9", "her")},
+        report[split] = {"lines": len(rows), **{s: source[s] for s in ("ft6", "ft7", "ft8", "ft9", "ft10", "her")},
                          "not there yet": missing,
                          "relabelled": sum(bool(r["labels"].get("why_relabelled")) for r in rows),
                          "visits fixed": sum(bool(r["labels"].get("visits_fixed")) for r in rows),
@@ -200,8 +205,21 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
     found = {spec: problems for rows in splits.values() for spec, problems in m7.leaks(rows, copied).items()}
     # Her own sentences are meant to copy the tests they came from (held-out C is also in the repo's sets, in her
     # spelling); every other check (the kept-out items) still holds for them.
+    # The ft9 / ft10 variants copy her sentences on purpose too (the repo's sets hold them in another spelling), and the
+    # forms she wrote in her review are hers (ft10_chats.test_copies, the same rule).
+    from research.dataset import ft10_chats  # noqa: PLC0415
+    from research.evaluation.ft5_leak import leaks as run_leaks, near_copies  # noqa: PLC0415
+
+    hers = ft10_chats.her_sentences()
+
+    def is_hers(problem: str) -> bool:
+        copied = problem.removeprefix("copies a test question: ").strip("'")
+        return (copied in hers or copied in ft10_chats.WRITTEN_IN_HER_REVIEW or bool(run_leaks([copied], list(hers)))
+                or bool(near_copies([copied], list(hers))))  # fmt: skip
+
     found = {spec: kept for spec, problems in found.items()
-             if (kept := [p for p in problems if not (spec.startswith("her-") and p.startswith("copies a test question"))])}
+             if (kept := [p for p in problems if not (p.startswith("copies a test question")
+                                                     and (spec.startswith("her-") or is_hers(p)))])}  # fmt: skip
     if found:
         raise m9.LeakError("; ".join(f"{spec}: {', '.join(problems)}" for spec, problems in sorted(found.items())))
     out_dir.mkdir(parents=True, exist_ok=True)
