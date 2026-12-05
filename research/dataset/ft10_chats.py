@@ -10,6 +10,7 @@ frames. ft6_chats' draft format; three builders the drafts need are added here, 
 """
 
 import argparse
+from datetime import timedelta
 import json
 
 from research.dataset import build
@@ -188,6 +189,23 @@ def test_copies(questions: list[str]) -> dict[str, list[str]]:
 
 
 c.test_copies = test_copies  # this batch's review and replay
+
+
+# Her ruling of 2026-12-05: "bi / mn ekher shaher" is last month, "bi ekher el shaher" the end of the month (asked
+# back), "bi ekher shaher el madi" the end of LAST month: its 21st to its last day, written out as dates like the
+# other end-of-month lines (e-this, e-named). Period key "elm".
+_period_sql = c.period_sql
+
+
+def period_sql(key: str, today) -> str:
+    if key == "elm":
+        first = today.replace(day=1)
+        start = (first - timedelta(days=1)).replace(day=21)
+        return f"receipt_date >= '{start.isoformat()}' AND receipt_date < '{first.isoformat()}'"
+    return _period_sql(key, today)
+
+
+c.period_sql = period_sql
 
 
 def read_drafts() -> list:
