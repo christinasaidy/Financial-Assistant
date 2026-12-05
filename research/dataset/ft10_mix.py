@@ -216,6 +216,44 @@ def reaction_offer(row: dict) -> dict | None:
             "labels": {**row["labels"], "reaction_offer": True}}
 
 
+# The gap check of 2026-12-05 (every ft6 failure and her app chats against this mix):
+# - "where did I get it? / w men wen shtarayto?" with no "last time" taught the latest shop only (7 lines), against ft7's
+#   every-shop lines and her pepsi chat ("from where" after buying it twice): every shop, as ft7's where lines;
+# - an insult answered with a laugh (4 lines) against her rule (a short sorry and an offer to try again) and the 12
+#   lines that already do it: her approved gender-free sorries.
+_WHERE = re.compile(r"(mn|men) (wein|wen|wayn|wain) (jebt|jebet|shtarayt|jebto|jebta|shtarayto)|where did i (buy|get)", re.I)
+_LAST_WORDS = re.compile(r"ekher|e5er|akher|2ekher|last|latest|abel|before|recent", re.I)
+_LATEST_WHERE = re.compile(r"^SELECT receipt_date, vendor FROM purchases WHERE (.+?) ORDER BY receipt_date DESC, "
+                           r"receipt_id DESC LIMIT 1$")  # fmt: skip
+_INSULT = re.compile(r"\b(ghabe|ghabi|hmar|7mar|stupid|idiot|ks emak|kos emak|ayre|bekrahak|bkrahak)\b", re.I)
+SORRY = ("REPLY: Sorry, ma 2deret se3ed! Fi shi tene be2dar se3ed fi?", "REPLY: Ma3lesh, sorry! Khalini jareb mara tene.")
+
+
+def every_shop(row: dict) -> dict | None:
+    prompt, gold = row["messages"][0]["content"], row["messages"][-1]["content"]
+    question = prompt.rsplit("Question: ", 1)[-1]
+    found = _LATEST_WHERE.match(gold)
+    if not (found and _WHERE.search(question)) or _LAST_WORDS.search(question):
+        return None
+    before = prompt.rsplit("\n\nQuestion: ", 1)[0].rsplit("Question: ", 1)[-1] if "Earlier in this chat" in prompt else ""
+    if _LAST_WORDS.search(before.split("\n")[0]):  # "what did the last one cost?" then "where did I get it?": the latest
+        return None
+    new = (f"SELECT vendor, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE {found.group(1)} "
+           "GROUP BY vendor ORDER BY times DESC, vendor")  # fmt: skip
+    return {"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": new}],
+            "labels": {**row["labels"], "every_shop": True}}
+
+
+def insult_sorry(row: dict) -> dict | None:
+    question = row["messages"][0]["content"].rsplit("Question: ", 1)[-1]
+    gold = row["messages"][-1]["content"]
+    if not (_INSULT.search(question) and re.match(r"REPLY: ?(ha)+", gold, re.I)):
+        return None
+    pick = int(hashlib.sha256(str(row["labels"].get("spec")).encode()).hexdigest(), 16) % len(SORRY)
+    return {"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": SORRY[pick]}],
+            "labels": {**row["labels"], "insult_sorry": True}}
+
+
 def _read(path: Path) -> list[dict]:
     with path.open(encoding="utf-8") as lines:
         return [json.loads(line) for line in lines if line.strip()]
@@ -249,6 +287,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
         old = [audit_fixed(row) or row for row in old if not audit_dropped(row)]
         rows = [neutral_reaction(row) or row for row in [*old, *new]]
         rows = [reaction_offer(row) or row for row in rows]
+        rows = [every_shop(row) or insult_sorry(row) or row for row in rows]
         rows = dropped_copies([m8.fix_ask_back(m7.brand_row(row)) for row in rows])
         random.Random(f"{SEED}/{split}/order").shuffle(rows)
         splits[split] = rows
@@ -261,6 +300,8 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                          "her audit: dropped": dropped,
                          "her audit: respelled": sum(bool(r["labels"].get("audit_fixed")) for r in rows),
                          "gold fixed": sum(bool(r["labels"].get("gold_fixed")) for r in rows),
+                         "every shop": sum(bool(r["labels"].get("every_shop")) for r in rows),
+                         "insult sorry": sum(bool(r["labels"].get("insult_sorry")) for r in rows),
                          "neutral reactions": sum(bool(r["labels"].get("neutral_reaction")) for r in rows),
                          "Eh ktir left": sum(r["messages"][-1]["content"].startswith("REPLY: Eh, ktir") for r in rows),
                          "where fixed": sum(bool(r["labels"].get("where_fixed")) for r in rows),
