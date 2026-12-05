@@ -1475,6 +1475,48 @@ considered, so the reasoning can be explained later.
   - **Not changed:** the budget form (where choosing the category is the point), a receipt's Change category sheet
     (already a page of its own) and Split items' rows keep their chips.
 
+## D082: Memories the assistant notices, listed in Settings
+
+- **Status:** Accepted, 2026-12-05.
+  - **The request:** Christina asked for a memory pipeline in the Standard assistant: Haiku reads each message and
+    saves what is worth remembering about the user (an age, a goal, a preference). Until now a memory was saved only
+    when the user asked for it (2026-11-23).
+  - **Her answers:**
+    - No topic is skipped, health included.
+    - A Memories list in Settings, with forget on each.
+    - A small "Noted" line under the answer.
+  - **Labels:** a memory needs none. Everything noticed is one plain note; an alias stays its own kind, because it is
+    how a short name is matched to a shop or item. The database keeps whether the user asked for it or Haiku noticed
+    it, so the noticed ones can be counted or removed together.
+  - **Options for the list (canvas "Memories: what the assistant remembers, in Settings"):**
+    - M1: one ruled list, newest first.
+    - M2: two groups, "Noticed in your chats" and "You asked it to remember", each memory with its day.
+    - She chose M2 without the groups: one list, and each memory keeps its own line.
+  - **Options for the Noted line:**
+    - N1: inside the answer under a dashed rule, opening Memories.
+    - N2: under the answer card, small and grey.
+    - N3: like N1, with Forget.
+    - She chose N2.
+- **Decision:**
+  - **Settings:** a second sheet, ASSISTANT, under ACCOUNT, with one row: "Memories", how many, ›. Under it, "What the
+    assistant remembers about you, and what it noticed in your chats."
+  - **The Memories page,** full screen on the clean paper:
+    - A back arrow and the cap MEMORIES in cobalt.
+    - "What the assistant remembers" (25, 600), then "It reads these before every answer. Arabizi Beta never sees
+      them." in muted 14.
+    - Every memory, newest first, on a ruled row of at least 54 px: its text (16), and under it in muted 12.5
+      "From a chat · 5 Dec" or "You told it · 1 Dec".
+    - × on each forgets it at once, without asking: if it was right, it will be noticed again.
+    - "Forget everything" (red link) at the end asks first, like Delete account.
+    - With none: "Nothing yet. When you mention something about yourself in a chat, like your age or that you’re
+      saving for a car, it’s noted here."
+  - **The Noted line (N2):** under the answer card, at its left edge: a cobalt ✓ and "Noted: Saving for a car" in
+    muted 12.5, one line per memory. A tap opens the Memories page.
+- **Consequences:**
+  - Haiku 5.5 reads each Standard question while Sonnet answers, so the Noted line comes with the answer. Its cost
+    counts toward the Standard monthly cap.
+  - Beta never sees memories, and nothing is noticed in Beta conversations.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

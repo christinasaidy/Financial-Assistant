@@ -6,6 +6,7 @@ Run with:  uvicorn app.main:app --reload
 import logging
 from collections.abc import Callable
 from datetime import date, datetime
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI
@@ -13,12 +14,16 @@ from fastapi import FastAPI
 from app.api.app import create_app
 from app.api.container import Container
 from app.application.assistant.assistant_service import AssistantService
-from app.application.assistant.interfaces import AssistantModel, StandardAssistant, StandardChatModel
+from app.application.assistant.interfaces import (
+    AssistantModel,
+    MemoryNoticer,
+    StandardAssistant,
+    StandardChatModel,
+)
 from app.application.assistant.memory_service import MemoryService
 from app.application.assistant.standard_skills import BUDGETS, PRICE_COMPARISONS
 from app.application.assistant.standard_tools import StandardTools
 from app.application.assistant.standard_workflow import StandardLimits, StandardWorkflow
-from app.domain.assistant.usage import Pricing, StandardQuota
 from app.application.auth.auth_service import AuthService
 from app.application.auth.interfaces import TokenVerifier
 from app.application.budgets.budget_service import BudgetService
@@ -32,23 +37,39 @@ from app.application.receipts.interfaces import FileStorage, ReceiptExtractor
 from app.application.receipts.receipt_service import ReceiptService
 from app.application.spending.spending_service import SpendingService
 from app.application.subscriptions.subscription_service import SubscriptionService
+from app.domain.assistant.usage import Pricing, StandardQuota
 from app.infrastructure.config import Settings
 from app.infrastructure.database.connection import create_db_engine
-from app.infrastructure.database.readonly_query_runner import SqlReadOnlyQueryRunner, UnavailableQueryRunner
+from app.infrastructure.database.readonly_query_runner import (
+    SqlReadOnlyQueryRunner,
+    UnavailableQueryRunner,
+)
 from app.infrastructure.database.unit_of_work import SqlUnitOfWorkFactory
 from app.infrastructure.database.user_repository import SqlUserRepository
 from app.infrastructure.email.resend_email_sender import ResendEmailSender
-from app.infrastructure.extraction.gemini_receipt_extractor import GeminiReceiptExtractor
-from app.infrastructure.extraction.unavailable_receipt_extractor import UnavailableReceiptExtractor
+from app.infrastructure.extraction.gemini_receipt_extractor import (
+    GeminiReceiptExtractor,
+)
+from app.infrastructure.extraction.unavailable_receipt_extractor import (
+    UnavailableReceiptExtractor,
+)
 from app.infrastructure.language_model.anthropic_chat_model import AnthropicChatModel
+from app.infrastructure.language_model.anthropic_memory_noticer import (
+    AnthropicMemoryNoticer,
+)
 from app.infrastructure.language_model.openai_compatible_assistant_model import (
     OpenAiCompatibleAssistantModel,
     not_as_trained,
 )
-from app.infrastructure.language_model.unavailable_assistant_model import UnavailableAssistantModel
+from app.infrastructure.language_model.unavailable_assistant_model import (
+    UnavailableAssistantModel,
+)
 from app.infrastructure.security.entra_token_verifier import EntraTokenVerifier
 from app.infrastructure.security.graph_sign_in_accounts import GraphSignInAccounts
-from app.infrastructure.skills.arabizi_pack import ArabiziPackUnavailable, load_arabizi_pack
+from app.infrastructure.skills.arabizi_pack import (
+    ArabiziPackUnavailable,
+    load_arabizi_pack,
+)
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
@@ -66,10 +87,11 @@ def build_container(
     standard_model: StandardChatModel | None = None,
     token_verifier: TokenVerifier | None = None,
     email_sender: EmailSender | None = None,
+    memory_noticer: MemoryNoticer | None = None,
 ) -> Container:
     """Wire the real implementations. Tests pass their own extractor, storage, language models, token verifier and today's date:
     `standard_assistant` replaces the whole Standard workflow, `standard_model` only its model (the real workflow
-    and tools then run around it).
+    and tools then run around it); `memory_noticer` replaces Haiku (D082), and is used only with Standard.
 
     The two assistant modes are wired independently: a missing Beta model or a missing Standard key leaves only
     that mode unavailable, and the rest of the app works either way."""
@@ -162,6 +184,18 @@ def build_container(
         )
         closers.append(chat.close)
         standard_model = chat
+    # Memories noticed in Standard questions (D082): only when switched on, with Standard and its key.
+    if (memory_noticer is None and settings.memory_noticing_enabled and settings.standard_assistant_configured
+            and standard_assistant is None and wanted and pack is not None):  # fmt: skip
+        haiku = AnthropicMemoryNoticer(
+            settings.anthropic_api_key,
+            settings.memory_noticing_model,
+            max_output_tokens=settings.memory_noticing_max_output_tokens,
+            effort=settings.memory_noticing_effort,
+            timeout=settings.memory_noticing_timeout_seconds,
+        )
+        closers.append(haiku.close)
+        memory_noticer = haiku
     # Summary emails: only with a Resend key (or a test's sender); without one the assistant says it cannot email.
     if email_sender is None and settings.resend_api_key:
         resend = ResendEmailSender(settings.resend_api_key, settings.email_from)
@@ -222,6 +256,12 @@ def build_container(
                 settings.standard_assistant_question_reserve_dollars,
                 settings.assistant_time_zone,
             ),
+            noticer=memory_noticer if standard_assistant is not None else None,
+            memories=memories,
+            noticing_pricing=Pricing(settings.memory_noticing_pricing_version,
+                                     settings.memory_noticing_price_input_per_mtok,
+                                     settings.memory_noticing_price_output_per_mtok, Decimal(0), Decimal(0),
+                                     Decimal(0)),
         ),
         closers=tuple(closers),
     )

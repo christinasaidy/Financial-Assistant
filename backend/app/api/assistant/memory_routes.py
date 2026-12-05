@@ -1,5 +1,6 @@
 """The Standard assistant's memories, managed directly (2026-11-23): list, add, correct and forget them without a
-chat. The same rules as when the assistant saves them (app/application/assistant/memory_service.py)."""
+chat, and forget them all (D082, the Memories page in Settings). The same rules as when the assistant saves them
+(app/application/assistant/memory_service.py)."""
 
 from datetime import datetime
 from typing import Literal
@@ -27,13 +28,14 @@ class MemoryOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     from_conversation_id: int | None = None  # where it was saved in chat (None once that chat is deleted)
+    origin: str = "asked"  # "asked": the user asked for it; "noticed": noticed in one of their messages (D082)
 
     @classmethod
     def from_memory(cls, memory: Memory) -> "MemoryOut":
         return cls(id=memory.id, kind=memory.kind.value, text=memory.text, alias=memory.alias,
                    target_kind=memory.target_kind.value if memory.target_kind else None,
                    target_name=memory.target_name, created_at=memory.created_at, updated_at=memory.updated_at,
-                   from_conversation_id=memory.source_conversation_id)  # fmt: skip
+                   from_conversation_id=memory.source_conversation_id, origin=memory.origin.value)  # fmt: skip
 
 
 class MemoryIn(BaseModel):
@@ -88,6 +90,14 @@ def update_memory(
     container: Container = Depends(get_container),
 ):
     return MemoryOut.from_memory(_service(container).update(user_id, memory_id, body.text, body.target_name))
+
+
+@router.delete("", status_code=status.HTTP_204_NO_CONTENT)
+def forget_all_memories(user_id: int = Depends(get_current_user_id),
+                        container: Container = Depends(get_container)) -> Response:  # fmt: skip
+    """Forget everything (D082): every memory, asked for or noticed."""
+    _service(container).forget_all(user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/{memory_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -30,6 +30,8 @@ export type Message = {
   table: { columns: string[]; rows: (string | null)[][] } | null;
   /** The last answer only: what it asked the user to say yes to, for the Yes / No buttons (D077). */
   awaiting?: Awaiting | null;
+  /** Standard answers: what was noted about the user from the question (D082), for the Noted lines under it. */
+  noted?: string[];
 };
 
 export type Conversation = {

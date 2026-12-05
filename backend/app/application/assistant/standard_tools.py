@@ -932,8 +932,10 @@ class StandardTools:
 
 
 def memory_line(memory: Memory) -> str:
-    """A memory as the turn's context lists it."""
-    return f"- memory {memory.id} ({memory.kind.value}): {memory.text}"
+    """A memory as the turn's context lists it: a note as it reads, an alias marked as one (D082: notes need no
+    label, and "Is 25" is not a preference)."""
+    label = " (alias)" if memory.kind is MemoryKind.ALIAS else ""
+    return f"- memory {memory.id}{label}: {memory.text}"
 
 
 def budget_line(proposal: BudgetProposal) -> str:

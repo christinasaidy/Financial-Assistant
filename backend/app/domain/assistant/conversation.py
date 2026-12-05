@@ -99,6 +99,9 @@ class AnswerDetails:
     # Only for an answer shown as a table: the result as text, exactly as it was shown.
     columns: tuple[str, ...] | None = None
     rows: tuple[tuple[str | None, ...], ...] | None = None
+    # Standard answers: the memories the noticing model saved or corrected from the question (D082), for the "Noted"
+    # line under the answer, as they read when saved.
+    noted: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
