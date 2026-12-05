@@ -513,3 +513,24 @@ def test_the_sign_up_gender_becomes_the_prompts(signed_up, said):  # 2026-11-27
     from app.domain.users.user import Gender as UserGender
 
     assert prompt_gender(UserGender(signed_up) if signed_up else None).value == said
+
+
+def test_the_answer_step_is_told_the_days_the_query_looked_at():  # her call, 2026-12-05 (ft8: "aktar ma7alet" + "hal shaher")
+    from app.domain.assistant.prompt import period_words
+
+    today = date(2026, 12, 3)
+    assert period_words(False, None, today) == "all receipts"
+    assert period_words(True, (date(2026, 12, 1), date(2026, 12, 31)), today) == (
+        "1 December 2026 to 31 December 2026 (this month)")
+    assert period_words(True, (date(2026, 11, 1), date(2026, 11, 30)), today) == (
+        "1 November 2026 to 30 November 2026 (last month)")
+    assert period_words(True, (date(2026, 12, 2), date(2026, 12, 2)), today) == "2 December 2026 (yesterday)"
+    assert period_words(True, (date(2026, 11, 30), date(2026, 12, 6)), today) == (
+        "30 November 2026 to 6 December 2026 (this week)")
+    assert period_words(True, (date(2026, 6, 1), None), today) == "from 1 June 2026"
+    assert period_words(True, None, today) == "only some dates (as the question says)"
+    prompt = build_answer_prompt("aktar ma7alet reht 3alaya", ["vendor", "visits"], [["Spinneys", 2]], {}, 2, False,
+                                 today, gender=Gender.WOMAN, earlier_questions=("laweyn re7t hal shaher ana",),
+                                 period="all receipts")  # fmt: skip
+    assert "Question: aktar ma7alet reht 3alaya\nPeriod: all receipts\nResult columns: vendor | visits" in prompt
+    assert "Period:" not in build_answer_prompt("q", ["n"], [[1]], {}, 1, False, today, gender=Gender.WOMAN)

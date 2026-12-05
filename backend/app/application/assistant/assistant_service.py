@@ -639,6 +639,7 @@ class AssistantService:
         both attempts failed, apart from a list still missing items: the app then writes the list itself."""
         today = self._today()
         totals = answers.column_totals(result.columns, result.rows)
+        period = self._rules.period(result.sql, today)  # what the query looked at (her call, 2026-12-05)
         prompt = build_answer_prompt(
             question,
             result.columns,
@@ -651,6 +652,7 @@ class AssistantService:
             earlier_questions=earlier_questions,  # the chat's earlier questions (her decision, 2026-11-23)
             simpler=simpler,
             nothing_else=nothing_else,
+            period=period,
         )
         allowed = [
             *answers.result_numbers(result.rows),
@@ -660,6 +662,7 @@ class AssistantService:
             *([Decimal(len(receipt_ids))] if receipt_ids is not None else []),
             *answers.numbers_in(question),
             *answers.numbers_in(result.sql),
+            *answers.numbers_in(period or ""),  # its days may be written as the Period line gives them
         ]
         current = prompt
         problem: UnusableReply | None = None

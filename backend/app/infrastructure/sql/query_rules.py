@@ -212,6 +212,21 @@ class SqlGlotQueryRules:
         if problem:
             raise answer_checks.ListIncomplete(problem)
 
+    def period(self, sql: str, today: date) -> str | None:
+        """The days the query looked at, in words for the answer step's "Period:" line; None if it cannot be read."""
+        from app.domain.assistant.prompt import period_words
+        from app.infrastructure.sql.query_facts import read_facts
+
+        try:
+            facts = read_facts(sql, today)
+            having = any(column.name == "receipt_date" for node in _parse(sql).find_all(exp.Having)
+                         for column in node.find_all(exp.Column))  # fmt: skip
+        except QueryRejected:
+            return None
+        if having and not facts.dated:  # "new shops last month": HAVING MIN(receipt_date) in the month
+            return period_words(True, None, today)
+        return period_words(facts.dated, facts.period, today)
+
     def fix_answer(self, text: str, result: QueryResult, today: date) -> str:
         """ "3al / la <shop>" -> "3and <shop>" for the shops of the query and its rows."""
         from app.infrastructure.sql.query_facts import read_facts

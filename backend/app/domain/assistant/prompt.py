@@ -21,7 +21,7 @@ Arabizi answer says "sarafte" to a woman and "sarafet" to a man (decided 2026-11
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 
@@ -347,12 +347,14 @@ def build_answer_prompt(
     earlier_questions: Sequence[str] = (),
     simpler: tuple[str, str] | None = None,
     nothing_else: bool = False,
+    period: str | None = None,
 ) -> str:
     """The answer step: the model writes the answer from the query's result, in the question's language. In a chat,
     `earlier_questions` (oldest first) let it name what a short follow-up ("w el shaher el madi?") is about; with
     none, the prompt is exactly as before (her decision, 2026-11-23). `simpler`: the earlier answer and the user's
     "ma fhemet" after it, to write it again more simply (C1, 2026-11-25); with none, the prompt is as before.
-    `nothing_else`: a "w ghayro?" with nothing left beyond what the earlier answers showed (her decision, 2026-11-25)."""
+    `nothing_else`: a "w ghayro?" with nothing left beyond what the earlier answers showed (her decision, 2026-11-25).
+    `period`: the days the query looked at (period_words), as "Period: ..." before the result (her call, 2026-12-05)."""
     lines = [
         "Write the answer to the user's question about their own receipts, using only the query result below.",
         "Rules:",
@@ -386,6 +388,8 @@ def build_answer_prompt(
     lines.append(f"Question: {question}")
     if simpler is not None:
         lines += [f"Earlier answer: {simpler[0]}", f"The user's last message: {simpler[1]}"]
+    if period is not None:
+        lines.append(f"Period: {period}")
     lines.append("Result columns: " + " | ".join(columns))
     lines += ["Row: " + " | ".join(_shown(value) for value in row) for row in rows]
     if column_totals:
@@ -448,3 +452,60 @@ def _shown(value: object) -> str:
     if isinstance(value, date):
         return value.isoformat()
     return str(value)
+
+
+# --- the answer step's "Period:" line (her call of 2026-12-05) ---
+# The answer step sees the question and the rows, not the query: in her ft8 chat "aktar ma7alet reht 3alaya" (no
+# period, every receipt) after a "hal shaher" question was answered "... hal shaher". The line says which days the
+# query looked at; with no date filter, "all receipts".
+
+ALL_RECEIPTS = "all receipts"
+SOME_DATES = "only some dates (as the question says)"  # dated, but the query's dates cannot be read as one range
+
+
+def period_words(dated: bool, period: tuple[date | None, date | None] | None, today: date) -> str:
+    """The query's days in words: "all receipts", "1 December 2026 to 31 December 2026 (this month)",
+    "4 December 2026 (yesterday)", "from 1 June 2026"."""
+    if not dated:
+        return ALL_RECEIPTS
+    if period is None or period == (None, None):
+        return SOME_DATES
+    start, end = period
+    if start is not None and end is not None and start > end:
+        return SOME_DATES
+    name = _period_name(start, end, today)
+    if start is not None and start == end:
+        words = _day(start)
+    elif start is not None and end is not None:
+        words = f"{_day(start)} to {_day(end)}"
+    else:
+        words = f"from {_day(start)}" if start is not None else f"until {_day(end)}"
+    return f"{words} ({name})" if name else words
+
+
+_MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+                "November", "December")
+
+
+def _day(day: date) -> str:  # as the answer rules write dates ("1 November 2026"), whatever the machine's language
+    return f"{day.day} {_MONTH_NAMES[day.month - 1]} {day.year}"
+
+
+def _period_name(start: date | None, end: date | None, today: date) -> str | None:
+    if start is None or end is None:
+        return None
+    one = timedelta(days=1)
+    if start == end:
+        return {today: "today", today - one: "yesterday", today - 2 * one: "the day before yesterday"}.get(start)
+    month = today.replace(day=1)
+    next_month = (month + timedelta(days=32)).replace(day=1)
+    last_month = (month - one).replace(day=1)
+    monday = today - timedelta(days=today.weekday())
+    year = today.replace(month=1, day=1)
+    spans = {
+        "this month": (month, (today, next_month - one)), "last month": (last_month, (month - one,)),
+        "this week": (monday, (today, monday + 6 * one)), "last week": (monday - 7 * one, (monday - one,)),
+        "this year": (year, (today, year.replace(year=year.year + 1) - one)),
+        "last year": (year.replace(year=year.year - 1), (year - one,)),
+    }  # fmt: skip
+    return next((name for name, (first, lasts) in spans.items() if start == first and end in lasts), None)

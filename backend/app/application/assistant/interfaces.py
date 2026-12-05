@@ -75,6 +75,10 @@ class QueryRules(Protocol):
         """Raise UnusableReply (ListIncomplete for a list) if the answer misses the one name its query filtered on,
         says yesterday or today about other days, or leaves items of a list out."""
 
+    def period(self, sql: str, today: date) -> str | None:
+        """The days the query looked at, in words ("all receipts", "1 December 2026 to 31 December 2026 (this
+        month)"), for the answer step's "Period:" line; None if the SQL cannot be read."""
+
     def fix_answer(self, text: str, result: QueryResult, today: date) -> str:
         """The answer with "3and" before the shops it names (her ruling), not "3al / la"."""
 

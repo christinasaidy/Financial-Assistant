@@ -453,3 +453,18 @@ def test_her_not_found_sentence_for_a_shop_is_accepted_for_every_gender(form, ge
     sentence = "ma la2et fawatir bhal esem."
     assert rules.check_reply(form, sentence, "adesh sarafet 3and Zorba?", [], gender) == sentence
     rules.check_question_back("CLARIFY: " + sentence, "adesh sarafet 3and Zorba?", [], NAMES)
+
+
+def test_the_period_line_reads_the_days_the_query_looked_at():  # her call, 2026-12-05
+    today = date(2026, 12, 3)
+    assert rules.period("SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending "
+                        "GROUP BY vendor", today) == "all receipts"  # fmt: skip
+    assert rules.period("SELECT SUM(total) FROM receipts WHERE receipt_date >= date_trunc('month', CURRENT_DATE) "
+                        "AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'", today) == (
+        "1 December 2026 to 31 December 2026 (this month)")  # fmt: skip
+    assert rules.period("SELECT SUM(total) FROM receipts WHERE receipt_date = CURRENT_DATE - 1", today) == (
+        "2 December 2026 (yesterday)")
+    # "new shops last month": the period is in HAVING, never "all receipts"
+    assert rules.period("SELECT vendor, MIN(receipt_date) AS first_visit FROM receipts GROUP BY vendor HAVING "
+                        "MIN(receipt_date) >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'", today) == (
+        "only some dates (as the question says)")  # fmt: skip
