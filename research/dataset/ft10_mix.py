@@ -34,7 +34,10 @@ from research.dataset.audit_fixes import dropped_copies
 from research.dataset.mix import DATA_DIR, SPLITS, test_copy_check
 
 OLD_DIR = DATA_DIR / "mix"
-SOURCES = {"ft7": ("words", "chats", "answers"), "ft8": ("chats",), "ft9": ("chats",)}
+SOURCES = {"ft7": ("words", "chats", "answers"), "ft8": ("chats",), "ft9": ("chats",), "her": ("lines",)}
+# Her decision of 2026-12-05: her own sentences (held-out A, C, her chat D) are training lines (her_lines.py), so only
+# the tweets (B, not hers) and the exam stay test-only.
+TEST_ONLY = ("held_out_b.json", "items_exam/exam/exam_ft6.jsonl")
 PLAIN_DIR = DATA_DIR / "mix10_plain"
 OUT_DIR = DATA_DIR / "mix10"
 SEED = "fyp-dataset/mix-ft10"
@@ -154,7 +157,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
     from research.dataset.ft6_words import test_questions
 
     blind_files = m7.BLIND_FILES
-    m7.BLIND_FILES = m8.BLIND_FILES
+    m7.BLIND_FILES = TEST_ONLY
     try:
         copied = test_copy_check([*test_questions(), *m7.blind_questions(blind)])
     finally:
@@ -181,7 +184,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
         splits[split] = rows
         source = Counter(str(r["labels"].get("source", "ft6")).split("/")[0] for r in rows)
         share = lambda test: round(sum(map(test, rows)) / len(rows), 3)  # noqa: E731
-        report[split] = {"lines": len(rows), **{s: source[s] for s in ("ft6", "ft7", "ft8", "ft9")},
+        report[split] = {"lines": len(rows), **{s: source[s] for s in ("ft6", "ft7", "ft8", "ft9", "her")},
                          "not there yet": missing,
                          "relabelled": sum(bool(r["labels"].get("why_relabelled")) for r in rows),
                          "visits fixed": sum(bool(r["labels"].get("visits_fixed")) for r in rows),
@@ -195,6 +198,10 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                          "REPLY share": share(lambda r: r["messages"][-1]["content"].startswith("REPLY")),
                          "old leaking left out": len(leaking)}  # fmt: skip
     found = {spec: problems for rows in splits.values() for spec, problems in m7.leaks(rows, copied).items()}
+    # Her own sentences are meant to copy the tests they came from (held-out C is also in the repo's sets, in her
+    # spelling); every other check (the kept-out items) still holds for them.
+    found = {spec: kept for spec, problems in found.items()
+             if (kept := [p for p in problems if not (spec.startswith("her-") and p.startswith("copies a test question"))])}
     if found:
         raise m9.LeakError("; ".join(f"{spec}: {', '.join(problems)}" for spec, problems in sorted(found.items())))
     out_dir.mkdir(parents=True, exist_ok=True)
