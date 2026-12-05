@@ -130,3 +130,15 @@ def test_her_own_request_forms_name_their_screen(asked, line):  # her batch 2 re
                                    "3edele el fwatir li 3ande", "tzid el masrouf 3al akel barra?"])  # fmt: skip
 def test_the_wider_forms_still_leave_spending_questions_alone(asked):
     assert app_messages.receipt_screen(asked) is None
+
+
+@pytest.mark.parametrize("asked", ["w marti?", "shu aam yedfa3 khaye 3al akel he shaher", "aday def3a ekhti hal shaher aal akel"])
+def test_someone_elses_spending_gets_her_own_refusal_in_the_users_form(asked):  # her review, 2026-12-05
+    assert app_messages.unsupported(asked, "man") in ("bas fiye jewbak 3an fwatirak", "bas be2dar jewbak 3an fwatirak")
+    assert app_messages.unsupported(asked, "woman") in ("bas fiye jewbik 3an fwatirik", "bas be2dar jewbik 3an fwatirik")
+    assert app_messages.unsupported(asked, "not given") == ARABIZI.unsupported  # no "you" with no gender given
+
+
+def test_her_refusal_is_only_for_someone_else_and_only_in_arabizi():
+    assert app_messages.unsupported("aday ha ykun masroufe el shaher el jeye?", "woman") == ARABIZI.unsupported
+    assert app_messages.unsupported("How much did my wife spend?", "woman").startswith(ENGLISH.unsupported)

@@ -98,10 +98,23 @@ def for_question(question: str) -> Messages:
     return ARABIZI if is_arabizi(question) else ENGLISH
 
 
-def unsupported(question: str) -> str:
-    """The refusal, with a pointer to the screen that does what was asked (budgets, adding, changing a receipt)."""
+# Someone else's spending ("w marti?", "shu aam yedfa3 khaye...", "aday def3a ekhti..."): her own refusal (her review of
+# 2026-12-05), in the user's form; with no gender given, the general refusal (it says no "you").
+_SOMEONE_ELSE = re.compile(r"(?<![a-z0-9])(marti|mart(?:e|i)|jowze|jawze|zawji|khaye|khayye|khayi|5aye|5ayi|akhi|ekhte|"
+                           r"ekhti|okhti|2ekhte|2ekhti|emme|emmi|mama|bayye|bayi|baba|rfi2e|rfi2i|rfi2te|rfi2ti|sa7ebte|"
+                           r"sa7be|3amti|3ame|khalte|khale|ahle|ibne|bente)(?![a-z0-9])")  # fmt: skip
+_HER_REFUSAL = {"man": ("bas fiye jewbak 3an fwatirak", "bas be2dar jewbak 3an fwatirak"),
+                "woman": ("bas fiye jewbik 3an fwatirik", "bas be2dar jewbik 3an fwatirik")}
+
+
+def unsupported(question: str, gender: str = "not given") -> str:
+    """The refusal, with a pointer to the screen that does what was asked (budgets, adding, changing a receipt).
+    `gender`: the user's ("man", "woman" or "not given"), for her own refusal to a question about someone else."""
     messages = for_question(question)
     lines = [messages.unsupported]
+    if messages is ARABIZI and gender in _HER_REFUSAL and _SOMEONE_ELSE.search(fold(question)):
+        forms = _HER_REFUSAL[gender]  # fiye / be2dar, one or the other by the question, so a chat does not repeat one
+        lines = [forms[sum(map(ord, question)) % len(forms)]]
     if _BUDGET.search(fold(question)):
         lines.append(messages.budgets)
     if (screen := receipt_screen(question)) is not None:

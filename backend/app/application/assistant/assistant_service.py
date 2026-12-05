@@ -433,7 +433,7 @@ class AssistantService:
         attempts.extend(outcome.attempts)
         if outcome.reply is not None:
             if outcome.reply.form is ReplyForm.UNSUPPORTED:
-                return finished(AnswerKind.UNSUPPORTED, app_messages.unsupported(question))
+                return finished(AnswerKind.UNSUPPORTED, app_messages.unsupported(question, gender.value))
             kind = AnswerKind.CLARIFY if outcome.reply.form is ReplyForm.CLARIFY else AnswerKind.REPLY
             return finished(kind, outcome.reply.text)
         if outcome.result is None:

@@ -875,13 +875,16 @@ def test_a_reply_repeating_an_earlier_one_is_sent_back(client, model, alice):  #
 
 def test_a_refusal_in_arabizi_and_without_budgets_when_not_asked(client, model, alice):
     headers, _, _ = alice
-    model.sql_replies = ["UNSUPPORTED", "UNSUPPORTED"]
+    model.sql_replies = ["UNSUPPORTED", "UNSUPPORTED", "UNSUPPORTED"]
 
-    arabizi = ask(client, headers, "aday 3am yosrof khaye 3al akel?")
+    arabizi = ask(client, headers, "aday ha ykun masroufe el shaher el jeye?")
     budget = ask(client, headers, "kif el budget taba3e hal shaher?")
+    brother = ask(client, headers, "aday 3am yosrof khaye 3al akel?")
 
     assert arabizi["content"] == app_messages.ARABIZI.unsupported and "Budgets" not in arabizi["content"]
     assert budget["content"] == f"{app_messages.ARABIZI.unsupported} {app_messages.ARABIZI.budgets}"
+    # someone else's spending: her own refusal, in alice's form (her review of 2026-12-05)
+    assert brother["content"] in ("bas fiye jewbak 3an fwatirak", "bas be2dar jewbak 3an fwatirak")
 
 
 def test_nothing_found_in_arabizi(client, model, alice):
