@@ -20,6 +20,8 @@ import { entraConfig } from './features/auth/data/entraConfig';
 import { EntraIdentityProvider } from './features/auth/data/entraIdentityProvider';
 import { SecureTokenStore } from './features/auth/data/secureTokenStore';
 import { HomeService } from './features/home/application/homeService';
+import { MemoriesService } from './features/memories/application/memoriesService';
+import { ApiMemoriesRepository } from './features/memories/data/apiMemoriesRepository';
 import { ReceiptsService } from './features/receipts/application/receiptsService';
 import { ApiReceiptsRepository } from './features/receipts/data/apiReceiptsRepository';
 import { ScanService } from './features/scan/application/scanService';
@@ -38,6 +40,7 @@ export type Container = {
   budgets: BudgetsService;
   categories: CategoriesService;
   assistant: AssistantService;
+  memories: MemoriesService;
   receipts: ReceiptsService;
   scan: ScanService;
   subscriptions: SubscriptionsService;
@@ -72,6 +75,9 @@ export function createContainer(): Container {
 
   const assistant = new AssistantService(new ApiAssistantRepository(http));
 
+  // What the Standard assistant remembers (D082), for the Memories page in Settings.
+  const memories = new MemoriesService(new ApiMemoriesRepository(http));
+
   const receiptsRepository = new ApiReceiptsRepository(http);
   const receipts = new ReceiptsService(receiptsRepository);
 
@@ -96,7 +102,7 @@ export function createContainer(): Container {
 
   const notifications = new NotificationsService(new ApiNotificationsRepository(http));
 
-  return { auth, home, budgets, categories, assistant, receipts, scan, subscriptions, notifications };
+  return { auth, home, budgets, categories, assistant, memories, receipts, scan, subscriptions, notifications };
 }
 
 let instance: Container | null = null;

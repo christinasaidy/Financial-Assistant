@@ -1,7 +1,8 @@
 /**
- * The "+ New" chip (D068) at the end of every category row where the user picks a category: the budget form, the
- * subscription form, a receipt's Change category and Split items sheets, and Review. The sheet it opens makes a
- * category, which then appears in the row and is selected. Fake backends, inside expo-router's test router.
+ * Making a category where one is picked (D068): the "+ New" chip at the end of a row of chips (the budget form, a
+ * receipt's Change category and Split items sheets), and "+ New category" at the end of the Category page the
+ * category row opens (D081: the subscription form, Review and the add-by-hand form). The sheet it opens makes a
+ * category, which is then chosen. Fake backends, inside expo-router's test router.
  */
 import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import { StyleSheet } from 'react-native';
@@ -51,6 +52,7 @@ const screens = {
     const { service } = subscriptionsService(new FakeSubscriptionsRepository());
     await renderRouter({ index: () => <SubscriptionFormScreen service={service} categoriesService={categories} today={() => MONDAY} /> }, { initialUrl: '/' });
     await waitFor(() => expect(screen.getByTestId('subscription-save')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('category-row'));
   },
   async changeCategory(categories: CategoriesService) {
     const service = new ReceiptsService(new FakeReceiptsRepository());
@@ -64,6 +66,7 @@ const screens = {
       { initialUrl: '/?id=100' },
     );
     await waitFor(() => expect(screen.getByTestId('review-sheet')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('category-row'));
   },
   async manualForm(categories: CategoriesService) {
     const service = new ScanService(new FakeScanRepository());
@@ -72,12 +75,18 @@ const screens = {
       { initialUrl: '/' },
     );
     await waitFor(() => expect(screen.getByLabelText('Shop')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('category-row'));
   },
 };
 
-describe.each(Object.entries(screens))('the + New chip on %s', (_name, open) => {
+/** Where each screen's way to make a category is: a chip in a row of chips, or the link on the Category page. */
+const onPage = new Set(['subscriptionForm', 'review', 'manualForm']);
+
+describe.each(Object.entries(screens))('making a category on %s', (name, open) => {
   let repository: FakeCategoriesRepository;
   let categories: CategoriesService;
+  const page = onPage.has(name);
+  const newOne = () => (page ? screen.getByRole('link', { name: '+ New category' }) : screen.getByRole('button', { name: '+ New' }));
 
   beforeEach(async () => {
     repository = new FakeCategoriesRepository();
@@ -85,26 +94,34 @@ describe.each(Object.entries(screens))('the + New chip on %s', (_name, open) => 
     await open(categories);
   });
 
-  it('is an outlined chip at the end of the row', async () => {
+  it('is an outlined chip at the end of the row, or a link under the Category page’s list', async () => {
+    if (page) {
+      expect(within(screen.getByTestId('category-page')).getByRole('link', { name: '+ New category' })).toBeTruthy();
+      return;
+    }
     const group = screen.getAllByLabelText('Category').find((node) => node.props.accessibilityRole === 'radiogroup');
     const chips = within(group as NonNullable<typeof group>).getAllByRole(/radio|button/);
     expect(chips.at(-1)?.props.accessibilityLabel).toBe('+ New');
     expect(flat(chips.at(-1)?.props.style)).toMatchObject({ backgroundColor: 'transparent', borderColor: colors.chipBorder });
   });
 
-  it('opens the NEW CATEGORY sheet and makes the category, which appears in the row and is selected', async () => {
-    await fireEvent.press(screen.getByRole('button', { name: '+ New' }));
+  it('opens the NEW CATEGORY sheet and makes the category, which is chosen', async () => {
+    await fireEvent.press(newOne());
     expect(screen.getByText('New category')).toBeTruthy();
     expect(sheet().getByRole('link', { name: 'Cancel' })).toBeTruthy();
     await makeCategory('  Pets ');
     await waitFor(() => expect(screen.queryByText('New category')).toBeNull()); // the sheet closed
     expect(repository.created).toEqual(['Pets']);
-    expect(checked('Pets')).toBe(true);
+    if (page) {
+      // The page closes too, and the row shows it.
+      await waitFor(() => expect(screen.queryByTestId('category-page')).toBeNull());
+      expect(screen.getByTestId('category-row').props.accessibilityLabel).toBe('Category, Pets');
+    } else expect(checked('Pets')).toBe(true);
   });
 
   it('shows the backend’s sentence under the field and keeps the sheet open', async () => {
     repository.rejectWith = 'There is already a category called Groceries';
-    await fireEvent.press(screen.getByRole('button', { name: '+ New' }));
+    await fireEvent.press(newOne());
     await makeCategory('groceries');
     await waitFor(() => expect(screen.getByText('There is already a category called Groceries')).toBeTruthy());
     expect(sheet().getByText('New category')).toBeTruthy();
@@ -116,26 +133,26 @@ describe.each(Object.entries(screens))('the + New chip on %s', (_name, open) => 
 
   it('says when it cannot reach Fatourati', async () => {
     repository.offline = true;
-    await fireEvent.press(screen.getByRole('button', { name: '+ New' }));
+    await fireEvent.press(newOne());
     await makeCategory('Pets');
     await waitFor(() => expect(screen.getByText("Can't reach Fatourati. Check your connection and try again.")).toBeTruthy());
   });
 
   it('asks for a name before sending anything', async () => {
-    await fireEvent.press(screen.getByRole('button', { name: '+ New' }));
+    await fireEvent.press(newOne());
     await makeCategory('   ');
     await waitFor(() => expect(screen.getByText('Enter a name for the category.')).toBeTruthy());
     expect(repository.created).toEqual([]);
   });
 
   it('creates nothing on Cancel, and opens empty next time', async () => {
-    await fireEvent.press(screen.getByRole('button', { name: '+ New' }));
+    await fireEvent.press(newOne());
     await fireEvent.changeText(sheet().getByLabelText('Name'), 'Pets');
     await fireEvent.press(sheet().getByRole('link', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByText('New category')).toBeNull());
     expect(repository.created).toEqual([]);
     expect(screen.queryByRole('radio', { name: 'Pets' })).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: '+ New' }));
+    await fireEvent.press(newOne());
     expect(sheet().getByLabelText('Name').props.value).toBe('');
   });
 });

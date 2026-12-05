@@ -9,9 +9,11 @@ import { Alert, Text } from 'react-native';
 import { AuthService } from '@/features/auth/application/authService';
 import type { Gender, User } from '@/features/auth/domain/types';
 import { SessionProvider } from '@/features/auth/ui/SessionProvider';
+import { MemoriesService } from '@/features/memories/application/memoriesService';
 import { SettingsScreen } from '@/features/settings/ui/SettingsScreen';
 
 import { christina, FakeAuthRepository, FakeIdentityProvider, FakeTokenStore, session } from '../auth/fakes';
+import { FakeMemoriesRepository } from '../memories/fakes';
 
 jest.setTimeout(30_000);
 
@@ -37,20 +39,43 @@ async function askToDelete() {
   return { title, message, buttons, press };
 }
 
-async function renderSettings(auth = signedIn()) {
+async function renderSettings(auth = signedIn(), memories = new FakeMemoriesRepository()) {
   const wrap = (element: React.ReactElement) => {
     function Wrapped() {
       return <SessionProvider authService={auth}>{element}</SessionProvider>;
     }
     return Wrapped;
   };
-  const router = await renderRouter({ index: wrap(<Text>Home</Text>), settings: wrap(<SettingsScreen />) }, { initialUrl: '/' });
+  const memoriesService = new MemoriesService(memories);
+  const router = await renderRouter(
+    { index: wrap(<Text>Home</Text>), settings: wrap(<SettingsScreen memoriesService={memoriesService} />), memories: () => <Text>Memories page</Text> },
+    { initialUrl: '/' },
+  );
   await act(() => appRouter.push('/settings'));
   await waitFor(() => expect(screen.getByRole('header', { name: 'Settings' })).toBeTruthy());
   return { router, auth };
 }
 
 describe('Settings', () => {
+  it('has an ASSISTANT sheet with Memories, how many, that opens the Memories page (D082)', async () => {
+    const { router } = await renderSettings();
+    expect(screen.getByText('Assistant')).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('settings-memory-count').props.children).toBe(6));
+    expect(screen.getByRole('button', { name: 'Memories, 6' })).toBeTruthy();
+    expect(screen.getByText('What the assistant remembers about you, and what it noticed in your chats.')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('settings-memories'));
+    await waitFor(() => expect(router.getPathname()).toBe('/memories'));
+  });
+
+  it('leaves the count out when the memories cannot be loaded', async () => {
+    const memories = new FakeMemoriesRepository();
+    memories.offline = true;
+    await renderSettings(signedIn(), memories);
+    await waitFor(() => expect(memories.calls).toContain('list'));
+    expect(screen.queryByTestId('settings-memory-count')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Memories' })).toBeTruthy();
+  });
+
   it('shows the account on a creased sheet: first name, family name, gender and email', async () => {
     await renderSettings();
     expect(screen.getByText('Account')).toBeTruthy();

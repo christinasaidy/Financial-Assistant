@@ -1,6 +1,9 @@
 import logging
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -23,11 +26,13 @@ from app.application.assistant.dtos import (
 )
 from app.application.assistant.interfaces import (
     AssistantModel,
+    MemoryNoticer,
     QueryRules,
     ReadOnlyQueryRunner,
     SqlGuard,
     StandardAssistant,
 )
+from app.application.assistant.memory_service import MemoryService, MemorySource
 from app.application.shared.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.domain.assistant import answer as answers
 from app.domain.assistant import answer_checks, app_messages, follow_ups
@@ -75,6 +80,7 @@ from app.domain.assistant.errors import (
     UnsafeQuery,
     UnusableReply,
 )
+from app.domain.assistant.memory import Memory
 from app.domain.assistant.prompt import (
     VIEW_CATEGORIES,
     Exchange,
@@ -88,7 +94,13 @@ from app.domain.assistant.prompt import (
     recent_exchanges,
     repair_prompt,
 )
-from app.domain.assistant.usage import StandardQuota, TurnUsage, over_cap
+from app.domain.assistant.usage import (
+    Pricing,
+    StandardQuota,
+    TurnUsage,
+    over_cap,
+    turn_usage,
+)
 from app.domain.receipts.normalization import MAX_NAME_WORDS, names_for_prompt
 from app.domain.receipts.status import ReceiptStatus
 
@@ -113,6 +125,11 @@ DEFAULT_TIME_ZONE = "Asia/Beirut"  # whose days and months the usage counts are 
 
 
 LATEST_TURN = 2**62  # previous_execution of a turn id after every real one: the conversation's latest turn
+# How long an answer waits, once written, for the memory noticer (D082): above the noticer's own call timeout, so a
+# slow call still ends in its own error. Past it the answer is saved without a Noted line.
+DEFAULT_NOTICING_WAIT_SECONDS = 30.0
+# The memory noticer's calls run beside the Standard answer, never holding a database connection.
+_NOTICING = ThreadPoolExecutor(max_workers=4, thread_name_prefix="memory-noticing")
 
 class AssistantService:
     """Answers spending questions and keeps the conversations they belong to.
@@ -139,12 +156,17 @@ class AssistantService:
         beta_available: bool = True,
         turn_timeout_seconds: float = DEFAULT_TURN_TIMEOUT_SECONDS,
         standard_quota: StandardQuota | None = None,
+        noticer: MemoryNoticer | None = None,
+        memories: MemoryService | None = None,
+        noticing_pricing: Pricing | None = None,
+        noticing_wait_seconds: float = DEFAULT_NOTICING_WAIT_SECONDS,
     ) -> None:
         """The positional arguments are the Beta workflow's (the research evaluation builds the service with them
         alone). `standard` is the Standard workflow, None when it is not configured: its conversations are then
         answered "not available", exactly as Beta's are without a model; neither mode ever answers for the other.
         `beta_available` only says whether Beta's model is configured, for `modes()`. `standard_quota` holds the
-        Standard limits (None: no limits)."""
+        Standard limits (None: no limits). `noticer` and `memories`, both or neither, note what is worth remembering
+        from each Standard question (D082), its cost priced with `noticing_pricing` and added to the question's."""
         self._uow = uow
         self._guard = guard
         self._runner = runner
@@ -158,6 +180,10 @@ class AssistantService:
         self._beta_available = beta_available
         self._turn_timeout = turn_timeout_seconds
         self._quota = standard_quota
+        self._noticer = noticer if memories is not None else None
+        self._memories = memories
+        self._noticing_pricing = noticing_pricing
+        self._noticing_wait = noticing_wait_seconds
 
     # --- answering a question (decisions approved by the user on 2026-11-03) ---
 
@@ -323,7 +349,50 @@ class AssistantService:
         request = TurnRequest(user_id, turn.conversation_id, turn.id, turn.question, before, waiting,
                               turn.question_message_id, address, memories, proposals, new_categories,
                               new_receipts)  # fmt: skip
-        return self._standard.answer(request)
+        noticing = self._start_noticing(turn.question, before, memories)
+        answer = self._standard.answer(request)
+        return self._with_noticed(user_id, turn, answer, noticing)
+
+    # --- memories noticed in a Standard question (D082) ---
+
+    def _start_noticing(self, question: str, before: Sequence[Message], memories: Sequence[Memory]) -> Future | None:
+        """Send the question to the memory noticer, to run while the Standard model answers."""
+        if self._noticer is None:
+            return None
+        previous = next((m.content for m in reversed(before) if m.role is MessageRole.ASSISTANT), None)
+        return _NOTICING.submit(self._noticer.notice, question, previous, tuple(memories))
+
+    def _with_noticed(self, user_id: int, turn: Turn, answer: WorkflowAnswer, noticing: Future | None) -> WorkflowAnswer:
+        """The answer with what was noted (its Noted line), the noticer's cost added to the question's, and a record of
+        it in the turn's execution. The answer matters more: a noticer that fails or is late only leaves a record."""
+        if noticing is None or self._noticer is None or self._memories is None:
+            return answer
+        record: dict[str, object] = {"model": self._noticer.model}
+        try:
+            found = noticing.result(timeout=self._noticing_wait)
+        except FutureTimeout:
+            logger.warning("The memory noticer was too late for turn %s", turn.id)
+            return replace(answer, execution=_noticing_record(answer, record | {"outcome": "too late"}))
+        except Exception as exc:  # noqa: BLE001 - ModelFailed, or anything else: never the answer's failure
+            logger.warning("The memory noticer failed for turn %s: %s", turn.id, type(exc).__name__)
+            return replace(answer, execution=_noticing_record(answer, record | {"outcome": f"failed: {type(exc).__name__}"}))
+        cost = turn_usage([found.tokens], self._noticing_pricing)
+        record |= {"model": found.model or self._noticer.model, "found": len(found.new) + len(found.corrections),
+                   "input_tokens": cost.input_tokens, "output_tokens": cost.output_tokens,
+                   "dollars": str(cost.dollars) if cost.dollars is not None else None,
+                   "pricing_version": cost.pricing_version}  # fmt: skip
+        saved: tuple[Memory, ...] = ()
+        try:
+            source = MemorySource(turn.conversation_id, turn.question_message_id)
+            saved = self._memories.save_noticed(user_id, found, source)
+            record["outcome"] = "saved" if saved else "nothing"
+        except Exception as exc:
+            logger.exception("Could not save the memories noticed in turn %s", turn.id)
+            record["outcome"] = f"failed to save: {type(exc).__name__}"
+        record["saved"] = len(saved)
+        details = replace(answer.details, noted=tuple(memory.text for memory in saved))
+        return replace(answer, details=details, usage=_plus(answer.usage, cost),
+                       execution=_noticing_record(answer, record))  # fmt: skip
 
     def _finish_turn(self, user_id: int, turn: Turn, answer: WorkflowAnswer) -> AskResult:
         with self._uow(user_id) as work:
@@ -785,6 +854,21 @@ class AssistantService:
             rating=message.rating,
             understood=understood,
         )
+
+
+def _noticing_record(answer: WorkflowAnswer, record: dict) -> dict:
+    return {**(answer.execution or {}), "memory_noticing": record}
+
+
+def _plus(usage: TurnUsage | None, noticing: TurnUsage) -> TurnUsage | None:
+    """The question's usage with the noticer's call added: one more call and its dollars. Its tokens stay in the
+    execution record (another model's tokens), and a noticer call of unknown cost adds nothing to the dollars."""
+    if usage is None:
+        return None
+    dollars = usage.dollars
+    if dollars is not None and noticing.dollars is not None:
+        dollars += noticing.dollars
+    return replace(usage, model_calls=usage.model_calls + 1, dollars=dollars)
 
 
 def _capped_answer() -> WorkflowAnswer:

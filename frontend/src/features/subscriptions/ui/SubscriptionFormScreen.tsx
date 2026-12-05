@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,7 +7,7 @@ import { colors } from '@/shared/theme';
 import { AppText, Button, Chip, PaperSheet, SegmentedChoice, TextField, TextLink } from '@/shared/ui';
 
 import type { CategoriesService } from '@/features/categories/application/categoriesService';
-import { NewCategoryChip } from '@/features/categories/ui/NewCategoryChip';
+import { CategoryField } from '@/features/categories/ui/CategoryField';
 
 import type { SubscriptionsService } from '../application/subscriptionsService';
 import {
@@ -230,21 +230,13 @@ export function SubscriptionFormScreen({ service, categoriesService, today = () 
                 placeholder="02/12/2026"
                 keyboardType="numbers-and-punctuation"
               />
-              <ChipGroup
-                label="Category"
-                choices={categories.map((item) => ({ value: item.id as number | null, label: item.name }))}
+              <CategoryField
+                categories={categories}
                 value={categoryId}
                 onChange={setCategoryId}
-                testIDPrefix="category"
-                extra={
-                  <NewCategoryChip
-                    service={categoriesService}
-                    onCreated={(category) => {
-                      setCategories([...categories, category]);
-                      setCategoryId(category.id);
-                    }}
-                  />
-                }
+                onCreated={(category) => setCategories([...categories, category])}
+                context={name.trim() || undefined}
+                service={categoriesService}
               />
               <ChipGroup label="Remind me" choices={remindChoices} value={remindDays} onChange={setRemindDays} testIDPrefix="remind" />
 
@@ -272,15 +264,12 @@ function ChipGroup<T>({
   value,
   onChange,
   testIDPrefix,
-  extra,
 }: {
   label: string;
   choices: { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
   testIDPrefix: string;
-  /** Sits at the end of the row, after the choices (the Category row's "+ New"). */
-  extra?: ReactNode;
 }) {
   return (
     <View>
@@ -297,7 +286,6 @@ function ChipGroup<T>({
             testID={`${testIDPrefix}-${String(choice.value)}`}
           />
         ))}
-        {extra}
       </View>
     </View>
   );

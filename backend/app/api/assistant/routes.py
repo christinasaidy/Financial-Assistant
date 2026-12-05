@@ -54,6 +54,8 @@ class MessageOut(BaseModel):
     rows: list[list[str | None]] | None = None
     # Answers: the models that were called for it, as saved (so an old Gemini answer is never shown as another's).
     models: list[str] = []
+    # Standard answers: what was noted about the user from the question (D082), for the "Noted" line.
+    noted: list[str] = []
 
     @classmethod
     def from_view(cls, message: MessageView) -> "MessageOut":
@@ -71,6 +73,7 @@ class MessageOut(BaseModel):
             columns=list(details.columns) if details and details.columns is not None else None,
             rows=[list(row) for row in details.rows] if details and details.rows is not None else None,
             models=list(dict.fromkeys(attempt.model for attempt in details.attempts)) if details else [],
+            noted=list(details.noted) if details else [],
         )
 
 

@@ -6,6 +6,7 @@ from typing import Protocol
 from app.application.assistant.dtos import (
     ChatRequest,
     ChatResponse,
+    NoticedMemories,
     QueryResult,
     TurnRequest,
     WorkflowAnswer,
@@ -20,7 +21,7 @@ from app.domain.assistant.conversation import (
     Rating,
     Turn,
 )
-from app.domain.assistant.memory import Memory, MemoryKind
+from app.domain.assistant.memory import Memory, MemoryKind, MemoryOrigin
 from app.domain.assistant.names import KnownName, NameKind
 from app.domain.assistant.prompt import Exchange, UserNames
 from app.domain.assistant.prompt import Gender as PromptGender
@@ -148,6 +149,15 @@ class StandardChatModel(Protocol):
     def respond(self, request: ChatRequest) -> ChatResponse: ...
 
 
+class MemoryNoticer(Protocol):
+    """The small model that reads each Standard question for what is worth remembering about the user (D082). Raises
+    ModelFailed when no usable response comes back; a refusal is an empty result."""
+
+    model: str  # the configured model id
+
+    def notice(self, message: str, previous_answer: str | None, memories: Sequence[Memory]) -> NoticedMemories: ...
+
+
 class NameRepository(Protocol):
     """The user's own vendor, item and category names, from all their confirmed receipts (no cap)."""
 
@@ -196,6 +206,7 @@ class MemoryRepository(Protocol):
         target_kind: NameKind | None = None,
         target_name: str | None = None,
         vendor_id: int | None = None,
+        origin: MemoryOrigin = MemoryOrigin.ASKED,
     ) -> Memory | None:
         """None (and nothing saved) if the same preference or alias already exists."""
 
@@ -205,6 +216,9 @@ class MemoryRepository(Protocol):
         """None if there is no such memory. A new `target_name` replaces the target and its vendor id."""
 
     def delete(self, memory_id: int) -> bool: ...
+
+    def delete_all(self) -> int:
+        """How many were deleted."""
 
 
 class UsageRepository(Protocol):

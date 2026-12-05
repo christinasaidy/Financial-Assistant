@@ -101,6 +101,9 @@ class AnswerDetails:
     rows: tuple[tuple[str | None, ...], ...] | None = None
     # An answer's query result in one line (prompt.history_result), for the next question's chat history.
     result: str | None = None
+    # Standard answers: the memories the noticing model saved or corrected from the question (D082), for the "Noted"
+    # line under the answer, as they read when saved.
+    noted: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

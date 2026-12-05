@@ -1126,6 +1126,8 @@ considered, so the reasoning can be explained later.
     "Choose a category." as Review does. A guess shows "Suggested from the store", as on Review.
   - A receipt's page says "Added by hand" (12.5, ink muted) under the shop name when no file (photo or PDF) was
     kept for it, in place of the photo thumbnail (D064).
+- **Since D080 and D081:** "What was it?" became ITEMS (D080), and the category chips became one row that opens the
+  Category page (D081).
 - **With D068:** the form's category row ends with the + New chip, like every other category row; a
   category made there is selected. A delivery service ("Bolt Food", "Uber Eats") is not taken for a ride.
 - **Consequences:** no database column: the app reads `has_file` from the receipt, and the backend gives a typed
@@ -1403,6 +1405,117 @@ considered, so the reasoning can be explained later.
   - Without a domain verified on Resend, the sender is Resend's test address, and Resend delivers only to the
     Resend account owner's address. Other users need a verified domain first.
   - The email's figures come from the same services as Home, the Budgets screen and the Subscriptions page.
+
+## D080: Items on a receipt added by hand
+
+- **Status:** Accepted, 2026-12-02.
+  - **The request:** Christina asked why a receipt added by hand could not have items. D069 gave it one item, made
+    for a Bolt ride; a delivery or a market run without a receipt has several.
+  - **Options for the amount and the items:**
+    - (a) The amount is typed as now, the items are optional, and a check says when they do not add up.
+    - (b) The amount is worked out from the items.
+    - She chose (a).
+  - **Options for an item:** a name and a price (a), or also a quantity (b). She chose (a).
+  - **Options for the rows (canvas "Adding by hand: items with their prices"):**
+    - I1: each item as two fields, underlined like the form's other fields.
+    - I2: a small ruled table with an empty row.
+    - I1 was recommended; she approved the set without naming one, so I1 was built.
+  - Review does not get "+ Add an item" (her call).
+- **Decision:**
+  - **ITEMS (optional)** replaces "What was it? (optional)", after the category.
+    - Each item is a name and a price, with PRICE over the prices and × to remove the row.
+    - "+ Add an item" adds an empty row and puts the cursor in its name.
+    - With no rows: "None for a ride? It is saved as one item named after the shop."
+  - **Under the items, the same check as Review (D051):**
+    - "✓ Items add up to the amount", or in red "The items add up to $7.00, not the amount. Check the amount."
+    - It never stops Save, and the amount stays the receipt's total.
+  - **A row:**
+    - A row left blank is ignored.
+    - Otherwise it needs a name ("Enter the item’s name.") and a positive price the currency allows ("Enter the
+      price, like 2.50.", "Use at most two decimals.", "Pounds have no decimals."), shown under the row.
+  - **Saving:**
+    - Each item is saved as a line with quantity 1. Its name goes through the user's own item names, as D069's one
+      item did.
+    - With no items, the receipt has one item named after the shop, with the whole amount.
+  - **A payment that repeats (D072) has no items:** the section hides, and its payment is named after the
+    subscription, as every later payment is.
+- **Consequences:**
+  - No backend change: POST /receipts/manual already took any number of lines.
+  - The assistant's confirm_receipt (D076) still adds one item.
+
+## D081: The category as one row that opens the Category page
+
+- **Status:** Accepted, 2026-12-02.
+  - **The problem:** Christina found that the category chips (about ten, plus + New) overwhelmed the add-by-hand
+    form and Review, though the app has usually guessed already: the reader's suggestion on a scan, the shop on the
+    hand form, Subscriptions for a payment that repeats.
+  - **Options for the row:**
+    - R1: a field, with the category's ink square, its name and ›.
+    - R2: the chosen chip with Change beside it.
+    - She chose R1.
+  - **Taps:**
+    - A right guess still takes none.
+    - A wrong guess or none takes two, where the chips took one.
+    - If that proves tiring, the fallback is the three most used categories as chips beside the row.
+- **Decision:**
+  - **The row:**
+    - The cap CATEGORY (with "Suggested from the store" on the right while the guess stands).
+    - Then the chosen category's ink square (D070), its name and a › chevron, on a 46 px row underlined like a field.
+    - With nothing chosen it reads "Choose a category" in cobalt. After a Save that needs one, its line turns 2 px
+      red with "Choose a category." under it.
+  - **The Category page,** opened by the row, full screen on the clean paper:
+    - A back chevron and the cap CATEGORY in cobalt.
+    - "What was it for?" (25, 600), then what is being filed ("Zaatar w Zeit · $9.50").
+    - Every category as a 54 px row with its ink square and name, ruled between. The chosen one has a cobalt ✓, and
+      the guess says "Suggested".
+    - A tap chooses it and goes back.
+    - "+ New category" (a cobalt link) opens D068's NEW CATEGORY sheet; the category made there is chosen and the page
+      closes.
+  - **Where:** the add-by-hand form, Review and the subscription form.
+  - **Not changed:** the budget form (where choosing the category is the point), a receipt's Change category sheet
+    (already a page of its own) and Split items' rows keep their chips.
+
+## D082: Memories the assistant notices, listed in Settings
+
+- **Status:** Accepted, 2026-12-05.
+  - **The request:** Christina asked for a memory pipeline in the Standard assistant: Haiku reads each message and
+    saves what is worth remembering about the user (an age, a goal, a preference). Until now a memory was saved only
+    when the user asked for it (2026-11-23).
+  - **Her answers:**
+    - No topic is skipped, health included.
+    - A Memories list in Settings, with forget on each.
+    - A small "Noted" line under the answer.
+  - **Labels:** a memory needs none. Everything noticed is one plain note; an alias stays its own kind, because it is
+    how a short name is matched to a shop or item. The database keeps whether the user asked for it or Haiku noticed
+    it, so the noticed ones can be counted or removed together.
+  - **Options for the list (canvas "Memories: what the assistant remembers, in Settings"):**
+    - M1: one ruled list, newest first.
+    - M2: two groups, "Noticed in your chats" and "You asked it to remember", each memory with its day.
+    - She chose M2 without the groups: one list, and each memory keeps its own line.
+  - **Options for the Noted line:**
+    - N1: inside the answer under a dashed rule, opening Memories.
+    - N2: under the answer card, small and grey.
+    - N3: like N1, with Forget.
+    - She chose N2.
+- **Decision:**
+  - **Settings:** a second sheet, ASSISTANT, under ACCOUNT, with one row: "Memories", how many, ›. Under it, "What the
+    assistant remembers about you, and what it noticed in your chats."
+  - **The Memories page,** full screen on the clean paper:
+    - A back arrow and the cap MEMORIES in cobalt.
+    - "What the assistant remembers" (25, 600), then "It reads these before every answer. Arabizi Beta never sees
+      them." in muted 14.
+    - Every memory, newest first, on a ruled row of at least 54 px: its text (16), and under it in muted 12.5
+      "From a chat · 5 Dec" or "You told it · 1 Dec".
+    - × on each forgets it at once, without asking: if it was right, it will be noticed again.
+    - "Forget everything" (red link) at the end asks first, like Delete account.
+    - With none: "Nothing yet. When you mention something about yourself in a chat, like your age or that you’re
+      saving for a car, it’s noted here."
+  - **The Noted line (N2):** under the answer card, at its left edge: a cobalt ✓ and "Noted: Saving for a car" in
+    muted 12.5, one line per memory. A tap opens the Memories page.
+- **Consequences:**
+  - Haiku 5.5 reads each Standard question while Sonnet answers, so the Noted line comes with the answer. Its cost
+    counts toward the Standard monthly cap.
+  - Beta never sees memories, and nothing is noticed in Beta conversations.
 
 ## Open (not decided)
 
