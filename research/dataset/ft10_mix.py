@@ -229,6 +229,24 @@ _INSULT = re.compile(r"\b(ghabe|ghabi|hmar|7mar|stupid|idiot|ks emak|kos emak|ay
 SORRY = ("REPLY: Sorry, ma 2deret se3ed! Fi shi tene be2dar se3ed fi?", "REPLY: Ma3lesh, sorry! Khalini jareb mara tene.")
 
 
+# The rule-by-rule check of 2026-12-05: lines that contradict a prompt rule are dropped.
+# - "adde el fare2 / show me the difference" answered with each period as a row: the answer step may not compute
+#   (R48: every difference is computed in the query; 46 lines do it, these 27 did not);
+# - a visits ranking that keeps the bills in ("tab w el ba2yin?" after the right ranking, R13).
+_ASKS_DIFFERENCE = re.compile(r"\b(aday|adde|adesh|addesh|adaysh|shu|sho|what'?s|how much|show me)\b.{0,12}\b(el |l |the )?"
+                              r"(fare2|far2|difference)\b|\bfare2 (bi|ben|bayn)\b|\bdifference (between|in)\b", re.I)  # fmt: skip
+CONTRADICTS_A_RULE = frozenset({"kc-list-2", "kc-there-3"})
+
+
+def contradicts_a_rule(row: dict) -> bool:
+    question = row["messages"][0]["content"].rsplit("Question: ", 1)[-1]
+    gold = row["messages"][-1]["content"]
+    if row["labels"].get("spec") in CONTRADICTS_A_RULE:
+        return True
+    return bool(_ASKS_DIFFERENCE.search(question) and gold.startswith("SELECT")
+                and not re.search(r"FILTER|- SUM|difference|diff", gold, re.I))  # fmt: skip
+
+
 def every_shop(row: dict) -> dict | None:
     prompt, gold = row["messages"][0]["content"], row["messages"][-1]["content"]
     question = prompt.rsplit("Question: ", 1)[-1]
@@ -288,6 +306,8 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
         rows = [neutral_reaction(row) or row for row in [*old, *new]]
         rows = [reaction_offer(row) or row for row in rows]
         rows = [every_shop(row) or insult_sorry(row) or row for row in rows]
+        broken = sum(map(contradicts_a_rule, rows))
+        rows = [row for row in rows if not contradicts_a_rule(row)]
         rows = dropped_copies([m8.fix_ask_back(m7.brand_row(row)) for row in rows])
         random.Random(f"{SEED}/{split}/order").shuffle(rows)
         splits[split] = rows
@@ -300,6 +320,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                          "her audit: dropped": dropped,
                          "her audit: respelled": sum(bool(r["labels"].get("audit_fixed")) for r in rows),
                          "gold fixed": sum(bool(r["labels"].get("gold_fixed")) for r in rows),
+                         "contradicting a rule, dropped": broken,
                          "every shop": sum(bool(r["labels"].get("every_shop")) for r in rows),
                          "insult sorry": sum(bool(r["labels"].get("insult_sorry")) for r in rows),
                          "neutral reactions": sum(bool(r["labels"].get("neutral_reaction")) for r in rows),

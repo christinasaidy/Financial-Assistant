@@ -22,6 +22,7 @@ from research.dataset.genders import Forms
 
 RAW_DIR = build.RAW_DIR / "ft10"
 ARABIZI = RAW_DIR / "drafts_arabizi.txt"
+GAPS = RAW_DIR / "drafts_gaps.txt"  # the rule-by-rule check of 2026-12-05: kinds with no lines
 JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEWED = RAW_DIR / "reviewed.json"
 REVIEW_FILE = c.REVIEW_FILE.parent / "ft10_review.md"
@@ -45,9 +46,103 @@ def b_lastshop(a, p, s, d):
     return f"SELECT MAX(receipt_date) AS last_time FROM receipts{c._w(w._shop(a, d), p)}"
 
 
-c.BUILDERS.update({"priciestall": b_priciestall, "lastshop": b_lastshop, "ghele": rq.b_ghele})
+SUBSCRIPTIONS = ("Netflix", "Shahid", "Anghami", "Spotify")
+
+
+def _names(a: str) -> str:
+    return ", ".join("'" + n.strip().replace("'", "''") + "'" for n in a.split("|"))
+
+
+def b_topitems(a, p, s, d):
+    """ "which items did I spend the most on" with no number: the top 3 (R21, k-t-26's form)."""
+    return (f"SELECT item_name, SUM(line_total_usd) AS total_spent_usd FROM purchases{c._w(w._shop(s, d) if s else '', p)} "
+            "GROUP BY item_name ORDER BY total_spent_usd DESC LIMIT 3")
+
+
+def b_shareshop(a, p, s, d):
+    """A shop's share of the spending (R27, m-t-38's form with the shop)."""
+    part = f"vendor = '{a.replace(chr(39), chr(39) * 2)}'"
+    w._shop(a, d)  # the user's own shop
+    return (f"SELECT ROUND(100.0 * SUM(amount_usd) FILTER (WHERE {part}) / SUM(amount_usd), 1) AS share_percent, "
+            f"SUM(amount_usd) FILTER (WHERE {part}) AS spent_usd, SUM(amount_usd) AS all_spent_usd FROM category_spending{c._w(p)}")
+
+
+def b_shareitem(a, p, s, d):
+    """An item's share of the spending on items (R27)."""
+    part = w._item_filter(a, d)
+    return (f"SELECT ROUND(100.0 * SUM(line_total_usd) FILTER (WHERE {part}) / SUM(line_total_usd), 1) AS share_percent, "
+            f"SUM(line_total_usd) FILTER (WHERE {part}) AS spent_usd, SUM(line_total_usd) AS all_spent_usd FROM purchases{c._w(p)}")
+
+
+def b_shopsboth(a, p, s, d):
+    """Two shops "together / sawa / bel majmou3": one total (R28)."""
+    for shop in a.split("|"):
+        w._shop(shop, d)
+    return (f"SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts"
+            f"{c._w(f'vendor IN ({_names(a)})', p)} GROUP BY currency")
+
+
+def b_catsboth(a, p, s, d):
+    """Two categories together: one total (R28)."""
+    return (f"SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending"
+            f"{c._w(f'category IN ({_names(a)})', p)} GROUP BY currency")
+
+
+def b_newitems(a, p, s, d):
+    """New things bought in a period: first bought ever in it (R33, m-t-154's form)."""
+    having = p.replace("receipt_date", "MIN(receipt_date)")
+    return f"SELECT item_name, MIN(receipt_date) AS first_date FROM purchases GROUP BY item_name HAVING {having} ORDER BY first_date"
+
+
+def b_onceshops(a, p, s, d):
+    """Shops visited only once (R34, m-t-165's form): bills and the user's subscriptions left out."""
+    subs = [x for x in d.shops if x in SUBSCRIPTIONS]
+    leave = "category NOT IN ('Utilities', 'Tax, discounts & rounding')" + (f" AND vendor NOT IN ({_names('|'.join(subs))})" if subs else "")
+    return (f"SELECT vendor, MIN(receipt_date) AS receipt_date FROM category_spending{c._w(leave, p)} GROUP BY vendor "
+            "HAVING COUNT(DISTINCT receipt_id) = 1 ORDER BY receipt_date")
+
+
+def b_lirareceipts(a, p, s, d):
+    """The receipts paid in lira (R14, li3-32's form)."""
+    lira = "currency = 'LBP'"
+    return f"SELECT SUM(total) AS total_spent FROM receipts{c._w(lira, p)}"
+
+
+def b_lastreceiptat(a, p, s, d):
+    """My last receipt from a shop (R26, its fixed form)."""
+    return (f"SELECT receipt_date, vendor, currency, total, total_usd FROM receipts{c._w(w._shop(a, d))} "
+            "ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")
+
+
+def b_pharmacies(a, p, s, d):
+    """ "el saydaliyet / the pharmacies": every one of the user's (R07, ph-t-12's form): visits."""
+    shops = [x for x in d.shops if "pharmacie" in x.lower()]
+    if len(shops) < 2:
+        raise w.DraftError(f"user {d.user.number} has fewer than two pharmacies")
+    return f"SELECT COUNT(DISTINCT receipt_id) AS visits FROM receipts{c._w(f'vendor IN ({_names(chr(124).join(shops))})', p)}"
+
+
+def b_pharmaciestotal(a, p, s, d):
+    """ "adesh sarafet 3al saydaliyet": spending at every one of the user's pharmacies."""
+    shops = [x for x in d.shops if "pharmacie" in x.lower()]
+    if len(shops) < 2:
+        raise w.DraftError(f"user {d.user.number} has fewer than two pharmacies")
+    return (f"SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts"
+            f"{c._w(f'vendor IN ({_names(chr(124).join(shops))})', p)} GROUP BY currency")
+
+
+c.BUILDERS["pharmaciestotal"] = b_pharmaciestotal
+c.BUILDERS.update({"priciestall": b_priciestall, "lastshop": b_lastshop, "ghele": rq.b_ghele, "topitems": b_topitems,
+                   "shareshop": b_shareshop, "shareitem": b_shareitem, "shopsboth": b_shopsboth, "catsboth": b_catsboth,
+                   "newitems": b_newitems, "onceshops": b_onceshops, "lirareceipts": b_lirareceipts,
+                   "lastreceiptat": b_lastreceiptat, "pharmacies": b_pharmacies})  # fmt: skip
 c.WHAT.update({"priciestall": "the priciest thing bought", "lastshop": "the last visit to {a}",
-               "ghele": "how much {a}'s price went up"})  # what the review says each one gives
+               "ghele": "how much {a}'s price went up", "topitems": "the 3 items spent most on",
+               "shareshop": "{a}'s share of the spending", "shareitem": "{a}'s share of the spending on items",
+               "shopsboth": "{a} together, one total", "catsboth": "{a} together, one total",
+               "newitems": "things bought for the first time", "onceshops": "shops visited only once",
+               "lirareceipts": "the receipts paid in lira", "lastreceiptat": "the last receipt from {a}",
+               "pharmacies": "visits to every pharmacy", "pharmaciestotal": "spent at every pharmacy"})  # what the review says each one gives
 
 
 HER_LINES = build.DATA_DIR / "her" / "lines_train.jsonl"
@@ -94,7 +189,7 @@ c.test_copies = test_copies  # this batch's review and replay
 
 
 def read_drafts() -> list:
-    chats = c.read_drafts(ARABIZI, PARTS, PARTS) if ARABIZI.exists() else []  # a first turn may stand alone
+    chats = [chat for path in (ARABIZI, GAPS) if path.exists() for chat in c.read_drafts(path, PARTS, PARTS)]  # a first turn may stand alone
     for chat in chats:
         for turn in chat.turns:
             if turn.form == "CLARIFY" and (forms := f8.ask_back_forms("CLARIFY: " + turn.gold.split(";", 1)[1].strip())):
