@@ -4,11 +4,11 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { CategoriesService } from '@/features/categories/application/categoriesService';
-import { NewCategoryChip } from '@/features/categories/ui/NewCategoryChip';
+import { CategoryField } from '@/features/categories/ui/CategoryField';
 import { itemName, quantityLabel } from '@/features/receipts/domain';
 import { formatApproxUsd, formatCell } from '@/shared/format/money';
 import { colors, fonts, radius, touchTarget } from '@/shared/theme';
-import { AppText, Button, Chip, DashedLine, DetailsPhotoSwitch, DoubleRule, LineIcon, PaperSheet, TextLink, ZoomablePhoto, canPinchToZoom } from '@/shared/ui';
+import { AppText, Button, DashedLine, DetailsPhotoSwitch, DoubleRule, LineIcon, PaperSheet, TextLink, ZoomablePhoto, canPinchToZoom } from '@/shared/ui';
 
 import type { ScanService } from '../application/scanService';
 import {
@@ -42,8 +42,8 @@ type Amounts = Pick<Draft, 'currency' | 'total' | 'lines'>;
 /**
  * Review (design/screens/11-scan-review.png): "Check the details", Back and Retake; the creased sheet with the
  * store, the date and USD / LBP to edit, the items (four, then "+ N more"), the total and whether the items add
- * up; CHECK THIS where the backend flagged something (D051); the category chips; "Save to November invoice".
- * Tapping an item opens it to correct its name or amount, or remove it (D055). Details / Photo swaps the sheet for
+ * up; CHECK THIS where the backend flagged something (D051); the category row, which opens the Category page
+ * (D081); "Save to November invoice". Tapping an item opens it to correct its name or amount, or remove it (D055). Details / Photo swaps the sheet for
  * the scanned photo, to check the reader's lines against it (D064).
  */
 export function ReviewScreen({ service, categoriesService, today = () => new Date() }: Props) {
@@ -193,29 +193,18 @@ export function ReviewScreen({ service, categoriesService, today = () => new Dat
           )}
 
           <View style={styles.category}>
-            <View style={styles.between}>
-              <AppText cap color="ink">
-                Category
-              </AppText>
-              {loaded.receipt.categoryId !== null && draft.categoryId === loaded.receipt.categoryId ? (
-                <AppText size={12.5} color="inkMuted">
-                  Suggested from the store
-                </AppText>
-              ) : null}
-            </View>
-            <View accessibilityRole="radiogroup" accessibilityLabel="Category" style={styles.chips}>
-              {loaded.categories.map((category) => (
-                <Chip key={category.id} label={category.name} selected={category.id === draft.categoryId} onPress={() => change({ categoryId: category.id })} testID={`category-${category.id}`} />
-              ))}
-              <NewCategoryChip
-                service={categoriesService}
-                onCreated={(category) => {
-                  setLoaded({ ...loaded, categories: [...loaded.categories, category] });
-                  change({ categoryId: category.id });
-                }}
-              />
-            </View>
-            {problems.category ? <ErrorLine text={problems.category} /> : null}
+            <CategoryField
+              categories={loaded.categories}
+              value={draft.categoryId}
+              onChange={(categoryId) => change({ categoryId })}
+              onCreated={(category) => setLoaded({ ...loaded, categories: [...loaded.categories, category] })}
+              suggestedId={loaded.receipt.categoryId}
+              suggestedNote={loaded.receipt.categoryId !== null && draft.categoryId === loaded.receipt.categoryId}
+              context={[draft.shopName.trim(), draft.total.trim() ? money(draft.total.replace(/,/g, ''), draft.currency) : ''].filter(Boolean).join(' · ') || undefined}
+              error={problems.category}
+              labelColor="ink"
+              service={categoriesService}
+            />
           </View>
 
           {failure ? (
@@ -543,7 +532,6 @@ const styles = StyleSheet.create({
   fits: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   error: { marginTop: 4 },
   category: { marginTop: 16, marginHorizontal: 16 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   failure: { marginTop: 14, marginHorizontal: 16 },
   saveButton: { marginTop: 'auto', paddingTop: 24, marginHorizontal: 16 },
 });
