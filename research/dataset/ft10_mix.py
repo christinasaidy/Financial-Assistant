@@ -53,6 +53,10 @@ NEUTRAL = ({"man": "REPLY: Badak nshuf el tafasil sawa?", "woman": "REPLY: Badik
             "not given": "REPLY: Fina nshuf el tafasil sawa."},
            {"man": "REPLY: Badak farjik 3a shu sarafet aktar shi?", "woman": "REPLY: Badik farjike aa shu sarafti aktar shi?",
             "not given": "REPLY: Fina nshuf el tafasil hasab el category."})  # fmt: skip
+# Wrong golds the ft6 audit of 2026-12-05 found (838 flagged queries checked): spec -> (old text, new text) in the gold
+TM = "receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'"
+TW = "receipt_date >= date_trunc('week', CURRENT_DATE) AND receipt_date < date_trunc('week', CURRENT_DATE) + INTERVAL '1 week'"
+GOLD_FIXES = {"ft6-ch-cd-n10_10": (TM, TW)}  # "def3a ktir aal tyeb hal jemaa, 2ele adesh": this week, not this month
 _VISITS_SUM = re.compile(r"SELECT currency, SUM\(total\) AS total_spent, SUM\(total_usd\) AS total_spent_usd FROM receipts "
                          r"WHERE (vendor = '[^']+' AND [^\n]*?) GROUP BY currency")  # fmt: skip
 
@@ -87,6 +91,18 @@ def visits_fixed(row: dict) -> dict | None:
             "labels": {**row["labels"], "visits_fixed": True}}  # fmt: skip
 
 
+def gold_fixed(row: dict) -> dict | None:
+    spec = row["labels"].get("spec")
+    if spec not in GOLD_FIXES:
+        return None
+    old, new = GOLD_FIXES[spec]
+    gold = row["messages"][-1]["content"]
+    if gold.count(old) != 1:
+        raise ValueError(f"{spec}: the gold fix no longer applies")
+    return {"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": gold.replace(old, new)}],
+            "labels": {**row["labels"], "gold_fixed": True}}
+
+
 def neutral_reaction(row: dict) -> dict | None:
     """A "REPLY: Eh, ktir..." reaction as one of her neutral offers, in the user's form."""
     if not row["messages"][-1]["content"].startswith("REPLY: Eh, ktir"):
@@ -116,7 +132,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
         old = _read(old_dir / f"{split}.jsonl")
         leaking = m7.leaks(old, copied)
         old = [row for row in old if str(row["labels"].get("spec")) not in leaking]
-        old = [m7.retargeted_where(row) or relabelled(row) or visits_fixed(row) or row for row in old]
+        old = [m7.retargeted_where(row) or relabelled(row) or visits_fixed(row) or gold_fixed(row) or row for row in old]
         new, missing = [], []
         for source, names in SOURCES.items():
             for name in names:
@@ -135,6 +151,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                          "not there yet": missing,
                          "relabelled": sum(bool(r["labels"].get("why_relabelled")) for r in rows),
                          "visits fixed": sum(bool(r["labels"].get("visits_fixed")) for r in rows),
+                         "gold fixed": sum(bool(r["labels"].get("gold_fixed")) for r in rows),
                          "neutral reactions": sum(bool(r["labels"].get("neutral_reaction")) for r in rows),
                          "Eh ktir left": sum(r["messages"][-1]["content"].startswith("REPLY: Eh, ktir") for r in rows),
                          "where fixed": sum(bool(r["labels"].get("where_fixed")) for r in rows),

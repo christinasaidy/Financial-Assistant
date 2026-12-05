@@ -50,3 +50,10 @@ def test_a_bare_reaction_gets_one_of_her_neutral_offers_in_the_users_form():  # 
 
 def test_w_er_hal2ad_dafa3et_after_a_total_is_the_breakdown():
     assert m.RELABEL["ft6-ch-cd-f27"] == ("bycat", "", "tw")
+
+
+def test_def3a_ktir_aal_tyeb_hal_jemaa_is_this_week():
+    new = m.gold_fixed(row("ft6-ch-cd-n10_10", gold=f"SELECT 1 FROM purchases WHERE {m.TM} GROUP BY currency"))
+    assert m.TW in new["messages"][-1]["content"] and m.TM not in new["messages"][-1]["content"]
+    with pytest.raises(ValueError, match="no longer applies"):
+        m.gold_fixed(row("ft6-ch-cd-n10_10", gold="SELECT 1"))
