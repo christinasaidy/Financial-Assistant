@@ -370,6 +370,8 @@ class SqlGlotQueryRules:
         source = (tree.args.get("from_") or tree.args.get("from"))
         if source is None or not isinstance(source.this, exp.Table):
             return None
+        if any(table.name in ("budgets", "subscriptions") for table in tree.find_all(exp.Table)):
+            return None  # no receipts under a budget or a subscription (0024)
         if any(not isinstance(join.this, exp.Table) for join in tree.args.get("joins") or []):
             return None
         receipt_id = exp.column("receipt_id", table=source.this.alias_or_name)

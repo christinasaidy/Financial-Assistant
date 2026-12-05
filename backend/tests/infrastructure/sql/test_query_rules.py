@@ -468,3 +468,8 @@ def test_the_period_line_reads_the_days_the_query_looked_at():  # her call, 2026
     assert rules.period("SELECT vendor, MIN(receipt_date) AS first_visit FROM receipts GROUP BY vendor HAVING "
                         "MIN(receipt_date) >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'", today) == (
         "only some dates (as the question says)")  # fmt: skip
+
+
+def test_budget_and_subscription_answers_have_no_source_receipts():  # 0024
+    assert rules.sources_query("SELECT category, remaining FROM budgets WHERE month = '2026-12-01'") is None
+    assert rules.sources_query("SELECT name, amount FROM subscriptions ORDER BY next_payment") is None

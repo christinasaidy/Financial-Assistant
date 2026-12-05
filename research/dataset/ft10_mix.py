@@ -85,7 +85,13 @@ AUDIT_FIXES = ((re.compile(r"\bghele el salad"), "ghelet el salad"),
                (re.compile(r"\badday yetlaa masroufe\b"), "aday aam yetla3 masroufe"),
                (re.compile(r"\bmel7 el weekend li ata3"), "mel7 bel weekend"),
                (re.compile(r"\bSephora el weekend li ata3"), "Sephora bl weekend"),
-               (re.compile(r"\bkhatt el weekend li ata3"), "khatt bel weekend"))  # fmt: skip
+               (re.compile(r"\bkhatt el weekend li ata3"), "khatt bel weekend"),
+               # her budgets review (reports/ft10_budgets_review.md, 2026-12-05); the other slash forms are new lines
+               (re.compile(r"^Adday ba2e men el budget hal shaher\?"), "Adday be2e men el budget hal shaher?"),
+               (re.compile(r"^La hadit halla2, baadne b3ide"), "La hadit hala2, baadne b3ide"),
+               (re.compile(r"^Over budget ana bel rent\?"), "Over budget ana bel rent shi?"),
+               (re.compile(r"^check el budget lal shopping, tkhatayto\?"), "check iza el budget lal shopping tkhatayto?"),
+               (re.compile(r"^fik check if I'm over my shopping budget\?"), "fik to check if I'm over my shopping budget?"))  # fmt: skip
 _QUESTION_LINE = re.compile(r"^(Question: )(.*)$", re.M)
 _VISITS_SUM = re.compile(r"SELECT currency, SUM\(total\) AS total_spent, SUM\(total_usd\) AS total_spent_usd FROM receipts "
                          r"WHERE (vendor = '[^']+' AND [^\n]*?) GROUP BY currency")  # fmt: skip

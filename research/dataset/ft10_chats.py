@@ -176,6 +176,27 @@ c.BUILDERS.update({
                                   "ORDER BY total_usd DESC LIMIT 1",
 })  # fmt: skip
 c.WHAT.update({"listcat": "what was bought in {a}, line by line", "biggest": "the biggest receipt"})
+# "shu hene haw l masari?" / "kif sar budget el shopping hl2d?": where the category's money went, receipt by receipt, so it
+# adds up to the total (a receipt with no item lines is in it too, unlike "listcat").
+c.BUILDERS["catlines"] = lambda a, p, s, d: ("SELECT receipt_date, vendor, currency, amount FROM category_spending"
+                                            f"{c._w(f'category = {chr(39)}{a}{chr(39)}', p)} ORDER BY receipt_date")
+c.WHAT["catlines"] = "where the {a} money went, receipt by receipt"
+# Her budget sentences (review of 2026-12-05): budgets still open, two named together, the ones over most this year,
+# and every budget month by month.
+c.BUILDERS.update({
+    "budgetsleft": lambda a, p, s, d: ("SELECT category, currency, monthly_limit, spent, remaining FROM budgets WHERE "
+                                       f"month = {bs.THIS_MONTH} AND remaining > 0 ORDER BY category"),
+    "budgets2": lambda a, p, s, d: ("SELECT category, currency, monthly_limit, spent, remaining FROM budgets WHERE "
+                                    f"month = {bs.THIS_MONTH} AND category IN ({_names(a)}) ORDER BY category"),
+    "budgetsoveryear": lambda a, p, s, d: ("SELECT category, COUNT(*) AS months_over FROM budgets WHERE remaining < 0 "
+                                           "AND month >= date_trunc('year', CURRENT_DATE) AND month <= "
+                                           f"{bs.THIS_MONTH} GROUP BY category ORDER BY months_over DESC"),
+    "budgethistall": lambda a, p, s, d: ("SELECT category, month, currency, monthly_limit FROM budgets WHERE month <= "
+                                         f"{bs.THIS_MONTH} ORDER BY category, month"),
+})  # fmt: skip
+c.WHAT.update({"budgetsleft": "the budgets with money left this month", "budgets2": "this month's budgets for {a}",
+               "budgetsoveryear": "how many months each budget went over this year",
+               "budgethistall": "every budget's limit month by month"})
 
 
 HER_LINES = build.DATA_DIR / "her" / "lines_train.jsonl"

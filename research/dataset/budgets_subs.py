@@ -140,8 +140,10 @@ _MONTHS = {"january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june"
 _AKEL = {"man": ("CLARIFY: azdak akel barra aw ghrad el supermarket?", "CLARIFY: azdak akel bara aw ghrad el supermarket?"),
          "woman": ("CLARIFY: azdik akel bara aw ghrad el supermarket?", "CLARIFY: azdik akel barra aw ghrad el supermarket?"),
          "not given": ("CLARIFY: akel barra aw ghrad el supermarket?", "CLARIFY: akel bara aw ghrad el supermarket?")}  # fmt: skip
-# ⚠ a draft for her review: a rent budget when the user has no rent category
-_NO_RENT = {"arabizi": "CLARIFY: ma 3endak budget lal ajar.", "english": "CLARIFY: You don't have a rent budget."}
+# A rent budget when the user has no rent category: her approved man's form (review of 2026-12-05); the woman's and
+# the no-gender forms are mine, for her review.
+_NO_RENT = {"man": "CLARIFY: ma 3endak budget lal ajar.", "woman": "CLARIFY: ma 3endik budget lal ajar.",
+            "not given": "CLARIFY: ma fi budget lal ajar.", "english": "CLARIFY: You don't have a rent budget."}
 
 
 def budget_gold(question: str, today: date, gender: str, english: bool) -> str | None:
@@ -153,7 +155,7 @@ def budget_gold(question: str, today: date, gender: str, english: bool) -> str |
         forms = _AKEL.get(gender, _AKEL["not given"])
         return forms[sum(map(ord, question)) % 2]
     if category == "rent":
-        return _NO_RENT["english" if english else "arabizi"]
+        return _NO_RENT["english" if english else gender if gender in _NO_RENT else "not given"]
     if category and _GROWING.search(question):
         return budget_history_sql(category)
     named = next((number for name, number in _MONTHS.items() if re.search(rf"\b{name}\b", question, re.I)), None)
