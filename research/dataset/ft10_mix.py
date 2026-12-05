@@ -169,8 +169,8 @@ def neutral_reaction(row: dict) -> dict | None:
 # Her answers of 2026-12-05 on the offers after a reaction:
 # - a plain surprise gets "nshuf el tafasil sawa" or her "fie / be2dar farjik / farjike kif tole3 hal2ad?" (one each by
 #   the line); with no gender given, "Fina nshuf el tafasil sawa." (hers has a "you");
-# - a complaint right after a query was shown ("ya wayle adey sarafet" after the shopping total) is about that number,
-#   "not an invitation to requery": its sympathy stays, and "farjik 3a shu sarafet aktar shi" becomes hers;
+# - venting right after a query was shown ("ya wayle adey sarafet" after the shopping total) is a reaction, "not an
+#   invitation to requery": its sympathy alone ("Ouf, ajedik!", "Ma3ik 7a2, kel shi sar ghale!"), no offer;
 # - a complaint as the first message keeps "farjik 3a shu sarafet aktar shi" (nothing was shown yet);
 # - "3a shu ra7o" only when the user speaks of the money itself.
 HOW_IT_CAME = {"man": ("Fie farjik kif tole3 hal2ad?", "Be2dar farjik kif tole3 hal2ad?"),
@@ -203,8 +203,10 @@ def reaction_offer(row: dict) -> dict | None:
     pick = int(hashlib.sha256(str(row["labels"].get("spec")).encode()).hexdigest(), 16)
     if gender == "not given":
         offer = _OFFERS["nshuf"][2]
-    elif kind == "farjik" and sympathy:  # a complaint about the number just shown: about that number
-        offer = HOW_IT_CAME[gender][pick % 2]
+    elif kind == "farjik" and sympathy:  # venting about the number just shown: a reaction, not a request (her table)
+        new = f"REPLY: {sympathy}"
+        return {"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": new}],
+                "labels": {**row["labels"], "reaction_offer": True}}
     else:  # a plain surprise: hers or "nshuf el tafasil sawa", one each by the line
         offer = (HOW_IT_CAME[gender][pick % 2], _OFFERS["nshuf"][0 if gender == "man" else 1])[pick // 2 % 2]
     new = f"REPLY: {sympathy} {offer}" if sympathy else f"REPLY: {offer}"

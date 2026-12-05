@@ -92,12 +92,11 @@ def _reaction(spec, prompt, gold, gender="woman"):
     return m.reaction_offer(row(spec, said(gender, prompt), gold))
 
 
-def test_a_complaint_right_after_a_total_is_about_that_number():  # her answer, 2026-12-05
+def test_venting_right_after_a_total_gets_sympathy_alone():  # her answer, 2026-12-05
     new = _reaction("c48", "Question: adesh sarafet bel majmou3 el shaher li mara2?\nReply: SELECT 1\n\n"
                            "Question: ana t3ebet men kel hal dafe3\nReply:",
                     "REPLY: Ouf, ajedik! Badik farjike aa shu sarafti aktar shi?")  # fmt: skip
-    assert new["messages"][-1]["content"] in ("REPLY: Ouf, ajedik! Fie farjike kif tole3 hal2ad?",
-                                              "REPLY: Ouf, ajedik! Be2dar farjike kif tole3 hal2ad?")
+    assert new["messages"][-1]["content"] == "REPLY: Ouf, ajedik!"  # venting after a total: sympathy alone
 
 
 def test_a_first_message_complaint_keeps_its_invitation():
