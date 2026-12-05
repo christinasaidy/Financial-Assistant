@@ -269,12 +269,18 @@ describe('ApiReceiptsRepository', () => {
   });
 
   it('reads has_photo and gives the photo’s address with the session’s token (D064)', async () => {
-    const { fetchFn } = fetchMock({
-      status: 200,
-      body: [
-        { id: 31, status: 'confirmed', vendor_name: 'Spinneys', receipt_date: '2026-11-18', currency: 'USD', total: '38.40', primary_category_id: 1, lbp_per_usd: null, has_file: true, has_photo: true, created_at: '2026-11-18T16:42:00Z' },
-      ],
-    });
+    const noLink = { status: 200, body: { url: null, expires_at: null } };
+    const { fetchFn } = fetchMock(
+      {
+        status: 200,
+        body: [
+          { id: 31, status: 'confirmed', vendor_name: 'Spinneys', receipt_date: '2026-11-18', currency: 'USD', total: '38.40', primary_category_id: 1, lbp_per_usd: null, has_file: true, has_photo: true, created_at: '2026-11-18T16:42:00Z' },
+        ],
+      },
+      noLink,
+      noLink,
+      noLink,
+    );
     let token: string | null | Promise<string | null> = 'jwt';
     const http = createHttpClient({ baseUrl: 'http://192.0.2.23:8000/', getToken: () => token, onUnauthorized: jest.fn(), fetchFn });
     const repository = new ApiReceiptsRepository(http);
@@ -285,6 +291,23 @@ describe('ApiReceiptsRepository', () => {
     expect((await repository.photo(31)).headers).toEqual({ Authorization: 'Bearer fresh-jwt' });
     token = null;
     expect((await repository.photo(31)).headers).toEqual({});
+  });
+
+  it('loads an archived photo from its cloud link, without the token, and falls back to the backend (D083)', async () => {
+    const url = 'https://fatourati.blob.core.windows.net/receipts/7/abc.jpg?sv=2022-11-02&sig=x';
+    const { fetchFn, requests } = fetchMock(
+      { status: 200, body: { url, expires_at: '2026-12-06T00:00:00Z' } },
+      { status: 404, body: { detail: 'Not Found' } }, // a backend from before D083
+      { networkError: 'Network request failed' },
+    );
+    const http = createHttpClient({ baseUrl: 'http://192.0.2.23:8000/', getToken: () => 'jwt', onUnauthorized: jest.fn(), fetchFn });
+    const repository = new ApiReceiptsRepository(http);
+
+    expect(await repository.photo(31)).toEqual({ uri: url, headers: {} });
+    expect(requests[0]).toMatchObject({ url: 'http://192.0.2.23:8000/receipts/31/photo-link', method: 'GET' });
+    const backend = { uri: 'http://192.0.2.23:8000/receipts/31/photo', headers: { Authorization: 'Bearer jwt' } };
+    expect(await repository.photo(31)).toEqual(backend);
+    expect(await repository.photo(31)).toEqual(backend);
   });
 });
 
