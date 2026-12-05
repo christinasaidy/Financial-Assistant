@@ -343,6 +343,19 @@ def places_rule(row: dict) -> dict | None:
             "labels": {**row["labels"], **({"places_rule": True} if changed != gold else {})}}
 
 
+# Found by the Period line's check (2026-12-05): two ft6 queries drop the period their question names ("since
+# january" with no date filter), and three answers from the same specs say "this month / this year" over every
+# receipt. Left out: they teach exactly what the Period line is for.
+NO_PERIOD_QUERIES = frozenset({"total spent on tefal frying pan since january",
+                               "check my total for mcvitie's digestive biscuits since january"})
+NO_PERIOD_ANSWERS = frozenset({"a-t-0626", "a-t-0994", "a-t-1003"})
+
+
+def drops_its_period(row: dict) -> bool:
+    question = row["messages"][0]["content"].rsplit("Question: ", 1)[-1].split("\n")[0]
+    return question in NO_PERIOD_QUERIES or row["labels"].get("job_id") in NO_PERIOD_ANSWERS
+
+
 def _read(path: Path) -> list[dict]:
     with path.open(encoding="utf-8") as lines:
         return [json.loads(line) for line in lines if line.strip()]
@@ -382,6 +395,14 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
         broken = sum(map(contradicts_a_rule, rows))
         rows = [row for row in rows if not contradicts_a_rule(row)]
         rows = dropped_copies([m8.fix_ask_back(m7.brand_row(row)) for row in rows])
+        # her call of 2026-12-05: every answer line gets the "Period:" line the app now writes (answer_periods); the
+        # few whose query cannot be found are left out
+        from research.dataset.answer_periods import is_answer, with_period  # noqa: PLC0415
+
+        wrong_period = sum(map(drops_its_period, rows))
+        rows = [row for row in rows if not drops_its_period(row)]
+        no_period = sum(1 for row in rows if is_answer(row) and with_period(row) is None)
+        rows = [new for row in rows if (new := with_period(row) if is_answer(row) else row) is not None]
         random.Random(f"{SEED}/{split}/order").shuffle(rows)
         splits[split] = rows
         source = Counter(str(r["labels"].get("source", "ft6")).split("/")[0] for r in rows)
@@ -396,6 +417,9 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                          "contradicting a rule, dropped": broken,
                          "every shop": sum(bool(r["labels"].get("every_shop")) for r in rows),
                          "places rule": sum(bool(r["labels"].get("places_rule")) for r in rows),
+                         "answers with a period": sum(bool(r["labels"].get("period_line")) for r in rows),
+                         "answers left out (no query found)": no_period,
+                         "dropping the period the question names, left out": wrong_period,
                          "insult sorry": sum(bool(r["labels"].get("insult_sorry")) for r in rows),
                          "neutral reactions": sum(bool(r["labels"].get("neutral_reaction")) for r in rows),
                          "Eh ktir left": sum(r["messages"][-1]["content"].startswith("REPLY: Eh, ktir") for r in rows),
