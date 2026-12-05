@@ -23,7 +23,8 @@ _RECEIPT_COLUMNS = """
     CASE WHEN r.status = 'confirmed' THEN v.name
          ELSE COALESCE(v.name, r.raw_extraction ->> 'vendor_name') END AS vendor_name,
     r.receipt_date, r.currency, r.total, r.primary_category_id, r.file_path, r.created_at, r.exchange_rate_used,
-    CASE WHEN r.status = 'failed' THEN r.raw_extraction ->> 'failure' END AS failure
+    CASE WHEN r.status = 'failed' THEN r.raw_extraction ->> 'failure' END AS failure,
+    r.file_archived_at IS NOT NULL AS file_archived
 """
 _LINE_COLUMNS = """
     li.id AS line_id, li.description AS line_description, li.line_total, li.quantity AS line_quantity,
@@ -249,6 +250,19 @@ class SqlReceiptRepository:
     def file_paths(self) -> set[str]:
         return set(self._conn.execute(text("SELECT file_path FROM receipts WHERE file_path IS NOT NULL")).scalars())
 
+    def files_to_archive(self) -> list[tuple[int, str]]:
+        rows = self._conn.execute(
+            text("SELECT id, file_path FROM receipts WHERE file_path IS NOT NULL AND file_archived_at IS NULL ORDER BY id")
+        ).all()
+        return [(row.id, row.file_path) for row in rows]
+
+    def mark_file_archived(self, receipt_id: int, file_path: str) -> bool:
+        marked = self._conn.execute(
+            text("UPDATE receipts SET file_archived_at = now() WHERE id = :id AND file_path = :path"),
+            {"id": receipt_id, "path": file_path},
+        )
+        return marked.rowcount == 1
+
     def category_history(self, name_keys: Sequence[str]) -> dict[str, list[int]]:
         if not name_keys:
             return {}
@@ -394,6 +408,7 @@ def _to_receipt(row, lines: tuple[ReceiptLine, ...]) -> Receipt:
         lines=lines,
         lbp_per_usd=row.exchange_rate_used,
         failure=row.failure,
+        file_archived=row.file_archived,
     )
 
 

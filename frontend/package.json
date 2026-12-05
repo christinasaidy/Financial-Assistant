@@ -57,7 +57,9 @@
     "preset": "jest-expo",
     "testTimeout": 30000,
     "moduleNameMapper": {
-      "^@/(.*)$": "<rootDir>/src/$1"
+      "^@/(.*)$": "<rootDir>/src/$1",
+      "^react-native-reanimated$": "<rootDir>/tests/mocks/reanimated.js",
+      "^react-native-reanimated/mock$": "<rootDir>/tests/mocks/reanimatedMock.js"
     },
     "setupFiles": [
       "<rootDir>/jest.setup.ts"

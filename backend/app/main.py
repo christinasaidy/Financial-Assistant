@@ -33,7 +33,11 @@ from app.application.email.email_service import EmailService
 from app.application.email.interfaces import EmailSender
 from app.application.notifications.budget_alerts import BudgetAlerts
 from app.application.notifications.notification_service import NotificationService
-from app.application.receipts.interfaces import FileStorage, ReceiptExtractor
+from app.application.receipts.interfaces import (
+    FileArchive,
+    FileStorage,
+    ReceiptExtractor,
+)
 from app.application.receipts.receipt_service import ReceiptService
 from app.application.spending.spending_service import SpendingService
 from app.application.subscriptions.subscription_service import SubscriptionService
@@ -72,6 +76,7 @@ from app.infrastructure.skills.arabizi_pack import (
 )
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
+from app.infrastructure.storage.azure_blob_archive import AzureBlobArchive
 from app.infrastructure.storage.local_file_storage import LocalFileStorage
 
 logger = logging.getLogger(__name__)
@@ -81,6 +86,7 @@ def build_container(
     settings: Settings,
     extractor: ReceiptExtractor | None = None,
     storage: FileStorage | None = None,
+    archive: FileArchive | None = None,
     today: Callable[[], date] | None = None,
     assistant_model: AssistantModel | None = None,
     standard_assistant: StandardAssistant | None = None,
@@ -112,6 +118,8 @@ def build_container(
     engine = create_db_engine(settings.database_url)
     uow = SqlUnitOfWorkFactory(engine)
     storage = storage or LocalFileStorage(settings.upload_dir)
+    own_archive = file_archive_from(settings) if archive is None else None  # closed with the app
+    archive = archive if archive is not None else own_archive
     if extractor is None:
         extractor = (
             GeminiReceiptExtractor(settings.gemini_api_key, [settings.gemini_model, settings.gemini_fallback_model])
@@ -152,7 +160,7 @@ def build_container(
         else UnavailableQueryRunner()
     )
     alerts = BudgetAlerts(budget_status)
-    receipts = ReceiptService(uow, storage, extractor, settings.default_lbp_per_usd, alerts, today)
+    receipts = ReceiptService(uow, storage, extractor, settings.default_lbp_per_usd, alerts, today, archive)
     subscriptions = SubscriptionService(uow, receipts, settings.default_lbp_per_usd, assistant_today)
     spending = SpendingService(uow, settings.default_lbp_per_usd)
     budgets = BudgetService(uow, budget_status, alerts)
@@ -163,6 +171,8 @@ def build_container(
     memories = MemoryService(uow)
     categories = CategoryService(uow)
     closers: list[Callable[[], None]] = []
+    if own_archive is not None:
+        closers.append(own_archive.close)
     wanted = standard_assistant is None and (standard_model is not None or settings.standard_assistant_configured)
     # Standard never runs without the owner's Arabizi rulings: a missing, edited or unreviewed pack leaves it
     # unavailable (handoff section 13A), and the reason is logged.
@@ -229,7 +239,9 @@ def build_container(
         logger.warning("%s not set: deleting an account keeps the person's Microsoft sign-in", " and ".join(missing))
 
     return Container(
-        auth=AuthService(users=SqlUserRepository(engine), tokens=token_verifier, files=storage, sign_ins=sign_ins),
+        auth=AuthService(
+            users=SqlUserRepository(engine), tokens=token_verifier, files=storage, sign_ins=sign_ins, archive=archive
+        ),
         receipts=receipts,
         categories=categories,
         spending=spending,
@@ -266,6 +278,18 @@ def build_container(
         ),
         closers=tuple(closers),
     )
+
+
+def file_archive_from(settings: Settings) -> AzureBlobArchive | None:
+    """The cloud copy of the receipt files (D083) when FILE_ARCHIVE is "azure", else None (files stay on the laptop).
+    Refuses to start when it is asked for without a connection string, rather than silently keeping no copy."""
+    if settings.file_archive.strip().lower() in ("", "off"):
+        return None
+    if settings.file_archive.strip().lower() != "azure":
+        raise ValueError(f'FILE_ARCHIVE must be "azure" or "off", not "{settings.file_archive}"')
+    if not settings.azure_storage_connection_string:
+        raise ValueError('FILE_ARCHIVE is "azure" but AZURE_STORAGE_CONNECTION_STRING is not set')
+    return AzureBlobArchive(settings.azure_storage_connection_string, settings.azure_storage_container)
 
 
 def _pricing(settings: Settings) -> Pricing | None:

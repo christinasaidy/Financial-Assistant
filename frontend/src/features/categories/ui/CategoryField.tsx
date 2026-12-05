@@ -3,11 +3,11 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { categoryInk, colors, touchTarget, type ColorName } from '@/shared/theme';
-import { AppText, LineIcon, PaperSheet } from '@/shared/ui';
+import { AppText, LineIcon, PaperSheet, TextLink } from '@/shared/ui';
 
 import type { CategoriesService } from '../application/categoriesService';
 import type { Category } from '../domain';
-import { NewCategoryChip } from './NewCategoryChip';
+import { NewCategoryForm } from './NewCategoryChip';
 
 type Props = {
   categories: readonly Category[];
@@ -49,6 +49,8 @@ export function CategoryField({
 }: Props) {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
+  // The page shows the list, or the NEW CATEGORY form in its place (D086): never a second sheet over this one.
+  const [making, setMaking] = useState(false);
   const chosen = categories.find((category) => category.id === value) ?? null;
 
   const choose = (id: number) => {
@@ -72,7 +74,10 @@ export function CategoryField({
         accessibilityRole="button"
         accessibilityLabel={chosen ? `Category, ${chosen.name}` : 'Choose a category'}
         accessibilityHint={error ?? 'Opens the list of categories'}
-        onPress={() => setOpen(true)}
+        onPress={() => {
+          setMaking(false);
+          setOpen(true);
+        }}
         style={({ pressed }) => [styles.row, error ? styles.rowError : null, pressed ? styles.pressed : null]}
         testID="category-row"
       >
@@ -101,62 +106,74 @@ export function CategoryField({
 
       <Modal visible={open} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setOpen(false)}>
         <PaperSheet color="paperClean" crease={0.15} creaseTileWidth={520} tear={null} shadow={null} outerStyle={styles.fill} style={styles.fill}>
-          <ScrollView contentContainerStyle={[styles.page, { paddingTop: 12 + insets.top, paddingBottom: 22 + insets.bottom }]} testID="category-page">
-            <View style={styles.top}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => setOpen(false)} style={styles.back} testID="category-page-back">
-                <LineIcon name="chevronLeft" />
-              </Pressable>
-              <AppText cap color="cobalt">
-                Category
-              </AppText>
-            </View>
-            <AppText weight={600} size={25} tracking={-0.02} accessibilityRole="header" style={styles.heading}>
-              What was it for?
-            </AppText>
-            {context ? (
-              <AppText size={14} color="inkMuted" style={styles.context}>
-                {context}
-              </AppText>
-            ) : null}
-            <View accessibilityRole="radiogroup" accessibilityLabel="Category" style={styles.list}>
-              {categories.map((category) => {
-                const picked = category.id === value;
-                return (
-                  <Pressable
-                    key={category.id}
-                    accessibilityRole="radio"
-                    accessibilityLabel={category.name}
-                    accessibilityState={{ checked: picked }}
-                    onPress={() => choose(category.id)}
-                    style={({ pressed }) => [styles.choice, pressed ? styles.pressed : null]}
-                    testID={`category-${category.id}`}
-                  >
-                    <View style={[styles.square, { backgroundColor: colors[categoryInk(category.name)] }]} />
-                    <View style={styles.name}>
-                      <AppText size={16} numberOfLines={1} style={styles.shrink}>
-                        {category.name}
-                      </AppText>
-                      {category.id === suggestedId ? (
-                        <AppText size={12.5} color="inkMuted">
-                          Suggested
-                        </AppText>
-                      ) : null}
-                    </View>
-                    {picked ? <LineIcon name="check" size={18} color="cobalt" /> : null}
+          <ScrollView
+            contentContainerStyle={[styles.page, { paddingTop: 12 + insets.top, paddingBottom: 22 + insets.bottom }]}
+            keyboardShouldPersistTaps="handled"
+            testID="category-page"
+          >
+            {making ? (
+              <View style={styles.making}>
+                <NewCategoryForm
+                  service={service}
+                  onCancel={() => setMaking(false)}
+                  onCreated={(category) => {
+                    onCreated(category);
+                    choose(category.id);
+                  }}
+                />
+              </View>
+            ) : (
+              <>
+                <View style={styles.top}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => setOpen(false)} style={styles.back} testID="category-page-back">
+                    <LineIcon name="chevronLeft" />
                   </Pressable>
-                );
-              })}
-            </View>
-            <View style={styles.newLink}>
-              <NewCategoryChip
-                look="link"
-                service={service}
-                onCreated={(category) => {
-                  onCreated(category);
-                  choose(category.id);
-                }}
-              />
-            </View>
+                  <AppText cap color="cobalt">
+                    Category
+                  </AppText>
+                </View>
+                <AppText weight={600} size={25} tracking={-0.02} accessibilityRole="header" style={styles.heading}>
+                  What was it for?
+                </AppText>
+                {context ? (
+                  <AppText size={14} color="inkMuted" style={styles.context}>
+                    {context}
+                  </AppText>
+                ) : null}
+                <View accessibilityRole="radiogroup" accessibilityLabel="Category" style={styles.list}>
+                  {categories.map((category) => {
+                    const picked = category.id === value;
+                    return (
+                      <Pressable
+                        key={category.id}
+                        accessibilityRole="radio"
+                        accessibilityLabel={category.name}
+                        accessibilityState={{ checked: picked }}
+                        onPress={() => choose(category.id)}
+                        style={({ pressed }) => [styles.choice, pressed ? styles.pressed : null]}
+                        testID={`category-${category.id}`}
+                      >
+                        <View style={[styles.square, { backgroundColor: colors[categoryInk(category.name)] }]} />
+                        <View style={styles.name}>
+                          <AppText size={16} numberOfLines={1} style={styles.shrink}>
+                            {category.name}
+                          </AppText>
+                          {category.id === suggestedId ? (
+                            <AppText size={12.5} color="inkMuted">
+                              Suggested
+                            </AppText>
+                          ) : null}
+                        </View>
+                        {picked ? <LineIcon name="check" size={18} color="cobalt" /> : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <View style={styles.newLink}>
+                  <TextLink label="+ New category" size={15} onPress={() => setMaking(true)} testID="new-category" />
+                </View>
+              </>
+            )}
           </ScrollView>
         </PaperSheet>
       </Modal>
@@ -174,6 +191,8 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   error: { marginTop: 6 },
   page: { paddingHorizontal: 22 },
+  // The NEW CATEGORY form sits 30 px under the top, as in the "+ New" chip's sheet.
+  making: { paddingTop: 18 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -14 },
   back: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' },
   heading: { marginTop: 8, lineHeight: 27.5 },
