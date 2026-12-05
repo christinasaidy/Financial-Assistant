@@ -47,6 +47,7 @@ class Receipt:
     # LBP per USD saved when the receipt was confirmed, so it is converted at the rate of its own time.
     lbp_per_usd: Decimal | None = None
     failure: str | None = None  # why a `failed` receipt failed, when known (flags.NOT_A_RECEIPT)
+    file_archived: bool = False  # its file has a copy in the cloud archive (D083)
 
     @property
     def lines_total(self) -> Decimal:

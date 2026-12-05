@@ -1517,6 +1517,41 @@ considered, so the reasoning can be explained later.
     counts toward the Standard monthly cap.
   - Beta never sees memories, and nothing is noticed in Beta conversations.
 
+## D083: Receipt photos copied to Azure Blob Storage, and opened from there
+
+- **Status:** Accepted, 2026-12-05.
+  - **The request:** Christina asked whether receipt photos should live in Azure as blobs, then asked for research on
+    keeping scans fast before anything was built.
+  - **The test (pass mark fixed first: at most 0.5 s slower):** the same photo read by Gemini 5 times each way.
+    - Sent inline, as today: 5.8 s median.
+    - Saved to Azure first and read by Gemini from a link: 8.0 s median. Gemini runs in Google's cloud and fetches
+      the photo across clouds, so this failed. The readings were identical; Gemini cannot run on Azure.
+    - Downloading the photo from Azure on its own: 0.74 s median.
+  - **Options:**
+    - A (write-behind): the laptop keeps the file and Gemini reads it inline as now; once the reading is over, the
+      backend copies the file to Azure and the phone opens photos from Azure links.
+    - B (save to Azure first, the textbook claim-check): failed the test above.
+    - C: the laptop only, as before.
+  - She chose A.
+- **Decision:**
+  - After every reading, read or refused, the backend copies the file to the private container "receipts" in her
+    personal Azure storage account, under the same path as on the laptop. A failed copy is logged and the file stays
+    on the laptop; `python -m app.archive_files --copy` copies whatever is missing (also used once for the photos from
+    before D083).
+  - The phone asks `GET /receipts/{id}/photo-link` and loads the photo straight from Azure through a read-only SAS
+    link. Links are cut at 6-hour boundaries and last until the end of the next window (6 to 12 hours), so the same
+    photo keeps the same link and the phone's image cache keeps it. No link (not copied yet, a PDF, or the archive
+    off): the photo loads from the backend as before.
+  - If the laptop copy is gone, the backend reads the Azure copy instead.
+  - Deleting a receipt or an account removes both copies; the orphan clean-up looks in both places.
+  - The setting `FILE_ARCHIVE` in backend/.env: `azure` turns it on, `off` (the default) keeps everything on the
+    laptop. Tests always run with it off and never reach Azure.
+- **Consequences:**
+  - No change on screen.
+  - The account key stays in backend/.env; the phone only ever sees one-photo, read-only links that expire.
+  - Migration 0023 adds `receipts.file_archived_at`.
+  - The personal Azure trial ends on 2026-12-27, after the demo; to keep the photos past then, move them to a lasting
+    account (copy the container, change the connection string).
 ## D084: The assistant's message field grows with the question
 
 - **Status:** Accepted, 2026-12-05.

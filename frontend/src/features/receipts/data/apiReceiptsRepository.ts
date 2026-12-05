@@ -59,6 +59,9 @@ export type SearchDto = {
   receipts: (ReceiptSummaryDto & { item_count: number; matched_lines: LineDto[]; amount: string })[];
 };
 
+/** GET /receipts/{id}/photo-link (D083): no url when the photo has no cloud copy. */
+export type PhotoLinkDto = { url: string | null; expires_at: string | null };
+
 function decimal(value: string | number): string {
   return typeof value === 'number' ? String(value) : value;
 }
@@ -241,8 +244,17 @@ export class ApiReceiptsRepository implements ReceiptsRepository {
     });
   }
 
+  /**
+   * Where the photo loads from (D083): its private Azure link when the backend keeps a cloud copy (no token needed,
+   * and the same link for hours, so the phone's image cache keeps it); otherwise, or if the link cannot be had, the
+   * backend's own address with the session's token, as before.
+   */
   photo(id: number): Promise<PhotoSource> {
-    return this.call(() => this.http.source(`/receipts/${id}/photo`));
+    return this.call(async () => {
+      const link = await this.http.request<PhotoLinkDto>(`/receipts/${id}/photo-link`).catch(() => null);
+      if (link?.url) return { uri: link.url, headers: {} };
+      return this.http.source(`/receipts/${id}/photo`);
+    });
   }
 
   private async call<T>(run: () => Promise<T>): Promise<T> {
