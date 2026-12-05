@@ -1552,6 +1552,7 @@ considered, so the reasoning can be explained later.
   - Migration 0023 adds `receipts.file_archived_at`.
   - The personal Azure trial ends on 2026-12-27, after the demo; to keep the photos past then, move them to a lasting
     account (copy the container, change the connection string).
+
 ## D084: The assistant's message field grows with the question
 
 - **Status:** Accepted, 2026-12-05.
