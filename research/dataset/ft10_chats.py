@@ -167,6 +167,15 @@ c.WHAT.update({"budgets": "this month's budget (for {a}, or every one) with spen
                "subs": "every subscription with its price and next payment",
                "subsdue": "the subscriptions due in the next {a} days (none: by the end of this month)",
                "subsmonthly": "what the monthly subscriptions add up to"})  # fmt: skip
+# Her friend's chat (2026-12-05): "shu hene haw l 90$?" after a category's total is that category's purchases; "adey
+# saref aktar she be 7ayete kela?" is the biggest receipt of all.
+c.BUILDERS.update({
+    "listcat": lambda a, p, s, d: ("SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases"
+                                   f"{c._w(f'category = {chr(39)}{a}{chr(39)}', p)} ORDER BY receipt_date"),
+    "biggest": lambda a, p, s, d: f"SELECT receipt_date, vendor, currency, total, total_usd FROM receipts{c._w(p)} "
+                                  "ORDER BY total_usd DESC LIMIT 1",
+})  # fmt: skip
+c.WHAT.update({"listcat": "what was bought in {a}, line by line", "biggest": "the biggest receipt"})
 
 
 HER_LINES = build.DATA_DIR / "her" / "lines_train.jsonl"

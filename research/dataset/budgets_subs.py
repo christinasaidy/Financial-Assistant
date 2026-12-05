@@ -36,7 +36,7 @@ def budget_sql(category: str | None = None, month: str = THIS_MONTH, used_up: bo
 
 def budget_history_sql(category: str) -> str:
     return (f"SELECT month, currency, monthly_limit, spent, remaining FROM budgets WHERE category = '{category}' "
-            "ORDER BY month")  # fmt: skip
+            "AND month <= date_trunc('month', CURRENT_DATE) ORDER BY month")  # fmt: skip
 
 
 SUBSCRIPTIONS_SQL = "SELECT name, amount, currency, repeats, next_payment FROM subscriptions ORDER BY next_payment"
