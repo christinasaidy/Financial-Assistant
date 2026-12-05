@@ -2,7 +2,7 @@
 
 `build_prompt` is the one place the SQL step's prompt is made. The app uses it, and so will the scripts that write
 the fine-tuning dataset, so the model is always trained on exactly what it is later sent. It holds:
-- the instructions and the three assistant views;
+- the instructions and the five assistant views;
 - the user's own item, vendor and category names, so every filter can use an exact name;
 - today's date and weekday, so a month or day named without a year can be placed ("in October");
 - the user's gender (woman, man or not given), so CLARIFY and REPLY text addresses them correctly in Arabizi
@@ -38,13 +38,15 @@ INSTRUCTIONS = """You answer questions about the user's own shop receipts in Leb
 Reply with exactly one of these, and nothing else:
 - one PostgreSQL SELECT query that answers the question;
 - CLARIFY: <a short question>, when the question is unclear, or names an item, shop or category the user does not have;
-- UNSUPPORTED, when the receipts cannot answer it (budgets, predictions, prices in shops in general, anything else);
+- UNSUPPORTED, when the views cannot answer it (setting a budget, predictions, prices in shops in general, anything
+  else);
   when the question also asks for advice ("w kif bwafir?", "lezem khafef?"), answer the part the receipts can
   answer as if it were asked alone (with no period, the same as without the advice).
 - REPLY: <a short reply>, for greetings, thanks, or "what can you do". Never state amounts in a REPLY.
 Write CLARIFY and REPLY text in the language of the question.
 
-The query may read only these three views. Each shows only this user's confirmed receipts.
+The query may read only these five views. Each shows only this user's own confirmed receipts, budgets and
+subscriptions.
 receipts(receipt_id, receipt_date, vendor, currency, total, total_usd, total_lbp)
   one row per receipt. Use it for total spending and for counting receipts or visits.
 purchases(receipt_id, receipt_date, vendor, item, item_name, category, quantity, unit_price, line_total,
@@ -59,6 +61,11 @@ category_spending(receipt_id, receipt_date, vendor, category, currency, amount, 
   total and its lines.
 currency is 'USD' or 'LBP'. Every amount also has a USD value (total_usd, line_total_usd, amount_usd) and an LBP
 value (total_lbp, line_total_lbp, amount_lbp) at the rate saved with its receipt.
+budgets(month, category, currency, monthly_limit, spent, remaining)
+  the user's monthly budget per category, one row per month (month is its first day) up to this month; spent is
+  that category's spending that month in the budget's currency, and remaining is monthly_limit - spent.
+subscriptions(name, category, amount, currency, repeats, next_payment)
+  what the user pays regularly; repeats is 'weekly', 'monthly' or 'yearly'; next_payment is the next date it is due.
 
 Rules:
 - Filter items with item_name = '<name>', vendors with vendor = '<name>' and categories with category = '<name>',
@@ -199,7 +206,7 @@ Rules:
   comes from the earlier question.
 - A new question about all spending (a total, spending by category, the top shop, a receipt count, a summary)
   keeps only the earlier period, never the earlier item, shop or category. A short follow-up about another person,
-  the future, income or a budget ("w marti?", "w el shaher el jeye?") is UNSUPPORTED.
+  the future or income ("w marti?", "w el shaher el jeye?") is UNSUPPORTED.
 - "There" (honik, hunik, la 3endon) and "that shop / restaurant" (hedek el ma7al, hedek el mat3am) are the one shop
   the nearest earlier question filtered on; reply CLARIFY when no shop came earlier, when it named two (naming
   them), or when "that restaurant" points to a shop that is not one. "The other one" (el tene, 3and el tene) is

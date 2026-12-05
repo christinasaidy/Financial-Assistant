@@ -451,7 +451,7 @@ def test_e13_a_guard_refusal_is_repaired(client, container, model, alice):
 
     assert answer["content"] == "You spent $22.00 this month."
     assert sources(answer) == [r["R5"], r["R6"]]
-    assert "Only the receipts, purchases and category_spending views can be queried" in model.sql_prompts[1]
+    assert "Only the receipts, purchases, category_spending, budgets and subscriptions views can be queried" in model.sql_prompts[1]
     attempts = saved_details(container, user_id, answer).attempts
     assert [(a.step, a.output, a.problem is None) for a in attempts] == [
         (Step.SQL, refused, False), (Step.SQL, E13_SQL, True), (Step.ANSWER, "You spent $22.00 this month.", True),

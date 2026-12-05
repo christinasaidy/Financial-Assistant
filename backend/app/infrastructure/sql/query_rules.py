@@ -219,10 +219,13 @@ class SqlGlotQueryRules:
 
         try:
             facts = read_facts(sql, today)
-            having = any(column.name == "receipt_date" for node in _parse(sql).find_all(exp.Having)
+            tree = _parse(sql)
+            having = any(column.name == "receipt_date" for node in tree.find_all(exp.Having)
                          for column in node.find_all(exp.Column))  # fmt: skip
         except QueryRejected:
             return None
+        if any(table.name in ("budgets", "subscriptions") for table in tree.find_all(exp.Table)):
+            return None  # their days are a budget's month or a due date, not receipts' (0024): no line
         if having and not facts.dated:  # "new shops last month": HAVING MIN(receipt_date) in the month
             return period_words(True, None, today)
         return period_words(facts.dated, facts.period, today)
