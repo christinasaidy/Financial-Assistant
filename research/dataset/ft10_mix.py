@@ -74,7 +74,18 @@ AUDIT_FIXES = ((re.compile(r"\bghele el salad"), "ghelet el salad"),
                (re.compile(r"\bkelo ekher (l|el) shaher"), "kelo ekher shaher"),
                (re.compile(r"\b(eh|Eh) hek tamam"), r"\1 hek tamem"),
                (re.compile(r"\b(shu|sho|cho|Shu|Sho|Cho) howe el majmou3"), r"\1 howe majmou3"),
-               (re.compile(r"\b(cho|shu) howe ktr ma7al"), r"\1 howe aktr ma7al"))  # fmt: skip
+               (re.compile(r"\b(cho|shu) howe ktr ma7al"), r"\1 howe aktr ma7al"),
+               # her review of the final sample (reports/ft10_final_sample.md, 2026-12-05): her spellings; "adday
+               # yetlaa" -> "aday byetlaa / aam yetla3" (each sentence one of her two forms); "el weekend li ata3" is
+               # right, "bl / bel weekend" is simpler (every one is asked on a Wednesday: the same weekend, the same
+               # query), so 3 of the 5 take it
+               (re.compile(r"\bykallefne bel moyenne hal osbou3"), "ykalefne bel moyenne hal osbou3"),
+               (re.compile(r"\bjebet socks, emta ken\?"), "jebet socks emta ken?"),
+               (re.compile(r"\badday yetlaa masroufeh\b"), "aday byetlaa masroufeh"),
+               (re.compile(r"\badday yetlaa masroufe\b"), "aday aam yetla3 masroufe"),
+               (re.compile(r"\bmel7 el weekend li ata3"), "mel7 bel weekend"),
+               (re.compile(r"\bSephora el weekend li ata3"), "Sephora bl weekend"),
+               (re.compile(r"\bkhatt el weekend li ata3"), "khatt bel weekend"))  # fmt: skip
 _QUESTION_LINE = re.compile(r"^(Question: )(.*)$", re.M)
 _VISITS_SUM = re.compile(r"SELECT currency, SUM\(total\) AS total_spent, SUM\(total_usd\) AS total_spent_usd FROM receipts "
                          r"WHERE (vendor = '[^']+' AND [^\n]*?) GROUP BY currency")  # fmt: skip
