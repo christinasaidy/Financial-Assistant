@@ -74,3 +74,12 @@ def test_her_audit_spellings_apply_to_every_question_and_nothing_else():
     assert "Rules: eh hek tamam" in new and "Question: eh hek tamem, merci" in new
     assert "shu howe majmou3 li sarafto? aya shaher ba3za2et fi aktar shi, july aw 2ayar" in new
     assert m.audit_fixed(row("f", "Question: aya shaher ba3za2et fi aktar shi?\nReply:")) is None
+
+
+def test_3a_shu_ra7o_only_when_the_user_speaks_of_the_money():  # her ruling, 2026-12-05
+    plain = row("p", "Question: aanjad!\nReply:", "REPLY: Eh, ktir!")
+    plain["labels"]["gender"] = "woman"
+    assert m.neutral_reaction(plain)["messages"][-1]["content"] == "REPLY: Badik nshuf el tafasil sawa?"
+    money = row("q", "Question: wer kel hal masari?\nReply:", "REPLY: Eh, ktir!")
+    money["labels"]["gender"] = "woman"
+    assert m.neutral_reaction(money)["messages"][-1]["content"] == "REPLY: Baddik tshoufe 3a shu ra7o?"

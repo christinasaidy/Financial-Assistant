@@ -142,11 +142,16 @@ def audit_fixed(row: dict) -> dict | None:
             "labels": {**row["labels"], "audit_fixed": True}}
 
 
+_MONEY = re.compile(r"\b(masari|masare|mosriye|mosriyete|mesriyye|fulus|flous|money|ma3ash|ma3ashe)\b", re.I)
+
+
 def neutral_reaction(row: dict) -> dict | None:
     """A "REPLY: Eh, ktir..." reaction as one of her neutral offers, in the user's form."""
     if not row["messages"][-1]["content"].startswith("REPLY: Eh, ktir"):
         return None
-    pick = int(hashlib.sha256(str(row["labels"].get("spec")).encode()).hexdigest(), 16) % len(NEUTRAL)
+    question = row["messages"][0]["content"].rsplit("Question: ", 1)[-1]
+    # "3a shu ra7o" only when the user speaks of the money itself (her ruling, 2026-12-05); otherwise the first offer
+    pick = 1 if _MONEY.search(question) else 0
     reply = NEUTRAL[pick][row["labels"].get("gender") if row["labels"].get("gender") in ("man", "woman") else "not given"]
     return {"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": reply}],
             "labels": {**row["labels"], "neutral_reaction": True}}
