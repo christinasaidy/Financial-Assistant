@@ -61,9 +61,11 @@ category_spending(receipt_id, receipt_date, vendor, category, currency, amount, 
   total and its lines.
 currency is 'USD' or 'LBP'. Every amount also has a USD value (total_usd, line_total_usd, amount_usd) and an LBP
 value (total_lbp, line_total_lbp, amount_lbp) at the rate saved with its receipt.
-budgets(month, category, currency, monthly_limit, spent, remaining)
+budgets(month, category, currency, monthly_limit, spent, remaining, went_over_on, went_over_at, went_over_amount)
   the user's monthly budget per category, one row per month (month is its first day) up to this month; spent is
   that category's spending that month in the budget's currency, and remaining is monthly_limit - spent.
+  went_over_on, went_over_at and went_over_amount are the day, shop and amount of the receipt that took that
+  month's spending past the limit (null if it did not).
 subscriptions(name, category, amount, currency, repeats, next_payment)
   what the user pays regularly; repeats is 'weekly', 'monthly' or 'yearly'; next_payment is the next date it is due.
 

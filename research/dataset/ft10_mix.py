@@ -363,9 +363,11 @@ BUDGETS_PROMPT = (
      "subscriptions."),
     ("value (total_lbp, line_total_lbp, amount_lbp) at the rate saved with its receipt.\n",
      "value (total_lbp, line_total_lbp, amount_lbp) at the rate saved with its receipt.\n"
-     "budgets(month, category, currency, monthly_limit, spent, remaining)\n"
+     "budgets(month, category, currency, monthly_limit, spent, remaining, went_over_on, went_over_at, went_over_amount)\n"
      "  the user's monthly budget per category, one row per month (month is its first day) up to this month; spent is\n"
      "  that category's spending that month in the budget's currency, and remaining is monthly_limit - spent.\n"
+     "  went_over_on, went_over_at and went_over_amount are the day, shop and amount of the receipt that took that\n"
+     "  month's spending past the limit (null if it did not).\n"
      "subscriptions(name, category, amount, currency, repeats, next_payment)\n"
      "  what the user pays regularly; repeats is 'weekly', 'monthly' or 'yearly'; next_payment is the next date it is due.\n"),
     ("  the future, income or a budget (\"w marti?\", \"w el shaher el jeye?\") is UNSUPPORTED.",

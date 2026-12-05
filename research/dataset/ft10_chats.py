@@ -194,6 +194,105 @@ c.BUILDERS.update({
     "budgethistall": lambda a, p, s, d: ("SELECT category, month, currency, monthly_limit FROM budgets WHERE month <= "
                                          f"{bs.THIS_MONTH} ORDER BY category, month"),
 })  # fmt: skip
+# When and on which receipt a budget went over, other months, percentages, the daily allowance left, months over, one
+# subscription by name, the priciest one, and "this receipt" (her "go, anticipate them", 2026-12-05). The argument of
+# the month builders is "<category>|<when>": when is tm, lm, ly or a month number (the most recent one up to today).
+_OVER_COLUMNS = "category, currency, monthly_limit, spent, went_over_on, went_over_at, went_over_amount"
+
+
+def _budget_month(when: str, d) -> str:
+    if when in ("", "tm"):
+        return bs.THIS_MONTH
+    if when == "lm":
+        return _LAST_MONTH
+    number = int(when)
+    year = d.today.year if number <= d.today.month else d.today.year - 1
+    return f"'{year}-{number:02d}-01'"
+
+
+def _cat_when(a: str) -> tuple[str, str]:
+    category, _, when = a.partition("|")
+    return category, when
+
+
+def b_budgetwhen(a, p, s, d):
+    category, when = _cat_when(a)
+    month = _budget_month(when, d)
+    if category:
+        return f"SELECT {_OVER_COLUMNS} FROM budgets WHERE month = {month} AND category = '{category}'"
+    return f"SELECT {_OVER_COLUMNS} FROM budgets WHERE month = {month} AND went_over_on IS NOT NULL ORDER BY went_over_on"
+
+
+def b_budgetsmon(a, p, s, d):
+    category, when = _cat_when(a)
+    if when == "ly":
+        where = ("month >= date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' AND month < date_trunc('year', CURRENT_DATE)"
+                 + (f" AND category = '{category}'" if category else ""))  # fmt: skip
+        return f"SELECT month, category, currency, monthly_limit, spent, remaining FROM budgets WHERE {where} ORDER BY category, month"
+    return bs.budget_sql(category or None, _budget_month(when, d))
+
+
+def b_budgetsweek(a, p, s, d):
+    """ "tkhatayt shi budget el jem3a el madye?": the budgets that went over on a day of that week."""
+    week = {"lw": ("date_trunc('week', CURRENT_DATE) - INTERVAL '1 week'", "date_trunc('week', CURRENT_DATE)"),
+            "tw": ("date_trunc('week', CURRENT_DATE)", "date_trunc('week', CURRENT_DATE) + INTERVAL '1 week'")}[a or "lw"]
+    return (f"SELECT {_OVER_COLUMNS} FROM budgets WHERE went_over_on >= {week[0]} AND went_over_on < {week[1]} "
+            "ORDER BY went_over_on")  # fmt: skip
+
+
+def b_budgetpct(a, p, s, d):
+    where = f"month = {bs.THIS_MONTH}" + (f" AND category = '{a}'" if a else "")
+    return (f"SELECT category, currency, monthly_limit, spent, ROUND(100.0 * spent / monthly_limit, 1) AS percent_used "
+            f"FROM budgets WHERE {where} ORDER BY percent_used DESC")  # fmt: skip
+
+
+def b_budgetclosest(a, p, s, d):
+    return ("SELECT category, currency, monthly_limit, spent, remaining, ROUND(100.0 * spent / monthly_limit, 1) AS "
+            f"percent_used FROM budgets WHERE month = {bs.THIS_MONTH} AND remaining > 0 ORDER BY percent_used DESC LIMIT 1")
+
+
+def b_budgetperday(a, p, s, d):
+    days = "((date_trunc('month', CURRENT_DATE) + INTERVAL '1 month')::date - CURRENT_DATE)"
+    return (f"SELECT category, currency, remaining, {days} AS days_left, ROUND(remaining / {days}, 2) AS per_day "
+            f"FROM budgets WHERE month = {bs.THIS_MONTH} AND category = '{a}'")  # fmt: skip
+
+
+def b_budgetmonthsover(a, p, s, d):
+    return (f"SELECT month, currency, monthly_limit, spent, remaining FROM budgets WHERE category = '{a}' AND remaining < 0 "
+            f"AND month <= {bs.THIS_MONTH} ORDER BY month")  # fmt: skip
+
+
+def b_budgetvs(a, p, s, d):
+    return (f"SELECT month, currency, monthly_limit, spent, remaining FROM budgets WHERE category = '{a}' AND month IN "
+            f"({_LAST_MONTH}, {bs.THIS_MONTH}) ORDER BY month")  # fmt: skip
+
+
+def b_subone(a, p, s, d):
+    return f"SELECT name, amount, currency, repeats, next_payment FROM subscriptions WHERE name = '{a}'"
+
+
+def b_lastcatreceipt(a, p, s, d):
+    """ "bi hay el groceries receipt 3a shu aktar she dafa3et?": the items of that category's latest receipt in the
+    period, dearest first, with its date and shop (so the answer is about that receipt, not the month)."""
+    latest = (f"SELECT receipt_id FROM category_spending{c._w(f'category = {chr(39)}{a}{chr(39)}', p)} "
+              "ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")  # fmt: skip
+    return (f"SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases WHERE receipt_id = ({latest}) "
+            "ORDER BY line_total_usd DESC")  # fmt: skip
+
+
+c.BUILDERS.update({"budgetwhen": b_budgetwhen, "budgetsmon": b_budgetsmon, "budgetsweek": b_budgetsweek,
+                   "budgetpct": b_budgetpct, "budgetclosest": b_budgetclosest, "budgetperday": b_budgetperday,
+                   "budgetmonthsover": b_budgetmonthsover, "budgetvs": b_budgetvs, "subone": b_subone,
+                   "subtop": lambda a, p, s, d: "SELECT name, amount, currency, next_payment FROM subscriptions "
+                                                "ORDER BY amount DESC LIMIT 1",
+                   "lastcatreceipt": b_lastcatreceipt})  # fmt: skip
+c.WHAT.update({"budgetwhen": "when and on which receipt the budget went over ({a})",
+               "budgetsmon": "the budgets of that month ({a})", "budgetsweek": "the budgets that went over that week",
+               "budgetpct": "the share of the budget used ({a})", "budgetclosest": "the budget closest to running out",
+               "budgetperday": "what is left of the {a} budget per day until the month ends",
+               "budgetmonthsover": "the months the {a} budget went over", "budgetvs": "the {a} budget this month and last",
+               "subone": "the {a} subscription and its next payment", "subtop": "the priciest subscription",
+               "lastcatreceipt": "the items of the latest {a} receipt, dearest first"})  # fmt: skip
 c.WHAT.update({"budgetsleft": "the budgets with money left this month", "budgets2": "this month's budgets for {a}",
                "budgetsoveryear": "how many months each budget went over this year",
                "budgethistall": "every budget's limit month by month"})

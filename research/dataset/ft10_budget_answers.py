@@ -26,8 +26,13 @@ OUT = build.DATA_DIR / "ft10"
 ITEMS = ("f10-bud-01", "f10-bud-02", "f10-bud-03", "f10-bud-04", "f10-bud-05", "f10-bud-06", "f10-bud-07", "f10-bud-08",
          "f10-bud-09", "f10-bud-12", "f10-bud-13", "f10-bud-14", "f10-bud-26", "f10-bud-33", "f10-bud-43", "f10-bud-45",
          "f10-old-02", "f10-sub-01", "f10-sub-02", "f10-sub-03", "f10-sub-04", "f10-sub-05", "f10-sub-06", "f10-sub-07",
-         "f10-sub-08", "f10-sub-09", "f10-frd-05", "f10-frd-09", "f10-frd-12", "f10-frd-15", "f10-frd-23")  # fmt: skip
-VALIDATION = frozenset({"f10-bud-07", "f10-sub-05", "f10-frd-12"})
+         "f10-sub-08", "f10-sub-09", "f10-frd-05", "f10-frd-09", "f10-frd-12", "f10-frd-15", "f10-frd-23",
+         # when / which purchase, other months, last year, last week, percent, closest, per day, months over, this month
+         # against last, one subscription, the priciest, "bi hay el fatoura", and one-row results without "aktar"
+         "f10-bw-01", "f10-bw-03", "f10-bw-09", "f10-bw-11", "f10-bw-15", "f10-bw-17", "f10-bw-19", "f10-bw-21",
+         "f10-bw-23", "f10-bw-25", "f10-bw-27", "f10-sb-01", "f10-sb-04", "f10-fr2-01", "f10-fr2-02", "f10-fr2-07",
+         "f10-fr2-08")  # fmt: skip
+VALIDATION = frozenset({"f10-bud-07", "f10-sub-05", "f10-frd-12", "f10-bw-21", "f10-fr2-07"})
 GENDERS = ("man", "woman", "not given")
 
 
