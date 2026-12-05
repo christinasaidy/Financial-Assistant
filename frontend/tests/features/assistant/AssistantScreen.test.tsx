@@ -42,6 +42,20 @@ describe('Assistant with Claude Sonnet (screen 07)', () => {
     expect(screen.getByPlaceholderText('Ask about your spending…')).toBeTruthy();
   });
 
+  it('lets a long question wrap: the field grows upward to five lines, then scrolls, and return still sends (D084)', async () => {
+    await renderAssistant();
+    const field = screen.getByLabelText('Message');
+    expect(field.props.multiline).toBe(true);
+    expect(field.props.returnKeyType).toBe('send');
+    const style = StyleSheet.flatten(field.props.style);
+    expect(style).toMatchObject({ minHeight: 44, lineHeight: 22, maxHeight: 5 * 22 + 22 });
+  });
+
+  it('lets the keyboard be dragged away with the conversation (D085)', async () => {
+    await renderAssistant();
+    expect(screen.getByTestId('conversation').props.keyboardDismissMode).toBe('interactive');
+  });
+
   it('suggests questions, including last month', async () => {
     await renderAssistant();
     expect(screen.getByRole('button', { name: 'Where can I cut back?' })).toBeTruthy();
