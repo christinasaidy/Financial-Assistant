@@ -286,6 +286,52 @@ def insult_sorry(row: dict) -> dict | None:
             "labels": {**row["labels"], "insult_sorry": True}}
 
 
+# Her call of 2026-12-05: subscriptions are not places (Duolingo, in the Subscriptions category of D065, was listed among
+# her "ma7alet"), nor are ride apps; a delivery app is. The prompt's visit rule says so (app prompt.py), so every
+# training prompt gets the new rule text and every query leaving out what is not a visit gets the new clause.
+PLACES_PROMPT = (
+    ("""most at" adds up money. Bills and subscriptions are not visits: leave out the categories 'Utilities' and
+  'Tax, discounts & rounding' (a bill's rounding line) and the user's Netflix, Shahid, Anghami or Spotify, e.g.
+  FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN
+  ('Anghami').""",
+     """most at" adds up money. Bills, subscriptions and rides are not visits: leave out the categories 'Utilities',
+  'Subscriptions' and 'Tax, discounts & rounding' (a bill's rounding line), the user's Netflix, Shahid, Anghami or
+  Spotify, and their rides, Uber, Bolt or Allo Taxi (a delivery app is a place), e.g. FROM category_spending WHERE
+  category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Anghami', 'Bolt')."""),
+    ('COUNT(DISTINCT vendor), leaving out bills and subscriptions as for visits.',
+     'COUNT(DISTINCT vendor), leaving out bills, subscriptions and rides as for\n  visits.'),
+    ('average per day; bills and subscriptions left out, as for visits. With no period, the last 3 complete months.',
+     'average per day; bills, subscriptions and rides left out, as for visits. With no period, the last 3 complete\n'
+     '  months.'),
+    ('(HAVING MIN(receipt_date) in the period), bills and subscriptions left\n  out for shops.',
+     '(HAVING MIN(receipt_date) in the period), bills, subscriptions and\n  rides left out for shops.'),
+    ('(the most visited, bills and subscriptions left out)', '(the most visited, bills, subscriptions and rides left out)'),
+)  # fmt: skip
+NOT_VISITS = ("Netflix", "Shahid", "Anghami", "Spotify", "Uber", "Bolt", "Allo Taxi")  # in the order the clause lists
+_OLD_CLAUSE = re.compile(r"category NOT IN \('Utilities', 'Tax, discounts & rounding'\)( AND vendor NOT IN \(([^)]*)\))?")
+_VENDOR_LINE = re.compile(r"^The user's vendors: (.*)$", re.M)
+
+
+def not_visits_clause(vendors) -> str:
+    theirs = [name for name in NOT_VISITS if name in set(vendors)]
+    return ("category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding')"
+            + (f" AND vendor NOT IN ({', '.join(repr(name) for name in theirs)})" if theirs else ""))  # fmt: skip
+
+
+def places_rule(row: dict) -> dict | None:
+    prompt, gold = row["messages"][0]["content"], row["messages"][-1]["content"]
+    if PLACES_PROMPT[0][0] not in prompt and PLACES_PROMPT[0][1] not in prompt:  # lines replayed after the change
+        return None  # have the new rule text already, but their builders still write the old clause
+    for old, new in PLACES_PROMPT:
+        prompt = prompt.replace(old, new)
+    found = _VENDOR_LINE.search(prompt)
+    vendors = re.findall(r'"([^"]*)"', found.group(1)) if found else []
+    changed = _OLD_CLAUSE.sub(lambda _: not_visits_clause(vendors), gold)
+    first, *rest = row["messages"]
+    return {"messages": [{**first, "content": prompt}, *rest[:-1], {**rest[-1], "content": changed}],
+            "labels": {**row["labels"], **({"places_rule": True} if changed != gold else {})}}
+
+
 def _read(path: Path) -> list[dict]:
     with path.open(encoding="utf-8") as lines:
         return [json.loads(line) for line in lines if line.strip()]
@@ -321,6 +367,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
         rows = [reaction_offer(row) or row for row in rows]
         rows = [every_shop(row) or insult_sorry(row) or row for row in rows]
         rows = [eleven_plus(row) or row for row in rows]
+        rows = [places_rule(row) or row for row in rows]
         broken = sum(map(contradicts_a_rule, rows))
         rows = [row for row in rows if not contradicts_a_rule(row)]
         rows = dropped_copies([m8.fix_ask_back(m7.brand_row(row)) for row in rows])
@@ -337,6 +384,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                          "gold fixed": sum(bool(r["labels"].get("gold_fixed")) for r in rows),
                          "contradicting a rule, dropped": broken,
                          "every shop": sum(bool(r["labels"].get("every_shop")) for r in rows),
+                         "places rule": sum(bool(r["labels"].get("places_rule")) for r in rows),
                          "insult sorry": sum(bool(r["labels"].get("insult_sorry")) for r in rows),
                          "neutral reactions": sum(bool(r["labels"].get("neutral_reaction")) for r in rows),
                          "Eh ktir left": sum(r["messages"][-1]["content"].startswith("REPLY: Eh, ktir") for r in rows),

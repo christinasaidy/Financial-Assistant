@@ -200,7 +200,9 @@ def test_visits_leave_out_bills_subscriptions_and_their_rounding_lines():
     for q in EVERY:
         for a in q.accept:
             if a.sql and "COUNT(DISTINCT receipt_id)" in a.sql and "category_spending" in a.sql and "vendor IN" not in a.sql:
-                assert "category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN (" in a.sql, q.id
+                # her call of 2026-12-05: the Subscriptions category and rides are left out too
+                assert ("category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ("
+                        in a.sql), q.id  # fmt: skip
 
 
 def test_only_usd_and_only_lbp_ask_for_exact_columns():

@@ -202,7 +202,20 @@ def period_sql(key: str, today) -> str:
         first = today.replace(day=1)
         start = (first - timedelta(days=1)).replace(day=21)
         return f"receipt_date >= '{start.isoformat()}' AND receipt_date < '{first.isoformat()}'"
+    if key in DAYS:  # the meal lines (her call of 2026-12-05: "tghadayt" is any Dining), as prompt.py writes them
+        return DAYS[key]
     return _period_sql(key, today)
+
+
+DAYS = {"td": "receipt_date = CURRENT_DATE", "yd": "receipt_date = CURRENT_DATE - 1"}
+_period_words = c.period_words
+
+
+def period_words(key: str, today) -> str:
+    return {"td": "today", "yd": "yesterday", "elm": "the end of last month"}.get(key) or _period_words(key, today)
+
+
+c.period_words = period_words
 
 
 c.period_sql = period_sql

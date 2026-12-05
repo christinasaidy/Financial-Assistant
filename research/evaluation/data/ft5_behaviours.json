@@ -356,7 +356,7 @@
    "behaviour": "3adatan the usual shop: the most visited, bills left out",
    "accept": [
     {
-     "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
+     "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
     }
    ]
   },
@@ -562,7 +562,7 @@
    "behaviour": "bills are not visits (nor a bill's rounding line): how many different shops",
    "accept": [
     {
-     "sql": "SELECT COUNT(DISTINCT vendor) AS shops FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'"
+     "sql": "SELECT COUNT(DISTINCT vendor) AS shops FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix', 'Bolt') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01'"
     }
    ]
   },
@@ -574,7 +574,7 @@
    "behaviour": "bills are not visits (nor a bill's rounding line): every place by visits",
    "accept": [
     {
-     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor ORDER BY visits DESC"
+     "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix', 'Bolt') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor ORDER BY visits DESC"
     }
    ]
   },
@@ -586,7 +586,7 @@
    "behaviour": "bills are not visits (nor a bill's rounding line): the list of different shops",
    "accept": [
     {
-     "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor"
+     "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix', 'Bolt') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor"
     }
    ]
   },
@@ -791,7 +791,7 @@
    "behaviour": "kind M8: weekend against weekdays (USD, no period)",
    "accept": [
     {
-     "sql": "SELECT SUM(amount_usd) AS total_usd, COUNT(DISTINCT receipt_date) AS days, SUM(amount_usd) / COUNT(DISTINCT receipt_date) AS per_day FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '3 months' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY EXTRACT(ISODOW FROM receipt_date) IN (6, 7)"
+     "sql": "SELECT SUM(amount_usd) AS total_usd, COUNT(DISTINCT receipt_date) AS days, SUM(amount_usd) / COUNT(DISTINCT receipt_date) AS per_day FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix', 'Bolt') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '3 months' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY EXTRACT(ISODOW FROM receipt_date) IN (6, 7)"
     }
    ]
   },
@@ -803,7 +803,7 @@
    "behaviour": "kind M8: each day of the week (USD, no period)",
    "accept": [
     {
-     "sql": "SELECT SUM(amount_usd) AS total_usd, COUNT(DISTINCT receipt_date) AS days, SUM(amount_usd) / COUNT(DISTINCT receipt_date) AS per_day FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '3 months' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY EXTRACT(ISODOW FROM receipt_date)"
+     "sql": "SELECT SUM(amount_usd) AS total_usd, COUNT(DISTINCT receipt_date) AS days, SUM(amount_usd) / COUNT(DISTINCT receipt_date) AS per_day FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '3 months' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY EXTRACT(ISODOW FROM receipt_date)"
     }
    ]
   },
@@ -911,7 +911,7 @@
    "behaviour": "kind M12: new shops in a period",
    "accept": [
     {
-     "sql": "SELECT vendor, MIN(receipt_date) AS first_date FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') GROUP BY vendor HAVING MIN(receipt_date) > CURRENT_DATE - INTERVAL '3 months'"
+     "sql": "SELECT vendor, MIN(receipt_date) AS first_date FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') GROUP BY vendor HAVING MIN(receipt_date) > CURRENT_DATE - INTERVAL '3 months'"
     }
    ]
   },
@@ -947,7 +947,7 @@
    "behaviour": "kind M13: shops visited once (bills left out)",
    "accept": [
     {
-     "sql": "SELECT vendor, MIN(receipt_date) AS receipt_date FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) = 1"
+     "sql": "SELECT vendor, MIN(receipt_date) AS receipt_date FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) = 1"
     }
    ]
   },

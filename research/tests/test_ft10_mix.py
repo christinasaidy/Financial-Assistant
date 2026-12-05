@@ -113,3 +113,34 @@ def test_a_plain_surprise_gets_hers_or_nshuf_and_no_gender_keeps_fina():
                                                   "REPLY: Badik nshuf el tafasil sawa?")
     none = _reaction("f", "Question: aanjad!\nReply:", "REPLY: Badak nshuf el tafasil sawa?", gender="not given")
     assert none["messages"][-1]["content"] == "REPLY: Fina nshuf el tafasil sawa."
+
+
+def test_subscriptions_and_rides_are_not_places_but_delivery_is():  # her call, 2026-12-05 (Duolingo among "ma7alet")
+    from app.domain.assistant.prompt import INSTRUCTIONS
+
+    old_rules = INSTRUCTIONS
+    for old, new in m.PLACES_PROMPT:
+        old_rules = old_rules.replace(new, old)
+    prompt = (f"{old_rules}\nThe user's vendors: \"Spinneys\", \"Bolt\", \"Toters\", \"Anghami\", \"Uber\"\n\n"
+              "Question: aya ma7alet rehet 3layon hal shaher?\nReply:")
+    gold = ("SELECT vendor, SUM(amount_usd) AS total_usd FROM category_spending WHERE category NOT IN ('Utilities', "
+            "'Tax, discounts & rounding') AND vendor NOT IN ('Anghami') GROUP BY vendor")
+    new = m.places_rule(row("p-1", prompt, gold))
+    assert INSTRUCTIONS in new["messages"][0]["content"] and new["labels"]["places_rule"]
+    assert new["messages"][-1]["content"] == (
+        "SELECT vendor, SUM(amount_usd) AS total_usd FROM category_spending WHERE category NOT IN ('Utilities', "
+        "'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Anghami', 'Uber', 'Bolt') GROUP BY vendor")
+    # a user with no subscription or ride: the categories alone
+    assert m.not_visits_clause(["Spinneys", "Toters"]) == (
+        "category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding')")
+    assert m.places_rule(row("p-2")) is None  # an answer-step prompt has no query rules
+
+
+def test_a_line_replayed_with_the_new_rule_text_still_gets_the_new_clause():
+    from app.domain.assistant.prompt import INSTRUCTIONS
+
+    prompt = f"{INSTRUCTIONS}\nThe user's vendors: \"Uber\", \"Shahid\"\n\nQuestion: kam ma7al rehet?\nReply:"
+    gold = ("SELECT COUNT(DISTINCT vendor) AS shops FROM category_spending WHERE category NOT IN ('Utilities', "
+            "'Tax, discounts & rounding') AND vendor NOT IN ('Shahid')")
+    assert m.places_rule(row("p-3", prompt, gold))["messages"][-1]["content"].endswith(
+        "category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid', 'Uber')")
