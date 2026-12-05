@@ -137,8 +137,8 @@ def period_of(sql: str, row: dict) -> str | None:
 def with_period(row: dict) -> dict | None:
     """The answer line with its "Period:" line before the result, or None when its query cannot be found."""
     prompt = row["messages"][0]["content"]
-    if "\nPeriod: " in prompt:
-        return row
+    if "\nPeriod: " in prompt or row["labels"].get("source") == "ft10/budget_answers":
+        return row  # already the app's own prompt (ft10_budget_answers records it): no line for a budget's query
     period = period_for(row)
     if period is None:
         return None

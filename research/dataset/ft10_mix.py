@@ -34,7 +34,7 @@ from research.dataset.audit_fixes import dropped_copies
 from research.dataset.mix import DATA_DIR, SPLITS, test_copy_check
 
 OLD_DIR = DATA_DIR / "mix"
-SOURCES = {"ft7": ("words", "chats", "answers"), "ft8": ("chats",), "ft9": ("chats",), "ft10": ("chats", "answers"),
+SOURCES = {"ft7": ("words", "chats", "answers"), "ft8": ("chats",), "ft9": ("chats",), "ft10": ("chats", "answers", "budget_answers"),
            "her": ("lines",)}
 # Her decision of 2026-12-05: her own sentences (held-out A, C, her chat D) are training lines (her_lines.py), so only
 # the tweets (B, not hers) and the exam stay test-only.
