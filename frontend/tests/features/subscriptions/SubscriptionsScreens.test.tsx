@@ -74,7 +74,7 @@ describe('adding and changing one', () => {
     await waitFor(() => expect(screen.getByTestId('subscriptions-sheet')).toBeTruthy());
     await fireEvent.press(screen.getByTestId('subscription-new'));
     await waitFor(() => expect(screen.getByRole('header', { name: 'Add something you pay for regularly.' })).toBeTruthy());
-    expect(screen.getByTestId(`category-${SUBSCRIPTIONS_CATEGORY}`).props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByTestId('category-row').props.accessibilityLabel).toBe('Category, Subscriptions');
     expect(screen.getByTestId('remind-2').props.accessibilityState).toMatchObject({ checked: true });
     expect(screen.getByTestId('repeats-monthly').props.accessibilityState).toMatchObject({ checked: true });
 

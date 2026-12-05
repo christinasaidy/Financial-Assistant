@@ -1,10 +1,14 @@
 /**
  * A receipt added by hand (D069): a Bolt or Uber ride has no paper receipt, so the user types the shop, the date, the
- * amount and a category, and what it was. It is saved as a confirmed receipt with one line. Plain TypeScript.
+ * amount and a category, and, if they want, its items with their prices (D080). It is saved as a confirmed receipt:
+ * with the items typed, or one line named after the shop. Plain TypeScript.
  */
 import type { Category, ConfirmPayload, Currency, PaidSubscriptionPayload, ReceiptSummary } from '@/features/receipts/domain';
 
 import { displayDate, parseDate, tooPrecise } from './scan';
+
+/** One item typed on the form (D080): its name and its price, in the form's currency. */
+export type ManualItem = { name: string; price: string };
 
 /**
  * The words that make a shop a ride app or a taxi: Bolt, Uber, Careem, "taxi", and "service", which is what the
@@ -75,8 +79,8 @@ export type ManualDraft = {
   currency: Currency;
   amount: string;
   categoryId: number | null;
-  /** "What was it?", optional. */
-  what: string;
+  /** The items, optional (D080); a row left blank is ignored. Not asked for a payment that repeats. */
+  items: ManualItem[];
   /** Just once, or a subscription from this payment on (D072). */
   repeats: ManualRepeats;
 };
@@ -90,12 +94,63 @@ export function emptyManualDraft(today: Date): ManualDraft {
     currency: 'USD',
     amount: '',
     categoryId: null,
-    what: '',
+    items: [],
     repeats: 'once',
   };
 }
 
-export type ManualProblems = { shop?: string; date?: string; amount?: string; category?: string };
+export type ManualProblems = {
+  shop?: string;
+  date?: string;
+  amount?: string;
+  category?: string;
+  /** An item's problem, by its row (D080). */
+  items?: Record<number, string>;
+};
+
+/** Whether a row was left completely blank: it is ignored rather than refused. */
+function blank(item: ManualItem): boolean {
+  return !item.name.trim() && !item.price.trim();
+}
+
+/** A positive amount, "4.50" or "1,200". */
+function amountOf(value: string): number | null {
+  const cleaned = value.replace(/,/g, '').trim();
+  if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
+  const parsed = Number.parseFloat(cleaned);
+  return parsed > 0 ? parsed : null;
+}
+
+/** The items the form saves: the rows that are not blank, for a payment made once (a repeating one has none). */
+export function filledItems(draft: ManualDraft): ManualItem[] {
+  return draft.repeats === 'once' ? draft.items.filter((item) => !blank(item)) : [];
+}
+
+/** An item's problem: a name, and a positive price the currency allows. */
+export function itemProblem(item: ManualItem, currency: Currency): string | null {
+  if (!item.name.trim()) return 'Enter the item’s name.';
+  if (amountOf(item.price) === null) return 'Enter the price, like 2.50.';
+  return tooPrecise(item.price.replace(/,/g, '').trim(), currency);
+}
+
+/** The items' prices added up, or null when there is no item with a price. */
+export function itemsTotal(draft: ManualDraft): number | null {
+  const prices = filledItems(draft)
+    .map((item) => amountOf(item.price))
+    .filter((price): price is number => price !== null);
+  return prices.length ? prices.reduce((sum, price) => sum + price, 0) : null;
+}
+
+/**
+ * "Items add up to the amount", or a warning that never stops Save, as on Review (D051, D080); nothing to say
+ * without items or before an amount is typed.
+ */
+export function itemsAddUp(draft: ManualDraft): boolean | null {
+  const total = itemsTotal(draft);
+  const amount = amountOf(draft.amount);
+  if (total === null || amount === null) return null;
+  return Math.abs(total - amount) < (draft.currency === 'USD' ? 0.005 : 0.5);
+}
 
 /**
  * What must be fixed before saving: a shop, a real date, a positive amount the currency allows, and a category.
@@ -114,40 +169,53 @@ export function checkManual(draft: ManualDraft, today: Date = new Date()): Manua
     if (precise) problems.amount = precise;
   }
   if (draft.categoryId === null) problems.category = 'Choose a category.';
+  const items: Record<number, string> = {};
+  if (draft.repeats === 'once') {
+    draft.items.forEach((item, index) => {
+      const problem = blank(item) ? null : itemProblem(item, draft.currency);
+      if (problem) items[index] = problem;
+    });
+  }
+  if (Object.keys(items).length) problems.items = items;
   return problems;
 }
 
+/** A line as the backend saves it: no item name, so the backend gives it the user's own spelling of the same name. */
+function line(description: string, lineTotal: string): ConfirmPayload['lines'][number] {
+  return {
+    id: null,
+    description,
+    lineTotal,
+    quantity: '1',
+    unitPrice: null,
+    normalizedName: null,
+    sizeAmount: null,
+    sizeUnit: null,
+    categoryId: null,
+    brand: null,
+    kind: null,
+    searchWords: [],
+    printedLatin: null,
+  };
+}
+
 /**
- * The checked form as the backend saves it: one item. Its description is what the user said it was, or the shop's
- * name when they said nothing; it has no item name, so the backend gives it the user's own spelling of the same
- * name ("Ride" becomes "ride" when they already have "ride").
+ * The checked form as the backend saves it: the items typed, each with its price (D080), or, with none, one item
+ * named after the shop with the whole amount. Lines have no item name, so the backend gives each the user's own
+ * spelling of the same name ("Ride" becomes "ride" when they already have "ride"). The amount is the receipt's total
+ * even when the items add up to something else, as on Review.
  */
 export function manualPayload(draft: ManualDraft): ConfirmPayload {
   const shopName = draft.shopName.trim();
   const amount = draft.amount.replace(/,/g, '').trim();
+  const items = filledItems(draft);
   return {
     shopName,
     receiptDate: parseDate(draft.date) as string,
     currency: draft.currency,
     total: amount,
     categoryId: draft.categoryId,
-    lines: [
-      {
-        id: null,
-        description: draft.what.trim() || shopName,
-        lineTotal: amount,
-        quantity: '1',
-        unitPrice: null,
-        normalizedName: null,
-        sizeAmount: null,
-        sizeUnit: null,
-        categoryId: null,
-        brand: null,
-        kind: null,
-        searchWords: [],
-        printedLatin: null,
-      },
-    ],
+    lines: items.length ? items.map((item) => line(item.name.trim(), item.price.replace(/,/g, '').trim())) : [line(shopName, amount)],
   };
 }
 
@@ -166,6 +234,6 @@ export function paidSubscriptionPayload(draft: ManualDraft): PaidSubscriptionPay
     repeats: draft.repeats,
     firstPayment: parseDate(draft.date) as string,
     categoryId: draft.categoryId,
-    description: draft.what.trim() || null,
+    description: null, // the payment is named after the subscription, as each later one is
   };
 }
