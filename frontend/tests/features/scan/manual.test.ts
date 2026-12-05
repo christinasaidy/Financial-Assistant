@@ -2,7 +2,17 @@
  * Adding a receipt by hand (D069): the category guess, the ride-app rule, the checks and the one-line payload.
  */
 import { ScanService } from '@/features/scan/application/scanService';
-import { checkManual, emptyManualDraft, guessCategory, isRideShop, manualPayload, RIDE_WORDS, type ManualDraft } from '@/features/scan/domain';
+import {
+  checkManual,
+  emptyManualDraft,
+  guessCategory,
+  isRideShop,
+  itemsAddUp,
+  itemsTotal,
+  manualPayload,
+  RIDE_WORDS,
+  type ManualDraft,
+} from '@/features/scan/domain';
 import { addedByHand } from '@/features/receipts/domain';
 
 import { categories, receipt } from '../receipts/fakes';
@@ -70,13 +80,13 @@ describe('the category guess', () => {
 
 describe('the form defaults, checks and payload', () => {
   const NOV_26 = new Date(2026, 10, 26, 10);
-  const filled: ManualDraft = { shopName: ' Bolt ', date: '25/11/2026', currency: 'USD', amount: '4.50', categoryId: TRANSPORT, what: '', repeats: 'once' };
+  const filled: ManualDraft = { shopName: ' Bolt ', date: '25/11/2026', currency: 'USD', amount: '4.50', categoryId: TRANSPORT, items: [], repeats: 'once' };
 
   it('starts with today date, dollars and nothing chosen', () => {
-    expect(emptyManualDraft(NOV_26)).toEqual({ shopName: '', date: '26/11/2026', currency: 'USD', amount: '', categoryId: null, what: '', repeats: 'once' });
+    expect(emptyManualDraft(NOV_26)).toEqual({ shopName: '', date: '26/11/2026', currency: 'USD', amount: '', categoryId: null, items: [], repeats: 'once' });
   });
 
-  it('accepts a filled form, with an empty "What was it?"', () => {
+  it('accepts a filled form, with no items', () => {
     expect(checkManual(filled)).toEqual({});
   });
 
@@ -93,13 +103,80 @@ describe('the form defaults, checks and payload', () => {
     expect(checkManual({ ...filled, currency: 'LBP', amount: '400000.5' }).amount).toBe('Pounds have no decimals.');
   });
 
-  it('makes one item named by "What was it?", else by the shop, with the amount as its total', () => {
-    const named = manualPayload({ ...filled, what: ' Ride to work ' });
-    expect(named).toMatchObject({ shopName: 'Bolt', receiptDate: '2026-11-25', currency: 'USD', total: '4.50', categoryId: TRANSPORT });
-    expect(named.lines).toHaveLength(1);
-    expect(named.lines[0]).toMatchObject({ description: 'Ride to work', lineTotal: '4.50', quantity: '1', normalizedName: null });
-    expect(manualPayload(filled).lines[0]?.description).toBe('Bolt');
+  it('without items, makes one named after the shop with the amount as its total', () => {
+    const payload = manualPayload(filled);
+    expect(payload).toMatchObject({ shopName: 'Bolt', receiptDate: '2026-11-25', currency: 'USD', total: '4.50', categoryId: TRANSPORT });
+    expect(payload.lines).toHaveLength(1);
+    expect(payload.lines[0]).toMatchObject({ description: 'Bolt', lineTotal: '4.50', quantity: '1', normalizedName: null });
     expect(manualPayload({ ...filled, currency: 'LBP', amount: '400,000' }).total).toBe('400000');
+  });
+});
+
+describe('items on a receipt added by hand (D080)', () => {
+  const delivery: ManualDraft = {
+    shopName: 'Zaatar w Zeit',
+    date: '02/12/2026',
+    currency: 'USD',
+    amount: '9.50',
+    categoryId: 2,
+    items: [
+      { name: ' Manakish zaatar ', price: '2.50' },
+      { name: 'Cheese manakish', price: '3.50' },
+      { name: '', price: '' }, // a row left blank is ignored
+      { name: 'Laban ayran', price: '1' },
+      { name: 'Delivery', price: '2.50' },
+    ],
+    repeats: 'once',
+  };
+
+  it('saves each item with its price, the amount staying the total, and ignores a blank row', () => {
+    const payload = manualPayload(delivery);
+    expect(payload.total).toBe('9.50');
+    expect(payload.lines.map((line) => [line.description, line.lineTotal, line.quantity, line.normalizedName])).toEqual([
+      ['Manakish zaatar', '2.50', '1', null],
+      ['Cheese manakish', '3.50', '1', null],
+      ['Laban ayran', '1', '1', null],
+      ['Delivery', '2.50', '1', null],
+    ]);
+  });
+
+  it('says whether they add up to the amount, and says nothing without an item or an amount', () => {
+    expect(itemsTotal(delivery)).toBe(9.5);
+    expect(itemsAddUp(delivery)).toBe(true);
+    expect(itemsAddUp({ ...delivery, items: delivery.items.slice(0, 4) })).toBe(false);
+    expect(itemsAddUp({ ...delivery, items: [] })).toBeNull();
+    expect(itemsAddUp({ ...delivery, items: [{ name: '', price: '' }] })).toBeNull();
+    expect(itemsAddUp({ ...delivery, amount: '' })).toBeNull();
+    expect(itemsAddUp({ ...delivery, currency: 'LBP', amount: '900,000', items: [{ name: 'Bread', price: '400,000' }, { name: 'Eggs', price: '500,000' }] })).toBe(true);
+  });
+
+  it('lets items that do not add up be saved, as Review does', () => {
+    expect(checkManual({ ...delivery, items: delivery.items.slice(0, 2) })).toEqual({});
+  });
+
+  it('asks each item for a name and a price the currency allows, by its row', () => {
+    const items = [
+      { name: 'Bread', price: '' },
+      { name: '', price: '2.00' },
+      { name: 'Eggs', price: '0' },
+      { name: 'Milk', price: '1.255' },
+      { name: '', price: '' },
+    ];
+    expect(checkManual({ ...delivery, items }).items).toEqual({
+      0: 'Enter the price, like 2.50.',
+      1: 'Enter the item’s name.',
+      2: 'Enter the price, like 2.50.',
+      3: 'Use at most two decimals.',
+    });
+    expect(checkManual({ ...delivery, currency: 'LBP', amount: '400000', items: [{ name: 'Bread', price: '40000.5' }] }).items).toEqual({
+      0: 'Pounds have no decimals.',
+    });
+  });
+
+  it('has none for a payment that repeats: they are neither checked nor saved', () => {
+    const repeating = { ...delivery, repeats: 'monthly' as const, date: '01/12/2026', items: [{ name: '', price: '2.00' }] };
+    expect(checkManual(repeating, new Date(2026, 11, 2)).items).toBeUndefined();
+    expect(itemsAddUp(repeating)).toBeNull();
   });
 });
 
@@ -110,7 +187,7 @@ describe('ScanService for a receipt added by hand', () => {
     const loaded = await service.loadManual();
     expect(loaded.categories).toBe(categories);
     expect(loaded.receipts).toHaveLength(1);
-    const id = await service.saveManual({ shopName: 'Bolt', date: '25/11/2026', currency: 'USD', amount: '4.50', categoryId: TRANSPORT, what: '', repeats: 'once' }, 'key-1');
+    const id = await service.saveManual({ shopName: 'Bolt', date: '25/11/2026', currency: 'USD', amount: '4.50', categoryId: TRANSPORT, items: [], repeats: 'once' }, 'key-1');
     expect(id).toBe(200);
     expect(repository.saved?.lines).toHaveLength(1);
     expect(repository.requestKeys).toEqual(['key-1']);
@@ -126,7 +203,7 @@ describe('"Added by hand" on a receipt', () => {
 
 describe('a payment that repeats (D072)', () => {
   const NOV_26 = new Date(2026, 10, 26, 10);
-  const netflix: ManualDraft = { shopName: 'Netflix', date: '26/11/2026', currency: 'USD', amount: '9.99', categoryId: 9, what: '', repeats: 'monthly' };
+  const netflix: ManualDraft = { shopName: 'Netflix', date: '26/11/2026', currency: 'USD', amount: '9.99', categoryId: 9, items: [], repeats: 'monthly' };
 
   it('is saved as a receipt and its subscription in one call, with the form’s key', async () => {
     const repository = new FakeScanRepository();

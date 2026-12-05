@@ -120,9 +120,14 @@ describe('review (screen 11)', () => {
   it('marks the unnamed item CHECK THIS, and suggests the store’s category', async () => {
     await openReview();
     expect(within(screen.getByTestId('review-line-3')).getByText('Check this')).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Groceries' }).props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByTestId('category-row').props.accessibilityLabel).toBe('Category, Groceries');
     expect(screen.getByText('Suggested from the store')).toBeTruthy();
+    // The row opens the Category page (D081); picking there comes back with it.
+    await fireEvent.press(screen.getByTestId('category-row'));
+    expect(within(screen.getByTestId('category-page')).getByText('Spinneys Achrafieh · $38.40')).toBeTruthy();
     await fireEvent.press(screen.getByRole('radio', { name: 'Eating out' }));
+    await waitFor(() => expect(screen.queryByTestId('category-page')).toBeNull());
+    expect(screen.getByTestId('category-row').props.accessibilityLabel).toBe('Category, Eating out');
     expect(screen.queryByText('Suggested from the store')).toBeNull();
   });
 
@@ -233,7 +238,7 @@ describe('review (screen 11)', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Photo' }));
     expect(screen.queryByTestId('review-sheet')).toBeNull();
     expect(screen.getByTestId('review-photo')).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Groceries' })).toBeTruthy();
+    expect(screen.getByTestId('category-row').props.accessibilityLabel).toBe('Category, Groceries');
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Details' }));
     expect(screen.getByLabelText('Store').props.value).toBe('Spinneys Sassine');

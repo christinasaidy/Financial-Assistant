@@ -13,6 +13,8 @@ type Props = {
   onCreated: (category: Category) => void;
   /** The smaller chip of Split items' rows. */
   compact?: boolean;
+  /** A chip at the end of a row of chips, or the "+ New category" link at the end of the Category page (D081). */
+  look?: 'chip' | 'link';
   /** Each screen sets its own, so chips on one screen do not share ids. */
   testID?: string;
   service?: CategoriesService;
@@ -31,7 +33,7 @@ function sentence(error: unknown): string {
  * the budget form's clean paper (D046): the cap and Cancel, a Name field, Create category. The backend's own
  * sentence shows under the field when it refuses the name.
  */
-export function NewCategoryChip({ onCreated, compact = false, testID = 'new-category', service }: Props) {
+export function NewCategoryChip({ onCreated, compact = false, look = 'chip', testID = 'new-category', service }: Props) {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -61,7 +63,11 @@ export function NewCategoryChip({ onCreated, compact = false, testID = 'new-cate
 
   return (
     <>
-      <Chip label="+ New" role="button" compact={compact} onPress={show} testID={testID} />
+      {look === 'link' ? (
+        <TextLink label="+ New category" size={15} onPress={show} testID={testID} />
+      ) : (
+        <Chip label="+ New" role="button" compact={compact} onPress={show} testID={testID} />
+      )}
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined} testID="new-category-sheet">
           <PaperSheet color="paperClean" crease={0.15} creaseTileWidth={520} tear={null} shadow={null} outerStyle={styles.fill} style={styles.fill}>
