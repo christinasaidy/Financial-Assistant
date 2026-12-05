@@ -57,6 +57,18 @@ NEUTRAL = ({"man": "REPLY: Badak nshuf el tafasil sawa?", "woman": "REPLY: Badik
 TM = "receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'"
 TW = "receipt_date >= date_trunc('week', CURRENT_DATE) AND receipt_date < date_trunc('week', CURRENT_DATE) + INTERVAL '1 week'"
 GOLD_FIXES = {"ft6-ch-cd-n10_10": (TM, TW)}  # "def3a ktir aal tyeb hal jemaa, 2ele adesh": this week, not this month
+# Her review of the ft6 audit (reports/ft6_audit_review.md, 2026-12-05): lines she cannot read are dropped (wherever
+# the question appears, its own turn or an earlier one), and her spelling fixes apply to every question.
+AUDIT_DROPS = (re.compile(r"\bel (shahrain|shahrein|set shhour|sab3a ayyam|sab3a ayam|7 iyem) el shaher li mara2", re.I),
+               re.compile(r"tfajja?3ne aktar", re.I), re.compile(r"\bbi (2ab|ab|7ab) m2ass?am", re.I),
+               re.compile(r"\b(hayda|heda) bas (li|yalli|yali) jebton", re.I))  # fmt: skip
+AUDIT_FIXES = ((re.compile(r"\bghele el salad"), "ghelet el salad"),
+               (re.compile(r"\bba3za2et fi aktar(?! shi)"), "ba3za2et fi aktar shi"),
+               (re.compile(r"\bkelo ekher (l|el) shaher"), "kelo ekher shaher"),
+               (re.compile(r"\b(eh|Eh) hek tamam"), r"\1 hek tamem"),
+               (re.compile(r"\b(shu|sho|cho|Shu|Sho|Cho) howe el majmou3"), r"\1 howe majmou3"),
+               (re.compile(r"\b(cho|shu) howe ktr ma7al"), r"\1 howe aktr ma7al"))  # fmt: skip
+_QUESTION_LINE = re.compile(r"^(Question: )(.*)$", re.M)
 _VISITS_SUM = re.compile(r"SELECT currency, SUM\(total\) AS total_spent, SUM\(total_usd\) AS total_spent_usd FROM receipts "
                          r"WHERE (vendor = '[^']+' AND [^\n]*?) GROUP BY currency")  # fmt: skip
 
@@ -103,6 +115,26 @@ def gold_fixed(row: dict) -> dict | None:
             "labels": {**row["labels"], "gold_fixed": True}}
 
 
+def audit_dropped(row: dict) -> bool:
+    questions = [question for _, question in _QUESTION_LINE.findall(row["messages"][0]["content"])]
+    return any(pattern.search(question) for question in questions for pattern in AUDIT_DROPS)
+
+
+def audit_fixed(row: dict) -> dict | None:
+    def fix(found: re.Match) -> str:
+        text = found.group(2)
+        for pattern, new in AUDIT_FIXES:
+            text = pattern.sub(new, text)
+        return found.group(1) + text
+
+    prompt = row["messages"][0]["content"]
+    new = _QUESTION_LINE.sub(fix, prompt)
+    if new == prompt:
+        return None
+    return {"messages": [{**row["messages"][0], "content": new}, *row["messages"][1:]],
+            "labels": {**row["labels"], "audit_fixed": True}}
+
+
 def neutral_reaction(row: dict) -> dict | None:
     """A "REPLY: Eh, ktir..." reaction as one of her neutral offers, in the user's form."""
     if not row["messages"][-1]["content"].startswith("REPLY: Eh, ktir"):
@@ -141,6 +173,8 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                     missing.append(f"{source}/{name}")
                     continue
                 new += [row | {"labels": {**row["labels"], "source": f"{source}/{name}"}} for row in _read(path)]
+        dropped = sum(audit_dropped(row) for row in old)
+        old = [audit_fixed(row) or row for row in old if not audit_dropped(row)]
         rows = [neutral_reaction(row) or row for row in [*old, *new]]
         rows = dropped_copies([m8.fix_ask_back(m7.brand_row(row)) for row in rows])
         random.Random(f"{SEED}/{split}/order").shuffle(rows)
@@ -151,6 +185,8 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                          "not there yet": missing,
                          "relabelled": sum(bool(r["labels"].get("why_relabelled")) for r in rows),
                          "visits fixed": sum(bool(r["labels"].get("visits_fixed")) for r in rows),
+                         "her audit: dropped": dropped,
+                         "her audit: respelled": sum(bool(r["labels"].get("audit_fixed")) for r in rows),
                          "gold fixed": sum(bool(r["labels"].get("gold_fixed")) for r in rows),
                          "neutral reactions": sum(bool(r["labels"].get("neutral_reaction")) for r in rows),
                          "Eh ktir left": sum(r["messages"][-1]["content"].startswith("REPLY: Eh, ktir") for r in rows),

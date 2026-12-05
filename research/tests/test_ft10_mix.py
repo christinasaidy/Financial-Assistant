@@ -57,3 +57,20 @@ def test_def3a_ktir_aal_tyeb_hal_jemaa_is_this_week():
     assert m.TW in new["messages"][-1]["content"] and m.TM not in new["messages"][-1]["content"]
     with pytest.raises(ValueError, match="no longer applies"):
         m.gold_fixed(row("ft6-ch-cd-n10_10", gold="SELECT 1"))
+
+
+def test_her_audit_drops_lines_she_cannot_read_wherever_the_question_is():  # her review, 2026-12-05
+    assert m.audit_dropped(row("a", "Question: adde saraft 3and Rizk Market el sab3a ayyam el shaher li mara2\nReply:"))
+    assert m.audit_dropped(row("b", "Question: ok w hayda bas li jebton mn Burger House?\nReply: SELECT 1\n\n"
+                                    "Question: merci\nReply:"))  # fmt: skip
+    assert not m.audit_dropped(row("c", "Question: 2arenle hal shaher 3an el nafs el ayyam el shaher li mara2\nReply:"))
+    assert not m.audit_dropped(row("d", "Question: farjine masroufe hal sene m2assam 7asab el category\nReply:"))
+
+
+def test_her_audit_spellings_apply_to_every_question_and_nothing_else():
+    old = row("e", "Rules: eh hek tamam\n\nQuestion: eh hek tamam, merci\nReply: REPLY: x\n\n"
+                   "Question: shu howe el majmou3 li sarafto? aya shaher ba3za2et fi aktar, july aw 2ayar\nReply:")  # fmt: skip
+    new = m.audit_fixed(old)["messages"][0]["content"]
+    assert "Rules: eh hek tamam" in new and "Question: eh hek tamem, merci" in new
+    assert "shu howe majmou3 li sarafto? aya shaher ba3za2et fi aktar shi, july aw 2ayar" in new
+    assert m.audit_fixed(row("f", "Question: aya shaher ba3za2et fi aktar shi?\nReply:")) is None
