@@ -178,8 +178,9 @@ c.BUILDERS.update({
 c.WHAT.update({"listcat": "what was bought in {a}, line by line", "biggest": "the biggest receipt"})
 # "shu hene haw l masari?" / "kif sar budget el shopping hl2d?": where the category's money went, receipt by receipt, so it
 # adds up to the total (a receipt with no item lines is in it too, unlike "listcat").
-c.BUILDERS["catlines"] = lambda a, p, s, d: ("SELECT receipt_date, vendor, currency, amount FROM category_spending"
-                                            f"{c._w(f'category = {chr(39)}{a}{chr(39)}', p)} ORDER BY receipt_date")
+c.BUILDERS["catlines"] = lambda a, p, s, d: ("SELECT receipt_date, vendor, currency, SUM(amount) AS amount FROM "
+                                            f"category_spending{c._w(f'category = {chr(39)}{a}{chr(39)}', p)} "
+                                            "GROUP BY receipt_id, receipt_date, vendor, currency ORDER BY receipt_date")
 c.WHAT["catlines"] = "where the {a} money went, receipt by receipt"
 # Her budget sentences (review of 2026-12-05): budgets still open, two named together, the ones over most this year,
 # and every budget month by month.
