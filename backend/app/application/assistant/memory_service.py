@@ -1,21 +1,28 @@
-"""The Standard assistant's memories: listed, saved, corrected and forgotten, by the user's own requests (2026-11-23).
+"""The Standard assistant's memories: listed, saved, corrected and forgotten, by the user's own requests (2026-11-23),
+and noticed in their messages (D082, 2026-12-05).
 
 Used both by the Standard model's memory tools (save_memory, update_memory, forget_memory, search_memories) and by the
 memory endpoints, so both follow the same rules (app/domain/assistant/memory.py):
 - the user comes from the signed-in request; a memory saved in chat records the question it came from;
 - an alias's target must be one of the user's names, spelled exactly as their confirmed receipts spell it;
 - a repeated request saves nothing new: the same preference or alias is found and returned (also when two requests
-  save it at once: the database's unique indexes decide).
+  save it at once: the database's unique indexes decide);
+- what the noticing model found is checked by the same rules, and whatever breaks one is left out quietly: the user
+  never asked for it, so there is nobody to tell.
 """
 
+import logging
 from dataclasses import dataclass
 
+from app.application.assistant.dtos import NoticedMemories
 from app.application.shared.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.domain.assistant.errors import InvalidMemory, MemoryNotFound, TooManyMemories
 from app.domain.assistant.memory import (
     MAX_MEMORIES,
+    MAX_NOTICED_PER_MESSAGE,
     Memory,
     MemoryKind,
+    MemoryOrigin,
     alias_text,
     clean_alias,
     clean_text,
@@ -23,6 +30,8 @@ from app.domain.assistant.memory import (
 from app.domain.assistant.names import NameKind
 
 MAX_SEARCH_RESULTS = 20
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -113,6 +122,49 @@ class MemoryService:
         with self._uow(user_id) as work:
             if not work.memories.delete(memory_id):
                 raise MemoryNotFound
+
+    def forget_all(self, user_id: int) -> int:
+        """Every memory deleted for good ("Forget everything" in Settings, D082); how many there were."""
+        with self._uow(user_id) as work:
+            return work.memories.delete_all()
+
+    def save_noticed(self, user_id: int, noticed: NoticedMemories, source: MemorySource | None = None) -> tuple[Memory, ...]:
+        """Save what the noticing model found in one message (D082), in one transaction, and return what was saved or
+        corrected, for the answer's "Noted" line. Left out: a text that breaks a memory rule (an amount, too long),
+        a copy of a saved memory, a correction of an unknown memory or of an alias, anything past the first
+        MAX_NOTICED_PER_MESSAGE new notes, and new notes once MAX_MEMORIES are saved. A corrected memory keeps its
+        origin: one the user asked for stays theirs."""
+        changed: list[Memory] = []
+        with self._uow(user_id) as work:
+            for memory_id, raw in noticed.corrections:
+                memory = work.memories.get(memory_id)
+                text = _clean_or_none(raw)
+                if memory is None or memory.kind is not MemoryKind.PREFERENCE or text is None or text == memory.text:
+                    continue
+                duplicate = work.memories.find_preference(text)
+                if duplicate is not None and duplicate.id != memory_id:
+                    continue
+                updated = work.memories.update(memory_id, text)
+                if updated is not None:
+                    changed.append(work.memories.get(memory_id) or updated)
+            for raw in noticed.new[:MAX_NOTICED_PER_MESSAGE]:
+                text = _clean_or_none(raw)
+                if text is None or work.memories.find_preference(text) is not None:
+                    continue
+                if work.memories.count() >= MAX_MEMORIES:
+                    logger.info("A noticed memory was not saved: the user has %s already", MAX_MEMORIES)
+                    break
+                memory = work.memories.add(MemoryKind.PREFERENCE, text, *_source(source), origin=MemoryOrigin.NOTICED)
+                if memory is not None:
+                    changed.append(memory)
+        return tuple(changed)
+
+
+def _clean_or_none(raw: str) -> str | None:
+    try:
+        return clean_text(raw)
+    except InvalidMemory:
+        return None
 
 
 def _check_room(work: UnitOfWork) -> None:

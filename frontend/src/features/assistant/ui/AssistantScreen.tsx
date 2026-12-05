@@ -8,7 +8,7 @@ import { AppText, Chip, LineIcon, TextLink } from '@/shared/ui';
 
 import type { AssistantService } from '../application/assistantService';
 import { byDay, ratableAnswerId, unavailableSentence, type AssistantMode } from '../domain';
-import { AnswerCard, ConfirmButtons, DaySeparator, PendingCard, UserBubble } from './MessageViews';
+import { AnswerCard, ConfirmButtons, DaySeparator, NotedLines, PendingCard, UserBubble } from './MessageViews';
 import { useAssistant, useAssistantService } from './useAssistant';
 
 type Props = {
@@ -93,7 +93,10 @@ export function AssistantScreen({ service, today = () => new Date() }: Props) {
               message.role === 'user' ? (
                 <UserBubble key={message.id} message={message} mode={mode} />
               ) : (
-                <AnswerCard key={message.id} message={message} mode={mode} ratable={message.id === ratable} onRate={(item, rating) => void assistant.rate(item, rating)} />
+                [
+                  <AnswerCard key={message.id} message={message} mode={mode} ratable={message.id === ratable} onRate={(item, rating) => void assistant.rate(item, rating)} />,
+                  message.noted?.length ? <NotedLines key={`noted-${message.id}`} noted={message.noted} /> : null,
+                ]
               ),
             )}
           </View>

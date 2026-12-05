@@ -46,6 +46,8 @@ export class FakeAssistantRepository implements AssistantRepository {
   calls: string[] = [];
   /** What the next answer asks the user to say yes to (D077); used once. */
   awaitingNext: Awaiting | null = null;
+  /** What the next answer says was noted about the user (D082); used once. */
+  notedNext: string[] = [];
   private nextId = 100;
 
   async ask(question: string, conversationId: number | null, mode: AssistantMode, key: string): Promise<AskResult> {
@@ -57,8 +59,10 @@ export class FakeAssistantRepository implements AssistantRepository {
     const answer = message(this.nextId++, 'assistant', `Answer to: ${question} ($12.00)`, '2026-11-26T11:00:00Z', {
       sql: mode === 'beta' ? 'SELECT 1' : null,
       awaiting: this.awaitingNext,
+      noted: this.notedNext,
     });
     this.awaitingNext = null;
+    this.notedNext = [];
     const existing = this.conversationsById.get(id) ?? { id, mode, lastMessageAt: '', messages: [] };
     existing.messages.push(message(this.nextId++, 'user', question, '2026-11-26T11:00:00Z'), answer);
     this.conversationsById.set(id, existing);

@@ -69,6 +69,7 @@ function Routes() {
       <Stack.Protected guard={status === 'signedIn'}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="memories" />
         <Stack.Screen name="budget-form" options={{ presentation: 'modal' }} />
         <Stack.Screen name="receipt/[id]" />
         <Stack.Screen name="receipt-photo" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: colors.cameraBg } }} />

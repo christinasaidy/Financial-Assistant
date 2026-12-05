@@ -1,11 +1,13 @@
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { AccessibilityInfo, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Gender } from '@/features/auth/domain/types';
 import { messageForDeleteError } from '@/features/auth/ui/authMessages';
 import { useSession } from '@/features/auth/ui/SessionProvider';
+import type { MemoriesService } from '@/features/memories/application/memoriesService';
+import { memoriesServiceOf } from '@/features/memories/ui/useMemoriesService';
 import { colors, radius, touchTarget } from '@/shared/theme';
 import { AppText, Button, LineIcon, PaperSheet } from '@/shared/ui';
 
@@ -34,14 +36,30 @@ const DELETE_WARNING = {
  * Settings (D044, D045), opened from the account button on Home. Not in the design, so it is built from its parts: the
  * receipt screen's top bar (Back, a cap title), a creased sheet with ACCOUNT and a cap label over each of first name,
  * family name, gender and email (what the account lacks is left out), then outlined Sign out and Delete account
- * buttons. Deleting asks first, as removing a budget does.
+ * buttons. Deleting asks first, as removing a budget does. Since D082 a second sheet, ASSISTANT, has one row: Memories,
+ * how many, ›, which opens the Memories page.
  */
-export function SettingsScreen() {
+export function SettingsScreen({ memoriesService }: { memoriesService?: MemoriesService } = {}) {
   const { user, signOut, deleteAccount } = useSession();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [memoryCount, setMemoryCount] = useState<number | null>(null);
+
+  // Counted again each time Settings shows, so it is right after forgetting some on the Memories page.
+  useFocusEffect(
+    useCallback(() => {
+      let current = true;
+      memoriesServiceOf(memoriesService)
+        .list()
+        .then((memories) => current && setMemoryCount(memories.length))
+        .catch(() => current && setMemoryCount(null));
+      return () => {
+        current = false;
+      };
+    }, [memoriesService]),
+  );
 
   const details = [
     { label: 'First name', value: user?.firstName },
@@ -103,6 +121,32 @@ export function SettingsScreen() {
           )}
         </PaperSheet>
 
+        <PaperSheet on="bg" outerStyle={styles.secondSheet} style={styles.assistantSheet}>
+          <AppText cap color="cobalt">
+            Assistant
+          </AppText>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={memoryCount === null ? 'Memories' : `Memories, ${memoryCount}`}
+            onPress={() => router.push('/memories')}
+            style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
+            testID="settings-memories"
+          >
+            <AppText size={16}>Memories</AppText>
+            <View style={styles.rowEnd}>
+              {memoryCount !== null ? (
+                <AppText font="mono" size={15} color="inkMuted" testID="settings-memory-count">
+                  {memoryCount}
+                </AppText>
+              ) : null}
+              <LineIcon name="chevronRight" size={16} color="inkMuted" />
+            </View>
+          </Pressable>
+          <AppText size={13} color="inkMuted" style={styles.rowNote}>
+            What the assistant remembers about you, and what it noticed in your chats.
+          </AppText>
+        </PaperSheet>
+
         <View style={styles.actions}>
           {error ? (
             <AppText size={14} color="redText" accessibilityLiveRegion="polite">
@@ -125,5 +169,11 @@ const styles = StyleSheet.create({
   sheet: { paddingTop: 18, paddingHorizontal: 18, paddingBottom: 24 },
   detail: { marginTop: 16 },
   value: { marginTop: 3 },
+  secondSheet: { marginTop: 16, marginHorizontal: 14 },
+  assistantSheet: { paddingTop: 18, paddingHorizontal: 18, paddingBottom: 18 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: touchTarget + 2, marginTop: 8 },
+  pressed: { opacity: 0.7 },
+  rowEnd: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowNote: { lineHeight: 18.2 },
   actions: { marginTop: 20, marginHorizontal: 14, gap: 10 },
 });

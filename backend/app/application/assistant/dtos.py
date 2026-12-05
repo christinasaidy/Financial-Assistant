@@ -16,7 +16,7 @@ from app.domain.assistant.conversation import (
     Rating,
 )
 from app.domain.assistant.memory import Memory
-from app.domain.assistant.usage import TurnUsage
+from app.domain.assistant.usage import CallTokens, TurnUsage
 from app.domain.shared.currency import Currency
 
 
@@ -312,3 +312,14 @@ class UsageView:
     this_month: dict[AssistantMode, int]
     standard_daily_limit: int | None  # None: no limit
     standard_left_today: int | None
+
+
+@dataclass(frozen=True)
+class NoticedMemories:
+    """What the noticing model found worth remembering in one Standard message (D082): new notes, and corrections of
+    saved memories by id (the whole new text). Nothing is saved until MemoryService checks them."""
+
+    new: tuple[str, ...] = ()
+    corrections: tuple[tuple[int, str], ...] = ()
+    model: str = ""
+    tokens: CallTokens | None = None  # None: the call reported none

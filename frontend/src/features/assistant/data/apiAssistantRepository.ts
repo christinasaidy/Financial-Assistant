@@ -16,6 +16,8 @@ export type MessageDto = {
   rows?: (string | null)[][] | null;
   /** What the answer asked the user to say yes to (D077); on POST /assistant/ask. */
   awaiting_confirmation?: string | null;
+  /** Standard answers: what was noted about the user from the question (D082). */
+  noted?: string[];
 };
 
 export type ConversationDto = {
@@ -51,6 +53,7 @@ export function toMessage(dto: MessageDto): Message {
     rating: dto.rating === 'up' || dto.rating === 'down' ? dto.rating : null,
     table: dto.columns && dto.rows ? { columns: dto.columns, rows: dto.rows } : null,
     awaiting: toAwaiting(dto.awaiting_confirmation),
+    noted: dto.noted ?? [],
   };
 }
 

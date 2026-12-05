@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
@@ -155,6 +156,35 @@ function RateButton({ label, icon, chosen, onPress }: { label: string; icon: 'ch
   );
 }
 
+/**
+ * Under an answer, what was noted about the user from the question (D082, look N2): small and grey at the card's left
+ * edge, a cobalt ✓ and "Noted: Saving for a car", one line each. A tap opens the Memories page, where it can be
+ * forgotten.
+ */
+export function NotedLines({ noted }: { noted: string[] }) {
+  const router = useRouter();
+  return (
+    <View style={styles.noted} testID="noted-lines">
+      {noted.map((text) => (
+        <Pressable
+          key={text}
+          accessibilityRole="link"
+          accessibilityLabel={`Noted: ${text}`}
+          accessibilityHint="Opens Memories"
+          onPress={() => router.push('/memories')}
+          hitSlop={{ top: 6, bottom: 6 }}
+          style={({ pressed }) => [styles.notedLine, pressed ? styles.notedPressed : null]}
+        >
+          <LineIcon name="check" size={14} color="cobalt" />
+          <AppText size={12.5} color="inkMuted" style={styles.notedText}>
+            Noted: {text}
+          </AppText>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 /** While the answer is coming: the card with a small spinner (D047). */
 const YES_LABELS: Record<Awaiting, string> = { receipt: 'Yes, add it', budget: 'Yes, set it', category: 'Yes, create it', several: 'Yes' };
 
@@ -230,4 +260,8 @@ const styles = StyleSheet.create({
   },
   rateChosen: { backgroundColor: colors.ink, borderColor: colors.ink },
   thinking: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  noted: { marginTop: -8 },
+  notedLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingLeft: 4, alignSelf: 'flex-start' },
+  notedPressed: { opacity: 0.7 },
+  notedText: { flexShrink: 1 },
 });

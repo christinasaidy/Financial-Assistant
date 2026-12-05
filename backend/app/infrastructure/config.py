@@ -96,6 +96,21 @@ class Settings(BaseSettings):
     standard_price_cache_write_1h_per_mtok: Decimal | None = Decimal("4.00")
     standard_price_cache_read_per_mtok: Decimal | None = Decimal("0.10")
 
+    # Memories noticed in Standard questions (D082, 2026-12-05): Claude Haiku reads each Standard question, beside the
+    # answer, for what is worth remembering about the user. Off unless MEMORY_NOTICING_ENABLED is true and Standard
+    # itself is configured (it uses the same key), so no paid call is made by accident. Its cost counts toward the
+    # Standard monthly cap.
+    memory_noticing_enabled: bool = False
+    memory_noticing_model: str = "claude-haiku-5-5"  # checked in Anthropic's model list 2026-12-05
+    memory_noticing_effort: str = "low"  # low | medium | high | xhigh | max (the model's default is medium)
+    memory_noticing_max_output_tokens: int = 1024  # thinking and the JSON together
+    memory_noticing_timeout_seconds: float = 20  # the call; the SDK retries it at most once more
+    # Anthropic's list prices for claude-haiku-5-5 with prompts up to 100K tokens (checked 2026-12-05), in dollars per
+    # million tokens. Its prompts are too short to be cached.
+    memory_noticing_pricing_version: str = "anthropic-claude-haiku-5-5-2026-12-05"
+    memory_noticing_price_input_per_mtok: Decimal = Decimal("0.10")
+    memory_noticing_price_output_per_mtok: Decimal = Decimal("0.50")
+
     # Summary emails (2026-12-01): sent through Resend when RESEND_API_KEY is set, only ever to the user's own
     # sign-in address. Without a verified domain the sender must be Resend's test address, and Resend then delivers
     # only to the Resend account owner's address.

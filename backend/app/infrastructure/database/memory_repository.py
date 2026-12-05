@@ -1,14 +1,14 @@
 from sqlalchemy import Connection, text
 
-from app.domain.assistant.memory import Memory, MemoryKind, alias_text
+from app.domain.assistant.memory import Memory, MemoryKind, MemoryOrigin, alias_text
 from app.domain.assistant.names import NameKind
 from app.domain.users.user import Gender
 
 _COLUMNS = ("id, kind, text, alias, target_kind, target_name, vendor_id, source_conversation_id, source_message_id, "
-            "created_at, updated_at")  # fmt: skip
+            "created_at, updated_at, origin")  # fmt: skip
 # A shop alias follows its vendor: renamed since, it shows the vendor's current name (the id is what was confirmed).
 _SELECT = ("SELECT m.id, m.kind, m.text, m.alias, m.target_kind, COALESCE(v.name, m.target_name) AS target_name, "
-           "m.vendor_id, m.source_conversation_id, m.source_message_id, m.created_at, m.updated_at "
+           "m.vendor_id, m.source_conversation_id, m.source_message_id, m.created_at, m.updated_at, m.origin "
            "FROM assistant_memories m LEFT JOIN vendors v ON v.id = m.vendor_id")  # fmt: skip
 
 
@@ -55,6 +55,7 @@ class SqlMemoryRepository:
         target_kind: NameKind | None = None,
         target_name: str | None = None,
         vendor_id: int | None = None,
+        origin: MemoryOrigin = MemoryOrigin.ASKED,
     ) -> Memory | None:
         """The new memory, or None if the same preference or alias already exists (also one saved just now by
         another request: the unique indexes decide)."""
@@ -63,13 +64,14 @@ class SqlMemoryRepository:
         row = self._conn.execute(
             text(
                 "INSERT INTO assistant_memories (user_id, kind, text, alias, target_kind, target_name, vendor_id, "
-                "source_conversation_id, source_message_id) VALUES (app_user_id(), :kind, :text, :alias, "
-                f":target_kind, :target_name, :vendor_id, :conversation, :message) ON CONFLICT {conflict} "
+                "source_conversation_id, source_message_id, origin) VALUES (app_user_id(), :kind, :text, :alias, "
+                f":target_kind, :target_name, :vendor_id, :conversation, :message, :origin) ON CONFLICT {conflict} "
                 f"DO NOTHING RETURNING {_COLUMNS}"
             ),
             {"kind": kind.value, "text": memory_text, "alias": alias,
              "target_kind": target_kind.value if target_kind else None, "target_name": target_name,
-             "vendor_id": vendor_id, "conversation": source_conversation_id, "message": source_message_id},
+             "vendor_id": vendor_id, "conversation": source_conversation_id, "message": source_message_id,
+             "origin": origin.value},
         ).one_or_none()  # fmt: skip
         return _to_memory(row) if row else None
 
@@ -89,6 +91,9 @@ class SqlMemoryRepository:
     def delete(self, memory_id: int) -> bool:
         deleted = self._conn.execute(text("DELETE FROM assistant_memories WHERE id = :id"), {"id": memory_id})
         return deleted.rowcount == 1
+
+    def delete_all(self) -> int:
+        return self._conn.execute(text("DELETE FROM assistant_memories")).rowcount
 
 
 class SqlProfileRepository:
@@ -122,4 +127,5 @@ def _to_memory(row) -> Memory:
         vendor_id=row.vendor_id,
         source_conversation_id=row.source_conversation_id,
         source_message_id=row.source_message_id,
+        origin=MemoryOrigin(row.origin),
     )
