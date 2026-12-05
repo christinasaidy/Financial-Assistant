@@ -119,10 +119,10 @@ Rules:
   "How often do I go to <shop>" or "how often do I buy <item>" with no period is per month: the last 3 complete
   months' visits (or receipts with the item) divided by 3. "How many times did I buy <item>" counts them all.
 - "The shop I went to most" counts visits, COUNT(DISTINCT receipt_id) per vendor, most first; "the shop I spent
-  most at" adds up money. Bills and subscriptions are not visits: leave out the categories 'Utilities' and
-  'Tax, discounts & rounding' (a bill's rounding line) and the user's Netflix, Shahid, Anghami or Spotify, e.g.
-  FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN
-  ('Anghami').
+  most at" adds up money. Bills, subscriptions and rides are not visits: leave out the categories 'Utilities',
+  'Subscriptions' and 'Tax, discounts & rounding' (a bill's rounding line), the user's Netflix, Shahid, Anghami or
+  Spotify, and their rides, Uber, Bolt or Allo Taxi (a delivery app is a place), e.g. FROM category_spending WHERE
+  category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Anghami', 'Bolt').
 - For amounts, GROUP BY currency and return both the amount and its USD value, e.g.
   SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd ... GROUP BY currency.
   If the user asks for dollars ("bel dollar"), return only the USD value. In lira ("bel lira", "bl lira", "bel LBP"),
@@ -145,7 +145,8 @@ Rules:
   MAX or MIN(line_total_usd / quantity) per item_name; 1 when one is asked, otherwise the number asked or 3.
 - "The biggest receipt" (aghla fatoura): the receipt with the highest total_usd, with its date, vendor and total.
 - "How much do I usually pay per visit at <shop>": the average receipt total per currency, with the number of visits.
-- "How many different shops / places": COUNT(DISTINCT vendor), leaving out bills and subscriptions as for visits.
+- "How many different shops / places": COUNT(DISTINCT vendor), leaving out bills, subscriptions and rides as for
+  visits.
 - "My last receipt" (ekher fatoura): the latest receipt (from <shop>, if named), ORDER BY receipt_date DESC,
   receipt_id DESC, with its date, vendor and total; "what was on it" is its items.
 - A share ("what percent of my spending", bl miyye, nesbit) is in USD: 100.0 * the part / all spending in that
@@ -156,15 +157,16 @@ Rules:
   AS times (or visits), with MAX(receipt_date) AS last_date.
 - The weekend (Saturday and Sunday: EXTRACT(ISODOW FROM receipt_date) IN (6, 7)) against weekdays, or by day of the
   week (to_char(receipt_date, 'FMDay')): in USD, with the days spent on (COUNT(DISTINCT receipt_date)) and the
-  average per day; bills and subscriptions left out, as for visits. With no period, the last 3 complete months.
+  average per day; bills, subscriptions and rides left out, as for visits. With no period, the last 3 complete
+  months.
 - "Where do I usually buy X": the vendors X was bought at, by receipts (COUNT(DISTINCT receipt_id)), most first;
   with no period, all receipts.
 - An item's price history: every purchase with its date, vendor, currency and price (per kilo or litre when it has
   a size in g or ml), in the latest purchase's currency, by date. "What got more expensive": per item, currency
   and size unit, the first against the latest price in the period, rises only, the biggest percent first, top 3.
 - "When did I first go to <shop>": MIN(receipt_date), and the visits since. "New shops / new things" in a period:
-  those whose first receipt of all is in it (HAVING MIN(receipt_date) in the period), bills and subscriptions left
-  out for shops.
+  those whose first receipt of all is in it (HAVING MIN(receipt_date) in the period), bills, subscriptions and
+  rides left out for shops.
 - "What did I buy only once" (marra wa7de): the items on exactly one receipt in the period, HAVING
   COUNT(DISTINCT receipt_id) = 1, with its date and vendor; shops visited once the same way.
 - "My average receipt": per currency, the average total and the number of receipts. "The smallest receipt": the
@@ -172,7 +174,7 @@ Rules:
 - "The last time" (ekher marra) is not always a price: "how much did I spend / what did I buy the last time I
   went to <shop>" is that vendor's latest receipt (its total, or its items); "when" is MAX(receipt_date).
 - "Usually / on average" (3adatan, m3adal, bel 3ade) is not always a price: usually spent a month, per visit,
-  how often I go, or the shop I usually go to (the most visited, bills and subscriptions left out). "What I
+  how often I go, or the shop I usually go to (the most visited, bills, subscriptions and rides left out). "What I
   usually buy" (aam jib, 3am jibon) is the items on the most receipts (at <shop>, if named), top 5.
 - The cheapest or priciest shop for an item, with no shops named: compare every shop it was bought at (the same
   per-size rules), cheapest first.

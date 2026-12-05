@@ -68,7 +68,8 @@ _BRAND_COLUMN = {"brand": "brands"}
 _SOURCE_ALIAS = "source_receipt_id"
 # The words for yesterday, the weekdays and a year, as the research dataset spells them (research/dataset/periods.py).
 _YESTERDAY_WORDS = ("yesterday", "yday", "mbere7", "mberi7", "mbereh", "embere7", "mberha", "mberh",
-                    "mbrh")  # yday: texting; mbrh: her chats (2026-11-28)
+                    "mbrh", "mberih", "mber7a")  # yday: texting; mbrh: her chats (2026-11-28); mberih, mber7a: her
+# meals review (2026-12-05)
 _WEEKDAY_WORDS = (
     ("monday", "tanayn", "tanain", "tnen", "tnein", "etnen"), ("tuesday", "taleta", "tleeta", "tleta"),
     ("wednesday", "erb3a", "orb3a", "erbaa", "arbi3a"), ("thursday", "khamis", "5amis", "khamees"),

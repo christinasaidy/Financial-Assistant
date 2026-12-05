@@ -246,10 +246,11 @@ def _table_word_in_name(item: str, names: UserNames, mentions: Mentions, typed: 
     return None
 
 
-# What the prompt's rules leave out on their own (bills and subscriptions are not visits; the rounding line).
-_RULE_CATEGORIES = frozenset({"Utilities", "Tax, discounts & rounding"})
-_RULE_VENDORS = frozenset({"Netflix", "Shahid", "Anghami", "Spotify"})
-_RULE_SHOP_KINDS = frozenset({"subscription", "utility"})
+# What the prompt's rules leave out on their own (bills, subscriptions and rides are not visits; the rounding line).
+# Her call of 2026-12-05: the Subscriptions category (D065) and ride apps are not places; delivery apps are.
+_RULE_CATEGORIES = frozenset({"Utilities", "Subscriptions", "Tax, discounts & rounding"})
+_RULE_VENDORS = frozenset({"Netflix", "Shahid", "Anghami", "Spotify", "Uber", "Bolt", "Allo Taxi"})
+_RULE_SHOP_KINDS = frozenset({"subscription", "utility", "taxi"})
 
 
 def _left_out_by_rule(name: NameFilter, table: WordTable) -> bool:

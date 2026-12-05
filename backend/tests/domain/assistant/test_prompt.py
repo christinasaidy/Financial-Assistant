@@ -343,12 +343,14 @@ def test_the_prompt_states_the_batch3_conventions():  # approved 2026-11-15, wor
     assert ("- A kind of shop: restaurants are the vendors of Dining spending, supermarkets of Groceries spending; use\n"
             "  category_spending, e.g. COUNT(DISTINCT receipt_id) ... WHERE category = 'Dining'.") in prompt  # fmt: skip
     # Changed requirement, approved by the user on 2026-11-19 (batch 5): bills and subscriptions are not visits;
-    # and on 2026-11-23: a bill's rounding line is not a visit either.
+    # on 2026-11-23: a bill's rounding line is not a visit either; on 2026-12-05: the Subscriptions category (Duolingo
+    # was listed among her "ma7alet") and ride apps are not places, a delivery app is.
     assert ('- "The shop I went to most" counts visits, COUNT(DISTINCT receipt_id) per vendor, most first; "the shop I '
-            "spent\n  most at\" adds up money. Bills and subscriptions are not visits: leave out the categories "
-            "'Utilities' and\n  'Tax, discounts & rounding' (a bill's rounding line) and the user's Netflix, Shahid, "
-            "Anghami or Spotify, e.g.\n  FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & "
-            "rounding') AND vendor NOT IN\n  ('Anghami').") in prompt  # fmt: skip
+            "spent\n  most at\" adds up money. Bills, subscriptions and rides are not visits: leave out the categories "
+            "'Utilities',\n  'Subscriptions' and 'Tax, discounts & rounding' (a bill's rounding line), the user's Netflix, "
+            "Shahid, Anghami or\n  Spotify, and their rides, Uber, Bolt or Allo Taxi (a delivery app is a place), e.g. FROM "
+            "category_spending WHERE\n  category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND "
+            "vendor NOT IN ('Anghami', 'Bolt').") in prompt  # fmt: skip
     assert ('- "List what I bought / spent": the purchases, with receipt_date, vendor, item_name, currency and '
             "line_total, by\n  date.") in prompt  # fmt: skip
     assert ("- The cheapest or priciest shop for an item, with no shops named: compare every shop it was bought at "
@@ -411,7 +413,7 @@ def test_the_rules_tell_a_list_of_shops_from_the_top_one_and_name_the_new_query_
         "- The priciest or cheapest things I bought (aghla / arkhas osas, ghrad)",
         '- "The biggest receipt" (aghla fatoura): the receipt with the highest total_usd',
         '- "How much do I usually pay per visit at <shop>": the average receipt total per currency',
-        '- "How many different shops / places": COUNT(DISTINCT vendor), leaving out bills and subscriptions',
+        '- "How many different shops / places": COUNT(DISTINCT vendor), leaving out bills, subscriptions and rides',
     ]
     positions = [prompt.index(rule) for rule in rules]
     assert listed < positions[0] and positions == sorted(positions) and positions[-1] < prompt.index("Today:")

@@ -31,6 +31,7 @@ _GENERIC = frozenset({"pharmacie", "pharmacy", "cafe", "restaurant", "the", "and
                       "market", "supermarket"})  # fmt: skip
 _DAY_WORDS = {"yesterday": -1, "mbere7": -1, "mbereh": -1, "mberha": -1, "mberi7": -1, "embere7": -1, "mbare7": -1,
               "mbrh": -1,  # her chats (2026-11-28)
+              "mberih": -1, "mber7a": -1,  # her meals review (2026-12-05)
               "today": 0, "lyom": 0, "lyawm": 0, "lyum": 0, "el yom": 0, "elyom": 0}  # fmt: skip
 _DAY_BEFORE = re.compile(r"(abel|abl|awalt|awwalt)\s+$")
 # Companies the user pays rather than visits: "la" stays ("dafa3et la Ogero", "la Toters"; her approved "la Allo

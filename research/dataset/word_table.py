@@ -54,7 +54,15 @@ ADDED_CATEGORY_WORDS = {"Rent": ("ijar", "ajar"),
                         "Dining": ("akel barat el bayt", "akel barrat el bayt",  # her eating out (ra2em review, 2026-11-27)
                                    # English (2026-11-28): "How much did I spend on eating out last month?" was sent
                                    # back, because no word of it named Dining (found by the ft6 cards' app run).
-                                   "eating out", "eat out", "ate out")}
+                                   "eating out", "eat out", "ate out",
+                                   # her call of 2026-12-05: a meal is any Dining ("wen tghadayt mbere7?"); the app sent
+                                   # the meal lines back, no word of them naming Dining. Not "breakfast": an item's word
+                                   # ("breakfast cereal").
+                                   "tghadayt", "tghadet", "tghaddayt", "t8adayt", "tghadayna", "tghadena",
+                                   "tghadait", "t3ashayt", "t3ashet", "t3asheit", "t3ashayna",
+                                   "trawa2t", "trawa2et",  # her spelling (meals review, 2026-12-05), not "terwa2t"
+                                   "ghada", "3asha", "terwi2a", "tarwi2a", "lunch", "lunches", "dinner", "dinners",
+                                   "brunch")}
 # Her fixes of 2026-11-25 to rows of her list (word_table_review.md, edited in place): the row's spellings as her list
 # has them -> as she corrected them; () = the row is taken out. Every one of these rows names no item and its
 # category was a guess, so none is used by the app now (guessed rows are left out); they are kept here so her
