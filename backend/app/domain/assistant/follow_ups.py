@@ -54,8 +54,11 @@ def rest_of(columns: Sequence[str], rows: Sequence[Sequence[object]], shown: Seq
 # SIMPLER design, researched 2026-11-24). A correction ("ma fhemtne, azdi aday sarafet") is a new question: it goes
 # to the model as before.
 _EXPLAIN = re.compile(
-    r"(?<![a-z0-9])(ma fhemet|ma fhemt|ma fhamet|ma fhimet|ma fhemt shi|shra7le|shra7li|shar7le|shra7 aktar|"
-    r"tshra7|teshra7|teshrahle|wade7le|wadda7le|fasserle|2ula bi tari2a|shu ya3ne|shu yaane|sho ya3ne|sho yaane|shu ya3ni|"
+    r"(?<![a-z0-9])(ma fhemet|ma fhemt|ma fhamet|ma fhimet|ma fhemt shi|ma fhmt|ma fhmet|shra7le|shra7li|shar7le|shrahle|"
+    r"shra7 aktar|tshra7|teshra7|teshrahle|wade7le|wadda7le|fasserle|faserle|2ula bi tari2a|"
+    # her review of 2026-12-05: "ma fhmt", "faserle", and the vulgar "kes ekht yali fehem shi" say it too
+    r"(?:kes|ks|kos) (?:ekht|ekhet|okht) (?:li|yali|elli|illi) (?:fehem|fihem|fhem) shi|"
+    r"shu ya3ne|shu yaane|sho ya3ne|sho yaane|shu ya3ni|"
     r"ya3ne shu|yaane shu|what do you mean|what does that mean|i don't understand|i dont understand|"
     r"i didn't get|i didnt get|didn't understand|didnt understand|explain|confusing|huh)(?![a-z0-9])"
 )  # fmt: skip

@@ -930,6 +930,10 @@ def test_only_a_bare_explain_request_is_one():
     assert not any(map(is_explain_again, ["ma fhemtne, azdi aday sarafet", "ma fhemet, azdi kam marra rehet",
                                           "ma fhemet, badi kam marra jebt msh adde", "sorry", "aday sarafet hal shaher",
                                           "can you explain my spending this month?"]))  # fmt: skip
+    # her review of 2026-12-05: her spellings and the vulgar form say it too; "fhemt" (understood) never does
+    assert all(map(is_explain_again, ["ma fhmt shi", "sorry ma fhmt", "ma fhemet faserle", "ks ekht yali fehem shi",
+                                      "kes ekht li fehem shi", "tbh ma fhemt 3alayk"]))  # fmt: skip
+    assert not any(map(is_explain_again, ["fhemet 3alayk", "eh fhemt", "ok fhemt 3alayk merci"]))
 
 
 # --- 2026-11-26: adding a receipt is refused, pointing to the Scan screen; a reply never claims it was done ---
