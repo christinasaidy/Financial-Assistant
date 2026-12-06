@@ -162,7 +162,7 @@ def build_container(
     alerts = BudgetAlerts(budget_status)
     receipts = ReceiptService(uow, storage, extractor, settings.default_lbp_per_usd, alerts, today, archive)
     subscriptions = SubscriptionService(uow, receipts, settings.default_lbp_per_usd, assistant_today)
-    spending = SpendingService(uow, settings.default_lbp_per_usd)
+    spending = SpendingService(uow, settings.default_lbp_per_usd, assistant_today)  # the forecast counts Beirut's days
     budgets = BudgetService(uow, budget_status, alerts)
     guard, rules = SqlGlotGuard(), SqlGlotQueryRules()
 

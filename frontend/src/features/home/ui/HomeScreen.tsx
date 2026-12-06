@@ -15,6 +15,8 @@ import { AppText, TextLink, useScanHint } from '@/shared/ui';
 import type { HomeService } from '../application/homeService';
 import type { HomeError } from '../domain/errors';
 import { isMonthEmpty } from '../domain/rules';
+import type { Forecast } from '../domain/types';
+import { ForecastSheet } from './ForecastSheet';
 import { HomeHeader } from './HomeHeader';
 import { InvoiceSheet } from './InvoiceSheet';
 import { RecentReceipts } from './RecentReceipts';
@@ -30,13 +32,26 @@ type Props = {
   today?: () => Date;
 };
 
-/** The subscriptions for Coming up and the bell's unread count, again each time Home comes into view. Quiet on failure. */
-function useHomeExtras(subscriptions: SubscriptionsService, notifications: NotificationsService) {
+/** The forecast once it has loaded: the month's (null in a first month). Missing until then, and if it failed. */
+type LoadedForecast = { forecast: Forecast | null } | null;
+
+/**
+ * The forecast (D088), the subscriptions for Coming up and the bell's unread count, again each time Home comes into
+ * view. Quiet on failure: each is left out.
+ */
+function useHomeExtras(home: HomeService, subscriptions: SubscriptionsService, notifications: NotificationsService) {
   const [list, setList] = useState<SubscriptionList | null>(null);
   const [unread, setUnread] = useState(0);
+  const [forecast, setForecast] = useState<LoadedForecast>(null);
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      home.loadForecast().then(
+        (loaded) => {
+          if (active) setForecast({ forecast: loaded });
+        },
+        () => undefined,
+      );
       subscriptions.load().then(
         (loaded) => {
           if (active) setList(loaded);
@@ -49,21 +64,23 @@ function useHomeExtras(subscriptions: SubscriptionsService, notifications: Notif
       return () => {
         active = false;
       };
-    }, [subscriptions, notifications]),
+    }, [home, subscriptions, notifications]),
   );
-  return { list, unread };
+  return { list, unread, forecast };
 }
 
 /**
- * Home (design/screens/03-home.png and 04-home-empty.png): the header, this month's invoice, Coming up (D065; an
- * invite to add the first subscription while there are none, D066), and the recent receipts, on the grey background. A month with nothing in it is the
+ * Home (design/screens/03-home.png and 04-home-empty.png): the header, this month's invoice, the forecast (D088; in a
+ * first month, when it comes), Coming up (D065; an invite to add the first subscription while there are none, D066),
+ * and the recent receipts, each section on its own sheet on the grey background. A month with nothing in it is the
  * blank invoice, and Scan wears its faint ring. Pull down to reload; it also reloads when the tab comes back.
  */
 export function HomeScreen({ service, subscriptions, notifications, today = () => new Date() }: Props) {
-  const home = useHomeOverview(useHomeService(service), today);
+  const homeService = useHomeService(service);
+  const home = useHomeOverview(homeService, today);
   const subscriptionsService = useMemo(() => subscriptions ?? getContainer().subscriptions, [subscriptions]);
   const notificationsService = useMemo(() => notifications ?? getContainer().notifications, [notifications]);
-  const extras = useHomeExtras(subscriptionsService, notificationsService);
+  const extras = useHomeExtras(homeService, subscriptionsService, notificationsService);
   const { user } = useSession();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -92,6 +109,10 @@ export function HomeScreen({ service, subscriptions, notifications, today = () =
               firstName={user?.firstName}
               onNote={() => router.navigate(state.overview.budgets.length > 0 ? '/assistant' : '/budgets')}
             />
+            {extras.forecast?.forecast ? <ForecastSheet forecast={extras.forecast.forecast} /> : null}
+            {extras.forecast && extras.forecast.forecast === null && !isMonthEmpty(state.overview.spending) ? (
+              <ForecastSheet forecast={null} today={today()} />
+            ) : null}
             {extras.list ? (
               <ComingUp
                 list={extras.list}

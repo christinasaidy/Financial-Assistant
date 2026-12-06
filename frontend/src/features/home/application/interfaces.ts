@@ -1,4 +1,4 @@
-import type { BudgetUse, MonthSpending, ReceiptListing } from '../domain/types';
+import type { BudgetUse, Forecast, MonthSpending, ReceiptListing } from '../domain/types';
 
 /**
  * The port of the Home feature: what HomeService needs from the backend, from its point of view. The data
@@ -17,4 +17,6 @@ export interface HomeRepository {
   categoryNames(): Promise<Map<number, string>>;
   /** How many lines (items) a receipt has. */
   itemCount(receiptId: number): Promise<number>;
+  /** Where this month should end (D088), in dollars; null in the user's first month. */
+  forecast(): Promise<Forecast | null>;
 }

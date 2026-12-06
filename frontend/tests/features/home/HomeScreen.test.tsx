@@ -14,7 +14,7 @@ import { RouterTabBar, ScanHintProvider, appTabs } from '@/shared/ui';
 
 import { christina, FakeAuthRepository, FakeIdentityProvider, FakeTokenStore, session } from '../auth/fakes';
 import { FakeNotificationsRepository, FakeSubscriptionsRepository, MONDAY, notification, notificationsService, subscriptionsService } from '../subscriptions/fakes';
-import { abouRami, emptyMonth, FakeHomeRepository, listing, november, septemberReceipt, spinneys, zaatar } from './fakes';
+import { abouRami, emptyMonth, FakeHomeRepository, listing, november, november22, septemberReceipt, spinneys, zaatar } from './fakes';
 
 jest.setTimeout(30_000);
 
@@ -365,5 +365,68 @@ describe('Coming up and the bell (D065)', () => {
     expect(screen.getByRole('button', { name: 'Notifications, 1 new' })).toBeTruthy();
     await fireEvent.press(screen.getByTestId('home-notifications'));
     await waitFor(() => expect(router.getPathname()).toBe('/notifications'));
+  });
+});
+
+describe('the forecast (D088, design canvas Z1)', () => {
+  it('writes the sum out on its own sheet between the invoice and Coming up', async () => {
+    const home = new FakeHomeRepository();
+    home.forecastResult = november22;
+    await renderHome(home, signedIn(), new FakeSubscriptionsRepository());
+    await loaded();
+    await waitFor(() => expect(screen.getByTestId('forecast')).toBeTruthy());
+    const forecast = within(screen.getByTestId('forecast'));
+    expect(forecast.getByRole('header', { name: 'Forecast' })).toBeTruthy();
+    expect(forecast.getByText('By 30 Nov')).toBeTruthy();
+    expect(forecast.getByLabelText('Spent so far, 1–22 Nov, $447.80')).toBeTruthy();
+    expect(forecast.getByLabelText('8 more days, at your usual $15.40 a day, $123.20')).toBeTruthy();
+    expect(forecast.getByLabelText('Netflix, due 25 Nov, $9.99')).toBeTruthy();
+    expect(forecast.getByText('November should end at')).toBeTruthy();
+    expect(forecast.getByTestId('forecast-end').props.children).toBe('≈ $581');
+    expect(forecast.getByText('Usual day: what you spent a day in Aug–Oct')).toBeTruthy();
+    expect(forecast.queryByText('How?')).toBeNull(); // the sum is the explanation
+    // In order down the page: invoice, forecast, Coming up, recent receipts, each its own sheet.
+    await waitFor(() => expect(screen.getByTestId('coming-up')).toBeTruthy());
+    const order = screen.getAllByTestId(/^(invoice|forecast|coming-up|recent)$/).map((node) => node.props.testID);
+    expect([...new Set(order)]).toEqual(['invoice', 'forecast', 'coming-up', 'recent']);
+  });
+
+  it('says when the first forecast comes in a first month with receipts', async () => {
+    await renderHome(new FakeHomeRepository());
+    await loaded();
+    await waitFor(() => expect(screen.getByTestId('forecast')).toBeTruthy());
+    const forecast = within(screen.getByTestId('forecast'));
+    expect(forecast.getByText('Your first forecast comes on 1 December')).toBeTruthy();
+    expect(forecast.getByText('It needs a month of your receipts to learn what you usually spend a day.')).toBeTruthy();
+  });
+
+  it('shows nothing on a blank invoice, or when the forecast cannot be loaded', async () => {
+    const home = new FakeHomeRepository();
+    home.spending = emptyMonth;
+    home.receiptList = [];
+    await renderHome(home);
+    await loaded();
+    expect(screen.queryByTestId('forecast')).toBeNull();
+
+    const failing = new FakeHomeRepository();
+    failing.forecast = () => Promise.reject(new Error('down'));
+    await renderHome(failing);
+    await loaded();
+    expect(screen.queryByTestId('forecast')).toBeNull();
+    expect(screen.getByTestId('recent')).toBeTruthy(); // the rest of Home is there
+  });
+});
+
+describe('Coming up and Recent receipts on their own sheets (D088, design canvas C2)', () => {
+  it('titles each sheet, with See all on the right, and keeps the rows as they were', async () => {
+    await renderHome(new FakeHomeRepository(), signedIn(), new FakeSubscriptionsRepository());
+    await loaded();
+    await waitFor(() => expect(screen.getByTestId('coming-up')).toBeTruthy());
+    expect(within(screen.getByTestId('coming-up')).getByRole('header', { name: 'Coming up' })).toBeTruthy();
+    expect(within(screen.getByTestId('coming-up')).getByText('Generator (ishtirak)')).toBeTruthy();
+    const recent = within(screen.getByTestId('recent'));
+    expect(recent.getByRole('header', { name: 'Recent receipts' })).toBeTruthy();
+    expect(recent.getByText('Spinneys Achrafieh')).toBeTruthy();
+    expect(recent.getByTestId('recent-see-all')).toBeTruthy();
   });
 });
