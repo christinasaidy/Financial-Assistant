@@ -65,7 +65,7 @@ TW = "receipt_date >= date_trunc('week', CURRENT_DATE) AND receipt_date < date_t
 GOLD_FIXES = {"ft6-ch-cd-n10_10": (TM, TW)}  # "def3a ktir aal tyeb hal jemaa, 2ele adesh": this week, not this month
 # Her review of the ft6 audit (reports/ft6_audit_review.md, 2026-12-05): lines she cannot read are dropped (wherever
 # the question appears, its own turn or an earlier one), and her spelling fixes apply to every question.
-NOT_HERS_COPIES = frozenset({"ft6-ch-f9a-bra17"})  # "kam marra jebet HP?" is a repo test question
+NOT_HERS_COPIES: frozenset[str] = frozenset()  # was "kam marra jebet HP?" (a repo test question): in since 2026-12-06
 AUDIT_DROPS = (re.compile(r"\bel (shahrain|shahrein|set shhour|sab3a ayyam|sab3a ayam|7 iyem) el shaher li mara2", re.I),
                re.compile(r"tfajja?3ne aktar", re.I), re.compile(r"\bbi (2ab|ab|7ab) m2ass?am", re.I),
                re.compile(r"\b(hayda|heda) bas (li|yalli|yali) jebton", re.I))  # fmt: skip
@@ -415,19 +415,23 @@ def _read(path: Path) -> list[dict]:
         return [json.loads(line) for line in lines if line.strip()]
 
 
-def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PLAIN_DIR, blind: Path = m7.BLIND) -> dict:
-    from research.dataset.ft6_words import test_questions
+def tweet_copies(found: dict[str, list[str]]) -> dict[str, list[str]]:
+    """m7.leaks' findings, only the copies of a tweet: a kept-out item is no reason to leave a line out any more."""
+    return {spec: kept for spec, problems in found.items()
+            if (kept := [p for p in problems if p.startswith("copies a test question")])}  # fmt: skip
 
-    blind_files = m7.BLIND_FILES
-    m7.BLIND_FILES = TEST_ONLY
-    try:
-        copied = test_copy_check([*test_questions(), *m7.blind_questions(blind)])
-    finally:
-        m7.BLIND_FILES = blind_files
+
+def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PLAIN_DIR, blind: Path = m7.BLIND) -> dict:
+
+    # her decision (2026-12-05, again 2026-12-06): test sentences are training lines too ("the actual test is the
+    # chatting"); only a copy of a tweet (held-out B, unknown licence) is left out
+    from research.dataset import ft10_chats  # noqa: PLC0415
+
+    copied = test_copy_check(ft10_chats.tweet_questions())
     report, splits = {}, {}
     for split in SPLITS:
         old = _read(old_dir / f"{split}.jsonl")
-        leaking = m7.leaks(old, copied)
+        leaking = tweet_copies(m7.leaks(old, copied))
         old = [row for row in old if str(row["labels"].get("spec")) not in leaking]
         old = [m7.retargeted_where(row) or relabelled(row) or visits_fixed(row) or gold_fixed(row) or row for row in old]
         new, missing = [], []
@@ -483,7 +487,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                          "brand filter share": share(m9.is_brand_filter), "CLARIFY share": share(m8.is_clarify),
                          "REPLY share": share(lambda r: r["messages"][-1]["content"].startswith("REPLY")),
                          "old leaking left out": len(leaking)}  # fmt: skip
-    found = {spec: problems for rows in splits.values() for spec, problems in m7.leaks(rows, copied).items()}
+    found = tweet_copies({spec: problems for rows in splits.values() for spec, problems in m7.leaks(rows, copied).items()})
     # Her own sentences are meant to copy the tests they came from (held-out C is also in the repo's sets, in her
     # spelling); every other check (the kept-out items) still holds for them.
     # The ft9 / ft10 variants copy her sentences on purpose too (the repo's sets hold them in another spelling), and the

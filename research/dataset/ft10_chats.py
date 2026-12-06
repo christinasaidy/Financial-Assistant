@@ -335,23 +335,30 @@ WRITTEN_IN_HER_REVIEW = frozenset({"kif tghayar se3r el burger?", "kef tghayar s
 
 
 def test_copies(questions: list[str]) -> dict[str, list[str]]:
-    """ft8's copy check, against every test question except hers: her sentences are training lines now (her decision
-    of 2026-12-05), and these drafts are variants of them on purpose."""
+    """Her decision (2026-12-05, again 2026-12-06): no sentence is kept out of training because a test set has it, "the
+    actual test is the chatting". Only the tweets (held-out B) stay out, for their unknown licence."""
     from research.evaluation.ft5_leak import leaks, near_copies  # noqa: PLC0415
 
-    hers = her_sentences()
-    # held-out C is her rewrite of the repo's sets ("kif tghayar se3r el burger?" -> her "kef t8ayar se3r el burger?"):
-    # a repo test question that is hers in another spelling, or shares 8 words with one of hers, is the same item
-    tests = [q for q in w.test_questions() if q not in hers and not leaks([q], list(hers)) and not near_copies([q], list(hers))]
+    tweets = tweet_questions()
     found: dict[str, list[str]] = {}
     for question in questions:
-        if question in WRITTEN_IN_HER_REVIEW:
-            continue
-        why = [f"leak: {hit}" for hit in leaks(tests, [question])]
-        why += [f"spelling copy: {hit}" for hit in near_copies(tests, [question])]
+        why = [f"tweet: {hit}" for hit in leaks(tweets, [question])]
+        why += [f"tweet spelling copy: {hit}" for hit in near_copies(tweets, [question])]
         if why:
             found[question] = why
     return found
+
+
+def tweet_questions() -> list[str]:
+    """The questions of held-out B (the tweets, outside the repo), or [] when they are not on this machine."""
+    from research.dataset import ft7_mix as m7  # noqa: PLC0415
+
+    files = m7.BLIND_FILES
+    m7.BLIND_FILES = ("held_out_b.json",)
+    try:
+        return m7.blind_questions(m7.BLIND)
+    finally:
+        m7.BLIND_FILES = files
 
 
 c.test_copies = test_copies  # this batch's review and replay

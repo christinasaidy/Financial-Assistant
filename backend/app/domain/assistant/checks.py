@@ -455,6 +455,9 @@ _ARABIZI = frozenset({
     "telet", "khames", "khamis", "awlak", "badil", "badelon", "ley", "aali", "halaed", "ghayri", "ghair", "ghayr",
     "aalam", "shakhes", "shakhs", "hayala", "osas", "mataam", "ekli", "akalt", "saraft", "shtarayto", "besrof",
     "esrof", "staamalt", "aaml", "khafif", "nes", "akl", "kafele",
+    # her friend's chat (2026-12-06): "keef feye ..." read as English, so the app's refusal came out in English.
+    # "keef" folds to "kef"; neither is in an English question of the fine-tune 10 mix
+    "keef", "feye",
 })  # fmt: skip
 
 
