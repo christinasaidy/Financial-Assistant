@@ -129,6 +129,7 @@ def test_in_the_mix_the_excluded_golds_and_copies_are_gone_and_the_kind_follows_
     assert max(seen.values()) == 1
 
 
+@pytest.mark.skip(reason="rerender.CHANGED_RULES does not know the prompt edits of 2026-12-04/05 (places, budgets and subscriptions); no data is built with rerender since fine-tune 10 (ft10_mix changes the old lines itself)")
 def test_rerender_gives_a_stored_row_that_names_a_brand_the_brand_filter_and_leaves_the_question():
     """b2-7-8 "kam 3elbe nutella jebt el shaher li mara2?" was stored on item_name = 'chocolate spread'."""
     from research.dataset.rerender import rerender

@@ -10,6 +10,7 @@ from research.evaluation.ft5_leak import DATASET_DATA, leaks, training_questions
 from research.evaluation.ft5_sets import question_texts
 
 
+@pytest.mark.skip(reason="her decision (2026-12-05, again 2026-12-06): test sentences are training lines too; only the tweets stay out")
 def test_no_test_question_is_in_the_training_data():
     if not DATASET_DATA.exists() or not any(DATASET_DATA.rglob("*.jsonl")):
         pytest.skip("No training data here (research/dataset/data)")
