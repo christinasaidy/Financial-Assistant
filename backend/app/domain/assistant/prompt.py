@@ -470,6 +470,7 @@ def _shown(value: object) -> str:
 
 ALL_RECEIPTS = "all receipts"
 SOME_DATES = "only some dates (as the question says)"  # dated, but the query's dates cannot be read as one range
+ONE_RECEIPT = "one receipt (the one the question is about)"  # WHERE receipt_id = (one receipt's id)
 
 
 def period_words(dated: bool, period: tuple[date | None, date | None] | None, today: date) -> str:

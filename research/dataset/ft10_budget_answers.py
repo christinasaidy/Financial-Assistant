@@ -37,7 +37,10 @@ ITEMS = ("f10-bud-01", "f10-bud-02", "f10-bud-03", "f10-bud-04", "f10-bud-05", "
          "f10-bw-24b", "f10-bw-35", "f10-bw-33", "f10-sb-06", "f10-sb-11", "f10-bw-34a", "f10-one-01", "f10-one-02",
          "f10-one-03",
          # her review 4: after an over-budget answer, "ley?" / "ley hal2ad?" explained by where the money went
-         "f10-re-01", "f10-re-04")  # fmt: skip
+         "f10-re-01", "f10-re-04",
+         # 2026-12-06: answers about ONE receipt ("Period: one receipt"), never "hal shaher"
+         "f10-hf-01", "f10-hf-03", "f10-ar-01", "f10-ar-03", "f10-it-01", "f10-it-02", "f10-it-04", "f10-it-05",
+         "f10-sh-03", "f10-rc-04")  # fmt: skip
 VALIDATION = frozenset({"f10-bud-07", "f10-sub-05", "f10-frd-12", "f10-bw-21", "f10-fr2-07"})
 GENDERS = ("man", "woman", "not given")
 

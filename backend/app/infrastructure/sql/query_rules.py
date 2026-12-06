@@ -120,6 +120,20 @@ class _Comparison:
     others: tuple[exp.Expression, ...]  # its other conditions (the item, the shops, the period)
 
 
+def _one_receipt(tree: exp.Expression) -> bool:
+    """The outer query keeps one receipt: WHERE receipt_id = (a subquery giving one id), as the follow-ups on "this
+    receipt" do; the subquery's dates only chose which receipt it is."""
+    where = tree.args.get("where")
+    if where is None:
+        return False
+    for node in where.find_all(exp.EQ):
+        sides = (node.this, node.expression)
+        if any(isinstance(s, exp.Column) and s.name == "receipt_id" for s in sides) and any(
+                isinstance(s, exp.Subquery) for s in sides):
+            return True
+    return False
+
+
 class SqlGlotQueryRules:
     def __init__(self, table: WordTable | None = None) -> None:
         self._table = table if table is not None else load_word_table()
@@ -226,6 +240,10 @@ class SqlGlotQueryRules:
             return None
         if any(table.name in ("budgets", "subscriptions") for table in tree.find_all(exp.Table)):
             return None  # their days are a budget's month or a due date, not receipts' (0024): no line
+        if _one_receipt(tree):  # "shu arkhas shi bi hal fatoura?": one receipt, whatever dates picked it (2026-12-06)
+            from app.domain.assistant.prompt import ONE_RECEIPT
+
+            return ONE_RECEIPT
         if having and not facts.dated:  # "new shops last month": HAVING MIN(receipt_date) in the month
             return period_words(True, None, today)
         return period_words(facts.dated, facts.period, today)

@@ -470,6 +470,20 @@ def test_the_period_line_reads_the_days_the_query_looked_at():  # her call, 2026
         "only some dates (as the question says)")  # fmt: skip
 
 
+def test_a_follow_up_on_one_receipt_has_the_one_receipt_period():  # 2026-12-06
+    """ "shu arkhas shi bi hal fatoura?": the dates only chose the receipt; the answer is about that one receipt (it
+    used to read "all receipts" or "only some dates")."""
+    today = date(2026, 12, 3)
+    for chosen in ("SELECT receipt_id FROM receipts WHERE vendor = 'Carrefour' ORDER BY receipt_date DESC LIMIT 1",
+                   "SELECT receipt_id FROM receipts WHERE receipt_date >= date_trunc('month', CURRENT_DATE) "
+                   "ORDER BY total_usd DESC LIMIT 1"):  # fmt: skip
+        sql = f"SELECT item_name, line_total FROM purchases WHERE receipt_id = ({chosen}) ORDER BY line_total_usd"
+        assert rules.period(sql, today) == "one receipt (the one the question is about)"
+    # the biggest receipt itself keeps its days
+    assert rules.period("SELECT vendor, total FROM receipts WHERE receipt_date >= date_trunc('month', CURRENT_DATE) "
+                        "ORDER BY total_usd DESC LIMIT 1", today) == "from 1 December 2026"  # fmt: skip
+
+
 def test_budget_and_subscription_answers_have_no_source_receipts():  # 0024
     assert rules.sources_query("SELECT category, remaining FROM budgets WHERE month = '2026-12-01'") is None
     assert rules.sources_query("SELECT name, amount FROM subscriptions ORDER BY next_payment") is None

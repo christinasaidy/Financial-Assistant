@@ -272,6 +272,82 @@ def b_subone(a, p, s, d):
     return f"SELECT name, amount, currency, repeats, next_payment FROM subscriptions WHERE name = '{a}'"
 
 
+def b_biggestitems(a, p, s, d):
+    """ "shu aktar she dafa3et 3ley masari be hal fatura?" after the biggest receipt: that receipt's items, dearest
+    first (her friend's chat, 2026-12-06)."""
+    biggest = f"SELECT receipt_id FROM receipts{c._w(p)} ORDER BY total_usd DESC LIMIT 1"
+    return (f"SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases WHERE receipt_id = ({biggest}) "
+            "ORDER BY line_total_usd DESC")  # fmt: skip
+
+
+def b_lastatitems(a, p, s, d):
+    """ "shu jebet bi hay el fatura?" after the last receipt from a shop: that receipt's items, dearest first."""
+    last = f"SELECT receipt_id FROM receipts{c._w(w._shop(a, d))} ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1"
+    return (f"SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases WHERE receipt_id = ({last}) "
+            "ORDER BY line_total_usd DESC")  # fmt: skip
+
+
+def b_prevatitems(a, p, s, d):
+    """ "la2 yali abla" after the last receipt from a shop: the receipt before it, its items dearest first."""
+    prev = (f"SELECT receipt_id FROM receipts{c._w(w._shop(a, d))} ORDER BY receipt_date DESC, receipt_id DESC "
+            "LIMIT 1 OFFSET 1")
+    return (f"SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases WHERE receipt_id = ({prev}) "
+            "ORDER BY line_total_usd DESC")  # fmt: skip
+
+
+def b_biggestat(a, p, s, d):
+    """ "adesh sarafet 3and X?" then "shu aghla fatoura honik?": the biggest receipt from that shop, same period."""
+    return (f"SELECT receipt_date, vendor, currency, total, total_usd FROM receipts{c._w(w._shop(a, d), p)} "
+            "ORDER BY total_usd DESC LIMIT 1")
+
+
+def b_biggestatitems(a, p, s, d):
+    """ ... then "shu kein fiha?": that receipt's items, dearest first."""
+    biggest = f"SELECT receipt_id FROM receipts{c._w(w._shop(a, d), p)} ORDER BY total_usd DESC LIMIT 1"
+    return (f"SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases WHERE receipt_id = ({biggest}) "
+            "ORDER BY line_total_usd DESC")  # fmt: skip
+
+
+def _one_receipt(a, p, d):
+    """The receipt a follow-up points at: "big" the biggest of the period, "last:<shop>" a shop's last one."""
+    if a.startswith("last:"):
+        return (f"SELECT receipt_id FROM receipts{c._w(w._shop(a[5:], d))} "
+                "ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")
+    return f"SELECT receipt_id FROM receipts{c._w(p)} ORDER BY total_usd DESC LIMIT 1"
+
+
+def b_itemsofcheap(a, p, s, d):
+    """ "shu arkhas shi bi hal fatoura?": the items of the receipt pointed at, cheapest first (her call, 2026-12-06:
+    a follow-up on one receipt need not be about the dearest)."""
+    return (f"SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases "
+            f"WHERE receipt_id = ({_one_receipt(a, p, d)}) ORDER BY line_total_usd")
+
+
+def b_itemcount(a, p, s, d):
+    """ "kam gharad ken fiha?": how many lines the receipt pointed at has (2026-12-06)."""
+    return f"SELECT COUNT(*) AS items FROM purchases WHERE receipt_id = ({_one_receipt(a, p, d)})"
+
+
+def b_iteminreceipt(a, p, s, d):
+    """ "adesh dafa3et 3al X bi hay el fatoura?" / "fi delivery fiha?": one item on the receipt pointed at.
+    The argument is "<receipt>|<item>"."""
+    which, item = a.split("|")
+    return (f"SELECT item_name, currency, line_total FROM purchases WHERE receipt_id = ({_one_receipt(which, p, d)}) "
+            f"AND item_name = '{item}'")
+
+
+def b_receiptof(a, p, s, d):
+    """ "aymta kenet hal fatoura?" / "bel lira dafa3ta?": the receipt pointed at, its date, shop, currency and total."""
+    return (f"SELECT receipt_date, vendor, currency, total FROM receipts "
+            f"WHERE receipt_id = ({_one_receipt(a, p, d)})")
+
+
+def b_smallestat(a, p, s, d):
+    """ "adesh sarafet 3and X?" then "shu arkhas fatoura honik?": the smallest receipt from that shop, same period."""
+    return (f"SELECT receipt_date, vendor, currency, total, total_usd FROM receipts{c._w(w._shop(a, d), p)} "
+            "ORDER BY total_usd LIMIT 1")
+
+
 def b_lastcatreceipt(a, p, s, d):
     """ "bi hay el groceries receipt 3a shu aktar she dafa3et?": the items of that category's latest receipt in the
     period, dearest first, with its date and shop (so the answer is about that receipt, not the month)."""
@@ -301,14 +377,25 @@ c.BUILDERS.update({"budgetwhen": b_budgetwhen, "budgetsmon": b_budgetsmon, "budg
                    "budgetmonthsover": b_budgetmonthsover, "budgetvs": b_budgetvs, "subone": b_subone,
                    "subtop": lambda a, p, s, d: "SELECT name, amount, currency, next_payment FROM subscriptions "
                                                 "ORDER BY amount DESC LIMIT 1",
-                   "lastcatreceipt": b_lastcatreceipt})  # fmt: skip
+                   "lastcatreceipt": b_lastcatreceipt, "biggestitems": b_biggestitems,
+                   "lastatitems": b_lastatitems, "prevatitems": b_prevatitems, "biggestat": b_biggestat,
+                   "biggestatitems": b_biggestatitems,
+                   "itemsofcheap": b_itemsofcheap, "smallestat": b_smallestat,
+                   "itemcount": b_itemcount, "iteminreceipt": b_iteminreceipt, "receiptof": b_receiptof})  # fmt: skip
 c.WHAT.update({"budgetwhen": "when and on which receipt the budget went over ({a})",
                "budgetsmon": "the budgets of that month ({a})", "budgetsweek": "the budgets that went over that week",
                "budgetpct": "the share of the budget used ({a})", "budgetclosest": "the budget closest to running out",
                "budgetperday": "what is left of the {a} budget per day until the month ends",
                "budgetmonthsover": "the months the {a} budget went over", "budgetvs": "the {a} budget this month and last",
                "subone": "the {a} subscription and its next payment", "subtop": "the priciest subscription",
-               "lastcatreceipt": "the items of the latest {a} receipt, dearest first"})  # fmt: skip
+               "lastcatreceipt": "the items of the latest {a} receipt, dearest first",
+               "biggestitems": "the items of the biggest receipt, dearest first",
+               "lastatitems": "the items of the last receipt from {a}, dearest first",
+               "prevatitems": "the items of the receipt from {a} before the last one, dearest first",
+               "biggestat": "the biggest receipt from {a}", "biggestatitems": "the items of the biggest receipt from {a}",
+               "itemsofcheap": "the items of that receipt ({a}), cheapest first", "smallestat": "the smallest receipt from {a}",
+               "itemcount": "how many things were on that receipt ({a})", "iteminreceipt": "one item on that receipt ({a})",
+               "receiptof": "that receipt ({a}): its date, shop, currency and total"})  # fmt: skip
 c.WHAT.update({"budgetsleft": "the budgets with money left this month", "budgets2": "this month's budgets for {a}",
                "budgetsoveryear": "how many months each budget went over this year",
                "budgethistall": "every budget's limit month by month"})
