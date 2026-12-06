@@ -34,7 +34,7 @@ function tileStarts(length: number, tile: number, position: number): number[] {
 }
 
 export type CreaseProps = {
-  /** 0.6 on main screens, 0.69 on the sign-in slips and the launch sheet (DESIGN.md §3). */
+  /** 0.6 on main screens, 0.69 on the sign-in slips (DESIGN.md §3). */
   opacity: number;
   /** Tile width in px: 300 by default; the sign-in slips use 360, its form sheet 520. */
   tileWidth?: number;
@@ -76,11 +76,10 @@ export function Crease({ opacity, tileWidth = creaseTokens.tileWidth, position =
 
 export type Tear = { tooth: number; height: number };
 
-/** The torn edges of DESIGN.md §3: invoice sheets, sign-in slips, the launch sheet. */
+/** The torn edges of DESIGN.md §3: invoice sheets and sign-in slips. */
 export const tears = {
   sheet: { tooth: tornEdge.tooth, height: tornEdge.height },
   slip: { tooth: tornEdge.slipTooth, height: tornEdge.slipHeight },
-  launch: { tooth: tornEdge.launchTooth, height: tornEdge.launchHeight },
 } as const satisfies Record<string, Tear>;
 
 /** A zigzag torn edge under a sheet, in the sheet's colour (DESIGN.md §3, TornEdge). */

@@ -21,15 +21,9 @@ export const colors = {
   placeholder: '#8A8984',
   /** Sign in: the sentence under the heading, "New to Fatourati?". */
   formSoft: '#5A5954',
-  /** Sign in: the second line of a receipt slip. Launch: USD · LBP. */
-  slipSoft: '#3F3E3A',
-  /** Sign in: OVER BUDGET on the Transport slip. */
-  slipRed: '#8E1B14',
   /** Home: the note's text. */
   noteText: '#3A3934',
-  /** Launch: INVOICE Nº 0001. */
-  launchCobalt: '#1F37AE',
-  /** Launch: the screen behind the sheet. */
+  /** Text and icons on cobalt: buttons, the logo's letter. */
   white: '#FFFFFF',
   /** Home, empty: the dashed blanks in the table. */
   blank: 'rgba(0,0,0,0.25)',

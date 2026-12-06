@@ -10,14 +10,14 @@ This folder is the source of truth for the app's look. Build the React Native sc
 
 | Decision | Why |
 |---|---|
-| **Light grey background `#E3E4E6` on every screen** (Launch is the one exception, see §6) | User chose it over white and beige |
+| **Light grey background `#E3E4E6` on every screen**, Launch included since D089 | User chose it over white and beige |
 | Paper is **`#EFEEEB`**, crease texture at **~0.6 opacity, overlay**, drawn **on top of** text | The crease must run through the ink, like a real creased sheet |
 | **No yellow, no beige, no handwriting fonts, no red margin / blue ruled lines** | Tried and rejected as "ugly / too much" |
 | **No rubber stamp** (the round blue "4 days left" stamp) | Rejected |
 | Torn zigzag edges: **only at the bottom of invoice-like sheets and slips**. Never between sections of a screen | "We don't need it everywhere" |
-| Creasing must stay **subtle** on main screens. Heavier crease is used only on the Sign-in receipt slips and the Launch sheet | "Overdone creasing" was rejected twice |
+| Creasing must stay **subtle** on main screens. Heavier crease is used only on the Sign-in receipt slips | "Overdone creasing" was rejected twice |
 | **No animation** on Launch. It is a static screen | Rejected the "flattening" animation |
-| Arabic wordmark is **فاتورتي** (with ي after ت) | Spelling correction from the user |
+| Arabic wordmark is **فاتورتي** (with ي after ت); since D089 the app no longer shows it, the logo's ف is the Arabic left | Spelling correction from the user |
 | One accent: **cobalt `#2340C8`**. Red **`#B3261E`** only for over-budget | Keeps it calm |
 
 ---
@@ -45,7 +45,7 @@ This folder is the source of truth for the app's look. Build the React Native sc
 | `perfDot` | `#C9CBCF` | Perforation dots above the tab bar |
 | `sheetBehind1` | `#D2D4D8` | "September" sheet peeking behind the home invoice |
 | `sheetBehind2` | `#F4F4F3` / `#F5F5F4` | "October" sheet peeking behind the home invoice |
-| `launchPaper` | `#C9C9C6` | The Launch screen sheet only |
+| `launchPaper` | `#C9C9C6` | Unused since D089 (was the Launch sheet) |
 | `inkGroceries` … `inkHousehold` | see below | **Category inks (D070)**, on Home only: the colour bar, the budget table's squares and bars, the rows' category word and letter tile |
 | `inkOther` | `#7A7974` | Spending with no category and the colour bar's "Other": bars and squares only, never text |
 
@@ -61,7 +61,7 @@ This folder is the source of truth for the app's look. Build the React Native sc
 | `cap` label | Geist Mono 500 | 10.5, letter-spacing 0.08em, UPPERCASE | e.g. "INVOICE Nº 0447", "BUDGET", "RECENT RECEIPTS" |
 | Big total | Geist Mono 500 | 50–52, letter-spacing −0.04em | `$447.80` |
 | Screen title | Geist 600 | 20 | "Budgets", "Assistant" |
-| Wordmark | Geist 600 | 18 + فاتورتي Naskh 600 15 in `inkMuted` | Sign-in screens (Home's header has the logo since D070) |
+| Wordmark | Geist 600 | 18, after the 30 px logo, 10 px apart (D070, D089) | Home's header and the sign-in screens |
 | Row label | Geist 500 | 15 | Budget/receipt names |
 | Row number | Geist Mono 400–500 | 14–15 | Amounts |
 | Sub-number | Geist Mono 400 | 11–11.5 | "8.50 left", "≈ $5.03" |
@@ -81,7 +81,7 @@ This folder is the source of truth for the app's look. Build the React Native sc
 
 Rules:
 1. Draw the texture **after** (on top of) the sheet's content, so the folds run through the ink.
-2. `mixBlendMode: 'overlay'`, opacity **0.6** on main screens (home, receipt, budgets, assistant cards). Use **0.69** on Sign-in slips and the Launch sheet.
+2. `mixBlendMode: 'overlay'`, opacity **0.6** on main screens (home, receipt, budgets, assistant cards). Use **0.69** on Sign-in slips.
 3. Tile it at about **300px wide** (`resizeMode="repeat"`). Bigger tiles look blurry, smaller tiles look busy.
 4. Overlay needs paper that is **not near-white**. That is why paper is `#EFEEEB`, not white. On `#FFFFFF` the creases disappear.
 5. `pointerEvents="none"` so it never blocks taps.
@@ -110,7 +110,7 @@ export function CreasedPaper({ children, style, crease = 0.6, ...rest }: ViewPro
 ```
 
 ### Torn bottom edge
-A zigzag along the bottom of invoice sheets and slips: teeth **12px wide, 6px tall** (slips on Sign-in: 10 × 5; Launch: 14 × 7). In RN, draw it with `react-native-svg` as a `Path` in the paper colour under the sheet, or mask the sheet. Keep the drop shadow on the outer wrapper so it follows the zigzag.
+A zigzag along the bottom of invoice sheets and slips: teeth **12px wide, 6px tall** (slips on Sign-in: 10 × 5). In RN, draw it with `react-native-svg` as a `Path` in the paper colour under the sheet, or mask the sheet. Keep the drop shadow on the outer wrapper so it follows the zigzag.
 
 ```tsx
 // TornEdge.tsx: place directly under a sheet, same width
@@ -168,8 +168,8 @@ A row of dots above the tab bar: dot radius 2.5px, every 12px, colour `perfDot`.
 
 | # | Screen | Key points |
 |---|---|---|
-| 01 | **Launch** | Static. White background, one full-screen sheet `#C9C9C6` with crease 0.69 and a torn bottom edge (14×7). Top: `INVOICE Nº 0001` (cobalt) / `USD · LBP`, a 1px rule. Bottom: huge **فاتورتي** (Naskh 700, ~108px, right-aligned), double rule, "Fatourati" 30/600 left, `TOTAL · $0.00` right, tagline "Every crumpled receipt, flattened out and accounted for." (mono 13). Open question: the user may move this to the grey bg too; if so, lighten the sheet so it still stands out. |
-| 02 | **Sign in** | bg `#E3E4E6`. Top ~280px: four small **crumpled receipt slips** (paper `#EFEEEB`, crease 0.69, torn edge 10×5) scattered at angles (−9°, 7°, −4°, 12°) showing sample receipts. Below: the clean **form sheet** (`paperClean`, almost no crease, **straight top edge, no zigzag**), shadow above it. Heading "Let's flatten these out." 25/600. Email field, Password field with "Forgot?" next to the label and an eye toggle inside the field, cobalt **Sign in**, outlined **Continue with Apple**, "New to Fatourati? Create an account" at the bottom. |
+| 01 | **Launch** | Static (D089, canvas L2). Grey bg, the logo at 88 px exactly in the middle (where the native splash draws it), "Fatourati" 28/600 18 px under it, the tagline "Every crumpled receipt, flattened out and accounted for." (mono 13, centred, max 260 px) 18 px under that, `INVOICE Nº 0001 · USD · LBP` as a cap line at the bottom. |
+| 02 | **Sign in** | bg `#E3E4E6`. Home's wordmark (logo + Fatourati) at the top. Top ~280px: four small **crumpled receipt slips** (paper `#EFEEEB`, crease 0.69, torn edge 10×5) at −9°, 6°, −4°, 11°, drawn like Home's rows (D089, canvas S1): letter tile and shop, category word in its ink, amount in mono. Below: the clean **form sheet** (`paperClean`, almost no crease, **straight top edge, no zigzag**), shadow above it. Heading "Let's flatten these out." 25/600. Email field, Password field with "Forgot?" next to the label and an eye toggle inside the field, cobalt **Sign in**, outlined **Continue with Google** (D061), "New to Fatourati? Create an account" at the bottom. |
 | 03 | **Home** | Header, invoice sheet with Oct/Sep sheets behind, recent receipts, tab bar. See §4. Since D070 the logo and the category inks: reference/14-home-colour.html. A Coming up row opens the subscription's own page (D072). |
 | 04 | **Home, empty** | Same layout. Invoice Nº 0001, `$0.00` in muted grey `#86857F`, "A blank invoice. It fills itself in as you scan." Three blank table rows with **dashed placeholder lines** in each column. Note row: "Set your first monthly budget". No sheets behind. Recent receipts = dashed box "No receipts yet / Tap Scan below to add your first one." Scan button gets a faint cobalt ring (`0 0 0 5px rgba(35,64,200,0.14)`). |
 | 05 | **Receipt detail** | Back / `RECEIPT` / share in the top bar. Creased receipt sheet: `RECEIPT · GROCERIES` (cobalt) + date/time, store name 24/600 + area, amount mono 34 on the right. Ruled table ITEM / QTY / AMOUNT (rows ~35px), double rule, `TOTAL · 9 ITEMS · CARD` + total. Dashed divider then "Groceries after this 186.40 / 250" + bar + "$63.60 left this month". Bottom: outlined **Change category**, cobalt **Split items**. A receipt with no file behind it (typed in, D069) says "Added by hand" (12.5, ink muted) under the shop name; one with a photo has Review's **Details / Photo** switch above the sheet instead of a thumbnail: Photo shows the zoomable photo in the sheet's place, the buttons stay (D075). At the end, an outlined **Delete receipt** that asks first (D074). |

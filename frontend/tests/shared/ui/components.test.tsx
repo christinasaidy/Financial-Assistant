@@ -181,7 +181,7 @@ describe('paper', () => {
   });
 
   it('has the torn edges of DESIGN.md §3', () => {
-    expect(tears).toEqual({ sheet: { tooth: 12, height: 6 }, slip: { tooth: 10, height: 5 }, launch: { tooth: 14, height: 7 } });
+    expect(tears).toEqual({ sheet: { tooth: 12, height: 6 }, slip: { tooth: 10, height: 5 } });
   });
 });
 
@@ -191,9 +191,11 @@ describe('icons and wordmark', () => {
     for (const name of ['bell', 'eye', 'arrow', 'back', 'account'] as const) await render(<LineIcon name={name} />);
   });
 
-  it('reads the wordmark as "Fatourati": Geist 600 18 with فاتورتي in Naskh, inkMuted', async () => {
+  it('reads the wordmark as "Fatourati": the 30 px logo and Geist 600 18, no فاتورتي (D089)', async () => {
     await render(<Wordmark />);
     expect(screen.getByLabelText('Fatourati')).toBeTruthy();
-    expect(flat(screen.getByText('فاتورتي').props.style)).toMatchObject({ fontFamily: fonts.arabic.semibold, fontSize: 15, color: colors.inkMuted });
+    expect(screen.getByTestId('logo', { includeHiddenElements: true }).props.width).toBe(30);
+    expect(flat(screen.getByText('Fatourati').props.style)).toMatchObject({ fontSize: 18 });
+    expect(screen.queryByText('فاتورتي')).toBeNull();
   });
 });
