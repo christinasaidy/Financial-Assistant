@@ -1604,6 +1604,42 @@ considered, so the reasoning can be explained later.
   (budget form, Change category, Split items) keeps its own sheet: nothing else is open under it.
 - **Consequences:** only one sheet is ever open on the add-by-hand form, Review and the subscription form.
 
+## D088: The forecast on Home: the usual day, and the sum written out (Z1)
+
+- **Status:** Accepted, 2026-12-06: the method, the look (Z1) and Coming up under it (C2).
+- **Context:** Home shows where the month should end. The method was settled by a test fixed before it ran: on 64
+  complete months of 6 users, a forecast on day 7, 14 and 21 against what the month came to. A way replaces this
+  month's own pace only if its median error is lower on all three days.
+
+  | Median error | Day 7 | Day 14 | Day 21 |
+  |---|---|---|---|
+  | This month's own pace | 56.0% | 21.6% | 17.2% |
+  | Big purchases (over 3x the usual receipt) left out of the pace | 52.8% | 29.0% | 11.3% |
+  | The usual day from the 3 months before | 18.7% | 18.0% | 11.6% |
+
+  With only 1 or 2 earlier months the usual day still won on all three days. The look: after rounds A to Y
+  (2026-12-02, none chosen), round Z tried four layouts; Christina chose Z1.
+- **Decision:**
+  - **Method:** month end = spent so far + the usual day x the days left after today + the subscription payments
+    still due this month (unanswered, from today on). The usual day is what the user spent a day over the 3 months
+    before this one, from their first receipt for a newer user, without the receipts saved as subscription payments.
+    A big one-off purchase needs no rule: it counts once in spent. No forecast in the user's first month.
+  - **Look (Z1):** its own section under the invoice, on the invoice's paper and shadow, square, no torn edge. Title
+    "Forecast", cap "BY 30 NOV" on the right. Ruled rows, label left (Geist 14) with a mono 11.5 subline, amount
+    right (mono 15): "Spent so far / 1-22 Nov", "8 more days / at your usual $15.40 a day", one row per
+    subscription still due ("Netflix / due 25 Nov"). A double rule, then "November should end at" (Geist 600 16)
+    and "≈ $581" (mono 30). Fine print, right: "Usual day: what you spent a day in Aug-Oct". No "How?": the sum
+    is the explanation.
+  - **Coming up (C2) and Recent receipts:** each on its own sheet like the forecast's, with the same title (Geist
+    600 18) and "See all" on the right, a rule, then the rows as they were (date block, letter tile, name, subline,
+    amount), dashed rules between them. Christina did not like the countdown columns (A4a) under Z1. The empty Recent
+    receipts box and the invite to a first subscription keep their words; the invite sits on a sheet too.
+  - **First month:** the section says "Your first forecast comes on 1 December" and "It needs a month of your
+    receipts to learn what you usually spend a day." (draft wording).
+- **Consequences:** backend `GET /spending/forecast` (null in a first month), with each subscription payment still
+  due by name; its figures add up exactly as shown. Home's sections below the invoice are all sheets now
+  (shared/ui SectionSheet). The first-month section shows only when the month already has receipts.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

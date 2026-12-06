@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.container import Container
 from app.api.dependencies import get_container, get_current_user_id
-from app.api.spending.schemas import MonthlySummaryOut
+from app.api.spending.schemas import ForecastOut, MonthlySummaryOut
 from app.domain.shared.currency import Currency
 
 router = APIRouter(prefix="/spending", tags=["spending"])
@@ -27,3 +27,14 @@ def monthly_summary(
         year, month_number = (int(part) for part in month.split("-"))
     summary = container.spending.monthly_summary(user_id, year, month_number, Currency(currency))
     return MonthlySummaryOut.from_summary(summary)
+
+
+@router.get("/forecast", response_model=ForecastOut | None)
+def forecast(
+    currency: Literal["USD", "LBP"] = "USD",
+    user_id: int = Depends(get_current_user_id),
+    container: Container = Depends(get_container),
+) -> ForecastOut | None:
+    """Where this month's spending should end (D088), in `currency`; null in the user's first month."""
+    result = container.spending.forecast(user_id, Currency(currency))
+    return ForecastOut.from_forecast(result) if result else None

@@ -2,7 +2,7 @@ import { ApiError, NetworkError, type HttpClient } from '@/shared/api/httpClient
 
 import type { HomeRepository } from '../application/interfaces';
 import { HomeError } from '../domain/errors';
-import type { BudgetState, BudgetUse, HomeCurrency, MonthSpending, ReceiptListing } from '../domain/types';
+import type { BudgetState, BudgetUse, Forecast, HomeCurrency, MonthSpending, ReceiptListing } from '../domain/types';
 
 /**
  * The backend's shapes, snake_case as sent over HTTP. Decimals arrive as JSON strings
@@ -60,6 +60,20 @@ export type ReceiptDto = ReceiptSummaryDto & {
   lines: unknown[];
   lines_total: string;
   flags: string[];
+};
+
+/** GET /spending/forecast (D088); null in the user's first month. */
+export type ForecastDto = {
+  month: string;
+  currency: string;
+  spent: string;
+  usual_day: string;
+  days_left: number;
+  subscriptions_due: string;
+  due: { name: string; payment_date: string; amount: string }[];
+  month_end: string;
+  history_from: string;
+  history_months: number;
 };
 
 const BUDGET_STATES: readonly BudgetState[] = ['ok', 'near', 'limit_reached'];
@@ -128,6 +142,22 @@ export function toReceiptListing(dto: ReceiptSummaryDto): ReceiptListing {
   };
 }
 
+export function toForecast(dto: ForecastDto | null): Forecast | null {
+  if (dto === null) return null;
+  if (dto.currency !== 'USD' || !Array.isArray(dto.due)) throw unreadable('a forecast');
+  return {
+    month: dto.month,
+    spent: decimal(dto.spent),
+    usualDay: decimal(dto.usual_day),
+    daysLeft: dto.days_left,
+    subscriptionsDue: decimal(dto.subscriptions_due),
+    due: dto.due.map((row) => ({ name: row.name, paymentDate: row.payment_date, amount: decimal(row.amount) })),
+    monthEnd: decimal(dto.month_end),
+    historyFrom: dto.history_from,
+    historyMonths: dto.history_months,
+  };
+}
+
 /** HTTP failure -> the Home error the screen understands. A 401 has already signed the user out. */
 export function toHomeError(error: unknown): HomeError {
   if (error instanceof HomeError) return error;
@@ -139,8 +169,8 @@ export function toHomeError(error: unknown): HomeError {
 
 /**
  * HomeRepository against the Fatourati backend: GET /spending/summary, GET /budgets, GET /receipts,
- * GET /categories (the receipts' category names) and GET /receipts/{id} (for the item count, which the list
- * leaves out).
+ * GET /categories (the receipts' category names), GET /receipts/{id} (for the item count, which the list
+ * leaves out) and GET /spending/forecast.
  */
 export class ApiHomeRepository implements HomeRepository {
   private readonly http: HttpClient;
@@ -170,6 +200,10 @@ export class ApiHomeRepository implements HomeRepository {
       if (!Array.isArray(dto.lines)) throw unreadable('a receipt');
       return dto.lines.length;
     });
+  }
+
+  forecast(): Promise<Forecast | null> {
+    return this.get('/spending/forecast', { currency: 'USD' }, (dto: ForecastDto | null) => toForecast(dto));
   }
 
   private async get<Dto, Result>(

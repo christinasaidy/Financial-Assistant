@@ -114,6 +114,10 @@ class SqlSubscriptionRepository:
             text("SELECT subscription_id FROM subscription_payments WHERE receipt_id = :id"), {"id": receipt_id}
         ).scalar_one_or_none()
 
+    def paid_receipt_ids(self) -> set[int]:
+        rows = self._conn.execute(text("SELECT receipt_id FROM subscription_payments WHERE receipt_id IS NOT NULL"))
+        return set(rows.scalars())
+
     def add_payment(self, subscription_id: int, payment_date: date, answer: Answer, receipt_id: int | None) -> bool:
         # A savepoint, so a second answer for the same date fails alone and the caller decides what that means.
         try:

@@ -201,3 +201,39 @@ describe('ApiHomeRepository', () => {
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('the forecast (D088)', () => {
+  const forecastDto = {
+    month: '2026-11-01',
+    currency: 'USD',
+    spent: '447.80',
+    usual_day: '15.40',
+    days_left: 8,
+    subscriptions_due: '9.99',
+    due: [{ name: 'Netflix', payment_date: '2026-11-25', amount: '9.99' }],
+    month_end: '580.99',
+    history_from: '2026-08-01',
+    history_months: 3,
+  };
+
+  it('reads GET /spending/forecast in dollars', async () => {
+    const { repository, requests } = repositoryWith({ status: 200, body: forecastDto });
+    await expect(repository.forecast()).resolves.toEqual({
+      month: '2026-11-01',
+      spent: '447.80',
+      usualDay: '15.40',
+      daysLeft: 8,
+      subscriptionsDue: '9.99',
+      due: [{ name: 'Netflix', paymentDate: '2026-11-25', amount: '9.99' }],
+      monthEnd: '580.99',
+      historyFrom: '2026-08-01',
+      historyMonths: 3,
+    });
+    expect(requests[0]?.url).toBe('http://192.0.2.23:8000/spending/forecast?currency=USD');
+  });
+
+  it('is null in a first month, and a HomeError when it cannot be read', async () => {
+    await expect(repositoryWith({ status: 200, body: null }).repository.forecast()).resolves.toBeNull();
+    await expect(repositoryWith({ status: 200, body: { ...forecastDto, due: undefined } }).repository.forecast()).rejects.toBeInstanceOf(HomeError);
+  });
+});

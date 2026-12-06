@@ -74,6 +74,9 @@ class ReceiptRepository(Protocol):
     def list_confirmed_between(self, start: date, end: date) -> list[Receipt]:
         """Confirmed receipts dated from `start` up to but not including `end`, with their lines."""
 
+    def first_confirmed_date(self) -> date | None:
+        """The date of the user's earliest confirmed receipt (the forecast counts the usual day from it)."""
+
     def count_with_status(self, status: ReceiptStatus) -> int: ...
 
     def existing_ids(self, receipt_ids: Sequence[int]) -> set[int]:
