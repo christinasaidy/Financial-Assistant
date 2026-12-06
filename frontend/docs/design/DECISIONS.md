@@ -1604,6 +1604,24 @@ considered, so the reasoning can be explained later.
   (budget form, Change category, Split items) keeps its own sheet: nothing else is open under it.
 - **Consequences:** only one sheet is ever open on the add-by-hand form, Review and the subscription form.
 
+## D087: A shop's category is guessed across its branches
+
+- **Status:** Accepted, 2026-12-06.
+  - **The gap:** on the add-by-hand form, typing "Spinneys" did not pick up the category of an earlier "Spinneys
+    Achrafieh": the guess needed the exact shop name (ignoring case and spaces).
+  - **The real names (23 users, 105 confirmed shop names):** only one name was another with words added, "Uber" and
+    "Uber eats", a ride and a food order. Others to keep apart or together: "Dunkin" and "Jnah - Dunkin", and five
+    "Pharmacie ..." names.
+- **Decision:** the guess, in order:
+  1. The latest receipt from the exact shop, as before.
+  2. Transport for a ride app or taxi, as before, now ahead of the looser match, so "Uber" never takes the category
+     of an "Uber Eats" order.
+  3. The latest receipt from the shop spelled with words added or left out, as whole words in the same order
+     ("Spinneys" and "Spinneys Achrafieh", "Dunkin" and "Jnah - Dunkin"), unless the added words are delivery words.
+     "Sp" or "Achrafieh Spinneys" match nothing.
+- **Consequences:** replaying all 1,661 confirmed receipts, each guessed from the user's earlier ones, changed no
+  guess: nothing that worked before breaks.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

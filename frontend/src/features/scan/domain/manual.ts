@@ -25,7 +25,7 @@ export const DELIVERY_WORDS: readonly string[] = ['food', 'eats', 'delivery'];
 
 /** Whether the shop's name has one of RIDE_WORDS in it, and none of DELIVERY_WORDS. */
 export function isRideShop(shopName: string): boolean {
-  const words = shopName.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  const words = shopWords(shopName);
   return words.some((word) => RIDE_WORDS.includes(word)) && !words.some((word) => DELIVERY_WORDS.includes(word));
 }
 
@@ -34,26 +34,58 @@ function shopKey(shopName: string): string {
   return shopName.toLowerCase().replace(/\s+/g, '');
 }
 
+/** A shop name's words, lower case, without punctuation: "Jnah - Dunkin" is ["jnah", "dunkin"]. */
+function shopWords(shopName: string): string[] {
+  return shopName
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+}
+
+/** Whether the words of `part` appear in `words` as a run of whole words, in order. */
+function hasRun(words: readonly string[], part: readonly string[]): boolean {
+  return part.length > 0 && words.some((_, start) => part.every((word, index) => words[start + index] === word));
+}
+
+/**
+ * Whether two spellings name the same shop (D087): one name is the other with words added, as a branch ("Spinneys"
+ * and "Spinneys Achrafieh", "Dunkin" and "Jnah - Dunkin"). Whole words only, so "Sp" names nothing. Not when the
+ * added words make it a delivery service: "Uber Eats" is not "Uber".
+ */
+function sameShop(typed: string, earlier: string): boolean {
+  const a = shopWords(typed);
+  const b = shopWords(earlier);
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short.length === long.length || !hasRun(long, short)) return false;
+  return !long.some((word) => !short.includes(word) && DELIVERY_WORDS.includes(word));
+}
+
 /** Where the category guess came from: an earlier receipt from the same shop, or the shop being a ride app or taxi. */
 export type CategoryGuess = { categoryId: number; source: 'history' | 'ride' };
 
 /**
  * The category to pre-select for a shop: the one of the user's latest confirmed receipt from the same shop, else
- * Transport for a ride app or taxi, else nothing (the user must choose). A category that no longer exists is never
+ * Transport for a ride app or taxi, else the latest receipt from the shop spelled with words more or fewer
+ * ("Spinneys" for "Spinneys Achrafieh", D087), else nothing (the user must choose). The ride rule comes before that
+ * looser match, so "Uber" never takes the category of an "Uber Eats" order. A category that no longer exists is never
  * guessed.
  */
 export function guessCategory(shopName: string, receipts: readonly ReceiptSummary[], categories: readonly Category[]): CategoryGuess | null {
   const key = shopKey(shopName);
   if (!key) return null;
   const exists = (id: number | null): id is number => id !== null && categories.some((category) => category.id === id);
-  const earlier = receipts
-    .filter((receipt) => receipt.status === 'confirmed' && receipt.shopName !== null && shopKey(receipt.shopName) === key && exists(receipt.categoryId))
-    .sort((a, b) => (b.receiptDate ?? '').localeCompare(a.receiptDate ?? '') || b.createdAt.localeCompare(a.createdAt) || b.id - a.id)[0];
+  // The user's filed receipts, latest first.
+  const filed = receipts
+    .filter((receipt): receipt is ReceiptSummary & { shopName: string } => receipt.status === 'confirmed' && receipt.shopName !== null && exists(receipt.categoryId))
+    .sort((a, b) => (b.receiptDate ?? '').localeCompare(a.receiptDate ?? '') || b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+  const earlier = filed.find((receipt) => shopKey(receipt.shopName) === key);
   if (earlier) return { categoryId: earlier.categoryId as number, source: 'history' };
   if (isRideShop(shopName)) {
     const transport = categories.find((category) => category.name.toLowerCase() === RIDE_CATEGORY.toLowerCase());
     if (transport) return { categoryId: transport.id, source: 'ride' };
   }
+  const branch = filed.find((receipt) => sameShop(shopName, receipt.shopName));
+  if (branch) return { categoryId: branch.categoryId as number, source: 'history' };
   return null;
 }
 

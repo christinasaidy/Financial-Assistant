@@ -71,6 +71,32 @@ describe('the category guess', () => {
     expect(guessCategory('Kiosk', drafts, categories)).toBeNull();
   });
 
+  it('knows a shop spelled with a branch added or left out, by whole words (D087)', () => {
+    const dunkin = receipt(3, 'Jnah - Dunkin', '2026-11-10', '4.00', 'USD', 2);
+    expect(guessCategory('Spinneys', [spinneys], categories)).toEqual({ categoryId: 1, source: 'history' });
+    expect(guessCategory('spinneys achrafieh dbayeh', [spinneys], categories)).toEqual({ categoryId: 1, source: 'history' });
+    expect(guessCategory('Dunkin', [dunkin], categories)).toEqual({ categoryId: 2, source: 'history' });
+    const plain = receipt(4, 'Spinneys', '2026-11-12', '9.00', 'USD', 1);
+    expect(guessCategory('Spinneys Dbayeh', [plain], categories)).toEqual({ categoryId: 1, source: 'history' });
+    // Part of a word, or the words in another order, is not the same shop.
+    expect(guessCategory('Sp', [spinneys], categories)).toBeNull();
+    expect(guessCategory('Achrafieh Spinneys', [spinneys], categories)).toBeNull();
+  });
+
+  it('prefers the exact shop to a branch, and the latest receipt among branches', () => {
+    const hamra = receipt(5, 'Spinneys Hamra', '2026-11-20', '12.00', 'USD', 4);
+    const exact = receipt(6, 'Spinneys', '2026-10-01', '9.00', 'USD', 2);
+    expect(guessCategory('Spinneys', [spinneys, hamra, exact], categories)).toEqual({ categoryId: 2, source: 'history' });
+    expect(guessCategory('Spinneys', [spinneys, hamra], categories)).toEqual({ categoryId: 4, source: 'history' }); // 20 Nov is after 18 Nov
+  });
+
+  it('never mixes up a ride and a delivery order from the same app', () => {
+    const eats = receipt(7, 'Uber Eats', '2026-11-15', '14.00', 'USD', 2);
+    const ride = receipt(8, 'Uber', '2026-11-15', '6.00', 'USD', TRANSPORT);
+    expect(guessCategory('Uber', [eats], categories)).toEqual({ categoryId: TRANSPORT, source: 'ride' }); // the ride rule comes first
+    expect(guessCategory('Uber Eats', [ride], categories)).toBeNull();
+  });
+
   it('guesses nothing for an unknown shop, an empty name, or when Transport does not exist', () => {
     expect(guessCategory('Kiosk', [spinneys], categories)).toBeNull();
     expect(guessCategory('   ', [spinneys], categories)).toBeNull();
