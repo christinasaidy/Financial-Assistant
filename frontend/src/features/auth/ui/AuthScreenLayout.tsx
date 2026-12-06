@@ -56,8 +56,8 @@ const FORM_TOP = 282;
 const KEYBOARD_GAP = 22;
 
 /**
- * What sign in and create account share (design/screens/02-sign-in.png): on the grey background, the
- * wordmark and four crumpled receipt slips; below, the clean form sheet (`paperClean`, almost no crease,
+ * What sign in and create account share (design/screens/02-sign-in.png, redrawn with Home's pieces in D089): on
+ * the grey background, the wordmark (the ف tile and Fatourati, as on Home) and four crumpled receipt slips; below, the clean form sheet (`paperClean`, almost no crease,
  * straight top edge, a shadow above it) with the cobalt cap label, the heading, one sentence, the fields,
  * the cobalt button and the link to the other screen at the bottom. Everything scrolls, so the keyboard and
  * large text sizes never cut anything off: when a field is focused, the screen scrolls it above the keyboard.

@@ -1640,6 +1640,28 @@ considered, so the reasoning can be explained later.
   due by name; its figures add up exactly as shown. Home's sections below the invoice are all sheets now
   (shared/ui SectionSheet). The first-month section shows only when the month already has receipts.
 
+## D089: Launch and sign in in Home's look (L2, S1)
+
+- **Status:** Accepted, 2026-12-06.
+- **Context:** Home moved to the logo (D070), the invoice's paper and section sheets (D088), but Launch kept its own
+  white screen, darker sheet (`launchPaper`), cobalt and the big فاتورتي, and sign in the old wordmark (Fatourati
+  فاتورتي) and slips in capitals. On the design canvas: Launch L0 (now) to L4, sign in S0 (now) to S3. Christina
+  chose L2 and S1.
+- **Decision:**
+  - **Launch (L2):** Home's grey, the logo at 88 px exactly in the middle, "Fatourati" (Geist 600 28) 18 px under
+    it, the tagline (mono 13, centred, at most 260 px wide) 18 px under that, and "INVOICE Nº 0001 · USD · LBP" as
+    a cap line 10 px above the bottom safe area. No sheet, no فاتورتي. Still static.
+  - **Native splash:** the same grey (`#E3E4E6`) with the logo at 88 px in the middle (assets/splash-logo.png), so
+    a build shows one screen from tap to ready instead of white, then the launch screen.
+  - **Sign in, create account, forgot password (S1):** the layout stays; the wordmark becomes Home's (the 30 px
+    logo and "Fatourati", 10 px apart) and the four slips read like Home's rows: the shop's letter tile and name
+    (Geist 600 13), the category word in its ink (Geist 500 12; "Over budget" in red), the amount in mono. Spinneys
+    (Groceries, $38.40), Zaatar w Zeit (Dining, 450,000 LBP), Bolt (Over budget, $63 / $60) and a Groceries budget
+    slip (November, $186.40), at -9, 6, -4 and 11 degrees.
+- **Consequences:** فاتورتي no longer appears in the app; the ف of the logo is the Arabic left. `launchPaper`, the
+  launch tear (14 x 7) and the launch-only colours are no longer used. The slips' tiles are Home's neutral letter
+  tiles, not the ink-tinted ones of the mockup, so they match Home's rows exactly.
+
 ## Open (not decided)
 
 From Christina, to discuss later:
