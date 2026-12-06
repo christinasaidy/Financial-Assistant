@@ -96,6 +96,9 @@ class SqlReceiptRepository:
             {"start": start, "end": end},
         )
 
+    def first_confirmed_date(self) -> date | None:
+        return self._conn.execute(text("SELECT min(receipt_date) FROM receipts WHERE status = 'confirmed'")).scalar_one()
+
     def count_with_status(self, status: ReceiptStatus) -> int:
         return self._conn.execute(
             text("SELECT count(*) FROM receipts WHERE status = :status"), {"status": status.value}

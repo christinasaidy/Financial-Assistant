@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { categoryInk, colors } from '@/shared/theme';
-import { AppText, Icon, ReceiptRow, TextLink } from '@/shared/ui';
+import { AppText, Icon, ReceiptRow, SectionSheet, TextLink } from '@/shared/ui';
 
 import { itemCountWords } from '../domain/rules';
 import type { RecentReceipt } from '../domain/types';
@@ -15,8 +15,8 @@ type Props = {
 };
 
 /**
- * RECENT RECEIPTS on the grey background (DESIGN.md §4): a cap heading with "See all", a 1 px ink rule, and
- * rows with the date block, the shop's letter tile and the shop over "Groceries · 9 items" in the category's ink
+ * Recent receipts on its own sheet (D088, as Coming up on the design canvas's C2): the title with "See all", a rule,
+ * and rows with the date block, the shop's letter tile and the shop over "Groceries · 9 items" in the category's ink
  * (D070), and the amount (≈ dollars under pounds), dashed rules between them. With no receipts: the dashed box of screen 04.
  */
 export function RecentReceipts({ receipts, onSeeAll, onOpen }: Props) {
@@ -41,27 +41,22 @@ export function RecentReceipts({ receipts, onSeeAll, onOpen }: Props) {
     );
   }
   return (
-    <View>
-      <View style={styles.head}>
-        <AppText cap color="ink" accessibilityRole="header">
-          Recent receipts
-        </AppText>
-        <TextLink label="See all" onPress={onSeeAll} align="center" testID="recent-see-all" />
-      </View>
+    <SectionSheet title="Recent receipts" right={<TextLink label="See all" onPress={onSeeAll} align="center" testID="recent-see-all" />} testID="recent">
       <View style={styles.list}>
-        {receipts.map((receipt) => (
-          <Row key={receipt.id} receipt={receipt} onOpen={onOpen} />
+        {receipts.map((receipt, index) => (
+          <Row key={receipt.id} receipt={receipt} first={index === 0} onOpen={onOpen} />
         ))}
       </View>
-    </View>
+    </SectionSheet>
   );
 }
 
-function Row({ receipt, onOpen }: { receipt: RecentReceipt; onOpen: (id: number) => void }) {
+function Row({ receipt, first, onOpen }: { receipt: RecentReceipt; first: boolean; onOpen: (id: number) => void }) {
   const { day, month } = receiptDay(receipt);
   return (
     <ReceiptRow
-      on="bg"
+      on="paper"
+      ruleAbove={!first}
       day={day}
       month={month}
       name={receipt.shopName ?? 'Receipt'}
@@ -79,8 +74,7 @@ function Row({ receipt, onOpen }: { receipt: RecentReceipt; onOpen: (id: number)
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, marginHorizontal: 20, marginBottom: 2, minHeight: 36 },
-  list: { marginHorizontal: 20, borderTopWidth: 1, borderTopColor: colors.ink },
+  list: { borderTopWidth: 1, borderTopColor: colors.ruleSoft },
   emptyPlace: { marginTop: 18, marginHorizontal: 20 },
   emptyBox: {
     marginTop: 10,

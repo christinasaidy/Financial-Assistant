@@ -1622,6 +1622,64 @@ considered, so the reasoning can be explained later.
 - **Consequences:** replaying all 1,661 confirmed receipts, each guessed from the user's earlier ones, changed no
   guess: nothing that worked before breaks.
 
+## D088: The forecast on Home: the usual day, and the sum written out (Z1)
+
+- **Status:** Accepted, 2026-12-06: the method, the look (Z1) and Coming up under it (C2).
+- **Context:** Home shows where the month should end. The method was settled by a test fixed before it ran: on 64
+  complete months of 6 users, a forecast on day 7, 14 and 21 against what the month came to. A way replaces this
+  month's own pace only if its median error is lower on all three days.
+
+  | Median error | Day 7 | Day 14 | Day 21 |
+  |---|---|---|---|
+  | This month's own pace | 56.0% | 21.6% | 17.2% |
+  | Big purchases (over 3x the usual receipt) left out of the pace | 52.8% | 29.0% | 11.3% |
+  | The usual day from the 3 months before | 18.7% | 18.0% | 11.6% |
+
+  With only 1 or 2 earlier months the usual day still won on all three days. The look: after rounds A to Y
+  (2026-12-02, none chosen), round Z tried four layouts; Christina chose Z1.
+- **Decision:**
+  - **Method:** month end = spent so far + the usual day x the days left after today + the subscription payments
+    still due this month (unanswered, from today on). The usual day is what the user spent a day over the 3 months
+    before this one, from their first receipt for a newer user, without the receipts saved as subscription payments.
+    A big one-off purchase needs no rule: it counts once in spent. No forecast in the user's first month.
+  - **Look (Z1):** its own section under the invoice, on the invoice's paper and shadow, square, no torn edge. Title
+    "Forecast", cap "BY 30 NOV" on the right. Ruled rows, label left (Geist 14) with a mono 11.5 subline, amount
+    right (mono 15): "Spent so far / 1-22 Nov", "8 more days / at your usual $15.40 a day", one row per
+    subscription still due ("Netflix / due 25 Nov"). A double rule, then "November should end at" (Geist 600 16)
+    and "≈ $581" (mono 30). Fine print, right: "Usual day: what you spent a day in Aug-Oct". No "How?": the sum
+    is the explanation.
+  - **Coming up (C2) and Recent receipts:** each on its own sheet like the forecast's, with the same title (Geist
+    600 18) and "See all" on the right, a rule, then the rows as they were (date block, letter tile, name, subline,
+    amount), dashed rules between them. Christina did not like the countdown columns (A4a) under Z1. The empty Recent
+    receipts box and the invite to a first subscription keep their words; the invite sits on a sheet too.
+  - **First month:** the section says "Your first forecast comes on 1 December" and "It needs a month of your
+    receipts to learn what you usually spend a day." (draft wording).
+- **Consequences:** backend `GET /spending/forecast` (null in a first month), with each subscription payment still
+  due by name; its figures add up exactly as shown. Home's sections below the invoice are all sheets now
+  (shared/ui SectionSheet). The first-month section shows only when the month already has receipts.
+
+## D089: Launch and sign in in Home's look (L2, S1)
+
+- **Status:** Accepted, 2026-12-06.
+- **Context:** Home moved to the logo (D070), the invoice's paper and section sheets (D088), but Launch kept its own
+  white screen, darker sheet (`launchPaper`), cobalt and the big فاتورتي, and sign in the old wordmark (Fatourati
+  فاتورتي) and slips in capitals. On the design canvas: Launch L0 (now) to L4, sign in S0 (now) to S3. Christina
+  chose L2 and S1.
+- **Decision:**
+  - **Launch (L2):** Home's grey, the logo at 88 px exactly in the middle, "Fatourati" (Geist 600 28) 18 px under
+    it, the tagline (mono 13, centred, at most 260 px wide) 18 px under that, and "INVOICE Nº 0001 · USD · LBP" as
+    a cap line 10 px above the bottom safe area. No sheet, no فاتورتي. Still static.
+  - **Native splash:** the same grey (`#E3E4E6`) with the logo at 88 px in the middle (assets/splash-logo.png), so
+    a build shows one screen from tap to ready instead of white, then the launch screen.
+  - **Sign in, create account, forgot password (S1):** the layout stays; the wordmark becomes Home's (the 30 px
+    logo and "Fatourati", 10 px apart) and the four slips read like Home's rows: the shop's letter tile and name
+    (Geist 600 13), the category word in its ink (Geist 500 12; "Over budget" in red), the amount in mono. Spinneys
+    (Groceries, $38.40), Zaatar w Zeit (Dining, 450,000 LBP), Bolt (Over budget, $63 / $60) and a Groceries budget
+    slip (November, $186.40), at -9, 6, -4 and 11 degrees.
+- **Consequences:** فاتورتي no longer appears in the app; the ف of the logo is the Arabic left. `launchPaper`, the
+  launch tear (14 x 7) and the launch-only colours are no longer used. The slips' tiles are Home's neutral letter
+  tiles, not the ink-tinted ones of the mockup, so they match Home's rows exactly.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

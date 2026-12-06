@@ -50,6 +50,18 @@ describe('SignInScreen', () => {
     expect(screen.queryByText(/apple/i)).toBeNull();
   });
 
+  it('draws Home’s wordmark and slips like Home’s rows, the category words in their inks (D089)', async () => {
+    await renderAuthRoutes('/sign-in');
+    expect(screen.getByTestId('wordmark')).toBeTruthy();
+    expect(screen.getAllByTestId('logo', { includeHiddenElements: true })).toHaveLength(1);
+    expect(screen.queryByText('فاتورتي')).toBeNull();
+    expect(screen.getAllByTestId('receipt-slip', { includeHiddenElements: true })).toHaveLength(4);
+    const ink = (text: string) => flat(screen.getByText(text, { includeHiddenElements: true }).props.style).color;
+    expect(screen.getByText('Spinneys', { includeHiddenElements: true })).toBeTruthy();
+    expect(ink('Dining')).toBe(colors.inkDining);
+    expect(ink('Over budget')).toBe(colors.redText);
+  });
+
   it('sets up the fields for the keyboard and password autofill', async () => {
     await renderAuthRoutes('/sign-in');
     expect(screen.getByLabelText('Email').props).toMatchObject({

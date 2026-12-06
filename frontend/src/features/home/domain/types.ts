@@ -103,3 +103,33 @@ export type HomeOverview = {
   /** Every category's name by id, for the inks of rows that only know a category's id (Coming up). */
   categoryNames: ReadonlyMap<number, string>;
 };
+
+/** A subscription payment still due this month (D088), in dollars at today's rate. */
+export type DuePayment = {
+  name: string;
+  /** "2026-11-25". */
+  paymentDate: string;
+  amount: string;
+};
+
+/**
+ * Where this month should end (D088), from GET /spending/forecast in dollars: spent so far, plus the usual day for
+ * each day left after today, plus the subscription payments still due. The figures add up exactly as sent.
+ */
+export type Forecast = {
+  /** The first day of the month, "2026-11-01". */
+  month: string;
+  spent: string;
+  /** What the user spends on an ordinary day, from the months before this one. */
+  usualDay: string;
+  /** The days after today. */
+  daysLeft: number;
+  subscriptionsDue: string;
+  /** By date. */
+  due: DuePayment[];
+  monthEnd: string;
+  /** The first day the usual day counts, "2026-08-01". */
+  historyFrom: string;
+  /** How many months before this one it comes from, 1 to 3. */
+  historyMonths: number;
+};

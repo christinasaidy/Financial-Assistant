@@ -25,6 +25,9 @@ class SubscriptionRepository(Protocol):
     def paid_with(self, receipt_id: int) -> int | None:
         """The subscription whose payment is this receipt, if any."""
 
+    def paid_receipt_ids(self) -> set[int]:
+        """Every receipt saved as a subscription's payment (the forecast adds those on their own dates instead)."""
+
     def update(self, subscription_id: int, values: SubscriptionValues, anchor_day: int) -> Subscription | None:
         """None when there is no such subscription for this user."""
 

@@ -2,74 +2,43 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '@/shared/theme';
-import { AppText, DoubleRule, PaperSheet, tears } from '@/shared/ui';
+import { AppText, Logo } from '@/shared/ui';
 
 /**
- * The launch screen (design/screens/01-launch.png, reference/01-launch.html): on white, one full-screen
- * sheet of `launchPaper` with the heavier crease (0.69) and a 14 × 7 torn edge. INVOICE Nº 0001 / USD · LBP
- * over a rule at the top; at the bottom a huge فاتورتي, a double rule, "Fatourati" and TOTAL · $0.00, and the
- * tagline. Static: no animation (DESIGN.md §1). It stays as long as the saved session takes to check.
+ * The launch screen (D089, design canvas L2): on Home's grey, the logo (D070) at 88 px in the middle, "Fatourati"
+ * (Geist 600 28) and the tagline under it, and the invoice number as a quiet cap line at the bottom. The native
+ * splash (app.json) is the same grey with the same tile in the same place, so a build shows one screen from tap to
+ * ready (Expo Go shows its own loader first).
+ * Static: no animation (DESIGN.md §1). It stays as long as the saved session takes to check.
  */
 export function LaunchScreen() {
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.screen} testID="launch-screen">
-      <PaperSheet
-        color="launchPaper"
-        crease={0.69}
-        tear={tears.launch}
-        on="white"
-        shadow={styles.shadow}
-        outerStyle={styles.sheetPlace}
-        style={[styles.sheet, { paddingTop: Math.max(64, insets.top + 12) }]}
-      >
-        <View style={styles.between}>
-          <AppText cap color="launchCobalt">
-            Invoice Nº 0001
-          </AppText>
-          <AppText cap color="slipSoft">
-            USD · LBP
-          </AppText>
-        </View>
-        <View style={styles.rule} />
-
-        <AppText font="arabic" weight={700} size={108} style={styles.arabic} accessibilityLabel="Fatourati in Arabic">
-          فاتورتي
+      <Logo size={LOGO} />
+      <View style={styles.under}>
+        <AppText weight={600} size={28} tracking={-0.02} accessibilityRole="header">
+          Fatourati
         </AppText>
-        <DoubleRule style={styles.double} />
-        <View style={[styles.between, styles.nameRow]}>
-          <AppText weight={600} size={30} tracking={-0.02} accessibilityRole="header">
-            Fatourati
-          </AppText>
-          <AppText cap color="ink">
-            Total · $0.00
-          </AppText>
-        </View>
         <AppText font="mono" size={13} color="fieldLabel" style={styles.tagline}>
           Every crumpled receipt, flattened out and accounted for.
         </AppText>
-      </PaperSheet>
+      </View>
+      <AppText cap style={[styles.foot, { bottom: insets.bottom + 10 }]}>
+        Invoice Nº 0001 · USD · LBP
+      </AppText>
     </View>
   );
 }
 
+/** The logo's size, here and in the native splash (app.json, imageWidth). */
+const LOGO = 88;
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
-  sheetPlace: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 34 },
-  shadow: {
-    shadowColor: 'rgb(30,30,35)',
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 10 },
-  },
-  sheet: { flex: 1, paddingHorizontal: 26, paddingBottom: 40 },
-  between: { flexDirection: 'row', justifyContent: 'space-between' },
-  rule: { borderTopWidth: 1, borderTopColor: colors.ink, marginTop: 14 },
-  // The design's CSS sets line-height 1.15 (124 px) and lets the letters overflow it; iOS clips letters to the line
-  // instead, and Noto Naskh's letters need 184 px at 108 px (ascent 1069 + descent 634 per 1000). So the text keeps
-  // its full height, and the 30 px the design's box leaves below it is taken back, keeping the double rule in place.
-  arabic: { marginTop: 'auto', marginBottom: -30, textAlign: 'right', marginRight: -6, writingDirection: 'rtl' },
-  double: { marginTop: 18 },
-  nameRow: { alignItems: 'baseline', paddingTop: 14 },
-  tagline: { lineHeight: 19.5, marginTop: 10 },
+  // The logo sits exactly in the middle, where the native splash draws it, so nothing moves when this screen takes
+  // over; the name and tagline hang 18 px under it.
+  screen: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  under: { position: 'absolute', top: '50%', left: 40, right: 40, marginTop: LOGO / 2 + 18, alignItems: 'center' },
+  tagline: { marginTop: 18, maxWidth: 260, textAlign: 'center', lineHeight: 19.5 },
+  foot: { position: 'absolute', left: 0, right: 0, textAlign: 'center' },
 });
