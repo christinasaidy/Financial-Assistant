@@ -27,6 +27,7 @@ def test_a_known_masculine_line_becomes_her_neutral_form(line, neutral):
     ("Ma3ley! Badak sheflak 3a shu sarafet aktar shi?", ["badak", "sheflak"]),  # item 14
     ("Meshe el 7al, w enta? Badak tshuf adesh sarafet?", ["enta", "badak"]),  # item 15
     ("Sorry, ma betzakkar el chats el adime. Bas fiye shuflak fawatirak.", ["shuflak", "fawatirak"]),  # item 29
+    ("Sorry, yimken ma fhemtak mnih! Fiki t3ide el su2al bi tari2a tenye?", ["fhemtak"]),  # her ft8 chat
 ])  # fmt: skip
 def test_masculine_words_are_found(text, words):
     assert rc.masculine_words(text, FORMS) == words

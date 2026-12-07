@@ -1,6 +1,6 @@
 """What the read-only audit of the mix found before fine-tune 6 training (2026-11-30), kept apart from the batches.
 
-1. EXCLUDED: nothing (no reviewed line is dropped). GOLD_DISAGREES_WITH_THE_APP lists the four approved golds the app's own
+1. EXCLUDED: nothing (no reviewed line is dropped). GOLD_DISAGREES_WITH_THE_APP lists the approved golds the app's own
    checks disagree with; they stay in as approved. RETARGETED: one gold the app's check_meaning refused (manicure), back
    in with a corrected target (a not-found question back, an existing sentence) and the question untouched. Key: the
    spec and the question as the mix writes it.
@@ -34,9 +34,9 @@ GOLD_DISAGREES_WITH_THE_APP = {
     ("ft6-cd-n6_11", "bokra ra7 nekol bara, wen akalet ekher mara w aday dafa3et?"):
         "check_meaning: the sentence names eating out only through 'nekol bara' and 'akalet', which the word table does not "
         "know; it was accepted by accident ('bokra' read as 'bakery') until the matcher stopped loose-matching everyday words",
-    ("b5-sl-v-68", "aday dafa3et 3al djej hal chaher?"):
-        "check_meaning: the user's 'whole chicken' is answered for their everyday word 'djej'; the word table links djej "
-        "to 'chicken' only (her ruling: a word for something they have saved is answered, never asked)",
+    # ("b5-sl-v-68", "aday dafa3et 3al djej hal chaher?") left this list on 2026-12-02: the app now agrees with its
+    # gold ('whole chicken' for 'djej'), since the table's word for an item the user never bought names their items
+    # with that item's name in theirs (checks._table_word_in_name).
 }  # fmt: skip
 
 # Three of the first eight went back in (her decision, 2026-11-30: no line is dropped); two get a corrected target, with

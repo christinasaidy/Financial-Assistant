@@ -609,3 +609,53 @@ def test_a_user_with_the_category_gets_the_category(container, client, sign_in, 
            "WHERE category = 'Tobacco' GROUP BY currency")  # fmt: skip
     (currency, spent, spent_usd), = run_as_on(container, user_id, sql, names=GROUP_NAMES).rows
     assert (currency, spent, round(spent_usd, 2)) == ("LBP", Decimal("3000000.00"), Decimal("33.52"))
+
+
+# --- Budgets and subscriptions (0024, her calls of 2026-12-05) ---
+
+
+def test_the_budgets_view_counts_spending_as_the_budgets_screen_does(container, client, alice_with_receipts):
+    headers, alice = alice_with_receipts
+    ids = {c["name"]: c["id"] for c in client.get("/categories", headers=headers).json()}
+    month = THIS_MONTH.strftime("%Y-%m")
+    for name, currency, limit in (("Groceries", "USD", "20"), ("Dining", "LBP", "1000000")):
+        body = {"month": month, "currency": currency, "limit_amount": limit}
+        assert client.put(f"/budgets/{ids[name]}", json=body, headers=headers).status_code == 200
+    screen = {b["category_name"]: b for b in client.get("/budgets", params={"month": month}, headers=headers).json()}
+    rows = container.assistant.run_query(alice, "SELECT category, currency, monthly_limit, spent, remaining FROM budgets "
+                                                f"WHERE month = '{THIS_MONTH.isoformat()}' ORDER BY category").rows  # fmt: skip
+    assert [(r[0], r[1]) for r in rows] == [("Dining", "LBP"), ("Groceries", "USD")]
+    for category, currency, limit, spent, remaining in rows:
+        assert Decimal(screen[category]["spent"]) == spent and Decimal(screen[category]["remaining"]) == remaining
+
+
+def test_the_subscriptions_view_shows_what_the_user_entered(container, client, alice_with_receipts):
+    headers, alice = alice_with_receipts
+    body = {"name": "Netflix", "amount": "9.99", "currency": "USD", "repeats": "monthly", "next_payment": "2026-12-20"}
+    assert client.post("/subscriptions", json=body, headers=headers).status_code == 201
+    rows = container.assistant.run_query(alice, "SELECT name, amount, currency, repeats, next_payment FROM subscriptions").rows
+    assert [tuple(map(str, r)) for r in rows] == [("Netflix", "9.99", "USD", "monthly", "2026-12-20")]
+
+
+def test_another_user_never_sees_the_budgets_or_subscriptions(container, client, alice_with_receipts, sign_in):
+    headers, _ = alice_with_receipts
+    ids = {c["name"]: c["id"] for c in client.get("/categories", headers=headers).json()}
+    client.put(f"/budgets/{ids['Groceries']}", json={"month": THIS_MONTH.strftime("%Y-%m"), "currency": "USD",
+                                                     "limit_amount": "20"}, headers=headers)  # fmt: skip
+    client.post("/subscriptions", json={"name": "Netflix", "amount": "9.99", "currency": "USD", "repeats": "monthly",
+                                        "next_payment": "2026-12-20"}, headers=headers)  # fmt: skip
+    _, bob = sign_in()
+    for view in ("budgets", "subscriptions"):
+        assert one_value(container.assistant.run_query(bob, f"SELECT COUNT(*) FROM {view}")) == 0
+
+
+def test_the_budgets_view_names_the_receipt_that_went_over(container, client, alice_with_receipts):
+    headers, alice = alice_with_receipts  # Groceries this month: Spinneys $8, then Carrefour 895,000 LBP ($10)
+    ids = {c["name"]: c["id"] for c in client.get("/categories", headers=headers).json()}
+    for name, limit in (("Groceries", "10"), ("Dining", "100")):
+        body = {"month": THIS_MONTH.strftime("%Y-%m"), "currency": "USD", "limit_amount": limit}
+        assert client.put(f"/budgets/{ids[name]}", json=body, headers=headers).status_code == 200
+    rows = container.assistant.run_query(alice, "SELECT category, remaining, went_over_on, went_over_at, went_over_amount "
+                                                f"FROM budgets WHERE month = '{THIS_MONTH.isoformat()}' ORDER BY category").rows  # fmt: skip
+    assert [tuple(map(str, r)) for r in rows] == [("Dining", "85.00", "None", "None", "None"),
+                                                   ("Groceries", "-8.00", THIS_MONTH.isoformat(), "Carrefour", "10.00")]

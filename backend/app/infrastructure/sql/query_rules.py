@@ -67,7 +67,9 @@ _BRAND_COLUMN = {"brand": "brands"}
 # Queries that list rows keep their order and limit, so the sources are exactly the rows shown.
 _SOURCE_ALIAS = "source_receipt_id"
 # The words for yesterday, the weekdays and a year, as the research dataset spells them (research/dataset/periods.py).
-_YESTERDAY_WORDS = ("yesterday", "yday", "mbere7", "mberi7", "mbereh", "embere7", "mberha", "mberh")  # yday: texting
+_YESTERDAY_WORDS = ("yesterday", "yday", "mbere7", "mberi7", "mbereh", "embere7", "mberha", "mberh",
+                    "mbrh", "mberih", "mber7a")  # yday: texting; mbrh: her chats (2026-11-28); mberih, mber7a: her
+# meals review (2026-12-05)
 _WEEKDAY_WORDS = (
     ("monday", "tanayn", "tanain", "tnen", "tnein", "etnen"), ("tuesday", "taleta", "tleeta", "tleta"),
     ("wednesday", "erb3a", "orb3a", "erbaa", "arbi3a"), ("thursday", "khamis", "5amis", "khamees"),
@@ -116,6 +118,20 @@ class _Comparison:
     vendors: tuple[str, ...]
     used: frozenset[str]  # the size kinds its size conditions let through
     others: tuple[exp.Expression, ...]  # its other conditions (the item, the shops, the period)
+
+
+def _one_receipt(tree: exp.Expression) -> bool:
+    """The outer query keeps one receipt: WHERE receipt_id = (a subquery giving one id), as the follow-ups on "this
+    receipt" do; the subquery's dates only chose which receipt it is."""
+    where = tree.args.get("where")
+    if where is None:
+        return False
+    for node in where.find_all(exp.EQ):
+        sides = (node.this, node.expression)
+        if any(isinstance(s, exp.Column) and s.name == "receipt_id" for s in sides) and any(
+                isinstance(s, exp.Subquery) for s in sides):
+            return True
+    return False
 
 
 class SqlGlotQueryRules:
@@ -201,13 +217,36 @@ class SqlGlotQueryRules:
             facts = read_facts(result.sql, today)
         except QueryRejected:
             return
-        named = None if name_known else answer_checks.name_problem(text, question, result.columns, facts, self._table)
+        named = None if name_known else answer_checks.name_problem(
+            text, question, result.columns, facts, self._table, result.rows)
         problem = (named or answer_checks.day_problem(text, result.columns, result.rows, facts, today))  # fmt: skip
         if problem:
             raise UnusableReply(problem)
         problem = answer_checks.list_problem(text, result.columns, result.rows, facts, self._table)
         if problem:
             raise answer_checks.ListIncomplete(problem)
+
+    def period(self, sql: str, today: date) -> str | None:
+        """The days the query looked at, in words for the answer step's "Period:" line; None if it cannot be read."""
+        from app.domain.assistant.prompt import period_words
+        from app.infrastructure.sql.query_facts import read_facts
+
+        try:
+            facts = read_facts(sql, today)
+            tree = _parse(sql)
+            having = any(column.name == "receipt_date" for node in tree.find_all(exp.Having)
+                         for column in node.find_all(exp.Column))  # fmt: skip
+        except QueryRejected:
+            return None
+        if any(table.name in ("budgets", "subscriptions") for table in tree.find_all(exp.Table)):
+            return None  # their days are a budget's month or a due date, not receipts' (0024): no line
+        if _one_receipt(tree):  # "shu arkhas shi bi hal fatoura?": one receipt, whatever dates picked it (2026-12-06)
+            from app.domain.assistant.prompt import ONE_RECEIPT
+
+            return ONE_RECEIPT
+        if having and not facts.dated:  # "new shops last month": HAVING MIN(receipt_date) in the month
+            return period_words(True, None, today)
+        return period_words(facts.dated, facts.period, today)
 
     def fix_answer(self, text: str, result: QueryResult, today: date) -> str:
         """ "3al / la <shop>" -> "3and <shop>" for the shops of the query and its rows."""
@@ -259,18 +298,22 @@ class SqlGlotQueryRules:
                 "AND category IS NOT NULL GROUP BY item_name, category ORDER BY lines DESC")  # fmt: skip
 
     def check_meaning(self, sql: str, question: str, history: Sequence[Exchange], names: UserNames,
-                      today: date, item_categories: Mapping[str, str] | None = None) -> None:  # fmt: skip
+                      today: date, item_categories: Mapping[str, str] | None = None,
+                      item_words: Mapping[str, Sequence[str]] | None = None) -> None:  # fmt: skip
         from app.infrastructure.sql.query_facts import read_facts  # it reads dates with this module's helpers
 
         earlier = checks.previous_exchange(history)
         previous = None
-        if earlier is not None:
+        # A budget's month or a subscription's due date is not a receipt period (0024): "w el budget?" after "ekher
+        # jem3ten" asks this month's budgets, so the earlier question's period is not carried over to it.
+        own_dates = any(table.name in ("budgets", "subscriptions") for table in _parse(sql).find_all(exp.Table))
+        if earlier is not None and not own_dates:
             try:
                 previous = read_facts(earlier.reply, today)
             except QueryRejected:  # an earlier reply that is not SQL any more: nothing to keep
                 previous = None
         checks.check_query(read_facts(sql, today), previous, checks.Asked(question, tuple(history)), names,
-                           self._mentions, item_categories)  # fmt: skip
+                           self._mentions, item_categories, item_words)  # fmt: skip
 
     def check_question_back(self, text: str, question: str, history: Sequence[Exchange], names: UserNames) -> None:
         checks.check_pharmacy_question(text, checks.Asked(question, tuple(history)), names)
@@ -345,6 +388,8 @@ class SqlGlotQueryRules:
         source = (tree.args.get("from_") or tree.args.get("from"))
         if source is None or not isinstance(source.this, exp.Table):
             return None
+        if any(table.name in ("budgets", "subscriptions") for table in tree.find_all(exp.Table)):
+            return None  # no receipts under a budget or a subscription (0024)
         if any(not isinstance(join.this, exp.Table) for join in tree.args.get("joins") or []):
             return None
         receipt_id = exp.column("receipt_id", table=source.this.alias_or_name)

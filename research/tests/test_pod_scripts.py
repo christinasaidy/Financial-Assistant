@@ -54,7 +54,7 @@ def test_every_pod_script_has_unix_line_endings():  # a Windows \r breaks bash o
 
 def test_the_trial_trains_on_a_random_15_percent_under_its_own_name_and_is_packed_too():
     assert 'if [ "${1:-}" = "trial" ]; then\n  RUN_NAME="${RUN_NAME}-trial"\n  EPOCHS=(--epochs 0.15)' in FINETUNE
-    assert '"${SIZE[@]}" "${EPOCHS[@]}" 2>&1 | tee /root/train.log' in FINETUNE  # packed like the real run
+    assert '"${SIZE[@]}" "${EPOCHS[@]}" "${CONTINUE[@]}" 2>&1 | tee /root/train.log' in FINETUNE  # packed like the real run
     assert "--max-steps 5" in FINETUNE.split('if [ "${1:-}" = "check" ]')[1].split("else")[0]  # check stays 5 steps
 
 
@@ -62,3 +62,10 @@ def test_training_reads_the_last_epoch_s_validation_instead_of_running_it_again(
     script = (DEPLOY.parents[1] / "research" / "finetune" / "train.py").read_text(encoding="utf-8")
     assert "trainer.evaluate()" not in script  # a second identical pass cost 8 minutes in the trial
     assert 'eval_strategy="epoch"' in script and 'if "eval_loss" in entry' in script
+
+
+def test_a_continuation_run_unpacks_the_adapter_and_pins_the_base_commit():  # ft6 -> ft7 (2026-12-02)
+    assert 'BASE_REVISION="${BASE_REVISION:-851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a}"' in FINETUNE
+    assert 'tar xzf "${FROM_ADAPTER}" -C /root/from-adapter' in FINETUNE
+    assert "CONTINUE+=(--from-adapter /root/from-adapter/adapter)" in FINETUNE
+    assert '--max-steps 5 "${SIZE[@]}" "${CONTINUE[@]}"' in FINETUNE  # the check run continues the same adapter

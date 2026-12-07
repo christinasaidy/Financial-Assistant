@@ -3,7 +3,9 @@
 The SQL step is scored as in scoring.py (results compared), plus two stricter checks a question may ask for:
 - exact_columns: the model's result has exactly the gold's number of columns (only "bel dollar" / "bel lira":
   scoring.py ignores extra columns, so a result with both values would pass a ruling that says "only");
-- clarify_names: a CLARIFY names every listed shop (two pharmacies -> CLARIFY which, naming them).
+- clarify_names: a CLARIFY names every listed shop (two pharmacies -> CLARIFY which, naming them);
+- reply_not: a REPLY / CLARIFY holds none of the listed phrases (her ft7 chat: "Eh, ktir!" for $3.57, the laugh
+  "nshalla 3al kheir" to her "ktir mniha", "fiki" echoed back to her "eh fik").
 The answer step is scored automatically on numbers, facts, language and gender; Christina then reads the answers.
 The pass marks were fixed before any fine-tune 5 result (PASS_MARKS).
 """
@@ -59,6 +61,10 @@ def score_question(question: Ft5Question, outcome: QuestionOutcome, expected: Se
         missing = [n for n in question.checks.clarify_names if n.lower() not in outcome.reply.text.lower()]
         if missing:
             return Score(False, False, "the CLARIFY does not name " + ", ".join(missing))
+    if question.checks.reply_not and outcome.reply is not None:
+        found = [n for n in question.checks.reply_not if n.lower() in (outcome.reply.text or "").lower()]
+        if found:
+            return Score(False, False, "the reply says " + ", ".join(found))
     return base
 
 

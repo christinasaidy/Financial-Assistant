@@ -28,7 +28,11 @@ def _brands(limit: int) -> list[KnownName]:
     return [KnownName("terea", 3, date(2026, 11, 2)), KnownName("almarai", 5, date(2026, 10, 1))]
 
 
-NAMES = SimpleNamespace(brands=_brands)  # the names port: the brands on the user's items, newest first
+def _spellings(limit: int) -> list[tuple[KnownName, tuple[str, ...]]]:
+    return [(KnownName("eggs", 2, date(2026, 11, 20)), ("eggs", "farmfresh"))]  # a search word the table lacks
+
+
+NAMES = SimpleNamespace(brands=_brands, item_spellings=_spellings)  # the names port: brands, item spellings
 
 
 def unit_of_work(user_id: int):
@@ -84,6 +88,14 @@ def test_the_checks_use_the_categories_from_the_receipts():  # rice bought at a 
     model = FakeAssistantModel(sql=[dining])
     outcome = service(model, Receipts()).run_question(1, "aday sarafet 3al roz?")
     assert outcome.result is not None and len(model.sql_prompts) == 1
+
+
+def test_a_word_saved_with_the_users_item_names_it():  # the reader's search words (2026-12-02)
+    eggs = "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE item_name = 'eggs' GROUP BY currency"
+    model = FakeAssistantModel(sql=[eggs])
+    outcome = service(model, Runner()).run_question(1, "aday sarafet 3al farmfresh?")
+    assert outcome.result is not None and len(model.sql_prompts) == 1
+    assert service(FakeAssistantModel(), Runner()).item_words(1) == {"eggs": ("eggs", "farmfresh")}
 
 
 def test_the_categories_of_the_users_items_come_from_their_receipts():

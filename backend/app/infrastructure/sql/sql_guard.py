@@ -1,8 +1,8 @@
 """The first line of defence for generated SQL (the read-only database role is the second).
 
-A query may run only if it is one SELECT (CTEs and UNIONs of SELECTs allowed), reads only the three
-assistant views, and calls only functions on the allowed list. Everything else is refused, including
-`set_config` / `current_setting` (which could change whose rows are visible), `pg_sleep`, file and
+A query may run only if it is one SELECT (CTEs and UNIONs of SELECTs allowed), reads only the five
+assistant views (budgets and subscriptions since 0024, 2026-12-05), and calls only functions on the allowed
+list. Everything else is refused, including `set_config` / `current_setting` (which could change whose rows are visible), `pg_sleep`, file and
 catalog access. What runs is the SQL rebuilt from the checked tree, never the original text, so the
 database runs exactly what was checked.
 
@@ -19,7 +19,7 @@ from sqlglot.errors import SqlglotError
 
 from app.domain.assistant.errors import UnsafeQuery
 
-VIEWS = frozenset({"receipts", "purchases", "category_spending"})
+VIEWS = frozenset({"receipts", "purchases", "category_spending", "budgets", "subscriptions"})
 VIEW_SCHEMA = "assistant"
 
 # sqlglot's names for the built-in functions it understands (plus AND/OR, which it also treats as functions).
@@ -97,12 +97,12 @@ class SqlGlotGuard:
             name = _name(table.this)
             schema = _name(table.args.get("db")) if table.args.get("db") else ""
             if name is None or schema is None or table.catalog:
-                raise UnsafeQuery("Only the receipts, purchases and category_spending views can be queried")
+                raise UnsafeQuery("Only the receipts, purchases, category_spending, budgets and subscriptions views can be queried")
             if not schema and _refers_to_cte(table, name):
                 continue
             if name in VIEWS and schema in ("", VIEW_SCHEMA):
                 continue
-            raise UnsafeQuery("Only the receipts, purchases and category_spending views can be queried")
+            raise UnsafeQuery("Only the receipts, purchases, category_spending, budgets and subscriptions views can be queried")
 
         for function in tree.find_all(exp.Func):
             # `public.to_char(...)` is a function in another schema, not the built-in: refuse any schema, so a call

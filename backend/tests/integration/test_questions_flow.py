@@ -236,6 +236,18 @@ def test_e2_and_last_month_uses_the_earlier_question_and_sql_never_its_numbers(c
     assert "Earlier questions" not in model.answer_prompts[0]
 
 
+def test_with_history_results_the_next_question_sees_what_the_query_returned(client, container, model, alice):
+    headers, user_id, _ = alice  # 2026-12-04
+    container.assistant._history_results = True  # settings.assistant_history_results, as main.py passes it
+    model.sql_replies, model.answer_replies = [E1_SQL, "REPLY: Badak nshuf el tafasil?"], [E1_ANSWER]
+    first = ask(client, headers, "How much did I spend on groceries this month?")
+
+    ask(client, headers, "wow", first["conversation_id"])
+
+    assert saved_details(container, user_id, first).result == "USD | 8.00 | 8.00"
+    assert f"Reply: {E1_SQL}\nResult: USD | 8.00 | 8.00\n\nQuestion: wow\nReply:" in model.sql_prompts[1]
+
+
 # --- E3-E8: items and prices ---
 
 
@@ -439,7 +451,7 @@ def test_e13_a_guard_refusal_is_repaired(client, container, model, alice):
 
     assert answer["content"] == "You spent $22.00 this month."
     assert sources(answer) == [r["R5"], r["R6"]]
-    assert "Only the receipts, purchases and category_spending views can be queried" in model.sql_prompts[1]
+    assert "Only the receipts, purchases, category_spending, budgets and subscriptions views can be queried" in model.sql_prompts[1]
     attempts = saved_details(container, user_id, answer).attempts
     assert [(a.step, a.output, a.problem is None) for a in attempts] == [
         (Step.SQL, refused, False), (Step.SQL, E13_SQL, True), (Step.ANSWER, "You spent $22.00 this month.", True),
@@ -863,13 +875,16 @@ def test_a_reply_repeating_an_earlier_one_is_sent_back(client, model, alice):  #
 
 def test_a_refusal_in_arabizi_and_without_budgets_when_not_asked(client, model, alice):
     headers, _, _ = alice
-    model.sql_replies = ["UNSUPPORTED", "UNSUPPORTED"]
+    model.sql_replies = ["UNSUPPORTED", "UNSUPPORTED", "UNSUPPORTED"]
 
-    arabizi = ask(client, headers, "aday 3am yosrof khaye 3al akel?")
+    arabizi = ask(client, headers, "aday ha ykun masroufe el shaher el jeye?")
     budget = ask(client, headers, "kif el budget taba3e hal shaher?")
+    brother = ask(client, headers, "aday 3am yosrof khaye 3al akel?")
 
     assert arabizi["content"] == app_messages.ARABIZI.unsupported and "Budgets" not in arabizi["content"]
     assert budget["content"] == f"{app_messages.ARABIZI.unsupported} {app_messages.ARABIZI.budgets}"
+    # someone else's spending: her own refusal, in alice's form (her review of 2026-12-05)
+    assert brother["content"] in ("bas fiye jewbak 3an fwatirak", "bas be2dar jewbak 3an fwatirak")
 
 
 def test_nothing_found_in_arabizi(client, model, alice):
@@ -915,6 +930,10 @@ def test_only_a_bare_explain_request_is_one():
     assert not any(map(is_explain_again, ["ma fhemtne, azdi aday sarafet", "ma fhemet, azdi kam marra rehet",
                                           "ma fhemet, badi kam marra jebt msh adde", "sorry", "aday sarafet hal shaher",
                                           "can you explain my spending this month?"]))  # fmt: skip
+    # her review of 2026-12-05: her spellings and the vulgar form say it too; "fhemt" (understood) never does
+    assert all(map(is_explain_again, ["ma fhmt shi", "sorry ma fhmt", "ma fhemet faserle", "ks ekht yali fehem shi",
+                                      "kes ekht li fehem shi", "tbh ma fhemt 3alayk"]))  # fmt: skip
+    assert not any(map(is_explain_again, ["fhemet 3alayk", "eh fhemt", "ok fhemt 3alayk merci"]))
 
 
 # --- 2026-11-26: adding a receipt is refused, pointing to the Scan screen; a reply never claims it was done ---

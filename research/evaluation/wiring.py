@@ -15,10 +15,12 @@ from app.application.assistant.assistant_service import AssistantService
 from app.application.assistant.interfaces import AssistantModel
 from app.application.auth.auth_service import AuthService
 from app.application.auth.interfaces import VerifiedIdentity
+from app.application.budgets.budget_service import BudgetService
 from app.application.budgets.budget_status import BudgetStatusCalculator
 from app.application.categories.category_service import CategoryService
 from app.application.notifications.budget_alerts import BudgetAlerts
 from app.application.receipts.receipt_service import ReceiptService
+from app.application.subscriptions.subscription_service import SubscriptionService
 from app.domain.receipts.errors import ExtractionFailed
 from app.domain.receipts.extraction import ExtractedReceipt
 from app.domain.users.errors import InvalidToken
@@ -69,6 +71,8 @@ class Evaluation:
     auth: AuthService
     reader: SeedReceiptReader
     settings: Settings
+    budgets: BudgetService | None = None  # a synthetic user's budgets and subscriptions (0024, budgets_subs.plan)
+    subscriptions: SubscriptionService | None = None
 
 
 def build_evaluation(settings: Settings, model: AssistantModel, today: date, storage_dir: Path,
@@ -83,15 +87,19 @@ def build_evaluation(settings: Settings, model: AssistantModel, today: date, sto
     reader = SeedReceiptReader()
     storage = LocalFileStorage(storage_dir)
     alerts = BudgetAlerts(BudgetStatusCalculator(settings.default_lbp_per_usd, on_day))
+    receipts = ReceiptService(uow, storage, reader, settings.default_lbp_per_usd, alerts, on_day)
     return Evaluation(
         assistant=AssistantService(
             uow, SqlGlotGuard(), SqlReadOnlyQueryRunner(create_db_engine(settings.readonly_database_url)),
             SqlGlotQueryRules(table), model, on_day,
+            history_results=settings.assistant_history_results,  # ASSISTANT_HISTORY_RESULTS: on for ft10, as the app
         ),  # fmt: skip
-        receipts=ReceiptService(uow, storage, reader, settings.default_lbp_per_usd, alerts, on_day),
+        receipts=receipts,
         categories=CategoryService(uow),
         # Only `provision` and `delete_account` are used; no request ever arrives, so no token is checked.
         auth=AuthService(SqlUserRepository(engine), NoTokens(), storage),
         reader=reader,
         settings=settings,
+        budgets=BudgetService(uow, BudgetStatusCalculator(settings.default_lbp_per_usd, on_day), alerts),
+        subscriptions=SubscriptionService(uow, receipts, settings.default_lbp_per_usd, on_day),
     )

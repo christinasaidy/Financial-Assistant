@@ -89,6 +89,7 @@ from app.domain.assistant.prompt import (
     answer_repair_prompt,
     build_answer_prompt,
     build_prompt,
+    history_result,
     prompt_gender,
     recent_exchanges,
     repair_prompt,
@@ -150,6 +151,7 @@ class AssistantService:
         history_exchanges: int = DEFAULT_HISTORY_EXCHANGES,
         history_characters: int = DEFAULT_HISTORY_CHARACTERS,
         *,
+        history_results: bool = False,
         standard: StandardAssistant | None = None,
         beta_available: bool = True,
         turn_timeout_seconds: float = DEFAULT_TURN_TIMEOUT_SECONDS,
@@ -173,6 +175,7 @@ class AssistantService:
         self._today = today
         self._history_exchanges = history_exchanges
         self._history_characters = history_characters
+        self._history_results = history_results
         self._standard = standard
         self._beta_available = beta_available
         self._turn_timeout = turn_timeout_seconds
@@ -331,7 +334,8 @@ class AssistantService:
             proposals, new_categories = budget_proposals(previous), category_proposals(previous)
             new_receipts = receipt_proposals(previous)
         if turn.mode is AssistantMode.BETA:
-            history = recent_exchanges(messages, self._history_exchanges, self._history_characters)
+            history = recent_exchanges(messages, self._history_exchanges, self._history_characters,
+                                       with_results=self._history_results)
             content, details = self._answer(user_id, turn.question, history, waiting, prompt_gender(signed_up))
             models = sorted({attempt.model for attempt in details.attempts})
             execution = {"workflow": "beta", "models": models, "outcome": details.kind.value,
@@ -430,7 +434,7 @@ class AssistantService:
         names = self.prompt_names(user_id)
         attempts: list[Attempt] = []
         outcome = self._write_sql(user_id, question, names, list(history), attempts, self.item_categories(user_id),
-                                  gender)  # fmt: skip
+                                  gender, self.item_words(user_id))  # fmt: skip
         return QuestionOutcome(
             result=outcome if isinstance(outcome, QueryResult) else None,
             reply=outcome if isinstance(outcome, answers.ModelReply) else None,
@@ -448,6 +452,12 @@ class AssistantService:
                 categories=[category.name for category in work.categories.list_all()] + list(VIEW_CATEGORIES),
                 brands=[brand.name for brand in work.names.brands(BRAND_NAMES_LIMIT)],
             )  # fmt: skip
+
+    def item_words(self, user_id: int) -> dict[str, tuple[str, ...]]:
+        """The words saved with each of the user's items (the receipt reader's search words, the printed text in Latin
+        letters), for the meaning check: a word the word table does not know can still name the user's own item."""
+        with self._uow(user_id) as work:
+            return {known.name: spellings for known, spellings in work.names.item_spellings(ITEM_NAMES_LIMIT)}
 
     def item_categories(self, user_id: int) -> dict[str, str]:
         """The category the user's own receipts give each item they bought (the one on most of its lines), read
@@ -492,7 +502,7 @@ class AssistantService:
         attempts.extend(outcome.attempts)
         if outcome.reply is not None:
             if outcome.reply.form is ReplyForm.UNSUPPORTED:
-                return finished(AnswerKind.UNSUPPORTED, app_messages.unsupported(question))
+                return finished(AnswerKind.UNSUPPORTED, app_messages.unsupported(question, gender.value))
             kind = AnswerKind.CLARIFY if outcome.reply.form is ReplyForm.CLARIFY else AnswerKind.REPLY
             return finished(kind, outcome.reply.text)
         if outcome.result is None:
@@ -501,11 +511,12 @@ class AssistantService:
         result = outcome.result
         if answers.is_empty_result(result.rows):  # nothing matched: no need to ask the model to say so
             return finished(AnswerKind.ANSWER, for_question(question).no_matches, sql=result.sql,
-                            row_count=len(result.rows))
+                            row_count=len(result.rows), result=history_result(()))
         receipt_ids = self._sources(user_id, result.sql)
         text = self._write_answer(question, result, receipt_ids, attempts, gender,
                                   earlier_questions=tuple(e.question for e in history))  # fmt: skip
-        found: dict[str, object] = {"sql": result.sql, "receipt_ids": receipt_ids or (), "row_count": len(result.rows)}
+        found: dict[str, object] = {"sql": result.sql, "receipt_ids": receipt_ids or (), "row_count": len(result.rows),
+                                    "result": history_result(result.rows)}
         if text is None:  # no answer passed the number check: show the result itself
             text = for_question(question).table_intro
             found |= {"columns": tuple(result.columns), "rows": answers.as_text(result.rows)}
@@ -540,7 +551,7 @@ class AssistantService:
         if rest is None:
             return None
         attempts.append(Attempt(Step.SQL, APP_WRITER, written))
-        found: dict[str, object] = {"sql": sql, "row_count": len(rest)}
+        found: dict[str, object] = {"sql": sql, "row_count": len(rest), "result": history_result(rest)}
         rest_result = QueryResult(sql, result.columns, rest, result.truncated and bool(rest))
         text = self._write_answer(question, rest_result, None, attempts, gender,
                                   earlier_questions=tuple(e.question for e in history), name_known=True,
@@ -578,7 +589,8 @@ class AssistantService:
         text = self._write_answer(earlier.question, result, receipt_ids, attempts, gender,
                                   earlier_questions=tuple(e.question for e in history[:-1]), name_known=True,
                                   simpler=(earlier.shown, question))  # fmt: skip
-        found: dict[str, object] = {"sql": result.sql, "receipt_ids": receipt_ids or (), "row_count": len(result.rows)}
+        found: dict[str, object] = {"sql": result.sql, "receipt_ids": receipt_ids or (), "row_count": len(result.rows),
+                                    "result": history_result(result.rows)}
         if text is None:
             text = for_question(question).table_intro
             found |= {"columns": tuple(result.columns), "rows": answers.as_text(result.rows)}
@@ -587,6 +599,7 @@ class AssistantService:
     def _write_sql(
         self, user_id: int, question: str, names: UserNames, history: list[Exchange], attempts: list[Attempt],
         item_categories: dict[str, str] | None = None, gender: Gender = Gender.NOT_GIVEN,
+        item_words: dict[str, tuple[str, ...]] | None = None,
     ) -> QueryResult | answers.ModelReply | None:
         """The query's result, or the model's clarifying question, refusal or reply. None if both attempts failed
         or the model could not be reached (it already waited and retried once by then)."""
@@ -608,7 +621,7 @@ class AssistantService:
                     written = self._guard.check(reply.text)
                     sql = self._rules.prepare(written, names, today)
                     self._rules.check_dates(sql, asked, today)
-                    self._rules.check_meaning(written, question, history, names, today, item_categories)
+                    self._rules.check_meaning(written, question, history, names, today, item_categories, item_words)
                     try:
                         outcome: QueryResult | answers.ModelReply = self.run_query(user_id, sql)
                     except QueryFailed as exc:  # say which view has a missing column (C1, 2026-11-25)
@@ -695,6 +708,7 @@ class AssistantService:
         both attempts failed, apart from a list still missing items: the app then writes the list itself."""
         today = self._today()
         totals = answers.column_totals(result.columns, result.rows)
+        period = self._rules.period(result.sql, today)  # what the query looked at (her call, 2026-12-05)
         prompt = build_answer_prompt(
             question,
             result.columns,
@@ -707,6 +721,7 @@ class AssistantService:
             earlier_questions=earlier_questions,  # the chat's earlier questions (her decision, 2026-11-23)
             simpler=simpler,
             nothing_else=nothing_else,
+            period=period,
         )
         allowed = [
             *answers.result_numbers(result.rows),
@@ -716,6 +731,7 @@ class AssistantService:
             *([Decimal(len(receipt_ids))] if receipt_ids is not None else []),
             *answers.numbers_in(question),
             *answers.numbers_in(result.sql),
+            *answers.numbers_in(period or ""),  # its days may be written as the Period line gives them
         ]
         current = prompt
         problem: UnusableReply | None = None

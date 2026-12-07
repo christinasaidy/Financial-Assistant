@@ -35,7 +35,7 @@
    "set": "behaviours",
    "id": "K19",
    "why": "days of the week: training's form is the total and the number of days per weekday; it never adds a per-day average column",
-   "also": [{"sql": "SELECT SUM(amount_usd) AS total_usd, COUNT(DISTINCT receipt_date) AS days FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '3 months' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY EXTRACT(ISODOW FROM receipt_date)"}]
+   "also": [{"sql": "SELECT SUM(amount_usd) AS total_usd, COUNT(DISTINCT receipt_date) AS days FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '3 months' AND receipt_date < date_trunc('month', CURRENT_DATE) GROUP BY EXTRACT(ISODOW FROM receipt_date)"}]
   },
   {
    "set": "behaviours",
@@ -48,8 +48,8 @@
    "id": "B47",
    "why": "\"which places most\" (plural, no number): the full ranking, or a top few that does not cut a tie (every place with at least N visits)",
    "also": [
-    {"sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 2"},
-    {"sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 3"}
+    {"sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix', 'Bolt') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 2"},
+    {"sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix', 'Bolt') AND receipt_date >= '2026-09-01' AND receipt_date < '2026-10-01' GROUP BY vendor HAVING COUNT(DISTINCT receipt_id) >= 3"}
    ]
   },
   {

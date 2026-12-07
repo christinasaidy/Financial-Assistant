@@ -491,8 +491,10 @@ def seed_user(services: Services, user: SyntheticUser) -> int:
     email = f"dataset-{user.number:02d}-{uuid.uuid4()}@{EMAIL_DOMAIN}"
     identity = VerifiedIdentity(str(uuid.uuid4()), "research", email, "Dataset", None, "prefer_not_to_say")
     user_id = services.auth.provision(identity)
+    shared = {category.name for category in services.categories.list_all(user_id)}
     for name in user.private_categories:
-        services.categories.create(user_id, name)
+        if name not in shared:  # "Subscriptions" is the app's own category since D065 (migration 0019)
+            services.categories.create(user_id, name)
     ids = {category.name: category.id for category in services.categories.list_all(user_id)}
     for receipt in user.receipts:
         services.receipts.create_manual(user_id, ConfirmReceiptRequest(
@@ -505,7 +507,28 @@ def seed_user(services: Services, user: SyntheticUser) -> int:
                 category_id=ids[line.category] if line.category else None,
             ) for line in receipt.lines],
         ))  # fmt: skip
+    _seed_budgets_and_subscriptions(services, user_id, user, ids)
     return user_id
+
+
+def _seed_budgets_and_subscriptions(services: Services, user_id: int, user: SyntheticUser, ids: dict[str, int]) -> None:
+    """The user's budgets and subscriptions (budgets_subs.plan), through the app's own services, when the wiring has
+    them (0024: the assistant reads both)."""
+    budgets, subscriptions = getattr(services, "budgets", None), getattr(services, "subscriptions", None)
+    if budgets is None or subscriptions is None:
+        return
+    from app.application.budgets.dtos import SetBudgetRequest  # noqa: PLC0415
+    from app.domain.shared.currency import Currency  # noqa: PLC0415
+    from app.domain.subscriptions.subscription import Repeats, SubscriptionValues  # noqa: PLC0415
+    from research.dataset.budgets_subs import plan  # noqa: PLC0415
+
+    planned_budgets, planned_subscriptions = plan(user)
+    for budget in planned_budgets:
+        budgets.set_budget(user_id, SetBudgetRequest(ids[budget.category], budget.month.year, budget.month.month,
+                                                     Currency(budget.currency), budget.limit))  # fmt: skip
+    for item in planned_subscriptions:
+        subscriptions.create(user_id, SubscriptionValues(item.name, item.amount, Currency(item.currency), Repeats.MONTHLY,
+                                                         item.next_payment, ids.get(item.category), None))  # fmt: skip
 
 
 def remove_user(services: Services, user_id: int) -> None:

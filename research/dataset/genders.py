@@ -54,14 +54,36 @@ FORMS = (
           "CLARIFY: ma fie 2oul aya wahad ahsan, bas fie shuf aya wahad arkhas?"),
     Forms("CLARIFY: ma la2ayt fatoura bi {x}, 2asdak {y}?", "CLARIFY: ma la2ayt fatoura bi {x}, 2asdik {y}?",
           "CLARIFY: ma la2ayt fatoura bi {x}, ya3ne {y}?"),
-    Forms("CLARIFY: ma edert le2e fatoura 3an {x}, 2asdak {y}?", "CLARIFY: ma edert le2e fatoura 3an {x}, 2asdik {y}?",
-          "CLARIFY: ma edert le2e fatoura 3an {x}, ya3ne {y}?"),
+    # "fatoura 3an X" is not said (her review of 2026-12-03): "fatoura fiha X"; the old row is OLD_ASK_BACK below
+    Forms("CLARIFY: ma edert le2e fatoura fiha {x}, 2asdak {y}?", "CLARIFY: ma edert le2e fatoura fiha {x}, 2asdik {y}?",
+          "CLARIFY: ma edert le2e fatoura fiha {x}, ya3ne {y}?"),
     Forms("CLARIFY: aya mahal azdak?", "CLARIFY: aya mahal azdik?", "CLARIFY: aya mahal bel zabt?"),
     Forms("REPLY: eh hon, fiye se3dak?", "REPLY: eh hon, fiye se3dik?", "REPLY: eh hon, shu fiye a3mel?"),
     # the reply to an insult ("ghabi", "ma btefham shi"): her three forms, 2026-11-29 (reports/ft6_cards_review7.md)
     Forms("REPLY: Sorry, ma 2deret se3dak! Fi shi tene fiye se3dak fi?",
           "REPLY: Sorry, ma 2deret se3dik! Fi shi tene fiye se3dik fi?",
           "REPLY: Sorry, ma 2deret se3ed! Fi shi tene fiye se3ed fi?"),
+    # Her replies to swearing and insults, 2026-12-02 (reports/ft7_chats_review.md, her message): the man's and the
+    # woman's forms are hers; the neutral ones (no "you") were drafted and she approved them the same day.
+    Forms("REPLY: Ouf, okay! Shu fie se3dak bi masroufak?", "REPLY: Ouf, okay! Shu fie se3dik bi masroufik?",
+          "REPLY: Ouf, okay! Shu fie se3ed bel masrouf?"),
+    Forms("REPLY: Okay okay, ma fi mshekle. Fiye farjik el masrouf taba3ak hal shaher?",
+          "REPLY: Okay okay, ma fi mshekle. Fiye farjike el masrouf taba3ik hal shaher?",
+          "REPLY: Okay okay, ma fi mshekle. Fiye farje el masrouf taba3 hal shaher?"),
+    Forms("REPLY: Basita, fi su2al 3an el masrouf fiye se3edak fi?", "REPLY: Basita, fi su2al 3an el masrouf fiye se3dik fi?",
+          "REPLY: Basita, fi su2al 3an el masrouf fiye se3ed fi?"),
+    Forms("REPLY: Sorry! Fiye se3dak bshi tene?", "REPLY: Sorry! Fiye se3dik bshi tene?",
+          "REPLY: Sorry! Fi shi tene fiye se3ed fi?"),
+    Forms("REPLY: Sorry ktir, ma3lesh! Fiye se3dak bi shi tene?", "REPLY: Sorry ktir, ma3lesh! Fiye se3dik bi shi tene?",
+          "REPLY: Sorry ktir, ma3lesh! Fi shi tene fiye se3ed fi?"),
+    Forms("REPLY: Sorry, ma 2deret se3dak! Fi shi tene be2dar se3ed fi?",
+          "REPLY: Sorry, ma 2deret se3dik! Fi shi tene be2dar se3ed fi?",
+          "REPLY: Sorry, ma 2deret se3ed! Fi shi tene be2dar se3ed fi?"),
+    # Her closing replies of 2026-12-02 (reports/ft7_short_review.md): man / woman hers, neutral drafted (drops 3endak).
+    Forms("REPLY: Yalla tamem, ana hon bas ykun 3endak fi su2al.", "REPLY: Yalla tamem, ana hon bas ykun 3endik fi su2al.",
+          "REPLY: Yalla tamem, ana hon bas ykun fi su2al."),
+    Forms("REPLY: Tayeb! Ana hon bas ysir 3endak su2al.", "REPLY: Tayeb! Ana hon bas ysir 3endik su2al.",
+          "REPLY: Tayeb! Ana hon bas ysir fi su2al."),
     # Table C.
     Forms("REPLY: fie jewbak 3an masroufak men fawatirak: adde sarafet, aa shu, wen",  # sarafet: her ruling of 2026-11-23
           "REPLY: fie jewbik 3an masroufik men fawatirik: adde sarafte, aa shu, wen",
@@ -397,7 +419,7 @@ SMALLTALK6 = {
               'REPLY: Ya hala! W ana hon iza baddik shi.',
               'REPLY: Ya hala! W ana hon iza fi shi.'),
     'news-good': Forms('REPLY: Kel shi tamem! W enta?',
-              'REPLY: Kel shi tamam! W ente?',
+              'REPLY: Kel shi tamem! W ente?',  # tamem, not tamam (her review of 2026-12-03)
               'REPLY: Kel shi tamam, merci!'),
     'seven': Forms('REPLY: 7elo! Shu fiye a3melak lyom?',
               'REPLY: 7elo! Shu fiye a3melik lyom?',
@@ -482,8 +504,12 @@ SMALLTALK6 = {
               'REPLY: Yala! Shu el su2al?'),
 }  # fmt: skip
 
+# The ask-back row before her ruling of 2026-12-03: kept only so lines already built from it still find their forms
+# (the batches' replays); never exported to the app's pack (FORMS) and never written into new lines.
+OLD_ASK_BACK = Forms("CLARIFY: ma edert le2e fatoura 3an {x}, 2asdak {y}?", "CLARIFY: ma edert le2e fatoura 3an {x}, 2asdik {y}?",
+                     "CLARIFY: ma edert le2e fatoura 3an {x}, ya3ne {y}?")
 _ALL_FORMS = (*FORMS, *SMALLTALK.values(), *(forms for group in DECIDING.values() for forms in group), *PRICES.values(),
-              PHARMACIES, TESHREEN, AKEL, *TALK.values(), *SMALLTALK6.values())  # fmt: skip
+              PHARMACIES, TESHREEN, AKEL, *TALK.values(), *SMALLTALK6.values(), OLD_ASK_BACK)  # fmt: skip
 # Stored replies whose man's form was changed after they were written: the old text still finds its new forms.
 RETIRED = {"REPLY: Ma3ak 7a2, kel shi sar ghale! Badak tshuf 3a shu ra7 aktar shi masari?": SMALLTALK[27],
            # "Es2alne" is wrong, it is "s2alne" (her ruling, 2026-11-26)

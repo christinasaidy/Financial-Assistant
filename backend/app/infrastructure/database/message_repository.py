@@ -84,6 +84,7 @@ def _to_metadata(details: AnswerDetails) -> dict[str, object]:
         ],
         "columns": list(details.columns) if details.columns is not None else None,
         "rows": [list(row) for row in details.rows] if details.rows is not None else None,
+        "result": details.result,
         "noted": list(details.noted),
     }
 
@@ -103,5 +104,6 @@ def _from_metadata(metadata: dict | None) -> AnswerDetails | None:
         ),
         columns=tuple(metadata["columns"]) if metadata.get("columns") is not None else None,
         rows=tuple(tuple(row) for row in metadata["rows"]) if metadata.get("rows") is not None else None,
+        result=metadata.get("result"),
         noted=tuple(metadata.get("noted") or ()),
     )

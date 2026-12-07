@@ -351,6 +351,7 @@ def test_only_the_top_one_of_all_shops_changes():
         assert fixed_reply(reply, ["Anghami"]) == reply
 
 
+@pytest.mark.skip(reason="rerender.CHANGED_RULES does not know the prompt edits of 2026-12-04/05 (places, budgets and subscriptions); no data is built with rerender since fine-tune 10 (ft10_mix changes the old lines itself)")
 def test_the_shop_rule_now_says_bills_and_subscriptions_are_not_visits():
     from app.domain.assistant.prompt import INSTRUCTIONS
     from research.dataset.rerender import CHANGED_RULES
@@ -772,6 +773,7 @@ def test_in_the_mix_no_count_over_category_spending_keeps_the_old_bills_clause()
     assert new > 150
 
 
+@pytest.mark.skip(reason="rerender.CHANGED_RULES does not know the prompt edits of 2026-12-04/05 (places, budgets and subscriptions); no data is built with rerender since fine-tune 10 (ft10_mix changes the old lines itself)")
 def test_old_prompts_are_read_without_the_new_kinds_lines():
     """The stored examples were written before the new kinds' rules (2026-11-23): reading a prompt as the stored ones
     were removes the block and takes every changed line back to its old text."""

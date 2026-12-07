@@ -107,3 +107,25 @@ def latest_checkpoint(folder: Path) -> str | None:
     """The newest checkpoint-<step> folder to resume from, by step number, or None to start from the beginning."""
     found = [p for p in folder.glob("checkpoint-*") if p.name.split("-", 1)[1].isdigit()] if folder.is_dir() else []
     return str(max(found, key=lambda p: int(p.name.split("-", 1)[1]))) if found else None
+
+
+@dataclass(frozen=True)
+class StartingAdapter:
+    """The LoRA adapter a continuation run trains further (2026-12-02: ft6, then new lines with old data mixed in)."""
+
+    path: Path
+    rank: int
+    alpha: int
+    base: str
+
+
+def starting_adapter(path: Path, base: str) -> StartingAdapter:
+    """Read the adapter folder (adapter_config.json beside the weights) and check it was trained on `base`: an adapter
+    put on another base model would train without an error and be wrong."""
+    config_file = path / "adapter_config.json"
+    if not config_file.exists() or not (path / "adapter_model.safetensors").exists():
+        raise ValueError(f"no adapter in {path}: adapter_config.json and adapter_model.safetensors are needed")
+    config = json.loads(config_file.read_text(encoding="utf-8"))
+    if config.get("base_model_name_or_path") != base:
+        raise ValueError(f"the adapter in {path} was trained on {config.get('base_model_name_or_path')}, not {base}")
+    return StartingAdapter(path, int(config["r"]), int(config["lora_alpha"]), base)

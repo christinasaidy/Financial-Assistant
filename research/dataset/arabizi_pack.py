@@ -130,7 +130,9 @@ SECTIONS = (
       (N, "**sarafet = I spent; \"sarfet\" is wrong**.",
        None),  # table C's man reply now says "adde sarafet" (her 2026-11-23)
       (N, "**\"sraft\" is wrong** (her view): use sarafet.", None),
-      (N, "\"fershet sean\" and \"shteret / ma shteret\" are WRONG (her list's errors), never use.", None),
+      (N, "\"fershet sean\" is WRONG (her list's error), never use.", None),
+      (N, "on 2026-12-01 she said \"Shteret is fine\" (she had written \"ma shteret/shtrit/shtarayt wala gharad\" "
+          "herself) — shteret is an accepted spelling beside shtrit / shtarayt.", None),
       (N, "**retib** = salary, \"el retib\" = the salary; **retibe is wrong**.", None),
       (N, "NEVER \"li fet\" / \"li fetou\" (rarely used): \"that passed\" = li ata3 / li ata3o / ataoo, el madi, li "
           "mara2.", None),
@@ -306,8 +308,7 @@ SECTIONS = (
 NEVER_IN_RULINGS = (
     ("sraft", "**\"sraft\" is wrong** (her view): use sarafet."),
     ("sarfet", "**sarafet = I spent; \"sarfet\" is wrong**."),
-    ("fershet sean", "\"fershet sean\" and \"shteret / ma shteret\" are WRONG (her list's errors), never use."),
-    ("shteret", "\"fershet sean\" and \"shteret / ma shteret\" are WRONG (her list's errors), never use."),
+    ("fershet sean", "\"fershet sean\" is WRONG (her list's error), never use."),
     ("retibe", "**retib** = salary, \"el retib\" = the salary; **retibe is wrong**."),
     ("li fet", "NEVER \"li fet\" / \"li fetou\" (rarely used)"),
     ("li fetou", "NEVER \"li fet\" / \"li fetou\" (rarely used)"),

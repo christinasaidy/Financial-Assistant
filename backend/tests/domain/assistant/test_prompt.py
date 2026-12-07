@@ -14,6 +14,7 @@ from app.domain.assistant.prompt import (
     UserNames,
     build_answer_prompt,
     build_prompt,
+    history_result,
     recent_exchanges,
     repair_prompt,
 )
@@ -139,6 +140,48 @@ def test_each_exchange_is_the_question_and_the_sql_never_the_numbers_shown():
     exchanges = recent_exchanges(messages, 6, 6000)
     assert exchanges[0].shown == "You spent $8.00."
     assert "$8.00" not in build_prompt("and last?", NAMES, TODAY, exchanges, gender=Gender.NOT_GIVEN)
+
+
+def answered(content: str, sql: str, result: str | None) -> Message:
+    return Message(next(_ids), MessageRole.ASSISTANT, content, datetime(2026, 11, 3, tzinfo=timezone.utc),
+                   AnswerDetails(AnswerKind.ANSWER, sql=sql, result=result))  # fmt: skip
+
+
+def test_with_results_each_query_is_followed_by_its_result_and_never_by_the_sentence_shown():  # 2026-12-04
+    messages = [question("benzine hal shaher?"), answered("Dafa3et $84.00.", "SELECT 84", "USD | 84.00 | 84.00"),
+                question("hi"), reply("Ahla!", AnswerKind.REPLY), question("wow")]  # fmt: skip
+    exchanges = recent_exchanges(messages, 6, 6000, with_results=True)
+    assert [e.result for e in exchanges] == ["USD | 84.00 | 84.00", ""]
+    prompt = build_prompt("wow", NAMES, TODAY, exchanges, gender=Gender.NOT_GIVEN)
+    assert ("Question: benzine hal shaher?\nReply: SELECT 84\nResult: USD | 84.00 | 84.00\n"
+            "Question: hi\nReply: REPLY: Ahla!\n\nQuestion: wow") in prompt  # fmt: skip
+    assert "Dafa3et" not in prompt
+
+
+def test_results_stay_out_while_the_setting_is_off_and_older_answers_have_none():
+    messages = [question("benzine?"), answered("$84.00.", "SELECT 84", "USD | 84.00"), question("w er")]
+    assert "Result:" not in build_prompt("w er", NAMES, TODAY, recent_exchanges(messages, 6, 6000),
+                                         gender=Gender.NOT_GIVEN)  # fmt: skip
+    older = [question("benzine?"), answered("$84.00.", "SELECT 84", None), question("w er")]
+    assert recent_exchanges(older, 6, 6000, with_results=True) == [Exchange("benzine?", "SELECT 84")]
+
+
+def test_the_character_cap_counts_the_results():
+    messages = [question("a" * 10), answered("x", "S" * 10, "R" * 50), question("b" * 10),
+                answered("y", "T" * 10, "R" * 50), question("c")]  # fmt: skip
+    assert len(recent_exchanges(messages, 6, 139, with_results=True)) == 1
+    assert len(recent_exchanges(messages, 6, 139)) == 2
+
+
+def test_a_result_shows_its_first_three_rows_values_as_the_answer_prompt_writes_them():
+    assert history_result([("USD", Decimal("84"), Decimal("84.0000"))]) == "USD | 84 | 84"
+    assert history_result([("USD", Decimal("16.2011"), None)]) == "USD | 16.20 | null"
+    rows = [(date(2026, 11, day), "Spinneys", Decimal("5.50")) for day in range(1, 7)]
+    assert history_result(rows) == ("2026-11-01 | Spinneys | 5.50; 2026-11-02 | Spinneys | 5.50; "
+                                    "2026-11-03 | Spinneys | 5.50 (and 3 more rows)")  # fmt: skip
+    assert history_result([]) == "nothing found"
+    long = history_result([("x" * 400,)])
+    assert len(long) == 300 and long.endswith("...")
 
 
 def test_clarify_reply_and_unsupported_are_sent_with_their_prefix_and_failures_are_left_out():
@@ -300,12 +343,14 @@ def test_the_prompt_states_the_batch3_conventions():  # approved 2026-11-15, wor
     assert ("- A kind of shop: restaurants are the vendors of Dining spending, supermarkets of Groceries spending; use\n"
             "  category_spending, e.g. COUNT(DISTINCT receipt_id) ... WHERE category = 'Dining'.") in prompt  # fmt: skip
     # Changed requirement, approved by the user on 2026-11-19 (batch 5): bills and subscriptions are not visits;
-    # and on 2026-11-23: a bill's rounding line is not a visit either.
+    # on 2026-11-23: a bill's rounding line is not a visit either; on 2026-12-05: the Subscriptions category (Duolingo
+    # was listed among her "ma7alet") and ride apps are not places, a delivery app is.
     assert ('- "The shop I went to most" counts visits, COUNT(DISTINCT receipt_id) per vendor, most first; "the shop I '
-            "spent\n  most at\" adds up money. Bills and subscriptions are not visits: leave out the categories "
-            "'Utilities' and\n  'Tax, discounts & rounding' (a bill's rounding line) and the user's Netflix, Shahid, "
-            "Anghami or Spotify, e.g.\n  FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & "
-            "rounding') AND vendor NOT IN\n  ('Anghami').") in prompt  # fmt: skip
+            "spent\n  most at\" adds up money. Bills, subscriptions and rides are not visits: leave out the categories "
+            "'Utilities',\n  'Subscriptions' and 'Tax, discounts & rounding' (a bill's rounding line), the user's Netflix, "
+            "Shahid, Anghami or\n  Spotify, and their rides, Uber, Bolt or Allo Taxi (a delivery app is a place), e.g. FROM "
+            "category_spending WHERE\n  category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND "
+            "vendor NOT IN ('Anghami', 'Bolt').") in prompt  # fmt: skip
     assert ('- "List what I bought / spent": the purchases, with receipt_date, vendor, item_name, currency and '
             "line_total, by\n  date.") in prompt  # fmt: skip
     assert ("- The cheapest or priciest shop for an item, with no shops named: compare every shop it was bought at "
@@ -368,7 +413,7 @@ def test_the_rules_tell_a_list_of_shops_from_the_top_one_and_name_the_new_query_
         "- The priciest or cheapest things I bought (aghla / arkhas osas, ghrad)",
         '- "The biggest receipt" (aghla fatoura): the receipt with the highest total_usd',
         '- "How much do I usually pay per visit at <shop>": the average receipt total per currency',
-        '- "How many different shops / places": COUNT(DISTINCT vendor), leaving out bills and subscriptions',
+        '- "How many different shops / places": COUNT(DISTINCT vendor), leaving out bills, subscriptions and rides',
     ]
     positions = [prompt.index(rule) for rule in rules]
     assert listed < positions[0] and positions == sorted(positions) and positions[-1] < prompt.index("Today:")
@@ -468,3 +513,24 @@ def test_the_sign_up_gender_becomes_the_prompts(signed_up, said):  # 2026-11-27
     from app.domain.users.user import Gender as UserGender
 
     assert prompt_gender(UserGender(signed_up) if signed_up else None).value == said
+
+
+def test_the_answer_step_is_told_the_days_the_query_looked_at():  # her call, 2026-12-05 (ft8: "aktar ma7alet" + "hal shaher")
+    from app.domain.assistant.prompt import period_words
+
+    today = date(2026, 12, 3)
+    assert period_words(False, None, today) == "all receipts"
+    assert period_words(True, (date(2026, 12, 1), date(2026, 12, 31)), today) == (
+        "1 December 2026 to 31 December 2026 (this month)")
+    assert period_words(True, (date(2026, 11, 1), date(2026, 11, 30)), today) == (
+        "1 November 2026 to 30 November 2026 (last month)")
+    assert period_words(True, (date(2026, 12, 2), date(2026, 12, 2)), today) == "2 December 2026 (yesterday)"
+    assert period_words(True, (date(2026, 11, 30), date(2026, 12, 6)), today) == (
+        "30 November 2026 to 6 December 2026 (this week)")
+    assert period_words(True, (date(2026, 6, 1), None), today) == "from 1 June 2026"
+    assert period_words(True, None, today) == "only some dates (as the question says)"
+    prompt = build_answer_prompt("aktar ma7alet reht 3alaya", ["vendor", "visits"], [["Spinneys", 2]], {}, 2, False,
+                                 today, gender=Gender.WOMAN, earlier_questions=("laweyn re7t hal shaher ana",),
+                                 period="all receipts")  # fmt: skip
+    assert "Question: aktar ma7alet reht 3alaya\nPeriod: all receipts\nResult columns: vendor | visits" in prompt
+    assert "Period:" not in build_answer_prompt("q", ["n"], [[1]], {}, 1, False, today, gender=Gender.WOMAN)

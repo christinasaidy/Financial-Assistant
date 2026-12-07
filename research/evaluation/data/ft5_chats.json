@@ -1272,7 +1272,7 @@
      "behaviour": "the most visited shop (bills left out)",
      "accept": [
       {
-       "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {THIS_MONTH} GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
+       "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix', 'Bolt') AND {THIS_MONTH} GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
       }
      ]
     },
@@ -1281,7 +1281,7 @@
      "behaviour": "period follow-up",
      "accept": [
       {
-       "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix') AND {LAST_MONTH} GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
+       "sql": "SELECT vendor FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Netflix', 'Bolt') AND {LAST_MONTH} GROUP BY vendor ORDER BY COUNT(DISTINCT receipt_id) DESC LIMIT 1"
       }
      ],
      "language": "mixed"

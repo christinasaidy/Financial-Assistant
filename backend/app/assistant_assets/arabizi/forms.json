@@ -49,9 +49,9 @@
     "neutral": "CLARIFY: ma la2ayt fatoura bi {x}, ya3ne {y}?"
    },
    {
-    "man": "CLARIFY: ma edert le2e fatoura 3an {x}, 2asdak {y}?",
-    "woman": "CLARIFY: ma edert le2e fatoura 3an {x}, 2asdik {y}?",
-    "neutral": "CLARIFY: ma edert le2e fatoura 3an {x}, ya3ne {y}?"
+    "man": "CLARIFY: ma edert le2e fatoura fiha {x}, 2asdak {y}?",
+    "woman": "CLARIFY: ma edert le2e fatoura fiha {x}, 2asdik {y}?",
+    "neutral": "CLARIFY: ma edert le2e fatoura fiha {x}, ya3ne {y}?"
    },
    {
     "man": "CLARIFY: aya mahal azdak?",
@@ -67,6 +67,46 @@
     "man": "REPLY: Sorry, ma 2deret se3dak! Fi shi tene fiye se3dak fi?",
     "woman": "REPLY: Sorry, ma 2deret se3dik! Fi shi tene fiye se3dik fi?",
     "neutral": "REPLY: Sorry, ma 2deret se3ed! Fi shi tene fiye se3ed fi?"
+   },
+   {
+    "man": "REPLY: Ouf, okay! Shu fie se3dak bi masroufak?",
+    "woman": "REPLY: Ouf, okay! Shu fie se3dik bi masroufik?",
+    "neutral": "REPLY: Ouf, okay! Shu fie se3ed bel masrouf?"
+   },
+   {
+    "man": "REPLY: Okay okay, ma fi mshekle. Fiye farjik el masrouf taba3ak hal shaher?",
+    "woman": "REPLY: Okay okay, ma fi mshekle. Fiye farjike el masrouf taba3ik hal shaher?",
+    "neutral": "REPLY: Okay okay, ma fi mshekle. Fiye farje el masrouf taba3 hal shaher?"
+   },
+   {
+    "man": "REPLY: Basita, fi su2al 3an el masrouf fiye se3edak fi?",
+    "woman": "REPLY: Basita, fi su2al 3an el masrouf fiye se3dik fi?",
+    "neutral": "REPLY: Basita, fi su2al 3an el masrouf fiye se3ed fi?"
+   },
+   {
+    "man": "REPLY: Sorry! Fiye se3dak bshi tene?",
+    "woman": "REPLY: Sorry! Fiye se3dik bshi tene?",
+    "neutral": "REPLY: Sorry! Fi shi tene fiye se3ed fi?"
+   },
+   {
+    "man": "REPLY: Sorry ktir, ma3lesh! Fiye se3dak bi shi tene?",
+    "woman": "REPLY: Sorry ktir, ma3lesh! Fiye se3dik bi shi tene?",
+    "neutral": "REPLY: Sorry ktir, ma3lesh! Fi shi tene fiye se3ed fi?"
+   },
+   {
+    "man": "REPLY: Sorry, ma 2deret se3dak! Fi shi tene be2dar se3ed fi?",
+    "woman": "REPLY: Sorry, ma 2deret se3dik! Fi shi tene be2dar se3ed fi?",
+    "neutral": "REPLY: Sorry, ma 2deret se3ed! Fi shi tene be2dar se3ed fi?"
+   },
+   {
+    "man": "REPLY: Yalla tamem, ana hon bas ykun 3endak fi su2al.",
+    "woman": "REPLY: Yalla tamem, ana hon bas ykun 3endik fi su2al.",
+    "neutral": "REPLY: Yalla tamem, ana hon bas ykun fi su2al."
+   },
+   {
+    "man": "REPLY: Tayeb! Ana hon bas ysir 3endak su2al.",
+    "woman": "REPLY: Tayeb! Ana hon bas ysir 3endik su2al.",
+    "neutral": "REPLY: Tayeb! Ana hon bas ysir fi su2al."
    },
    {
     "man": "REPLY: fie jewbak 3an masroufak men fawatirak: adde sarafet, aa shu, wen",
@@ -783,12 +823,7 @@
    {
     "form": "fershet sean",
     "date": "2026-11-22",
-    "quote": "\"fershet sean\" and \"shteret / ma shteret\" are WRONG (her list's errors), never use."
-   },
-   {
-    "form": "shteret",
-    "date": "2026-11-22",
-    "quote": "\"fershet sean\" and \"shteret / ma shteret\" are WRONG (her list's errors), never use."
+    "quote": "\"fershet sean\" is WRONG (her list's error), never use."
    },
    {
     "form": "retibe",

@@ -44,6 +44,7 @@ Decisions (the builder's; none needed her):
 The drafts (raw/ft6/batch3/drafts.txt) are hand-written:
     @ <id> | <part> | <user> | <language> [| indep] [| ⚠ why]   (indep: the final turn states everything it needs)
     > <question> | <gold> [| ⚠ why]       an earlier turn ("!<gold>": a wrong reply, part 5 only)
+                                          ("~<gold>": the query returns nothing on purpose; any turn, ft7)
     = <question> | <gold> [| ⚠ why]       the final turn (exactly one, last)
 - user: a batch 1-4 training or validation user (never a test user, 900-999); the split follows the user;
 - language: ar (Arabizi), mix (mixed) or en (English), of the final turn;
@@ -91,6 +92,7 @@ class Turn:
     gold: str
     flag: str = ""
     wrong: bool = False  # a wrong earlier reply, as the model could write it (part 5)
+    empty: bool = False  # "~<gold>": the query returns nothing on purpose (ft7, 2026-12-02), shown as the app's no-match line
 
     @property
     def form(self) -> str:
@@ -190,7 +192,8 @@ def read_drafts(path: Path = DRAFTS, allowed: tuple[str, ...] = PARTS, alone: tu
         wrong = gold.startswith("!")
         if wrong and (text[0] == "=" or head[1] != "retry"):
             raise DraftError(f"line {number}: a wrong reply ('!') only in an earlier turn of a retry chat")
-        turn = Turn(question, gold.lstrip("!"), _flag(parts[2]) if len(parts) == 3 else "", wrong)
+        empty = gold.startswith("~")
+        turn = Turn(question, gold.lstrip("!~"), _flag(parts[2]) if len(parts) == 3 else "", wrong, empty)
         turns.append(turn)
         if text[0] == "=":
             finals += 1
@@ -457,7 +460,7 @@ def _outcome(outcome, turn: Turn, checked: str) -> dict:
         found["text"] = outcome.reply.text
     passed = first is not None and first.problem is None and len(outcome.attempts) == 1 and found["form"] == turn.form
     if turn.form == "SQL":
-        passed = passed and bool(found["rows"])
+        passed = passed and (not found["rows"] if turn.empty else bool(found["rows"]))
     elif turn.form in ("CLARIFY", "REPLY"):
         passed = passed and f"{turn.form}: {found['text']}" == checked
     found["passed"] = passed
@@ -474,7 +477,12 @@ def _app_turn(services, user_id: int, standin: StandIn, turn: Turn, gold: str, e
     found["history"] = len(history)
     shown = ""
     if outcome.result is not None:
-        shown = shown_text(turn.question, outcome.result.columns, outcome.result.rows)
+        from app.domain.assistant.answer import is_empty_result
+        from app.domain.assistant.app_messages import for_question
+
+        # an empty result is answered by the app itself with its no-match line (AssistantService._answer)
+        shown = (for_question(turn.question).no_matches if is_empty_result(outcome.result.rows)
+                 else shown_text(turn.question, outcome.result.columns, outcome.result.rows))  # fmt: skip
     elif outcome.reply is not None and found["form"] == "UNSUPPORTED":
         from app.domain.assistant import app_messages  # noqa: PLC0415
 

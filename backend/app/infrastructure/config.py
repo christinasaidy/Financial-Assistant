@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     # not tested ones: tune them in the evaluation.
     assistant_history_exchanges: int = 6
     assistant_history_characters: int = 6000
+    # Each earlier answer's query result in the chat history ("Result: USD | 84.00 | 84.00"), so "wow" or "explain
+    # this number" knows the amount (2026-12-04). Only for a model trained with it: the ft6-ft8 models never saw it.
+    assistant_history_results: bool = False
     # "Today" for questions such as "this month", as a date in this time zone.
     assistant_time_zone: str = "Asia/Beirut"
     # A turn (answering one question) still running after this long is given up as abandoned, so the conversation

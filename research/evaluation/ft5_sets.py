@@ -52,6 +52,7 @@ class SetError(ValueError):
 class Checks:
     exact_columns: bool = False  # the result must have exactly the gold's columns ("bel dollar", "bel lira")
     clarify_names: tuple[str, ...] = ()  # a CLARIFY must name each of these (the pharmacy ruling)
+    reply_not: tuple[str, ...] = ()  # a REPLY / CLARIFY must hold none of these (her ft7 chat: the stock replies)
 
 
 @dataclass(frozen=True)
@@ -180,6 +181,9 @@ def expand_sql(sql: str) -> str:
 # --- the sets ---
 
 
+MAX_CHAT_TURNS = 7  # 6 earlier turns, the app's history (DEFAULT_HISTORY_EXCHANGES); was 5 before her ft7 chat test
+
+
 def load_chats(path: Path = CHATS_FILE) -> list[Chat]:
     data = json.loads(path.read_text(encoding="utf-8"))
     chats = []
@@ -192,8 +196,8 @@ def load_chats(path: Path = CHATS_FILE) -> list[Chat]:
             question = _question(turn, ident, entry["user"], turn.get("language", language), tuple(history))
             turns.append(replace(question, chat=entry["id"], turn=number))
             history.append(Exchange(turn["question"], _history_reply(turn, question, ident)))
-        if not 2 <= len(turns) <= 5:
-            raise SetError(f"{entry['id']}: a chat has 2 to 5 turns, not {len(turns)}")
+        if not 2 <= len(turns) <= MAX_CHAT_TURNS:
+            raise SetError(f"{entry['id']}: a chat has 2 to {MAX_CHAT_TURNS} turns, not {len(turns)}")
         chats.append(Chat(entry["id"], entry["user"], language, tuple(entry.get("behaviours", ())), tuple(turns)))
     _unique([c.id for c in chats], "chat")
     return chats
@@ -320,7 +324,7 @@ def _question(entry: dict, ident: str, user: str, language: str, history: tuple[
     checks = entry.get("checks", {})
     if checks.get("clarify_names") and not (entry.get("history_reply") or entry.get("reply_text")):
         raise SetError(f"{ident}: a CLARIFY that must name shops needs its reply_text")
-    unknown = set(checks) - {"exact_columns", "clarify_names"}
+    unknown = set(checks) - {"exact_columns", "clarify_names", "reply_not"}
     if unknown:
         raise SetError(f"{ident}: unknown checks {sorted(unknown)}")
     text = " ".join((question if question is not None else entry["question"]).split())
@@ -329,7 +333,8 @@ def _question(entry: dict, ident: str, user: str, language: str, history: tuple[
     return Ft5Question(
         id=ident, question=text, language=_language(language, ident), type=entry.get("behaviour", ""),
         accept=accept, history=history, group=entry.get("group"), user=user, behaviour=entry.get("behaviour", ""),
-        checks=Checks(bool(checks.get("exact_columns", False)), tuple(checks.get("clarify_names", ()))),
+        checks=Checks(bool(checks.get("exact_columns", False)), tuple(checks.get("clarify_names", ())),
+                      tuple(checks.get("reply_not", ()))),
         expect_empty=bool(entry.get("expect_empty", False)), tags=tuple(entry.get("tags", ())),
         reply_text=entry.get("history_reply") or entry.get("reply_text"),
     )  # fmt: skip

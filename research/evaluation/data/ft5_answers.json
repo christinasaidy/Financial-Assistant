@@ -435,7 +435,7 @@
    "gender": "man",
    "language": "arabizi",
    "question": "3a aya ma7al rehet aktar shi el shaher el madi?",
-   "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND {LAST_MONTH} GROUP BY vendor ORDER BY visits DESC LIMIT 1",
+   "sql": "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending WHERE category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Shahid') AND {LAST_MONTH} GROUP BY vendor ORDER BY visits DESC LIMIT 1",
    "behaviour": "the most visited shop",
    "must": [
     "Furn el Hara",

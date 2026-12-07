@@ -2,7 +2,7 @@
 
 `build_prompt` is the one place the SQL step's prompt is made. The app uses it, and so will the scripts that write
 the fine-tuning dataset, so the model is always trained on exactly what it is later sent. It holds:
-- the instructions and the three assistant views;
+- the instructions and the five assistant views;
 - the user's own item, vendor and category names, so every filter can use an exact name;
 - today's date and weekday, so a month or day named without a year can be placed ("in October");
 - the user's gender (woman, man or not given), so CLARIFY and REPLY text addresses them correctly in Arabizi
@@ -21,7 +21,7 @@ Arabizi answer says "sarafte" to a woman and "sarafet" to a man (decided 2026-11
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 
@@ -38,13 +38,15 @@ INSTRUCTIONS = """You answer questions about the user's own shop receipts in Leb
 Reply with exactly one of these, and nothing else:
 - one PostgreSQL SELECT query that answers the question;
 - CLARIFY: <a short question>, when the question is unclear, or names an item, shop or category the user does not have;
-- UNSUPPORTED, when the receipts cannot answer it (budgets, predictions, prices in shops in general, anything else);
+- UNSUPPORTED, when the views cannot answer it (setting a budget, predictions, prices in shops in general, anything
+  else);
   when the question also asks for advice ("w kif bwafir?", "lezem khafef?"), answer the part the receipts can
   answer as if it were asked alone (with no period, the same as without the advice).
 - REPLY: <a short reply>, for greetings, thanks, or "what can you do". Never state amounts in a REPLY.
 Write CLARIFY and REPLY text in the language of the question.
 
-The query may read only these three views. Each shows only this user's confirmed receipts.
+The query may read only these five views. Each shows only this user's own confirmed receipts, budgets and
+subscriptions.
 receipts(receipt_id, receipt_date, vendor, currency, total, total_usd, total_lbp)
   one row per receipt. Use it for total spending and for counting receipts or visits.
 purchases(receipt_id, receipt_date, vendor, item, item_name, category, quantity, unit_price, line_total,
@@ -59,6 +61,13 @@ category_spending(receipt_id, receipt_date, vendor, category, currency, amount, 
   total and its lines.
 currency is 'USD' or 'LBP'. Every amount also has a USD value (total_usd, line_total_usd, amount_usd) and an LBP
 value (total_lbp, line_total_lbp, amount_lbp) at the rate saved with its receipt.
+budgets(month, category, currency, monthly_limit, spent, remaining, went_over_on, went_over_at, went_over_amount)
+  the user's monthly budget per category, one row per month (month is its first day) up to this month; spent is
+  that category's spending that month in the budget's currency, and remaining is monthly_limit - spent.
+  went_over_on, went_over_at and went_over_amount are the day, shop and amount of the receipt that took that
+  month's spending past the limit (null if it did not).
+subscriptions(name, category, amount, currency, repeats, next_payment)
+  what the user pays regularly; repeats is 'weekly', 'monthly' or 'yearly'; next_payment is the next date it is due.
 
 Rules:
 - Filter items with item_name = '<name>', vendors with vendor = '<name>' and categories with category = '<name>',
@@ -119,10 +128,10 @@ Rules:
   "How often do I go to <shop>" or "how often do I buy <item>" with no period is per month: the last 3 complete
   months' visits (or receipts with the item) divided by 3. "How many times did I buy <item>" counts them all.
 - "The shop I went to most" counts visits, COUNT(DISTINCT receipt_id) per vendor, most first; "the shop I spent
-  most at" adds up money. Bills and subscriptions are not visits: leave out the categories 'Utilities' and
-  'Tax, discounts & rounding' (a bill's rounding line) and the user's Netflix, Shahid, Anghami or Spotify, e.g.
-  FROM category_spending WHERE category NOT IN ('Utilities', 'Tax, discounts & rounding') AND vendor NOT IN
-  ('Anghami').
+  most at" adds up money. Bills, subscriptions and rides are not visits: leave out the categories 'Utilities',
+  'Subscriptions' and 'Tax, discounts & rounding' (a bill's rounding line), the user's Netflix, Shahid, Anghami or
+  Spotify, and their rides, Uber, Bolt or Allo Taxi (a delivery app is a place), e.g. FROM category_spending WHERE
+  category NOT IN ('Utilities', 'Subscriptions', 'Tax, discounts & rounding') AND vendor NOT IN ('Anghami', 'Bolt').
 - For amounts, GROUP BY currency and return both the amount and its USD value, e.g.
   SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd ... GROUP BY currency.
   If the user asks for dollars ("bel dollar"), return only the USD value. In lira ("bel lira", "bl lira", "bel LBP"),
@@ -145,7 +154,8 @@ Rules:
   MAX or MIN(line_total_usd / quantity) per item_name; 1 when one is asked, otherwise the number asked or 3.
 - "The biggest receipt" (aghla fatoura): the receipt with the highest total_usd, with its date, vendor and total.
 - "How much do I usually pay per visit at <shop>": the average receipt total per currency, with the number of visits.
-- "How many different shops / places": COUNT(DISTINCT vendor), leaving out bills and subscriptions as for visits.
+- "How many different shops / places": COUNT(DISTINCT vendor), leaving out bills, subscriptions and rides as for
+  visits.
 - "My last receipt" (ekher fatoura): the latest receipt (from <shop>, if named), ORDER BY receipt_date DESC,
   receipt_id DESC, with its date, vendor and total; "what was on it" is its items.
 - A share ("what percent of my spending", bl miyye, nesbit) is in USD: 100.0 * the part / all spending in that
@@ -156,15 +166,16 @@ Rules:
   AS times (or visits), with MAX(receipt_date) AS last_date.
 - The weekend (Saturday and Sunday: EXTRACT(ISODOW FROM receipt_date) IN (6, 7)) against weekdays, or by day of the
   week (to_char(receipt_date, 'FMDay')): in USD, with the days spent on (COUNT(DISTINCT receipt_date)) and the
-  average per day; bills and subscriptions left out, as for visits. With no period, the last 3 complete months.
+  average per day; bills, subscriptions and rides left out, as for visits. With no period, the last 3 complete
+  months.
 - "Where do I usually buy X": the vendors X was bought at, by receipts (COUNT(DISTINCT receipt_id)), most first;
   with no period, all receipts.
 - An item's price history: every purchase with its date, vendor, currency and price (per kilo or litre when it has
   a size in g or ml), in the latest purchase's currency, by date. "What got more expensive": per item, currency
   and size unit, the first against the latest price in the period, rises only, the biggest percent first, top 3.
 - "When did I first go to <shop>": MIN(receipt_date), and the visits since. "New shops / new things" in a period:
-  those whose first receipt of all is in it (HAVING MIN(receipt_date) in the period), bills and subscriptions left
-  out for shops.
+  those whose first receipt of all is in it (HAVING MIN(receipt_date) in the period), bills, subscriptions and
+  rides left out for shops.
 - "What did I buy only once" (marra wa7de): the items on exactly one receipt in the period, HAVING
   COUNT(DISTINCT receipt_id) = 1, with its date and vendor; shops visited once the same way.
 - "My average receipt": per currency, the average total and the number of receipts. "The smallest receipt": the
@@ -172,7 +183,7 @@ Rules:
 - "The last time" (ekher marra) is not always a price: "how much did I spend / what did I buy the last time I
   went to <shop>" is that vendor's latest receipt (its total, or its items); "when" is MAX(receipt_date).
 - "Usually / on average" (3adatan, m3adal, bel 3ade) is not always a price: usually spent a month, per visit,
-  how often I go, or the shop I usually go to (the most visited, bills and subscriptions left out). "What I
+  how often I go, or the shop I usually go to (the most visited, bills, subscriptions and rides left out). "What I
   usually buy" (aam jib, 3am jibon) is the items on the most receipts (at <shop>, if named), top 5.
 - The cheapest or priciest shop for an item, with no shops named: compare every shop it was bought at (the same
   per-size rules), cheapest first.
@@ -197,7 +208,7 @@ Rules:
   comes from the earlier question.
 - A new question about all spending (a total, spending by category, the top shop, a receipt count, a summary)
   keeps only the earlier period, never the earlier item, shop or category. A short follow-up about another person,
-  the future, income or a budget ("w marti?", "w el shaher el jeye?") is UNSUPPORTED.
+  the future or income ("w marti?", "w el shaher el jeye?") is UNSUPPORTED.
 - "There" (honik, hunik, la 3endon) and "that shop / restaurant" (hedek el ma7al, hedek el mat3am) are the one shop
   the nearest earlier question filtered on; reply CLARIFY when no shop came earlier, when it named two (naming
   them), or when "that restaurant" points to a shop that is not one. "The other one" (el tene, 3and el tene) is
@@ -253,6 +264,26 @@ class Exchange:
     # What the app showed for it (the answer sentence or its own question back), for the checks only: the model's
     # prompt never holds it. "w ghayro?" may leave out the names that answer showed (C1, 2026-11-25).
     shown: str = field(default="", compare=False)
+    # What its query returned, as history_result writes it, so "wow" or "explain this number" knows the amount
+    # (2026-12-04). Empty for a reply, a question back, a refusal, and while the setting is off.
+    result: str = field(default="", compare=False)
+
+
+HISTORY_RESULT_ROWS = 3
+HISTORY_RESULT_CHARACTERS = 300
+
+
+def history_result(rows: Sequence[Sequence[object]]) -> str:
+    """An earlier query's result as the chat history shows it, on one line: its first rows, values as the answer
+    prompt writes them, and how many more there were; "nothing found" when it matched nothing."""
+    if not rows:
+        return "nothing found"
+    text = "; ".join(" | ".join(_shown(value) for value in row) for row in rows[:HISTORY_RESULT_ROWS])
+    if len(text) > HISTORY_RESULT_CHARACTERS:
+        text = text[: HISTORY_RESULT_CHARACTERS - 3].rstrip() + "..."
+    if len(rows) > HISTORY_RESULT_ROWS:
+        text += f" (and {len(rows) - HISTORY_RESULT_ROWS} more rows)"
+    return text
 
 
 def build_prompt(
@@ -272,6 +303,8 @@ def build_prompt(
         parts += ["", "Earlier in this chat:"]
         for exchange in history:
             parts += [f"Question: {exchange.question}", f"Reply: {exchange.reply}"]
+            if exchange.result:
+                parts.append(f"Result: {exchange.result}")
     parts += ["", f"Question: {question}", "Reply:"]
     return "\n".join(parts)
 
@@ -286,22 +319,26 @@ def repair_prompt(prompt: str, previous_reply: str | None, problem: str) -> str:
     )
 
 
-def recent_exchanges(messages: Sequence[Message], max_exchanges: int, max_characters: int) -> list[Exchange]:
+def recent_exchanges(
+    messages: Sequence[Message], max_exchanges: int, max_characters: int, *, with_results: bool = False
+) -> list[Exchange]:
     """The chat to send with a new question (oldest first): at most `max_exchanges` earlier exchanges and
     `max_characters` of their text, dropping the oldest whole exchanges first.
 
     An exchange is a question followed by its answer. A question with no answer (the server stopped while
-    answering) and an answer that failed are left out, since neither says anything about what was meant."""
+    answering) and an answer that failed are left out, since neither says anything about what was meant.
+    `with_results` adds each query's saved result (answers saved before 2026-12-04 have none)."""
     exchanges: list[Exchange] = []
     for question, answer in zip(messages, messages[1:]):
         if question.role is not MessageRole.USER or answer.role is not MessageRole.ASSISTANT:
             continue
         reply = _reply_of(answer)
         if reply is not None:
-            exchanges.append(Exchange(question.content, reply, answer.content))
+            result = (answer.details.result or "") if with_results and answer.details is not None else ""
+            exchanges.append(Exchange(question.content, reply, answer.content, result))
 
     kept = exchanges[-max_exchanges:] if max_exchanges > 0 else []
-    while kept and sum(len(e.question) + len(e.reply) for e in kept) > max_characters:
+    while kept and sum(len(e.question) + len(e.reply) + len(e.result) for e in kept) > max_characters:
         kept.pop(0)
     return kept
 
@@ -319,12 +356,14 @@ def build_answer_prompt(
     earlier_questions: Sequence[str] = (),
     simpler: tuple[str, str] | None = None,
     nothing_else: bool = False,
+    period: str | None = None,
 ) -> str:
     """The answer step: the model writes the answer from the query's result, in the question's language. In a chat,
     `earlier_questions` (oldest first) let it name what a short follow-up ("w el shaher el madi?") is about; with
     none, the prompt is exactly as before (her decision, 2026-11-23). `simpler`: the earlier answer and the user's
     "ma fhemet" after it, to write it again more simply (C1, 2026-11-25); with none, the prompt is as before.
-    `nothing_else`: a "w ghayro?" with nothing left beyond what the earlier answers showed (her decision, 2026-11-25)."""
+    `nothing_else`: a "w ghayro?" with nothing left beyond what the earlier answers showed (her decision, 2026-11-25).
+    `period`: the days the query looked at (period_words), as "Period: ..." before the result (her call, 2026-12-05)."""
     lines = [
         "Write the answer to the user's question about their own receipts, using only the query result below.",
         "Rules:",
@@ -358,6 +397,8 @@ def build_answer_prompt(
     lines.append(f"Question: {question}")
     if simpler is not None:
         lines += [f"Earlier answer: {simpler[0]}", f"The user's last message: {simpler[1]}"]
+    if period is not None:
+        lines.append(f"Period: {period}")
     lines.append("Result columns: " + " | ".join(columns))
     lines += ["Row: " + " | ".join(_shown(value) for value in row) for row in rows]
     if column_totals:
@@ -420,3 +461,61 @@ def _shown(value: object) -> str:
     if isinstance(value, date):
         return value.isoformat()
     return str(value)
+
+
+# --- the answer step's "Period:" line (her call of 2026-12-05) ---
+# The answer step sees the question and the rows, not the query: in her ft8 chat "aktar ma7alet reht 3alaya" (no
+# period, every receipt) after a "hal shaher" question was answered "... hal shaher". The line says which days the
+# query looked at; with no date filter, "all receipts".
+
+ALL_RECEIPTS = "all receipts"
+SOME_DATES = "only some dates (as the question says)"  # dated, but the query's dates cannot be read as one range
+ONE_RECEIPT = "one receipt (the one the question is about)"  # WHERE receipt_id = (one receipt's id)
+
+
+def period_words(dated: bool, period: tuple[date | None, date | None] | None, today: date) -> str:
+    """The query's days in words: "all receipts", "1 December 2026 to 31 December 2026 (this month)",
+    "4 December 2026 (yesterday)", "from 1 June 2026"."""
+    if not dated:
+        return ALL_RECEIPTS
+    if period is None or period == (None, None):
+        return SOME_DATES
+    start, end = period
+    if start is not None and end is not None and start > end:
+        return SOME_DATES
+    name = _period_name(start, end, today)
+    if start is not None and start == end:
+        words = _day(start)
+    elif start is not None and end is not None:
+        words = f"{_day(start)} to {_day(end)}"
+    else:
+        words = f"from {_day(start)}" if start is not None else f"until {_day(end)}"
+    return f"{words} ({name})" if name else words
+
+
+_MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+                "November", "December")
+
+
+def _day(day: date) -> str:  # as the answer rules write dates ("1 November 2026"), whatever the machine's language
+    return f"{day.day} {_MONTH_NAMES[day.month - 1]} {day.year}"
+
+
+def _period_name(start: date | None, end: date | None, today: date) -> str | None:
+    if start is None or end is None:
+        return None
+    one = timedelta(days=1)
+    if start == end:
+        return {today: "today", today - one: "yesterday", today - 2 * one: "the day before yesterday"}.get(start)
+    month = today.replace(day=1)
+    next_month = (month + timedelta(days=32)).replace(day=1)
+    last_month = (month - one).replace(day=1)
+    monday = today - timedelta(days=today.weekday())
+    year = today.replace(month=1, day=1)
+    spans = {
+        "this month": (month, (today, next_month - one)), "last month": (last_month, (month - one,)),
+        "this week": (monday, (today, monday + 6 * one)), "last week": (monday - 7 * one, (monday - one,)),
+        "this year": (year, (today, year.replace(year=year.year + 1) - one)),
+        "last year": (year.replace(year=year.year - 1), (year - one,)),
+    }  # fmt: skip
+    return next((name for name, (first, lasts) in spans.items() if start == first and end in lasts), None)

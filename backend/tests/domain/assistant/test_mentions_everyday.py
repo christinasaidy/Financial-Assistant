@@ -53,7 +53,10 @@ def test_saturday_names_no_category():
 
 
 def test_wafer_masare_is_not_nuts():
-    assert named("wafer masare")["items"] == []
+    # "masare" (money) names nothing. "wafer" (save) reads as the snack wafers since batch 5 joined the table
+    # (2026-12-02): the same word as the English snack, and it only lets a query on wafers pass, it never sends one back.
+    assert named("masare")["items"] == []
+    assert named("wafer masare")["items"] == ["wafers"]
     assert MENTIONS.typed_kinds(Typed.of(["wafer masare"])) == []
 
 
