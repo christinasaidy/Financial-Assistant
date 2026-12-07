@@ -1,6 +1,6 @@
 import type { HomeRepository } from '@/features/home/application/interfaces';
 import { HomeError } from '@/features/home/domain/errors';
-import type { BudgetUse, MonthSpending, ReceiptListing } from '@/features/home/domain/types';
+import type { BudgetUse, Forecast, MonthSpending, ReceiptListing } from '@/features/home/domain/types';
 
 /**
  * November 2026 as in the design's sample data (DESIGN.md §5): $412.60 + 3,150,000 LBP at 89,500 = $447.80;
@@ -101,6 +101,8 @@ export class FakeHomeRepository implements HomeRepository {
     [3, 'Groceries'],
     [5, 'Pharmacy'],
   ]);
+  /** The month's forecast (D088): none unless a test gives one, so older tests see Home as before. */
+  forecastResult: Forecast | null = null;
   /** Set to make every call fail as if the phone were offline. */
   offline = false;
   calls: string[] = [];
@@ -125,6 +127,12 @@ export class FakeHomeRepository implements HomeRepository {
     return this.categories;
   }
 
+  /** Not in `calls`: it loads with Coming up, apart from the invoice. */
+  async forecast(): Promise<Forecast | null> {
+    if (this.offline) throw new HomeError('network', 'offline');
+    return this.forecastResult;
+  }
+
   async itemCount(receiptId: number): Promise<number> {
     this.record(`receipt ${receiptId}`);
     return this.itemCounts.get(receiptId) ?? 0;
@@ -135,3 +143,16 @@ export class FakeHomeRepository implements HomeRepository {
     if (this.offline) throw new HomeError('network', 'Could not reach the server');
   }
 }
+
+/** The forecast on 22 November (D088, design canvas Z1): $447.80 + 8 x $15.40 + Netflix $9.99 = $580.99. */
+export const november22: Forecast = {
+  month: '2026-11-01',
+  spent: '447.80',
+  usualDay: '15.40',
+  daysLeft: 8,
+  subscriptionsDue: '9.99',
+  due: [{ name: 'Netflix', paymentDate: '2026-11-25', amount: '9.99' }],
+  monthEnd: '580.99',
+  historyFrom: '2026-08-01',
+  historyMonths: 3,
+};

@@ -32,6 +32,8 @@ export type ReceiptRowProps = {
   logo?: string | null;
   /** What VoiceOver says a tap does; "Opens the receipt" unless given. */
   hint?: string;
+  /** On paper, the dashed rule above the row; the first row of a ruled list leaves it out (D088). */
+  ruleAbove?: boolean;
   onPress?: () => void;
   testID?: string;
 };
@@ -55,6 +57,7 @@ export function ReceiptRow({
   tile = false,
   logo = null,
   hint = 'Opens the receipt',
+  ruleAbove = true,
   onPress,
   testID,
 }: ReceiptRowProps) {
@@ -107,7 +110,7 @@ export function ReceiptRow({
   const content =
     on === 'paper' ? (
       <>
-        <DashedLine />
+        {ruleAbove ? <DashedLine /> : null}
         {row}
       </>
     ) : (

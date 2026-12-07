@@ -6,6 +6,7 @@ from decimal import Decimal
 from pydantic import BaseModel
 
 from app.application.spending.dtos import CurrencySummary, MonthlySummary
+from app.domain.spending.forecast import Forecast
 
 
 class CategoryAmountOut(BaseModel):
@@ -50,3 +51,29 @@ class MonthlySummaryOut(BaseModel):
             converted_at_current_rate=summary.converted_at_current_rate,
             current_lbp_per_usd=summary.current_lbp_per_usd,
         )
+
+
+class DueRowOut(BaseModel):
+    name: str
+    payment_date: date
+    amount: Decimal
+
+
+class ForecastOut(BaseModel):
+    """Where this month should end (D088). month_end = spent + usual_day * days_left + subscriptions_due exactly."""
+
+    month: date
+    currency: str
+    spent: Decimal
+    usual_day: Decimal
+    days_left: int
+    subscriptions_due: Decimal
+    due: list[DueRowOut]
+    month_end: Decimal
+    history_from: date
+    history_months: int
+
+    @classmethod
+    def from_forecast(cls, forecast: Forecast) -> "ForecastOut":
+        due = [DueRowOut(**vars(row)) for row in forecast.due]
+        return cls(**{**vars(forecast), "currency": forecast.currency.value, "due": due})

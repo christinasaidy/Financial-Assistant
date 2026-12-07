@@ -11,7 +11,7 @@ import {
   olderMonths,
   spendingSplit,
 } from '../domain/rules';
-import type { HomeOverview, RecentReceipt } from '../domain/types';
+import type { Forecast, HomeOverview, RecentReceipt } from '../domain/types';
 import type { HomeRepository } from './interfaces';
 
 /**
@@ -23,6 +23,16 @@ export class HomeService {
 
   constructor(repository: HomeRepository) {
     this.repository = repository;
+  }
+
+  /** Where this month should end (D088); null in the user's first month. Throws HomeError. */
+  async loadForecast(): Promise<Forecast | null> {
+    try {
+      return await this.repository.forecast();
+    } catch (error) {
+      if (error instanceof HomeError) throw error;
+      throw new HomeError('unexpected', error instanceof Error ? error.message : String(error));
+    }
   }
 
   /**
