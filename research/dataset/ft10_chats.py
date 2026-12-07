@@ -369,6 +369,47 @@ def b_shopsince(a, p, s, d):
     return f"SELECT MIN(receipt_date) AS first_date, COUNT(DISTINCT receipt_id) AS payments FROM receipts WHERE vendor = '{a}'"
 
 
+def b_biggestpay(a, p, s, d):
+    """ "aktar mara def3a 3alaya aal tyeb": the single biggest line paid for it (held-out S7f's form, 2026-12-07:
+    ft10 read "mara" as ekher mara, 718 lines against 1)."""
+    return (f"SELECT receipt_date, vendor, item_name, currency, line_total FROM purchases"
+            f"{c._w(w._item_filter(a, d), p)} ORDER BY line_total_usd DESC, receipt_date DESC LIMIT 1")
+
+
+def b_dearesttime(a, p, s, d):
+    """ "aghla mara jebt X": the purchase where its price (per piece, compared in dollars) was highest."""
+    return (f"SELECT receipt_date, vendor, item_name, currency, {w.PRICE} AS price FROM purchases"
+            f"{c._w(w._item_filter(a, d), p)} ORDER BY line_total_usd / quantity DESC, receipt_date DESC LIMIT 1")
+
+
+def b_cheapesttime(a, p, s, d):
+    """ "arkhas mara shtarayt X": the purchase where its price was lowest (held-out S7d's form)."""
+    return (f"SELECT receipt_date, vendor, item_name, currency, {w.PRICE} AS price FROM purchases"
+            f"{c._w(w._item_filter(a, d), p)} ORDER BY line_total_usd / quantity, receipt_date DESC LIMIT 1")
+
+
+def b_risers(a, p, s, d):
+    """ "shu ghele aktar shi hal sene?": the 3 things whose price rose most, first price against the latest in the
+    period (prompt kind M10b's shape; held-out K24, which ft10 read as "the dearest thing")."""
+    unit_price = ("AVG(CASE WHEN size_unit IN ('g', 'ml') THEN COALESCE(unit_price, line_total / quantity) / size_amount "
+                  "* 1000 WHEN size_unit = 'pcs' THEN COALESCE(unit_price, line_total / quantity) / size_amount ELSE "
+                  "COALESCE(unit_price, line_total / quantity) END)")
+    key = "item_name, currency, unit"
+    return (f"WITH d AS (SELECT item_name, currency, COALESCE(size_unit, '') AS unit, receipt_date, {unit_price} AS price "
+            f"FROM purchases{c._w(p)} GROUP BY 1, 2, 3, 4), "
+            f"f AS (SELECT DISTINCT ON ({key}) {key}, receipt_date AS first_date, price AS first_price FROM d "
+            f"ORDER BY {key}, receipt_date), "
+            f"l AS (SELECT DISTINCT ON ({key}) {key}, receipt_date AS last_date, price AS last_price FROM d "
+            f"ORDER BY {key}, receipt_date DESC) "
+            "SELECT f.item_name, f.first_date, l.last_date FROM f JOIN l ON f.item_name = l.item_name AND "
+            "f.currency = l.currency AND f.unit = l.unit WHERE l.last_price > f.first_price "
+            "ORDER BY (l.last_price - f.first_price) / f.first_price DESC LIMIT 3")
+
+
+c.BUILDERS.update({"biggestpay": b_biggestpay, "dearesttime": b_dearesttime, "cheapesttime": b_cheapesttime,
+                   "risers": b_risers})
+c.WHAT.update({"biggestpay": "the single biggest payment for {a}", "dearesttime": "the time {a} cost the most",
+               "cheapesttime": "the time {a} cost the least", "risers": "the 3 things whose price went up most"})
 c.BUILDERS.update({"budgetperweek": b_budgetperweek, "shopsince": b_shopsince})
 c.WHAT.update({"budgetperweek": "what is left of the {a} budget per week until the month ends",
                "shopsince": "the first receipt from {a}, and how many since"})

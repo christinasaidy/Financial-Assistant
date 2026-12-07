@@ -29,7 +29,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 VLLM_VERSION="0.33.0"
 PEFT_VERSION="0.21.3"  # what fine-tunes 2 and 4 used (their adapter_config.json)
-RUN_NAME="${RUN_NAME:-ft5}"
+RUN_NAME="${RUN_NAME:-ft10}"
 BASE_REVISION="${BASE_REVISION:-851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a}"
 EPOCHS=()
 if [ -n "${EPOCHS_OVERRIDE:-}" ]; then

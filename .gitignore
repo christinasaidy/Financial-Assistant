@@ -30,6 +30,13 @@ research/dataset/data/mix7/
 research/dataset/data/mix8/
 research/dataset/data/mix10/
 research/dataset/data/mix10_plain/
+# Each fine-tune's own lines (chats, answers) and her sentences (held-out A, C, D) are built data too: laptop only.
+research/dataset/data/ft6/
+research/dataset/data/ft7/
+research/dataset/data/ft8/
+research/dataset/data/ft9/
+research/dataset/data/ft10/
+research/dataset/data/her/
 
 # Private notes: real tenant values, addresses and open security items. The repository is public.
 docs/private/
