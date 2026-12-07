@@ -1,5 +1,5 @@
 """The merchants whose logos the app shows (D078), from Christina's merchant catalogue (Fatourati-Merchant-Catalog.pdf,
-2026-12-01), and her changes since (Carrefour and Atyab Farooj added, Barbar taken out). She checked that logo.dev finds each one by this exact name, so
+2026-12-01), and her changes since (Carrefour, Atyab Farooj and Cafe Younes added, Barbar taken out). She checked that logo.dev finds each one by this exact name, so
 the name is what the app looks the logo up with (img.logo.dev/name/...). A shop that is not in the catalogue keeps its
 initial tile.
 """
@@ -20,7 +20,7 @@ MERCHANTS: tuple[str, ...] = (
     "L'Abeille d'Or", "Bohsali Sweets", "The Lebanese Bakery", "Ichkhanian Bakery", "Al Rifai", "Patchi",
     # International fast food and coffee
     "McDonald's", "KFC", "Burger King", "Hardee's", "Pizza Hut", "Domino's Pizza", "Subway", "Popeyes", "Dunkin'",
-    "Starbucks", "Costa Coffee", "Cinnabon", "Krispy Kreme", "Baskin-Robbins", "Häagen-Dazs", "Cold Stone Creamery",
+    "Starbucks", "Costa Coffee", "Cafe Younes", "Cinnabon", "Krispy Kreme", "Baskin-Robbins", "Häagen-Dazs", "Cold Stone Creamery",
     # Clothing & shopping: fashion in Lebanese retail directories
     "Zara", "Bershka", "Pull&Bear", "Stradivarius", "Massimo Dutti", "Mango", "Oysho", "Calzedonia", "Intimissimi",
     "Tezenis", "LC Waikiki", "Koton", "Jack & Jones", "Vero Moda", "La Senza", "La Vie en Rose", "Salsa Jeans",

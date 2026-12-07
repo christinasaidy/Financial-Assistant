@@ -7,7 +7,7 @@ from app.domain.merchants.matching import EVERYDAY_WORDS, merchant_for
 
 
 def test_the_catalogue_has_each_merchant_once():
-    assert len(MERCHANTS) == len(set(MERCHANTS)) == 247
+    assert len(MERCHANTS) == len(set(MERCHANTS)) == 248
 
 
 @pytest.mark.parametrize(
