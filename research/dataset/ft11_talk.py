@@ -71,6 +71,14 @@ NEW = {
     # "wow" after the lines were already shown: no offer to show them again (her approved lines, not new)
     "F25": t._f(25), "F26": t._f(26), "I:pricey": t._i("pricey"), "I:react-happy": t._i("react-happy"),
     "en:shown-1": t._en("Yep, that's what the receipts say!"),
+    # a purchase told, not asked (her own "I spent yesterday 200,000 on toters"): no query; where to add it
+    "told-1": t._new("Meshe! Eza baddak tzidha, fi safhet el Scan.", "Meshe! Eza baddik tzidiha, fi safhet el Scan.",
+                     "Meshe! Lal fwatir el jdide, fi safhet el Scan."),
+    "told-2": t._new("Tayeb! Zid el fatoura mn safhet el Scan, w ba3den fiye 2ellak adesh sarafet.",
+                     "Tayeb! Zide el fatoura mn safhet el Scan, w ba3den fiye 2ellik adesh sarafte.",
+                     "Tayeb! Lal fwatir el jdide, fi safhet el Scan."),
+    "en:told-1": t._en("Got it! To add it, use the Scan screen."),
+    "I:vent": t._i("vent"), "I:life-tired": t._i("life-tired"),
     # what it likes doing
     "likes-1": t._new("Bheb 3ed el fwatir w la2e2 wen ra7o el masari! Shu baddak ta3ref?",
                       "Bheb 3ed el fwatir w la2e2 wen ra7o el masari! Shu baddik ta3rfe?",

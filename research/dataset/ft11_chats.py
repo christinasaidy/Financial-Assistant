@@ -71,6 +71,51 @@ def b_shopcat(a, p, s, d):
             "GROUP BY category ORDER BY receipts DESC, category")
 
 
+def b_paidin(a, p, s, d):
+    """ "bas el fwatir li dafa3ta bel lira": receipts PAID in one currency (currency = X), not every receipt's amount
+    in that currency (the *_lbp / *_usd builders). The argument is "LBP" or "USD", then optionally "|<shop>",
+    "|cat:<category>" or "|item:<item>" (the training had 19 such lines, all lira totals with nothing else)."""
+    currency, *rest = a.split("|")
+    target = rest[0] if rest else ""
+    paid = f"currency = '{currency}'"
+    if target.startswith("cat:"):
+        return (f"SELECT SUM(amount) AS total_spent FROM category_spending"
+                f"{c._w(paid, f'category = {chr(39)}{target[4:]}{chr(39)}', p)}")
+    if target.startswith("item:"):
+        return f"SELECT SUM(line_total) AS total_spent FROM purchases{c._w(paid, w._item_filter(target[5:], d), p)}"
+    if target:
+        return f"SELECT SUM(total) AS total_spent FROM receipts{c._w(paid, w._shop(target, d), p)}"
+    return f"SELECT SUM(total) AS total_spent FROM receipts{c._w(paid, p)}"
+
+
+def b_except(a, p, s, d):
+    """ "kel masroufe bala el groceries" / "ma 3ada Spinneys": everything but a category (the one training line's shape,
+    category <> X) or but a shop. The argument is "cat:<A>[,<B>]" or "shop:<X>"."""
+    kind, names = a.split(":", 1)
+    listed = [n.strip() for n in names.split(",")]
+    if kind == "shop":
+        for name in listed:
+            w._shop(name, d)
+        cond = (f"vendor <> '{listed[0]}'" if len(listed) == 1
+                else "vendor NOT IN (" + ", ".join(f"'{n}'" for n in listed) + ")")
+        return (f"SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts"
+                f"{c._w(cond, p)} GROUP BY currency")
+    cond = (f"category <> '{listed[0]}'" if len(listed) == 1
+            else "category NOT IN (" + ", ".join(f"'{n}'" for n in listed) + ")")
+    return (f"SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending"
+            f"{c._w(cond, p)} GROUP BY currency")
+
+
+def b_catat(a, p, s, d):
+    """ "adesh sarafet 3al groceries 3and Spinneys?": one category at one shop. The argument is "<category>|<shop>"."""
+    category, shop = a.split("|")
+    return (f"SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending"
+            f"{c._w(f'category = {chr(39)}{category}{chr(39)}', w._shop(shop, d), p)} GROUP BY currency")
+
+
+c.BUILDERS.update({"paidin": b_paidin, "except": b_except, "catat": b_catat})
+c.WHAT["catat"] = "spent on {a} (category at a shop)"
+c.WHAT.update({"paidin": "spent on receipts paid in {a}", "except": "everything except {a}"})
 c.BUILDERS.update({"twomonths": b_twomonths, "twomonths_usd": b_twomonths_usd, "months2": b_months2,
                    "months2usd": b_months2usd, "shopcat": b_shopcat})
 c.WHAT.update({"twomonths": "this month and last month, each currency", "twomonths_usd": "this month and last month, "
