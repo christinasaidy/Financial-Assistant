@@ -206,3 +206,9 @@ def test_fixed_messages_are_the_approved_texts():
 def test_a_table_is_saved_as_exact_text():
     rows = [(date(2026, 10, 5), "Spinneys", Decimal("16.2011173184"), None, 2)]
     assert answers.as_text(rows) == (("2026-10-05", "Spinneys", "16.2011173184", None, "2"),)
+
+
+def test_splits_by_period_says_which_results_get_period_totals():  # used to re-render training prompts (E1)
+    assert answers.splits_by_period(*TWO_MONTHS)
+    assert not answers.splits_by_period(["category", "currency", "total_spent_usd"],
+                                        [("Dining", "LBP", Decimal(1)), ("Groceries", "USD", Decimal(2))])  # fmt: skip

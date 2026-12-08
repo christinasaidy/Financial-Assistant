@@ -133,6 +133,11 @@ def _totals(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> dict[st
     return totals
 
 
+def splits_by_period(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> bool:
+    """Whether the rows are split by a month, week or year (date_trunc timestamps): their totals are per period."""
+    return PART_COLUMN not in columns and _period_index(columns, rows) is not None
+
+
 def _timestamp(value: object) -> datetime | None:
     """A timestamp (date_trunc's output), not a plain date: the views' own dates (receipt_date, next_payment) are
     dates, so a list's dates are never read as periods. The research rows hold them as ISO text."""
