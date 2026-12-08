@@ -29,7 +29,6 @@ def test_changing_or_deleting_a_receipt_points_to_receipts(asked):
 
 
 @pytest.mark.parametrize("asked", [
-    "aday 3am yosrof khaye 3al akel?",  # nothing to point to
     "tab zid kanoun el awal kamen",  # "add December to the answer": no receipt named
     "kif tghayar se3r el burger",  # a price change, not a receipt
     "shil el Netflix mn el total",  # leave Netflix out of the total
@@ -132,13 +131,34 @@ def test_the_wider_forms_still_leave_spending_questions_alone(asked):
     assert app_messages.receipt_screen(asked) is None
 
 
-@pytest.mark.parametrize("asked", ["w marti?", "shu aam yedfa3 khaye 3al akel he shaher", "aday def3a ekhti hal shaher aal akel"])
+@pytest.mark.parametrize("asked", ["w marti?", "shu aam yedfa3 khaye 3al akel he shaher", "aday def3a ekhti hal shaher aal akel",
+                                   "aday 3am yosrof khaye 3al akel?"])
 def test_someone_elses_spending_gets_her_own_refusal_in_the_users_form(asked):  # her review, 2026-12-05
     assert app_messages.unsupported(asked, "man") in ("bas fiye jewbak 3an fwatirak", "bas be2dar jewbak 3an fwatirak")
     assert app_messages.unsupported(asked, "woman") in ("bas fiye jewbik 3an fwatirik", "bas be2dar jewbik 3an fwatirik")
-    assert app_messages.unsupported(asked, "not given") == ARABIZI.unsupported  # no "you" with no gender given
+    # no gender given: her refusal with no "you" form (her yes of 2026-12-08; before, the general refusal)
+    assert app_messages.unsupported(asked, "not given") in ("bas fiye jaweb 3an el fwatir el msajale hon",
+                                                            "bas be2dar jaweb 3an el fwatir el msajale hon")
 
 
-def test_her_refusal_is_only_for_someone_else_and_only_in_arabizi():
+def test_her_refusal_is_only_for_someone_else_in_arabizi_and_english():  # English since her yes of 2026-12-08
     assert app_messages.unsupported("aday ha ykun masroufe el shaher el jeye?", "woman") == ARABIZI.unsupported
-    assert app_messages.unsupported("How much did my wife spend?", "woman").startswith(ENGLISH.unsupported)
+    assert app_messages.unsupported("How much did my wife spend?", "woman") == (
+        "I can only answer about your own receipts, not someone else's spending.")
+
+
+def test_someone_elses_spending_gets_her_refusal_in_every_form():  # her yes of 2026-12-08
+    assert app_messages.unsupported("aday sarafet emme?", "woman") in ("bas fiye jewbik 3an fwatirik",
+                                                                       "bas be2dar jewbik 3an fwatirik")
+    assert app_messages.unsupported("aday sarafet emme?", "man") in ("bas fiye jewbak 3an fwatirak",
+                                                                     "bas be2dar jewbak 3an fwatirak")
+    neutral = app_messages.unsupported("3tini masruf jarna", "not given")  # her own message (neighbour)
+    assert neutral.startswith(("bas fiye jaweb", "bas be2dar jaweb")) and "ak " not in f"{neutral} "
+    assert app_messages.unsupported("how much did my dad spend on fuel?", "woman") == (
+        "I can only answer about your own receipts, not someone else's spending.")
+
+
+def test_a_refusal_about_the_user_herself_stays_the_general_one():
+    assert app_messages.unsupported("how much will I spend next month?") == app_messages.ENGLISH.unsupported
+    assert app_messages.unsupported("aday ha ysir masroufe el shaher el jeye?", "woman") == (
+        app_messages.ARABIZI.unsupported)

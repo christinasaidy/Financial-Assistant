@@ -69,7 +69,7 @@ NEW = {
                      "Hahaha, merci! Eza fi shi bel fawatir, ana hon."),
     "en:love-1": t._en("Haha, love you too! Anything I can check in your receipts?"),
     # "wow" after the lines were already shown: no offer to show them again (her approved lines, not new)
-    "F25": t._f(25), "F26": t._f(26), "I:pricey": t._i("pricey"),
+    "F25": t._f(25), "F26": t._f(26), "I:pricey": t._i("pricey"), "I:react-happy": t._i("react-happy"),
     "en:shown-1": t._en("Yep, that's what the receipts say!"),
     # what it likes doing
     "likes-1": t._new("Bheb 3ed el fwatir w la2e2 wen ra7o el masari! Shu baddak ta3ref?",

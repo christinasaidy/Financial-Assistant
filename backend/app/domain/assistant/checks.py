@@ -667,15 +667,11 @@ _PERIOD_WORDS = frozenset({
 })  # fmt: skip
 _ALL_TIME = ("kel shi", "kelshi", "men awal ma", "mn awal ma", "awal ma sajal", "all time", "ever", "since i started",
              "kel el waet", "kel el wat", "all my receipts", "kel fwatire", "since the beginning",
-             "overall", "overal",  # her "3tini overal abel he l shaher" (2026-12-07): all time, not the last period
              # its own time: the last time, when (a date is the answer, not a filter), back to an older question
              "last time", "ekher mara", "ekher marra", "akher mara", "when", "aymta", "aymata", "emta", "imta",
              "first question", "awal su2al", "su2ale el awal", "su2al el awal",
              # "usually" has its own period (the last 3 complete months, or per visit)
              "3adatan", "aadatan", "adatan", "bel 3ade", "usually", "normally", "on average", "m3adal", "how often")
-# "Which shop was it from?" after an item: the latest purchase, as the training examples answer it.
-_WHICH_SHOP = ("which shop", "which store", "what shop", "where did i buy", "where did i get", "shop name",
-               "aya el shop", "aya shop", "aya mahal", "aya ma7al", "men wayn", "mn wayn", "wayn jebto")  # fmt: skip
 _CURRENCY_WORDS = frozenset({"dollar", "dollars", "dolar", "usd", "lira", "lera", "lbp", "leb", "currency",
                              "currencies", "omle", "fresh", "lebnene", "lebneni", "lebnane"})  # fmt: skip
 
@@ -696,14 +692,6 @@ def is_short_follow_up(question: str) -> bool:
     return 0 < len(words) <= 9 and (joined or any(w in _BACK for w in words))
 
 
-_ANSWER_STARTS = frozenset({"la2", "la", "eh", "ah", "aywa", "ok", "okay", "yes", "no", "akid", "mazbout"})
-_ANSWER_STARTS = frozenset(p for w in _ANSWER_STARTS for p in words_of(w))
-
-
-def is_short_answer(question: str) -> bool:
-    """An answer to a question back: a name or a few words ("Nassar", "el tnen"), or a short "la2, ..." / "eh, ..."."""
-    words = words_of(question)
-    return 0 < len(words) <= 3 or (len(words) <= 6 and words[0] in _ANSWER_STARTS)
 
 
 def names_a_period(question: str, own_time: bool = True) -> bool:
@@ -752,13 +740,12 @@ def previous_exchange(history: Sequence[Exchange]) -> Exchange | None:
 
 
 def check_kept_filters(facts: QueryFacts, previous: QueryFacts | None, asked: Asked) -> None:
+    """The list and the currency a short follow-up keeps. The period is no longer checked here (her decision,
+    2026-12-08, as with D090): whether a message names a period of its own is a judgment of meaning that word lists
+    cannot make ("overall", "3tini overal" were refused), so the query runs with the period it has, and the answer
+    states that period (the answer step's "Period:" line)."""
     history = asked.history
     if history and history[-1].reply.startswith("CLARIFY:"):
-        asked_first = history[-1].question  # the question the user is now answering
-        if (is_short_answer(asked.question) and names_a_period(asked_first, own_time=False)
-                and not names_a_period(asked.question) and not facts.dated):  # fmt: skip
-            raise QueryRejected("Keep the period of the question before the question back: this answer names no "
-                                f"period of its own (the question was: {asked_first})")  # fmt: skip
         return
     earlier = previous_exchange(asked.history)
     if previous is None or earlier is None or previous.latest or not is_short_follow_up(asked.question):
@@ -767,14 +754,6 @@ def check_kept_filters(facts: QueryFacts, previous: QueryFacts | None, asked: As
         raise QueryRejected("Keep the list: the previous question listed the purchases, and this follow-up asks for no "
                             "amount or count of its own, so list the purchases again (the same columns), changing only "
                             "what the follow-up changes")  # fmt: skip
-    which_shop = facts.latest and any(f" {_words(p)} " in f" {_words(asked.question)} " for p in _WHICH_SHOP)
-    if not names_a_period(asked.question) and previous.dated and previous.period is not None and not which_shop:
-        if not facts.dated:
-            raise QueryRejected(f"Keep the period from the previous question ({_days(previous.period)}): this "
-                                "follow-up names no period of its own")  # fmt: skip
-        if facts.period is not None and facts.period != previous.period:
-            raise QueryRejected(f"Keep the period from the previous question ({_days(previous.period)}), not "
-                                f"{_days(facts.period)}: this follow-up names no period of its own")  # fmt: skip
     if names_a_currency(asked.question) or not names_a_currency(earlier.question):
         return
     chose = previous.currency or (previous.money if previous.money in (Money.USD, Money.LBP) else None)
@@ -787,13 +766,6 @@ def check_kept_filters(facts: QueryFacts, previous: QueryFacts | None, asked: As
         else:
             keep = f"only the {previous.money.value.upper()} value ({'_usd' if previous.money is Money.USD else '_lbp'} amounts)"
         raise QueryRejected(f"Keep {keep} from the previous question: this follow-up names no currency of its own")
-
-
-def _days(period: tuple[date | None, date | None]) -> str:
-    start, end = period
-    if start and end:
-        return f"{start.isoformat()} to {end.isoformat()}"
-    return f"from {start.isoformat()}" if start else f"until {end.isoformat()}" if end else "all dates"
 
 
 # --- all of them, in order ---

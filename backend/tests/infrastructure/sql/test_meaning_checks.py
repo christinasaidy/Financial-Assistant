@@ -107,13 +107,12 @@ def test_all_pharmacies_are_not_asked_about():
         rules.check_question_back("Pharmacie Mazloum aw Pharmacie Nassar?", "kam mara rehet aal saydaliyet?", [], NAMES)
 
 
-def test_a_follow_up_keeps_the_period_and_only_lbp():
+def test_a_follow_up_keeps_only_lbp_but_its_period_is_not_checked():  # the period: her decision, 2026-12-08
     earlier = Exchange("aday sarafet bel lira 3and Spinneys hal shaher?",
                        f"SELECT SUM(total_lbp) AS total_spent_lbp FROM receipts WHERE vendor = 'Spinneys' AND {THIS_MONTH}")
     with pytest.raises(QueryRejected, match="Keep only the LBP value"):
         check(MONEY.format(a="total", view="receipts", where=f"vendor = 'Happy' AND {THIS_MONTH}"), "w Happy?", [earlier])
-    with pytest.raises(QueryRejected, match="Keep the period from the previous question \\(2026-11-01 to 2026-11-30\\)"):
-        check("SELECT SUM(total_lbp) AS total_spent_lbp FROM receipts WHERE vendor = 'Happy'", "w Happy?", [earlier])
+    check("SELECT SUM(total_lbp) AS total_spent_lbp FROM receipts WHERE vendor = 'Happy'", "w Happy?", [earlier])
     check(f"SELECT SUM(total_lbp) AS total_spent_lbp FROM receipts WHERE vendor = 'Happy' AND {THIS_MONTH}", "w Happy?",
           [earlier])  # fmt: skip
 
@@ -203,11 +202,8 @@ def test_w_el_budget_after_a_dated_question_reads_this_months_budgets():  # 0024
           "w el subscriptions?", [earlier])  # fmt: skip
 
 
-def test_overall_names_its_own_period():  # her "3tini overal abel he l shaher" (2026-12-07), all time
-    earlier = Exchange("shu sarafet abel he l shaher?", MONEY.format(a="total", view="receipts",
-                                                                     where=f"{LAST_MONTH}"))  # fmt: skip
-    all_time = MONEY.format(a="total", view="receipts", where="1 = 1").replace(" WHERE 1 = 1", "")
-    for question in ("w overall?", "w overal?"):
+def test_overall_after_a_dated_question_is_not_sent_back():  # her "3tini overal abel he l shaher" (2026-12-07)
+    earlier = Exchange("shu sarafet abel he l shaher?", MONEY.format(a="total", view="receipts", where=LAST_MONTH))
+    all_time = "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts GROUP BY currency"
+    for question in ("w overall?", "w overal?", "3tini overal", "w Spinneys?"):
         assert rules.check_meaning(guard.check(all_time), question, [earlier], NAMES, TODAY) is None
-    with pytest.raises(QueryRejected, match="Keep the period"):
-        rules.check_meaning(guard.check(all_time), "w Spinneys?", [earlier], NAMES, TODAY)
