@@ -118,6 +118,20 @@ def test_a_month_by_month_list_gets_no_total_across_months():
         "total_spent_usd (difference between the week of 23 November 2026 and the week of 30 November 2026)": Decimal(6)}
 
 
+def test_a_period_column_is_found_by_its_timestamps_whatever_its_name():  # not a list of names (2026-12-08)
+    renamed = (["period", *TWO_MONTHS[0][1:]], TWO_MONTHS[1])
+    assert answers.column_totals(*renamed) == answers.column_totals(*TWO_MONTHS)
+    years = [(datetime(2025, 1, 1), Decimal(100)), (datetime(2026, 1, 1), Decimal(40))]
+    assert answers.column_totals(["y", "total_spent_usd"], years) == {
+        "total_spent_usd (difference between 2025 and 2026)": Decimal(60)}
+
+
+def test_a_list_of_plain_dates_is_still_totalled():  # receipt_date is a date, never a period split
+    columns = ["receipt_date", "item_name", "currency", "line_total_usd"]
+    rows = [(date(2026, 11, 1), "laban", "USD", Decimal("3.50")), (date(2026, 12, 1), "bread", "USD", Decimal("1.25"))]
+    assert answers.column_totals(columns, rows) == {"line_total_usd": Decimal("4.75")}
+
+
 # Two questions in one query (2026-11-26, "aday sarafet 3al benzine w shu jebet mn Carrefour?"): a `part` column says
 # which question each row answers, so each part is totalled on its own and never the two together (on test user T1,
 # the mixed $164.08 passed the number check before).
