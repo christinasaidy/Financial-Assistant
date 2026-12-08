@@ -128,7 +128,22 @@ class AppRefuses(AppAsks):
 
 
 class NotMentioned(AppAsks):
-    """A name the user never mentioned (check 1)."""
+    """A name the user never mentioned (check 1). `name` is that name (check_query lets the query run and returns it)."""
+
+    def __init__(self, message: str, question: str, name: str = "") -> None:
+        super().__init__(message, question)
+        self.name = name
+
+
+class SomeOfAKind(QueryRejected):
+    """Some of the user's items of a kind word in the question, not all of them ("sader djej" answered with chicken
+    breast only). Like NotMentioned, check_query lets the query run and returns `name`, the item it picked, for the
+    answer to say (her decision, 2026-12-08: on the exam it refused 8 right answers, 7 of them a specific item she
+    named, and in her real chats it never helped)."""
+
+    def __init__(self, message: str, name: str) -> None:
+        super().__init__(message)
+        self.name = name
 
 
 class OnePharmacy(QueryRejected):
@@ -182,7 +197,8 @@ def check_names(facts: QueryFacts, asked: Asked, names: UserNames, mentions: Men
         first = missing[0]
         word, way = _the_way(first, asked, names, mentions, bought, chosen)
         label = {"item_name": "item", "category": "category", "vendor": "shop"}[first.column]
-        raise NotMentioned(f"'{first.value}' ({label}) {_NOT_MENTIONED}; {way}", app_question(asked.question, word))
+        raise NotMentioned(f"'{first.value}' ({label}) {_NOT_MENTIONED}; {way}", app_question(asked.question, word),
+                           first.value)
     _check_kind_not_category(facts, asked, names, mentions, bought, chosen)
     for kind in sorted(kinds):
         if kind.startswith(NAME_WORD):  # one word several of the user's names share ("protein") is like a kind
@@ -199,8 +215,9 @@ def check_names(facts: QueryFacts, asked: Asked, names: UserNames, mentions: Men
         left_out = [item for item in all_of_kind if item not in chosen]
         if left_out:
             listed = ", ".join(f"'{item}'" for item in all_of_kind)
-            raise QueryRejected(f"The user asked about all their {kind} items, not only some: use item_name IN "
-                                f"({listed})")  # fmt: skip
+            picked = next((item for item in all_of_kind if item in chosen), min(chosen) if chosen else "")
+            raise SomeOfAKind(f"The user asked about all their {kind} items, not only some: use item_name IN "
+                              f"({listed})", picked)  # fmt: skip
 
 
 def _own_word_written(item: str, own: Mapping[str, Sequence[str]], names: UserNames, mentions: Mentions,
@@ -783,9 +800,19 @@ def _days(period: tuple[date | None, date | None]) -> str:
 
 def check_query(facts: QueryFacts, previous: QueryFacts | None, asked: Asked, names: UserNames,
                 mentions: Mentions, bought: Mapping[str, str] | None = None,
-                own: Mapping[str, Sequence[str]] | None = None) -> None:  # fmt: skip
-    """Raise QueryRejected (NotMentioned for check 1) with the first problem found. `bought`: the category the
-    user's receipts give each item they bought."""
+                own: Mapping[str, Sequence[str]] | None = None) -> str | None:  # fmt: skip
+    """Raise QueryRejected with the first problem found. `bought`: the category the user's receipts give each item
+    they bought.
+
+    A name the user never mentioned (check 1) no longer stops the query (her decision, 2026-12-08): in her real
+    chats the repair it asked for never came out right, and it refused right answers whenever her word was not in
+    the word table ("cigs"). Its name is returned instead, and the answer has to say it, so a wrong pick shows. The
+    same for only some of a kind ("sader djej" as chicken breast: SomeOfAKind)."""
     check_pharmacies(facts, asked, names)
-    check_names(facts, asked, names, mentions, bought, own)
+    try:
+        check_names(facts, asked, names, mentions, bought, own)
+        unconfirmed = None
+    except (NotMentioned, SomeOfAKind) as note:
+        unconfirmed = note.name
     check_kept_filters(facts, previous, asked)
+    return unconfirmed

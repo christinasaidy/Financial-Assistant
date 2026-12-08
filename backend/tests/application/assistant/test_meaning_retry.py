@@ -1,5 +1,6 @@
-"""The SQL step with the meaning checks (2026-11-25): a reply a check sends back gets the one repair with its reason,
-and when the repair still uses a name the user never mentioned, the app asks the user itself. The model and the
+"""The SQL step with the meaning checks (2026-11-25): a reply a check sends back gets the one repair with its reason.
+A name the user never mentioned no longer sends the query back (her decision, 2026-12-08): it runs, and the name
+comes back for the answer to say. The model and the
 database are fakes; nothing is saved or run for real."""
 
 from contextlib import contextmanager
@@ -120,19 +121,17 @@ def service(model: FakeAssistantModel, runner: Runner) -> AssistantService:
     return AssistantService(unit_of_work, SqlGlotGuard(), runner, SqlGlotQueryRules(), model, lambda: TODAY)
 
 
-def test_a_random_item_gets_the_repair_with_the_reason():
-    model, runner = FakeAssistantModel(sql=[BREAD, RICE]), Runner()
-    outcome = service(model, runner).run_question(1, "aday sarafet 3al roz?")
-    assert outcome.result is not None and "'rice'" in outcome.result.sql
-    assert "'bread' (item) is not something the user mentioned" in model.sql_prompts[1]
-    assert len(runner.ran) == 1  # the sent-back query never ran
-
-
-def test_when_the_repair_fails_check_1_too_the_app_asks():
-    model, runner = FakeAssistantModel(sql=[BREAD, EGGS]), Runner()
+def test_a_name_she_never_mentioned_runs_and_comes_back_to_be_named():  # her decision, 2026-12-08
+    model, runner = FakeAssistantModel(sql=[BREAD]), Runner()
     outcome = service(model, runner).run_question(1, "aday sarafet 3al zawrate?")
-    assert outcome.reply is not None and outcome.reply.text == "7a2 shu bel zabt? fi tafasil aktar?"
-    assert outcome.attempts[-1].model == APP_WRITER and runner.ran == []
+    assert outcome.result is not None and "'bread'" in outcome.result.sql
+    assert outcome.unconfirmed == "bread" and len(model.sql_prompts) == 1 and len(runner.ran) == 1
+
+
+def test_her_own_word_leaves_nothing_to_name():
+    model, runner = FakeAssistantModel(sql=[RICE]), Runner()
+    outcome = service(model, runner).run_question(1, "aday sarafet 3al roz?")
+    assert outcome.result is not None and outcome.unconfirmed is None
 
 
 def test_when_the_repair_still_does_not_ask_which_pharmacy_the_app_asks():  # the lead's decision, 2026-11-25
@@ -151,12 +150,6 @@ def test_with_one_pharmacy_a_question_asked_twice_goes_through():  # the lead's 
     outcome = one.run_question(1, "aday sarafet bel saydaliye?")
     assert outcome.reply is not None and outcome.reply.text == "aya saydaliye bel zabt?"
     assert "The user has one pharmacy, Pharmacie Mazloum" in model.sql_prompts[1]
-
-
-def test_when_the_repair_fails_another_check_there_is_no_answer():
-    model, runner = FakeAssistantModel(sql=[BREAD, "CLARIFY: Pharmacie Mazloum aw Pharmacie Nassar?"]), Runner()
-    outcome = service(model, runner).run_question(1, "aday sarafet bel saydaliyet?")
-    assert outcome.reply is None and outcome.result is None
 
 
 def test_a_question_back_is_checked_too():

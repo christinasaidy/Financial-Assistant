@@ -180,8 +180,9 @@ class SqlGlotQueryRules:
         """The text of a question back or a short reply (domain/assistant/reply_checks.py), for the user's gender
         (sign-up asks it, 2026-11-27). A man's form is right for a man. For a woman, a masculine line her forms know
         becomes her woman's form; for a user who did not say, her neutral one. Any other masculine text for a woman or
-        a user who did not say, or a reply the same as an earlier one, is sent back (AppReplies / AppAsks: after the
-        repair, the app shows her approved neutral line)."""
+        a user who did not say, is sent back (AppReplies / AppAsks: after the repair, the app shows her approved neutral
+        line). A reply the same as an earlier one is no longer sent back (her decision, 2026-12-08): in her real chats
+        that never helped, turned her second "hi" into an apology and sent stock lines six times."""
         forms = load_reply_forms()
         if gender is not Gender.MAN:
             line = f"{form.upper()}: {text}"
@@ -202,23 +203,21 @@ class SqlGlotQueryRules:
         if words:
             raise fallback(f"The user's gender is not given: write it with no 'you' forms (not {', '.join(words)}), "
                            "as the neutral examples do", line)  # fmt: skip
-        if form == "reply" and reply_checks.repeats(text, history):
-            raise fallback("This reply is the same as an earlier one in this chat: answer the new message with a "
-                           "different reply", line)  # fmt: skip
         return text
 
-    def check_answer(self, text: str, question: str, result: QueryResult, today: date, name_known: bool = False
+    def check_answer(self, text: str, question: str, result: QueryResult, today: date, must_name: str | None = None
                      ) -> None:  # fmt: skip
-        """The answer checks (domain/assistant/answer_checks.py): the name (not for a "w ghayro?" continuing an
-        answer that named it: `name_known`), the day, then a list's items."""
+        """The answer checks (domain/assistant/answer_checks.py): `must_name`, a name the query used that the user
+        never mentioned (check_meaning returns it), the day, then a list's items. The answer no longer has to name
+        every item, shop or category it is about (her decision, 2026-12-08: in her real chats that check broke as many
+        right answers as it fixed, "la kel 3and Pepsi", "Here are the results:")."""
         from app.infrastructure.sql.query_facts import read_facts
 
         try:
             facts = read_facts(result.sql, today)
         except QueryRejected:
             return
-        named = None if name_known else answer_checks.name_problem(
-            text, question, result.columns, facts, self._table, result.rows)
+        named = answer_checks.unnamed(text, must_name) if must_name else None
         problem = (named or answer_checks.day_problem(text, result.columns, result.rows, facts, today))  # fmt: skip
         if problem:
             raise UnusableReply(problem)
@@ -299,7 +298,7 @@ class SqlGlotQueryRules:
 
     def check_meaning(self, sql: str, question: str, history: Sequence[Exchange], names: UserNames,
                       today: date, item_categories: Mapping[str, str] | None = None,
-                      item_words: Mapping[str, Sequence[str]] | None = None) -> None:  # fmt: skip
+                      item_words: Mapping[str, Sequence[str]] | None = None) -> str | None:  # fmt: skip
         from app.infrastructure.sql.query_facts import read_facts  # it reads dates with this module's helpers
 
         earlier = checks.previous_exchange(history)
@@ -312,8 +311,8 @@ class SqlGlotQueryRules:
                 previous = read_facts(earlier.reply, today)
             except QueryRejected:  # an earlier reply that is not SQL any more: nothing to keep
                 previous = None
-        checks.check_query(read_facts(sql, today), previous, checks.Asked(question, tuple(history)), names,
-                           self._mentions, item_categories, item_words)  # fmt: skip
+        return checks.check_query(read_facts(sql, today), previous, checks.Asked(question, tuple(history)), names,
+                                  self._mentions, item_categories, item_words)  # fmt: skip
 
     def check_question_back(self, text: str, question: str, history: Sequence[Exchange], names: UserNames) -> None:
         checks.check_pharmacy_question(text, checks.Asked(question, tuple(history)), names)

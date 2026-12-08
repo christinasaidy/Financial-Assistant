@@ -1680,6 +1680,26 @@ considered, so the reasoning can be explained later.
   launch tear (14 x 7) and the launch-only colours are no longer used. The slips' tiles are Home's neutral letter
   tiles, not the ink-tinted ones of the mockup, so they match Home's rows exactly.
 
+## D090: The app stops refusing the fine-tune's answers on word lists (Beta)
+
+- **Status:** Accepted, 2026-12-08 (her decision, after her ft10 chats of 2026-12-07).
+  - **What she saw:** 102 messages, 45 wrong answers; the app's own checks stepped in 11 times, turned 3 right answers
+    wrong ("hi" became "Sorry, ma 2deret se3dik!", "la kel 3and Pepsi", "cigs" refused) and fixed none.
+  - **Every real Beta chat (24 times a check stepped in, ft6 to ft10):** the repeat check never helped (12 times, 2
+    right answers broken); the "name the item" answer check helped 2 times and hurt 2; the name check never helped.
+  - **The exam (3,950 answers):** the name checks refused 103 of ft10's 3,446 right answers. They judge meaning from
+    word lists ("cigs", "sader djej" against "chicken"), which can never list every word people type.
+- **Decision:**
+  1. A reply the same as an earlier one is shown; it is no longer sent back for a stock line.
+  2. An answer no longer has to name every shop, item or category it is about.
+  3. A name the user never mentioned, or only some items of a kind word in the question, no longer stops the query:
+     it runs, and the answer has to say the name it looked up, so a wrong pick shows and can be corrected. If the
+     repair still leaves it out, the answer is shown anyway (never "Here are the results:").
+  4. Kept: the safety guard (read-only, the user's own rows), dates, numbers from the result, the woman's and neutral
+     forms, the kept period and currency, pharmacies, lists. Each of these fixed real mistakes and broke none.
+- **Consequences:** on the exam the app now refuses 0 of ft10's right answers (was 103). Wrong picks of an item are
+  shown with their name instead of being retried; they are fixed in training, not with more words in the app.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

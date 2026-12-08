@@ -1,12 +1,14 @@
 """The meaning checks as the app runs them (SqlGlotQueryRules with the shipped word table, 2026-11-25): the SQL as
 the model wrote it, the question, the chat and the user's names. Examples from the behaviour she approved; do not
-change an expected value to make a test pass. Nothing here runs SQL."""
+change an expected value to make a test pass. Nothing here runs SQL.
+
+Since 2026-12-08 (her decision) a name the user never mentioned no longer stops the query: check_meaning returns it,
+and the answer has to say it. The examples below are the same; they now check the name that comes back."""
 
 from datetime import date
 
 import pytest
 
-from app.domain.assistant.checks import NotMentioned
 from app.domain.assistant.errors import QueryRejected
 from app.domain.assistant.prompt import Exchange, UserNames
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
@@ -29,8 +31,9 @@ rules = SqlGlotQueryRules()
 guard = SqlGlotGuard()
 
 
-def check(sql: str, question: str, history=()) -> None:
-    rules.check_meaning(guard.check(sql), question, list(history), NAMES, TODAY)
+def check(sql: str, question: str, history=()) -> str | None:
+    """The name the query used that the user never mentioned, or None."""
+    return rules.check_meaning(guard.check(sql), question, list(history), NAMES, TODAY)
 
 
 def items(where: str) -> str:
@@ -45,7 +48,7 @@ def items(where: str) -> str:
     ("aday sarafet 3al cornflakes hal shaher?", "cereal"),
 ])  # fmt: skip
 def test_the_users_own_word_passes(question, item):
-    check(items(f"item_name = '{item}' AND {THIS_MONTH}"), question)
+    assert check(items(f"item_name = '{item}' AND {THIS_MONTH}"), question) is None
 
 
 @pytest.mark.parametrize("question, item", [
@@ -55,29 +58,27 @@ def test_the_users_own_word_passes(question, item):
     ("adde sraft 3al akel bara bel shaher el ablo?", "chicken"),
     ("el 3elbet Alwazah nafsa, adde fare2 se3ra ben Carrefour w Spinneys", "lemons"),
 ])  # fmt: skip
-def test_a_random_item_is_sent_back(question, item):
-    with pytest.raises(NotMentioned, match=f"'{item}' \\(item\\) is not something the user mentioned"):
-        check(items(f"item_name = '{item}'"), question)
+def test_a_random_item_runs_and_comes_back_to_be_named(question, item):
+    assert check(items(f"item_name = '{item}'"), question) == item
 
 
 def test_a_follow_up_with_a_new_item_is_not_the_earlier_one():
     history = [Exchange("3ed aday aam jib batata 3adatan?", items("item_name = 'potatoes'"))]
-    with pytest.raises(NotMentioned, match="the user's word 'ba2dounes' is their item 'parsley'"):
-        check("SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'onion'", "w el ba2dounes?",
-              history)  # fmt: skip
+    assert check("SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'onion'",
+                 "w el ba2dounes?", history) == "onion"  # fmt: skip
 
 
 def test_benzine_without_fuel_is_the_transport_category():
     question = "adde sraft 3al benzine men awal September?"
-    check(MONEY.format(a="amount", view="category_spending", where="category = 'Transport'"), question)
-    with pytest.raises(NotMentioned):  # not the user's fuel stations (her ruling, 2026-11-25)
-        check(MONEY.format(a="total", view="receipts", where="vendor IN ('Total', 'Coral')"), question)
+    assert check(MONEY.format(a="amount", view="category_spending", where="category = 'Transport'"), question) is None
+    # not the user's fuel stations (her ruling, 2026-11-25): the station comes back, so the answer names it
+    assert check(MONEY.format(a="total", view="receipts", where="vendor IN ('Total', 'Coral')"), question) is not None
 
 
 def test_three_al_tawouk_is_not_the_shop_named_after_it():  # her ruling, 2026-11-25
-    with pytest.raises(NotMentioned):
-        check(MONEY.format(a="total", view="receipts", where="vendor = 'Malak el Tawouk'"), "aday sarafet 3al tawouk?")
-    check(MONEY.format(a="total", view="receipts", where="vendor = 'Malak el Tawouk'"), "aday sarafet 3and Malak el Tawouk?")
+    shop = MONEY.format(a="total", view="receipts", where="vendor = 'Malak el Tawouk'")
+    assert check(shop, "aday sarafet 3al tawouk?") == "Malak el Tawouk"
+    assert check(shop, "aday sarafet 3and Malak el Tawouk?") is None
 
 
 def test_the_old_name_rule_points_to_the_category():
@@ -141,13 +142,12 @@ def test_what_else_may_leave_out_what_the_answer_showed():  # her chat, items 19
                        "Fi 11 fatoura; aktar shi kenet pizza ($39.15) w gym membership ($66.30).")
     names = UserNames([*NAMES.items, "pizza", "gym membership", "cake"], NAMES.vendors, NAMES.categories)
     shown_ones = LAST_TWO_WEEKS.format(more=" AND item_name NOT IN ('pizza', 'gym membership')")
-    rules.check_meaning(guard.check(shown_ones), "w ghayro??", [earlier], names, TODAY)
-    with pytest.raises(NotMentioned, match="'cake' \\(item\\) is not something the user mentioned"):
-        rules.check_meaning(guard.check(LAST_TWO_WEEKS.format(more=" AND item_name NOT IN ('pizza', 'cake')")),
-                            "w ghayro??", [earlier], names, TODAY)  # fmt: skip
-    with pytest.raises(NotMentioned):  # an answer it never showed leaves nothing out
-        rules.check_meaning(guard.check(shown_ones), "w ghayro??", [Exchange(earlier.question, earlier.reply)], names,
-                            TODAY)  # fmt: skip
+    assert rules.check_meaning(guard.check(shown_ones), "w ghayro??", [earlier], names, TODAY) is None
+    assert rules.check_meaning(guard.check(LAST_TWO_WEEKS.format(more=" AND item_name NOT IN ('pizza', 'cake')")),
+                               "w ghayro??", [earlier], names, TODAY) == "cake"  # fmt: skip
+    # an answer it never showed leaves nothing out
+    assert rules.check_meaning(guard.check(shown_ones), "w ghayro??", [Exchange(earlier.question, earlier.reply)],
+                               names, TODAY) is not None  # fmt: skip
 
 
 CLOTHES = UserNames([*NAMES.items, "shoes", "socks", "perfume"], [*NAMES.vendors, "Sushi Co", "H&M"], NAMES.categories)
@@ -163,19 +163,15 @@ def test_tyeb_is_her_clothes_not_the_shopping_category():  # her chat, item 57
     rules.check_meaning(guard.check(shopping), "aday dafa3et 3al shopping", [], CLOTHES, TODAY)
 
 
-def test_tyeb_sent_back_says_her_clothes_and_the_app_never_says_none_found():  # her chat, item 57
+def test_tyeb_on_a_shop_she_never_named_comes_back_to_be_named():  # her chat, item 57
     sushi = MONEY.format(a="total", view="receipts", where="vendor = 'Sushi Co'")
-    with pytest.raises(NotMentioned, match="the user's word 'tyeb' is their clothes: use item_name IN \\('shoes', "
-                                           "'socks'\\)") as caught:  # fmt: skip
-        rules.check_meaning(guard.check(sushi), "aday dafa3et bi mahalet el tyeb", [], CLOTHES, TODAY)
-    assert "ma la2ayt" not in caught.value.question
+    assert rules.check_meaning(guard.check(sushi), "aday dafa3et bi mahalet el tyeb", [], CLOTHES, TODAY) == "Sushi Co"
 
 
 def test_tyeb_with_her_clothes_chosen_is_never_the_shopping_category():
-    with pytest.raises(NotMentioned) as caught:  # the clothes are right; the shop was never mentioned
-        rules.check_meaning(guard.check(items("item_name IN ('shoes', 'socks') AND vendor = 'Sushi Co'")),
-                            "aday dafa3et 3al tyeb", [], CLOTHES, TODAY)  # fmt: skip
-    assert "Shopping" not in str(caught.value) and "no 'clothes' item" not in str(caught.value)
+    # the clothes are right; the shop was never mentioned, so it comes back to be named
+    assert rules.check_meaning(guard.check(items("item_name IN ('shoes', 'socks') AND vendor = 'Sushi Co'")),
+                               "aday dafa3et 3al tyeb", [], CLOTHES, TODAY) == "Sushi Co"  # fmt: skip
 
 
 ABC_LIST = "SELECT receipt_date, item_name, currency, line_total FROM purchases WHERE vendor = 'Happy' ORDER BY receipt_date"

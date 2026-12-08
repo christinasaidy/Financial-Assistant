@@ -182,6 +182,7 @@ class QuestionOutcome:
     result: QueryResult | None  # the query's result, when the model wrote usable SQL
     reply: ModelReply | None  # or its clarifying question, refusal or short reply
     attempts: tuple[Attempt, ...]  # every call to the model, with why it could not be used
+    unconfirmed: str | None = None  # a name the query used that the user never mentioned: the answer must say it
 
 
 @dataclass(frozen=True)

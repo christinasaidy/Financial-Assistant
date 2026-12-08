@@ -813,17 +813,37 @@ def test_a_list_that_leaves_items_out_is_repaired_and_then_written_by_the_app(cl
     assert all(part in answer["content"] for part in ("laban ($3.75)", "water ($3.00)", "bread ($1.25)"))
 
 
-def test_an_answer_that_does_not_name_the_shop_is_repaired(client, model, alice):
+def test_a_name_she_never_mentioned_runs_and_the_answer_must_say_it(client, model, alice):  # her decision, 2026-12-08
     headers, _, _ = alice
-    spinneys = MONEY.format(amount="total", view="receipts", where="vendor = 'Spinneys'")
-    model.sql_replies = [spinneys]
-    model.answer_replies = ["Sarafet $14.50 w 1,450,000 LBP 3al Carrefour.",
-                            "Sarafet $14.50 w 1,450,000 LBP 3al Spinneys, ya3ne ta2riban $30.70."]
+    model.sql_replies = [MONEY.format(amount="line_total", view="purchases", where="item_name = 'bread'")]
+    model.answer_replies = ["Sarafet $2.25 w 800,000 LBP 3al zawrate.", "Sarafet $2.25 w 800,000 LBP 3al bread."]
+
+    answer = ask(client, headers, "aday sarafet 3al zawrate?")
+
+    assert len(model.sql_prompts) == 1  # the query was not sent back
+    assert "name bread" in model.answer_prompts[1]
+    assert answer["content"] == "Sarafet $2.25 w 800,000 LBP 3al bread."
+
+
+def test_an_answer_still_missing_that_name_is_shown_anyway(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = [MONEY.format(amount="line_total", view="purchases", where="item_name = 'bread'")]
+    model.answer_replies = ["Sarafet $2.25 w 800,000 LBP 3al zawrate.", "Sarafet $2.25 w 800,000 LBP."]
+
+    answer = ask(client, headers, "aday sarafet 3al zawrate?")
+
+    assert answer["content"] == "Sarafet $2.25 w 800,000 LBP."  # never "Here are the results:"
+
+
+def test_an_answer_about_a_shop_she_named_need_not_repeat_it(client, model, alice):  # her decision, 2026-12-08
+    headers, _, _ = alice
+    model.sql_replies = [MONEY.format(amount="total", view="receipts", where="vendor = 'Spinneys'")]
+    model.answer_replies = ["Sarafet $14.50 w 1,450,000 LBP, ya3ne ta2riban $30.70."]
 
     answer = ask(client, headers, "aday sarafet 3and Spinneys?")
 
-    assert "name Spinneys" in model.answer_prompts[1]
-    assert answer["content"] == "Sarafet $14.50 w 1,450,000 LBP 3and Spinneys, ya3ne ta2riban $30.70."  # 3and fixed
+    assert len(model.answer_prompts) == 1
+    assert answer["content"] == "Sarafet $14.50 w 1,450,000 LBP, ya3ne ta2riban $30.70."
 
 
 def test_what_else_need_not_name_the_shop_again(client, model, alice):
@@ -858,16 +878,16 @@ def test_other_masculine_text_is_sent_back_and_then_her_neutral_line_is_shown(cl
     assert (answer["kind"], answer["content"]) == ("reply", "hahaha, fi shi tene fie se3ed fi?")
 
 
-def test_a_reply_repeating_an_earlier_one_is_sent_back(client, model, alice):  # items 30-35
+def test_a_reply_repeating_an_earlier_one_is_shown(client, model, alice):  # her decision, 2026-12-08 ("hi" twice)
     headers, _, _ = alice
     same = "REPLY: Sorry, ma betzakkar el chats el adime."
-    model.sql_replies = [same, same, "REPLY: Hahaha, ma fiye ghanne! Bas fiye shuf el fwatir."]
+    model.sql_replies = [same, same]
     first = ask(client, headers, "btetzakar shu hkina mn 5 jme3")
 
-    answer = ask(client, headers, "can u sing", first["conversation_id"])
+    answer = ask(client, headers, "w abel?", first["conversation_id"])
 
-    assert "the same as an earlier one" in model.sql_prompts[2]
-    assert answer["content"] == "Hahaha, ma fiye ghanne! Bas fiye shuf el fwatir."
+    assert len(model.sql_prompts) == 2  # not sent back
+    assert answer["content"] == "Sorry, ma betzakkar el chats el adime."
 
 
 # --- C1 (2026-11-25): the app's own messages in the question's language (her chat, items 2, 3, 68) ---
