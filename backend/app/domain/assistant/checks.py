@@ -667,6 +667,7 @@ _PERIOD_WORDS = frozenset({
 })  # fmt: skip
 _ALL_TIME = ("kel shi", "kelshi", "men awal ma", "mn awal ma", "awal ma sajal", "all time", "ever", "since i started",
              "kel el waet", "kel el wat", "all my receipts", "kel fwatire", "since the beginning",
+             "overall", "overal",  # her "3tini overal abel he l shaher" (2026-12-07): all time, not the last period
              # its own time: the last time, when (a date is the answer, not a filter), back to an older question
              "last time", "ekher mara", "ekher marra", "akher mara", "when", "aymta", "aymata", "emta", "imta",
              "first question", "awal su2al", "su2ale el awal", "su2al el awal",

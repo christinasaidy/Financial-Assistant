@@ -201,3 +201,13 @@ def test_w_el_budget_after_a_dated_question_reads_this_months_budgets():  # 0024
           "date_trunc('month', CURRENT_DATE) ORDER BY category", "w el budget?", [earlier])  # fmt: skip
     check("SELECT name, amount, currency, repeats, next_payment FROM subscriptions ORDER BY next_payment",
           "w el subscriptions?", [earlier])  # fmt: skip
+
+
+def test_overall_names_its_own_period():  # her "3tini overal abel he l shaher" (2026-12-07), all time
+    earlier = Exchange("shu sarafet abel he l shaher?", MONEY.format(a="total", view="receipts",
+                                                                     where=f"{LAST_MONTH}"))  # fmt: skip
+    all_time = MONEY.format(a="total", view="receipts", where="1 = 1").replace(" WHERE 1 = 1", "")
+    for question in ("w overall?", "w overal?"):
+        assert rules.check_meaning(guard.check(all_time), question, [earlier], NAMES, TODAY) is None
+    with pytest.raises(QueryRejected, match="Keep the period"):
+        rules.check_meaning(guard.check(all_time), "w Spinneys?", [earlier], NAMES, TODAY)
