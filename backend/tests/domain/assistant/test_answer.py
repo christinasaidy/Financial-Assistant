@@ -1,7 +1,7 @@
 """Reading the model's replies and checking the numbers in its answers. Decisions and examples approved by the user
 on 2026-11-03; do not change an expected value to make a test pass."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -82,6 +82,40 @@ def test_column_totals_need_two_rows_and_skip_text_and_dates():
     rows = [("USD", Decimal("1.25"), date(2026, 11, 1)), ("LBP", 3, date(2026, 10, 25))]
     assert answers.column_totals(["currency", "amount", "day"], rows) == {"amount": Decimal("4.25")}
     assert answers.column_totals(["amount"], [(Decimal("8.00"),)]) == {}
+
+
+# Two periods (2026-12-08, her chat: "aday fara2 masrufe bi hal shaher aan l shaher el madi" answered "bel majmou3
+# ya3ne ta2riban $437.36", the two months added). Her rows of 7 December 2026, at 20:13.
+TWO_MONTHS = (["month", "currency", "total_spent", "total_spent_usd"],
+              [(datetime(2026, 11, 1), "LBP", Decimal("9276000.00"), Decimal("103.6424581005586592")),
+               (datetime(2026, 11, 1), "USD", Decimal("172.57"), Decimal("172.57")),
+               (datetime(2026, 12, 1), "LBP", Decimal("10500094.00"), Decimal("117.3194860335195530")),
+               (datetime(2026, 12, 1), "USD", Decimal("43.83"), Decimal("43.83"))])  # fmt: skip
+
+
+def test_two_periods_get_each_total_and_the_difference_never_the_sum():
+    totals = answers.column_totals(*TWO_MONTHS)
+    assert totals == {
+        "total_spent_usd (November 2026)": Decimal("276.2124581005586592"),
+        "total_spent_usd (December 2026)": Decimal("161.1494860335195530"),
+        "total_spent_usd (difference between November 2026 and December 2026)": Decimal("115.0629720670391062"),
+    }
+    assert all(answers.is_usd_total(name) for name in totals)  # all shown to the answer step
+    allowed = [*answers.result_numbers(TWO_MONTHS[1]), *totals.values()]
+    check_numbers("Hal shaher ≈ $161.15, w el shaher el madi ≈ $276.21: sarafte a2al b ta2riban $115.06.", allowed,
+                  "the result")  # fmt: skip
+    with pytest.raises(UnusableReply, match="437.36"):
+        check_numbers("bel majmou3 ya3ne ta2riban $437.36", allowed, "the result")
+
+
+def test_a_month_by_month_list_gets_no_total_across_months():
+    columns = ["month", "total_spent_usd"]
+    rows = [(datetime(2026, 1, 1), Decimal("316.61")), (datetime(2026, 2, 1), Decimal("301.67")),
+            (datetime(2026, 3, 1), Decimal("528.36"))]  # fmt: skip
+    assert answers.column_totals(columns, rows) == {}
+    weeks = [("2026-11-23T00:00:00+02:00", Decimal(10)), ("2026-11-30T00:00:00+02:00", Decimal(4))]
+    assert answers.column_totals(["week", "total_spent_usd"], weeks) == {
+        "total_spent_usd (difference between the week of 23 November 2026 and the week of 30 November 2026)": Decimal(6)}
 
 
 # Two questions in one query (2026-11-26, "aday sarafet 3al benzine w shu jebet mn Carrefour?"): a `part` column says
