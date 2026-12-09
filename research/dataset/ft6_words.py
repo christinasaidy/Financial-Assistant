@@ -217,7 +217,16 @@ def word_table_kinds() -> dict[str, frozenset[str]]:
     return {name: frozenset({entry.get("kind"), *entry.get("kinds", ())} - {None}) for name, entry in items.items()}
 
 
+def _brand_items(brand: str, data: UserData) -> list[str]:
+    found = sorted({line.item for _, line in data.lines if line.brand == brand})
+    if not found:
+        raise DraftError(f"user {data.user.number} has no item of the brand {brand}")
+    return found
+
+
 def _items(arg: str, data: UserData) -> list[str]:
+    if arg.startswith("#"):  # a brand named alone (2026-11-29): its items, for the size unit only
+        return _brand_items(arg[1:], data)
     if arg.startswith("@"):
         kind = arg[1:]
         table = word_table_kinds()
@@ -233,6 +242,11 @@ def _items(arg: str, data: UserData) -> list[str]:
 
 
 def _item_filter(arg: str, data: UserData) -> str:
+    """The item filter; "#brand" is a brand named alone and filters on the brand only, never on an item the question
+    does not say (her ruling of 2026-11-29; ft11's exam put "chocolate spread" beside "ajax")."""
+    if arg.startswith("#"):
+        _brand_items(arg[1:], data)
+        return _brand(arg[1:])
     names = _items(arg, data)
     return t.items_in(names) if len(names) > 1 or arg.startswith("@") else t.item_is(names[0])
 

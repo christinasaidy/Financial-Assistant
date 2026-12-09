@@ -388,8 +388,9 @@ def describe(turn: Turn, user: int) -> str:
         return turn.form if turn.form == "UNSUPPORTED" else build_gold(turn, user)
     kind, arg, period, shop = gold_parts(turn.gold)
     words = WHAT[kind]  # a template, or a function of the argument when an empty one means something else
+    shown = re.sub(r"^#([^>]*)", r"\1 (the brand)", arg)  # "#milka>A,B": a brand named alone
     what = words(arg) if callable(words) else words.format(
-        a=arg.replace(",", ", ").lstrip("@") + (" items" if arg.startswith("@") else ""))
+        a=shown.replace(",", ", ").replace(">", " — ").lstrip("@") + (" items" if arg.startswith("@") else ""))
     what = "the top category" if (kind, arg) == ("topcats", "1") else what
     when = period_words(period, w.user_data(user).today) if period != "none" else ""
     return ("(wrong) " if turn.wrong else "") + "SQL: " + what + (f" at {shop}" if shop else "") + (
