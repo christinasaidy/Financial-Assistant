@@ -1,0 +1,276 @@
+"""The full audit's SQL fixes (reports/full_audit/PROPOSED_CORRECTIONS.md, section A; her call of 2026-12-09: "i dont
+have to review these u know sql better than me"), for lines whose own builder no longer runs (batches 1-5, ft6).
+Fixes whose builder still runs went into the builder (A4 risers, A5 named months, A11 subscriptions by price).
+
+Two kinds:
+- FIXES: one line (its spec and final question) gets text replaced in its target ("gold") or its prompt's history
+  ("prompt"). Every replacement must find its old text, and every entry must find a line, or the mix is refused;
+- the general rules, applied to every target: a per-100 g price grouped by its unit (A13), and a two-shop price column
+  named after its own shop (A12).
+
+Withdrawn after a second look: A2 / A3 ("kel li dafa3to … bel dollar, adde byetla3 el majmou3?" is her approved
+dollar total, the T2 lines the lira batch was built from; only "bas li dafa3to bel lira" means the LBP receipts).
+A26 (an answer's wording) goes to her as a draft.
+"""
+
+import re
+import unicodedata
+
+from research.dataset.ft6_words import PERIODS
+
+TW, L3M, YR = PERIODS["tw"], PERIODS["l3m"], PERIODS["yr"]
+_PIECES = ("SELECT SUM(quantity * size_amount) FILTER (WHERE size_unit = 'pcs') AS pieces, COUNT(*) FILTER (WHERE "
+           "size_amount IS NULL) AS purchases_without_size FROM purchases WHERE ")  # fmt: skip
+_QUANTITY = "SELECT SUM(quantity) AS quantity_bought FROM purchases WHERE "
+_DESC = ((" ORDER BY average_price, vendor", " ORDER BY average_price DESC, vendor"),
+         (" ORDER BY average_price_per_100, vendor", " ORDER BY average_price_per_100 DESC, vendor"))
+_RICE = ("SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'rice' AND receipt_date >= "
+         "date_trunc('year', CURRENT_DATE) AND receipt_date < date_trunc('year', CURRENT_DATE) + INTERVAL '1 year'")
+_MONTH = ("receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + "
+          "INTERVAL '1 month'")  # fmt: skip
+_TOTAL = "SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE "
+_TAXI = ("SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price, size_amount, "
+         "size_unit FROM purchases WHERE item_name = 'taxi ride'")  # fmt: skip
+_TOOTHBRUSH = ("SELECT vendor, currency, COUNT(*) AS purchase_count, ROUND(AVG(COALESCE(unit_price, line_total / "
+               "quantity)), 2) AS average_price FROM purchases WHERE item_name = 'toothbrush' AND vendor IN ('Pharmacie "
+               "Mazloum', 'Foodies') AND size_amount IS NULL AND brand = 'colgate' GROUP BY vendor, currency, size_unit")
+_VEG = "item_name IN ('cucumber', 'eggplant', 'lettuce', 'mint', 'onion', 'parsley', 'potatoes')"  # khodra only (D4)
+
+
+def _all(new: str) -> tuple:
+    """The whole target replaced (old text: the target itself, checked by the caller)."""
+    return (("gold", None, new),)
+
+
+FIXES: dict[tuple[str, str], tuple] = {
+    # A1 "the pieces inside each pack" (diapers): the pieces, as b2-18-4 does
+    **{("b2-18-17", q): (("gold", _QUANTITY, _PIECES),) for q in (
+        "kam individual diapers jebt hal shaher, counting the pieces inside each pack?",
+        "El packs li shtarayton hal chaher, kam 7abe 7affadat fiyon bel majmou3?",
+        "Total the diapers I purchased this month in pieces, not packs.",
+        "How many individual diapers did I buy this month, counting the diapers inside the packs?",
+        "Kam 7abbe 7afadat jebt hal shaher bel majmou3, mesh kam pack?",
+        "jame3le 3adad el couches li jebton hal shahr, 3al 7abbe mesh 3al pack")},
+    # A6 "since january": from this year's first day
+    ("27-9", "Check my receipts for total spent on Rexona deo since january"):
+        (("gold", "AND brand = 'rexona' GROUP BY", f"AND brand = 'rexona' AND {YR} GROUP BY"),),
+    # A7 "in June" / "fawatir june": June only
+    ("28-21", "how much did I spend on Nivea deodorant in June"):
+        (("gold", "receipt_date >= '2027-06-01' GROUP BY", "receipt_date >= '2027-06-01' AND receipt_date < '2027-07-01' GROUP BY"),),
+    ("27-2", "Fawatir june, kam wahde 3nde"):
+        (("gold", "receipt_date >= '2027-06-01'", "receipt_date >= '2027-06-01' AND receipt_date < '2027-07-01'"),),
+    # A8 the period the question names
+    ("28-23", "check my total dining expenses for the week"):
+        (("gold", "category = 'Dining' GROUP BY", f"category = 'Dining' AND {TW} GROUP BY"),),
+    ("30-12", "check my total beauty expenses for the last 3 months"):
+        (("gold", "category = 'Beauty' GROUP BY", f"category = 'Beauty' AND {L3M} GROUP BY"),),
+    # A9 "men awal el osbou3 el madi": from last week's first day up to today
+    ("25-6", "adde sarafet 3a dollarat lal khatt men awal el osbou3 el madi"):
+        (("gold", " AND receipt_date < date_trunc('week', CURRENT_DATE) GROUP BY", " GROUP BY"),),
+    # A10 "the last couple of weeks": 14 days
+    **{key: (("gold", "CURRENT_DATE - 21", "CURRENT_DATE - 14"),) for key in (
+        ("b4-42-12", "What's my total spending over the last couple of weeks?"),
+        ("b4-49-16", "What's my total spending for the last couple of weeks?"),
+        ("b4-43-14", "Which store took most of my money over the last couple of weeks?"))},
+    # A14 "back to my first question": the chat's real first question (with the period the user gives now)
+    ("b5-cg-t-33.2", "rja3 ma3e la su2ale el awal"): _all(_TOOTHBRUSH),
+    ("b5-cg-v-53.1", "Rja3 ma3e la su2ale el awal, bas el jemaa li mar2it 🤣"):
+        _all("SELECT category, currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM "
+             f"category_spending WHERE {PERIODS['lw']} GROUP BY category, currency ORDER BY total_spent_usd DESC"),
+    ("b5-cg-v-53.3", "Berja3 la awal su2al, bas last week"):
+        _all(f"SELECT COUNT(DISTINCT receipt_id) AS visits FROM receipts WHERE vendor = 'Medco' AND {PERIODS['lw']}"),
+    ("b5-cg-v-53.4", "Going back to my first question: last week instead."):
+        _all("SELECT date_trunc('week', receipt_date) AS week, currency, SUM(total) AS total_spent, SUM(total_usd) AS "
+             "total_spent_usd FROM receipts WHERE receipt_date >= date_trunc('week', CURRENT_DATE) - INTERVAL '2 weeks' "
+             "AND receipt_date < date_trunc('week', CURRENT_DATE) GROUP BY week, currency ORDER BY week, currency"),
+    # A15 basmati rice IS rice (her ruling of 2026-12-03)
+    **{key: _all(_RICE) for key in (
+        ("ft6-jd-c02_1", "kam marra jebet roz basmati hal sene?"), ("ft6-jd-c02_2", "kam mara jebt rezz basmati hay el sene?"),
+        ("ft6-jd-c02_3", "kam mara shtrit rez basmati hay l sene?"), ("ft6-jd-c02_4", "kam mara jibt rozz basmati hl sene?"))},
+    # A16 a budget spelled "mizaneye" / "budjet" is a budget; "el akel" is her food question back
+    ("ft6-ch-jd-gap_g_177", "tkhatayt mizaneye el shopping hal shaher?"): _all(
+        "SELECT currency, monthly_limit, spent, remaining FROM budgets WHERE month = date_trunc('month', CURRENT_DATE) "
+        "AND category = 'Shopping'"),
+    ("ft6-jd-gap_g_179", "2ele adeysh el mizaneye taba3 el shopping hayda lshaher"): _all(
+        "SELECT currency, monthly_limit, spent, remaining FROM budgets WHERE month = date_trunc('month', CURRENT_DATE) "
+        "AND category = 'Shopping'"),
+    ("ft6-ch-jd-gap_g_178", "tkhatayt mizaneye el akel?"): _all("CLARIFY: akel barra aw ghrad el supermarket?"),
+    ("tx-99", "Have I gone over my budjet for eating out?"): _all(
+        "SELECT currency, monthly_limit, spent, remaining FROM budgets WHERE month = date_trunc('month', CURRENT_DATE) "
+        "AND category = 'Dining'"),
+    # A17 the earlier turn dropped the shop / the category, and the follow-up repeated it. User 15 has no Spinneys
+    # receipt at all: the earlier question names her most used supermarket instead (the shop swap's own way)
+    ("15-17", "And for the last 3 months?"): (
+        ("prompt", "Question: How much did I spend at Spinneys this month?\nReply: " + _TOTAL + _MONTH,
+         "Question: How much did I spend at Hibou this month?\nReply: " + _TOTAL + "vendor = 'Hibou' AND " + _MONTH),
+        ("gold", _TOTAL, _TOTAL + "vendor = 'Hibou' AND ")),
+    ("15-17", "Can you show me that for the previous 3 months instead?"): (
+        ("prompt", "Question: What was my total grocery bill this month?\nReply: " + _TOTAL + _MONTH,
+         "Question: What was my total grocery bill this month?\nReply: SELECT currency, SUM(amount) AS total_spent, "
+         "SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category = 'Groceries' AND " + _MONTH),
+        ("gold", _TOTAL, "SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM "
+                         "category_spending WHERE category = 'Groceries' AND ")),
+    # A18 "the price last month" / "the month before": that month's latest price
+    ("26-15", "And the month before?"): (
+        ("prompt", "Reply: " + _TAXI + " ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1\n",
+         "Reply: " + _TAXI + f" AND {PERIODS['lm']} ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1\n"),
+        ("gold", "WHERE item_name = 'taxi ride' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1 OFFSET 1",
+         f"WHERE item_name = 'taxi ride' AND {PERIODS['m2']} ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")),
+    # A19 "adesh sarafet honik": the money at that shop, not the visits
+    ("b5-fu-t-21", "ok w adesh sarafet honik el shaher el madi kamen? 😭😭"):
+        _all(_TOTAL + f"vendor = 'Burger House' AND {PERIODS['lm']} GROUP BY currency"),
+    # A20 "arkhas mara": the lowest price compared in dollars, as the other "arkhas mara" lines
+    ("her-A-S7d", "arkhas mara shtarayt el shawarma"):
+        (("gold", "ORDER BY price ASC, receipt_date DESC LIMIT 1", "ORDER BY line_total_usd / quantity, receipt_date DESC LIMIT 1"),),
+    # A21 "mn aya pharmacie … aktar shi": the one pharmacy, as its sibling t12445
+    ("ft6-kp11b", "mn aya pharmacie 3am jeeb aktar shi dawa"): (("gold", "ORDER BY times DESC, vendor", "ORDER BY times DESC, vendor LIMIT 1"),),
+    # A22 "where was X most expensive": dearest first
+    **{key: (("gold", *_DESC[0]),) for key in (
+        ("b3-36-1", "wen aam eshtri french fries aghla?"), ("b3-36-1", "Where were fries most expensive? 😭"),
+        ("b3-36-1", "fries, wein kn aghla shi?"), ("b3-36-1", "aya ma7al bi bi3ne el batata me2liye aghla shi?"),
+        ("b3-36-1", "Which place had the most expensive fries?"))},
+    **{key: (("gold", *_DESC[1]),) for key in (
+        ("b3-35-2", "cat litter, wein ken aghla shi?"), ("b3-35-2", "Aya ma7al bi bi3ne raml el bese aghla shi?"),
+        ("b3-35-2", "wen aam eshtri raml el bese aghla?"), ("b3-35-2", "Which shop had the most expensive cat litter?"),
+        ("b3-35-2", "Where was cat litter most expensive?"), ("b3-35-2", "wayn kenit aghla shi el litiere?"))},
+    # A23 "the last vegetables" (plural): every vegetable line of the last day they were bought
+    ("ft6-kp26", "What were the last vegetables I bought?"): _all(
+        f"SELECT receipt_date, vendor, item_name, brand, currency, line_total FROM purchases WHERE {_VEG} AND "
+        f"receipt_date = (SELECT MAX(receipt_date) FROM purchases WHERE {_VEG}) ORDER BY receipt_id"),
+    # A24 the two brands she names, not every rice brand
+    ("ft6-k13", "aya naw3 roz arkhas, dolly aw uncle ben's?"):
+        (("gold", "AND brand IS NOT NULL", "AND brand IN ('dolly', 'uncle ben''s')"),),
+    # A25 "mn sene 2025": since (her ruling: mn = since)
+    ("y-52", "Kam fatoura 3nde mn sene 2025?"): (("gold", " AND receipt_date < '2026-01-01'", ""),),
+    # A27 "kam fatoura … 3edele yehon": the count and the receipts
+    ("b4-47-8", "kam fatoura 3nde mn ekher jemaa? 3edele yehon"): _all(
+        "SELECT receipt_date, vendor, currency, total, COUNT(*) OVER () AS receipt_count FROM receipts WHERE "
+        f"{PERIODS['lw']} ORDER BY receipt_date"),
+    # 3edele = list (her ruling of 2026-11-15): "3eddele fwatire <period>" with no "kam" lists the receipts
+    **{key: _all(f"SELECT receipt_date, vendor, currency, total FROM receipts WHERE {where} ORDER BY receipt_date")
+       for key, where in (
+        (("b2-23-26", "3eddele fwatire ben 4 w 13 kanoun l tene"), "receipt_date >= '2027-01-04' AND receipt_date < '2027-01-14'"),
+        (("y-58", "3eddele fwatire mn 2024"), "receipt_date >= '2024-01-01'"),
+        (("m-25", "3eddele fawatire bi nov."), "receipt_date >= '2025-11-01' AND receipt_date < '2025-12-01'"),
+        (("b2-11-27", "3eddele fawatire bi nov."), "receipt_date >= '2025-11-01' AND receipt_date < '2025-12-01'"),
+        (("ch1-t-70", "3eddele fwatire hal jemaa"), TW),
+        (("b2-1-1", "3eddele fwatire hal jemaa"), TW),
+        (("b2-7-27", "3eddele fwatire mn awal el sene"), YR))},
+    ("b2-8-17", "3eddele fawatir mberih li dafa3et fiya ojret el delivery"): _all(
+        "SELECT receipt_date, vendor, currency, line_total FROM purchases WHERE item_name = 'delivery fee' AND "
+        "receipt_date = CURRENT_DATE - 1 ORDER BY receipt_date"),
+    ("b2-25-9", "3eddele fwatir li dafa3et fiya 3al kahraba men 12 la 23 oct"): _all(
+        "SELECT receipt_date, vendor, currency, line_total FROM purchases WHERE item_name = 'electricity bill' AND "
+        "receipt_date >= '2026-10-12' AND receipt_date < '2026-10-24' ORDER BY receipt_date"),
+    # D16 "kam mara 3abbet benzine men Medco": the fuel purchases there, not every Medco receipt
+    **{key: (("gold", "SELECT COUNT(DISTINCT receipt_id) AS visits FROM receipts WHERE vendor = 'Medco'",
+              "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'fuel' AND vendor = 'Medco'"),)
+       for key in (("b3-32-9", "Bala ma t2elle adde dafa3et, kam mara 3abbet benzine men Medco hal shaher?"),
+                   ("b3-37-8", "Mn nhar el erb3a la hala2 kam mara 3abbet benzine mn Medco?"),
+                   ("b5-50-0", "Tab w 3edele kam mara 3abbet benzine mn Medco hay el jem3a"))},
+}  # fmt: skip
+
+
+class FixError(Exception):
+    pass
+
+
+def _slug(vendor: str) -> str:
+    plain = unicodedata.normalize("NFKD", vendor.replace("''", "'")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "_", plain).strip("_")
+
+
+_PRICE_AT = re.compile(r"(FILTER \(WHERE vendor = '((?:[^']|'')+)'\), 2\) AS )price_at_\w+")
+_PER_100 = re.compile(r"( GROUP BY )([^()]*?)( ORDER BY | LIMIT |$)")
+
+
+def realiased(sql: str) -> str:
+    """A12: each two-shop price column named after the shop it filters (a shop swap renamed the filters only)."""
+    return _PRICE_AT.sub(lambda m: f"{m.group(1)}price_at_{_slug(m.group(2))}", sql)
+
+
+def per_unit(sql: str) -> str:
+    """A13: a price per 100 g / ml grouped by its unit too, as 320 of the 382 such targets are (g and ml apart)."""
+    if "AS average_price_per_100" not in sql or "size_unit IN ('g', 'ml')" not in sql:
+        return sql
+    found = _PER_100.search(sql)
+    if found is None or "size_unit" in found.group(2).split(", "):
+        return sql
+    return sql[:found.end(2)] + ", size_unit" + sql[found.end(2):]
+
+
+_KHODRA_WORDS = re.compile(r"\b(khodra|khodar|khodr|vegetables?|veggies)\b", re.I)
+_NOT_KHODRA = ("chickpeas", "foul", "lentils", "olives")  # D4: canned or dry legumes and olives are not khodra
+_IN_LIST = re.compile(r"item_name IN \(([^)]*)\)")
+
+
+def khodra(question: str, sql: str) -> str:
+    """D4: a khodra / vegetables list is fresh vegetables and herbs, without chickpeas, foul, lentils or olives."""
+    if not _KHODRA_WORDS.search(question):
+        return sql
+
+    def kept(m: re.Match) -> str:
+        left = [i.strip() for i in m.group(1).split(",") if i.strip().strip("'") not in _NOT_KHODRA]
+        return f"item_name IN ({', '.join(left)})" if left else m.group(0)
+
+    return _IN_LIST.sub(kept, sql)
+
+
+_VENDOR_LINE = re.compile(r"^The user's vendors: (.*)$", re.M)
+_REPLY_SQL = re.compile(r"^(Reply: )((?:SELECT|WITH) .*)$", re.M)
+
+
+def visits_in_history(prompt: str) -> str:
+    """D7: an earlier reply's visits clause leaves out bills, subscriptions and rides, as the targets' does (ft10_mix's
+    places rule fixed the targets only, so 283 chats kept the old clause, rides counted as visits, in their history)."""
+    from research.dataset.ft10_mix import _OLD_CLAUSE, not_visits_clause  # noqa: PLC0415 (ft10_mix imports this module's users)
+
+    found = _VENDOR_LINE.search(prompt)
+    if found is None:
+        return prompt
+    vendors = re.findall(r'"([^"]*)"', found.group(1))
+    return _REPLY_SQL.sub(lambda m: m.group(1) + _OLD_CLAUSE.sub(lambda _: not_visits_clause(vendors), m.group(2)),
+                          prompt)
+
+
+def _final_question(prompt: str) -> str:
+    return prompt.rsplit("\nQuestion: ", 1)[-1].removesuffix("\nReply:").strip()
+
+
+def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
+    """(rows, the FIXES keys used, counts). A row whose key is in FIXES but lacks an old text is left as it is (a
+    copy of the question in another chat); a key used by no row is the caller's to refuse."""
+    out, used, counts = [], set(), {"fixed": 0, "realiased": 0, "per unit": 0, "khodra": 0, "visits in history": 0}
+    for row in rows:
+        prompt, gold = row["messages"][0]["content"], row["messages"][-1]["content"]
+        key = (str(row["labels"].get("spec")), _final_question(prompt))
+        changes = FIXES.get(key, ())
+        if changes and all(old is None or old in (gold if where == "gold" else prompt) for where, old, _ in changes):
+            for where, old, new in changes:
+                if where == "gold":
+                    gold = new if old is None else gold.replace(old, new, 1)
+                else:
+                    prompt = prompt.replace(old, new, 1)
+            used.add(key)
+            counts["fixed"] += 1
+        if gold.startswith(("SELECT", "WITH")):
+            for name, rule in (("realiased", realiased), ("per unit", per_unit)):
+                if (new := rule(gold)) != gold:
+                    gold = new
+                    counts[name] += 1
+            if (new := khodra(key[1], gold)) != gold:
+                gold = new
+                counts["khodra"] += 1
+        if (new := visits_in_history(prompt)) != prompt:
+            prompt = new
+            counts["visits in history"] += 1
+        if (prompt, gold) != (row["messages"][0]["content"], row["messages"][-1]["content"]):
+            labels = {**row["labels"], "audit_sql_fix": True}
+            if not gold.startswith(("SELECT", "WITH")):
+                labels["kind"] = gold.split(":", 1)[0].lower()
+            elif labels.get("kind") in ("clarify", "unsupported"):
+                labels["kind"] = "sql"
+            row = {"messages": [{**row["messages"][0], "content": prompt}, *row["messages"][1:-1],
+                                {**row["messages"][-1], "content": gold}], "labels": labels}
+        out.append(row)
+    return out, used, counts

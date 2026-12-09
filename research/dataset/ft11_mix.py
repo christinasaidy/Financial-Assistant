@@ -1,0 +1,380 @@
+"""The fine-tune 11 mix (the last repair batch, 2026-12-08): ft10's mix (ft10_mix.build, with every fix she ruled on) plus
+
+- data/ft11: the query chats (ft11_chats --replay), the talk chats (ft11_talk --replay) and the answers
+  (ft11_answers --build), all as she reviewed them;
+- the 19 "why so much" answers rewritten with the count (why_counts): her approved answers replace the old lines, on
+  the prompt the app writes now (the new query's "times" column);
+- the answers whose prompt changes with E1's period totals (answer_totals.rerender, 2026-12-08): the new
+  "Column totals:" line, and her approved rewrites (raw/ft11/period_redrafts.json, "final") where the old answer added
+  the two periods together; the one she dropped is left out.
+
+Every answer line that changes here must still pass the app's number check against its own prompt, or nothing is
+written.
+
+    python -m research.dataset.ft11_mix             # -> data/mix11_plain
+    python -m research.dataset.ft11_mix --results   # data/mix11_plain -> data/mix11 (needs the database)
+"""
+
+import argparse
+import json
+import re
+import sys
+from functools import cache
+from pathlib import Path
+
+from research.dataset import arabizi_fixes, audit_sql_fixes
+from research.dataset import ft9_mix as m9
+from research.dataset import ft10_mix as m10
+from research.dataset.mix import DATA_DIR
+
+SOURCES = {**m10.SOURCES, "ft11": ("chats", "talk", "answers", "rules")}  # rules: the thin-rule batch (ft11_rules)
+PLAIN_DIR = DATA_DIR / "mix11_plain"
+OUT_DIR = DATA_DIR / "mix11"
+SEED = "fyp-dataset/mix-ft11"
+RAW = Path(__file__).parent / "raw" / "ft11"
+WHY_INPUTS = RAW / "why_inputs.json"
+WHY_ANSWERS = RAW / "why_answers.json"
+PERIOD_REDRAFTS = RAW / "period_redrafts.json"
+
+
+class MixError(Exception):
+    pass
+
+
+@cache
+def why_lines() -> dict[str, dict]:
+    """spec -> the app's prompt now and her approved answer."""
+    written = json.loads(WHY_ANSWERS.read_text(encoding="utf-8"))
+    return {x["spec"]: {**x, "answer": written[x["spec"]]}
+            for x in json.loads(WHY_INPUTS.read_text(encoding="utf-8"))}  # fmt: skip
+
+
+@cache
+def period_finals() -> dict[tuple[str, str, str], dict]:
+    """(split, spec, the old answer) -> her decision: "final" (and "final_gender"), or no "final" (dropped)."""
+    out = {}
+    for x in json.loads(PERIOD_REDRAFTS.read_text(encoding="utf-8")):
+        key = (x["split"], x["spec"], x["answer"])
+        if key in out and out[key].get("final") != x.get("final"):
+            raise MixError(f"two decisions for one line: {key[:2]}")
+        out[key] = x
+    return out
+
+
+def _with(row: dict, prompt: str, answer: str, **labels) -> dict:
+    return {"messages": [{**row["messages"][0], "content": prompt}, *row["messages"][1:-1],
+                         {**row["messages"][-1], "content": answer}],
+            "labels": {**row["labels"], **labels}}  # fmt: skip
+
+
+def with_gender(prompt: str, gender: str) -> str:
+    from app.domain.assistant.prompt import GENDER_LINES, Gender  # noqa: PLC0415
+
+    lines = set(GENDER_LINES.values())
+    out = [GENDER_LINES[Gender(gender)] if line in lines else line for line in prompt.split("\n")]
+    if out == prompt.split("\n") and GENDER_LINES[Gender(gender)] not in out:
+        raise MixError("no gender line to change")
+    return "\n".join(out)
+
+
+def number_problem(prompt: str, answer: str) -> str | None:
+    """The app's own check (answer.check_numbers) with what the app allows (assistant_service): the numbers of the
+    result, its totals, today, the question and the period, and the number of rows. The prompt does not hold the SQL,
+    so a number only the query states (a LIMIT) counts only as the row count."""
+    from decimal import Decimal  # noqa: PLC0415
+
+    from app.domain.assistant.answer import check_numbers, numbers_in  # noqa: PLC0415
+    from app.domain.assistant.errors import UnusableReply  # noqa: PLC0415
+
+    given = prompt[prompt.index("\nToday: "):] if "\nToday: " in prompt else prompt
+    rows = sum(line.startswith("Row: ") for line in prompt.split("\n"))
+    try:
+        check_numbers(answer.removeprefix("ANSWER: "), [*numbers_in(given), Decimal(rows)], "the prompt")
+    except UnusableReply as exc:
+        return str(exc)
+    return None
+
+
+# Her option A (2026-12-08): the one rule the app's query prompt changed since the stored lines were written. Retry
+# lines (the app's note after the question) cannot be rebuilt from parts, so the rule is swapped and the whole fixed
+# part is then checked against the app's own.
+OLD_RULE = "- Compute every difference, percentage or average in the query itself.\n"
+NEW_RULE = ("- Compute every difference, percentage or average in the query itself. Two months, weeks or years compared "
+            "can be\n  one row per period instead: the app gives each period's total and the difference.\n")
+
+
+# Her call of 2026-12-08: ft11 trains on the short prompt (research/evaluation/short_prompt.py); the thin rules it
+# leaves out are taught by examples (ft11_rules). She approved the before -> after of r-x10 (reports/short_prompt_before_after.md).
+SHORT_PROMPT = True
+
+
+def _fixed_part_now() -> str:
+    from datetime import date  # noqa: PLC0415
+
+    from app.domain.assistant.prompt import Gender, UserNames, build_prompt  # noqa: PLC0415
+
+    prompt = build_prompt("q", UserNames(items=(), vendors=(), categories=()), date(2026, 12, 8), (), gender=Gender.WOMAN)
+    return prompt[:prompt.index("\nToday: ") + 1]
+
+
+@cache
+def fixed_part() -> str:
+    """The query prompt's rules as the app writes them today: everything before "Today:"."""
+    return _fixed_part_now()
+
+
+@cache
+def short_fixed_part() -> str:
+    """The same part as build_prompt writes it with the short instructions (the prompt the pod test of 12-08 used)."""
+    from research.evaluation.short_prompt import short_instructions  # noqa: PLC0415
+
+    with short_instructions():
+        return _fixed_part_now()
+
+
+def short_prompt(prompt: str) -> str:
+    """A query-step prompt with the app's rules of today, rewritten with the short rules; the date, names, history
+    and question after them stay as they are."""
+    if not prompt.startswith(fixed_part()):
+        raise MixError("its rules are not the app's")
+    return short_fixed_part() + prompt[len(fixed_part()):]
+
+
+def current_prompt(prompt: str) -> str:
+    """A stored query-step prompt with the app's rules of today. Raises if its rules are not the app's after that."""
+    new = prompt.replace(OLD_RULE, NEW_RULE, 1) if OLD_RULE in prompt and NEW_RULE not in prompt else prompt
+    if not new.startswith(fixed_part()):
+        raise MixError("its rules are not the app's")
+    return new
+
+
+def finish(rows: list[dict], split: str) -> tuple[list[dict], dict]:
+    rows, renewed = _renewed(rows)
+    rows, decided = _decided(rows, split)
+    rows, used, sql_fixes = audit_sql_fixes.fixed(rows)
+    SQL_FIXES_USED.update(used)
+    rows, report = _answers_finished(rows, split)
+    rows, used, language = arabizi_fixes.fixed(rows)  # last: the fixes above find their lines by the old question
+    LANGUAGE_FIXES_USED.update(used)
+    return rows, {"query prompts renewed": renewed, "her decisions of 2026-12-09": decided,
+                  "the audit's SQL fixes": sql_fixes, **report, "the audit's language fixes": language}
+
+
+# Her decisions of 2026-12-09 on the full audit (reports/full_audit/PROPOSED_CORRECTIONS.md), applied to the lines the
+# audit's sweeps found (every final question of the mix, swept on its SQL shape, then read one by one):
+# - D1 "aktar shi / what did I spend most on" → the top category only, Tax left out; "which place did I go to most"
+#   (singular) → the top one. An advice request keeps the breakdown (her ruling of 2026-11-26), so t05598 "3tine
+#   nasi7a" and t18982 "how can I cut back" are not here; nor are questions that name a number or list categories.
+# - D2 "how many <items>" → SUM(quantity); the pieces inside a pack only when the question asks for them.
+# - D5 a named service (Netflix, Spotify, Anghami, Shahid) → that vendor as well as its item; a user with no receipt
+#   from it gets the approved question back with the service they do have.
+TAX = "category <> 'Tax, discounts & rounding'"
+_PERIOD = re.compile(r" WHERE (.*?) GROUP BY ")
+_SELECT = re.compile(r"^SELECT .*? FROM purchases ")
+
+
+def top_category(sql: str) -> str:
+    where = _PERIOD.search(sql)
+    conditions = [] if where is None else [c for c in where.group(1).split(" AND ") if c != TAX]
+    period = " AND ".join(conditions)
+    return (f"SELECT category, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE {TAX}"
+            f"{' AND ' + period if period else ''} GROUP BY category ORDER BY total_spent_usd DESC LIMIT 1")  # fmt: skip
+
+
+def top_one(sql: str) -> str:
+    if not sql.endswith("ORDER BY visits DESC"):
+        raise MixError(f"not a visits ranking: {sql[-60:]}")
+    return sql + " LIMIT 1"
+
+
+def sum_quantity(sql: str) -> str:
+    if not _SELECT.match(sql):
+        raise MixError(f"not a purchases count: {sql[:60]}")
+    return _SELECT.sub("SELECT SUM(quantity) AS quantity_bought FROM purchases ", sql, count=1)
+
+
+def with_vendor(vendor: str):
+    def fix(sql: str) -> str:
+        found = re.search(r"item_name = '[^']+'", sql)
+        if found is None:
+            raise MixError(f"no item to add {vendor} to: {sql[:60]}")
+        return sql[:found.end()] + f" AND vendor = '{vendor}'" + sql[found.end():]
+    return fix
+
+
+def ask_back(text: str):
+    return lambda sql: text
+
+
+_D1 = {("b5-talk-t-109", "aabele 2a3ref wain 3am esrof aktar shi hal jem3a"), ("ft6-cd-m27", "3am jareb to save shwe, 2ele 3a shu sarafet aktar shi hal shaher"),
+       ("ft6-cd-n3_2", "tar el ma3ash abel ma yekhlas el shaher, 3a shu sarafet aktar shi hal shaher?"),
+       ("her-A-S7k", "aa shu defe3 aktar shi last week"), ("b5-talk-t-178", "Never mind. What did I spend on the most this week?"),
+       ("ft6-cd-jn3", "akhadet arar eno sir dob mn ma3ashe kel shaher, 3a shu sarafet aktar shi hal shaher?"),
+       ("ft6-cd-w10", "sar wa2et n2asim ma3ashe, 2ele 3a shu sarafet aktar shi hal shaher"), ("ft6-cd-xw26", "3a shu sarafna aktar shi hal shaher?"),
+       ("ft6-cd-m27c", "Im trying to save aktar, 2ele 3a shu sarafet aktar shi hal shaher"),
+       ("b5-talk-t-115", "3abele 2a3ref 3a shu sarafet aktar shi el shaher li mara2"),
+       ("ft6-cd-jn8", "7a balesh khafif masroufe, 3a shu sarafet aktar shi hal jem3a?"),
+       ("ft6-cd-h6", "bas eno kif sarafet hal2ad hal shaher? farjine 3a shu sarafet aktar shi"),
+       ("ft6-cd-n3_5", "I feel like I'm always broke. Where did most of my money go last month?"),
+       ("ft6-cd-m27b", "aam hawil to save aktar, 2ele 3a shu sarafet aktar shi hal shaher"),
+       ("ft6-cd-o13", "Li2an badi wafir, 2ele 3a shu sarafet aktar shi hal shaher"),
+       ("b5-talk-v-208", "leh ana dayman mfalles? hal shaher 3a shu ra7 aktar shi masroufe?"),
+       ("ft6-cd-n6_1", "badi wafir hal shaher, 2ele 3a shu sarafet aktar shi el shaher el madi"),
+       ("b3-34-13", "3a shu sarafet aktar shi bi ekher khamse shhour? 😭")}  # fmt: skip
+_D1_PLACES = {("ft7-wft7w-vs01", "Which place did I go to the most this month?"),
+              ("ft7-wft7w-vs05", "Which place did I go to the most this month?")}
+_D2 = {("18-1", "Total toilet paper bought last six months"), ("19-22", "7seble kam 3ala2at jebt hal sene"),
+       ("19-22", "How many hangers did I buy this year"), ("19-22", "jame3le 3adad el hangers li shtarayton hal sene"),
+       ("19-22", "total hangers purchased this year"), ("19-22", "Kam hangers shtarayt hal sene"),
+       ("b2-1-7", "akyes zebbele li jebton ekher 3 shhour, kam kis bel majmou3?"),
+       ("b2-2-4", "kam kebbeye shtarayt mbere7 bel majmou3?")}  # fmt: skip
+_D5 = {("b2-1-21", "hal jemaa 3eddele eshtiraket Netflix li dafa3et 7a2on"): with_vendor("Netflix"),
+       ("b2-1-21", "badi 3adad eshtiraket Netflix li dafa3et 7a2on hal osbou3, mish kam mara dafa3et"): with_vendor("Netflix"),
+       ("b2-1-21", "kam eshtirak Netflix dafa3et 7a2on hal jem3a bel majmou3?"): with_vendor("Netflix"),
+       ("26-7", "Count the total units of anghami I bought yesterday."): with_vendor("Anghami"),
+       ("k-t-49", "2arenle aday dafa3et 3a Netflix hal shaher 3an ekher shaher"): with_vendor("Netflix"),
+       ("b2-30-17", "Bi oct, shu moyenne li dafa3to 3a spotify ma3 arkhas w aghla marra?"): with_vendor("Spotify"),
+       ("28-5", "Show me the total for my shahid subscription in september"): with_vendor("Shahid"),
+       # users 20 and 30 have no receipt from the service they name (20 has Netflix; 30 has Spotify and Shahid)
+       ("20-1", "Count how many times I bought a shahid sub during the summer."):
+           ask_back("CLARIFY: I couldn't find any receipts from Shahid. Did you mean Netflix?"),
+       ("b2-30-17", "bi teshreen awal, el anghami aday kn ykalefne 3adatan?"):
+           ask_back("CLARIFY: ma la2ayt fatoura bi Anghami, 2asdak Spotify?")}  # fmt: skip
+LANGUAGE_FIXES_USED: set = set()  # the audit's language fixes (arabizi_fixes.FIXES) that found their line
+SQL_FIXES_USED: set = set()  # the audit's SQL fixes (audit_sql_fixes.FIXES) that found their line, over both splits
+DECIDED_USED: set = set()  # filled by _decided over both splits; build() checks every decision found its line
+DECIDED = {**{key: top_category for key in _D1}, **{key: top_one for key in _D1_PLACES},
+           **{key: sum_quantity for key in _D2}, **_D5}
+
+
+def _final_question(prompt: str) -> str:
+    return prompt.rsplit("\nQuestion: ", 1)[-1].removesuffix("\nReply:").strip()
+
+
+def _decided(rows: list[dict], split: str) -> tuple[list[dict], int]:
+    out, used = [], set()
+    for row in rows:
+        gold = row["messages"][-1]["content"]
+        key = (str(row["labels"].get("spec")), _final_question(row["messages"][0]["content"]))
+        fix = DECIDED.get(key)
+        if fix is None or not gold.startswith(("SELECT", "WITH")):
+            out.append(row)
+            continue
+        new = fix(gold)
+        used.add(key)
+        DECIDED_USED.add(key)
+        labels = {**row["labels"], "decided_2026_12_09": True}
+        if new.startswith("CLARIFY"):
+            labels["kind"] = "clarify"
+        out.append({"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": new}], "labels": labels})
+    return out, len(used)
+
+
+
+def _renewed(rows: list[dict]) -> tuple[list[dict], int]:
+    out, renewed, unreadable = [], 0, []
+    for row in rows:
+        prompt = row["messages"][0]["content"]
+        if prompt.startswith("You answer questions"):
+            try:
+                new = current_prompt(prompt)
+                new = short_prompt(new) if SHORT_PROMPT else new
+            except MixError as exc:
+                unreadable.append(f"{row['labels'].get('spec')}: {exc}")
+                continue
+            if new != prompt:
+                renewed += 1
+                row = {**row, "messages": [{**row["messages"][0], "content": new}, *row["messages"][1:]]}
+        out.append(row)
+    if unreadable:
+        raise MixError(f"{len(unreadable)} query prompts cannot be rebuilt: " + "; ".join(unreadable[:5]))
+    return out, renewed
+
+
+def _answers_finished(rows: list[dict], split: str) -> tuple[list[dict], dict]:
+    from research.dataset.answer_periods import is_answer  # noqa: PLC0415
+    from research.dataset.answer_totals import rerender  # noqa: PLC0415
+
+    why, finals = why_lines(), period_finals()
+    out, problems, used_why, used_final = [], [], [], set()
+    rerendered = dropped = 0
+    for row in rows:
+        spec = str(row["labels"].get("spec"))
+        if not is_answer(row):
+            out.append(row)
+            continue
+        prompt, answer = row["messages"][0]["content"], row["messages"][-1]["content"]
+        if spec in why:
+            x = why[spec]
+            if x["split"] != split:
+                raise MixError(f"{spec}: in {split}, its rewrite is for {x['split']}")
+            prefix = "ANSWER: " if answer.startswith("ANSWER: ") else ""
+            row = _with(row, x["prompt"], prefix + x["answer"], why_rewritten=True, gender=x["gender"])
+            used_why.append(spec)
+        else:
+            # ft11's answers were recorded from the app after E1 (its own totals, from the exact values): only the
+            # older prompts are re-rendered
+            new = prompt if row["labels"].get("app_prompt") else rerender(prompt)
+            if new != prompt:
+                rerendered += 1
+                decision = finals.get((split, spec, answer))
+                if decision is not None:
+                    used_final.add((split, spec, answer))
+                    if "final" not in decision:
+                        dropped += 1
+                        continue
+                    answer = decision["final"]
+                    if decision.get("final_gender"):
+                        new = with_gender(new, decision["final_gender"])
+                row = _with(row, new, answer, period_totals=True,
+                            **({"gender": decision["final_gender"]} if decision and decision.get("final_gender") else {}))
+        if (row["labels"].get("why_rewritten") or row["labels"].get("period_totals")) and \
+                (problem := number_problem(row["messages"][0]["content"], row["messages"][-1]["content"])):
+            problems.append(f"{spec}: {problem}")
+        out.append(row)
+    expected_why = sorted(s for s, x in why.items() if x["split"] == split)
+    if sorted(used_why) != expected_why:
+        raise MixError(f"{split}: why rewrites found {len(used_why)} lines for {len(expected_why)} "
+                       f"(missing {sorted(set(expected_why) - set(used_why))}, twice "
+                       f"{sorted({s for s in used_why if used_why.count(s) > 1})})")  # fmt: skip
+    unused = [key for key in finals if key[0] == split and key not in used_final]
+    # a drop can find its line gone already: her ruling on #29 is also an audit drop of its question (ft10_mix)
+    if lost := [key[1] for key in unused if "final" in finals[key]]:
+        raise MixError(f"{split}: her period rewrites that match no line: {lost}")
+    if problems:
+        raise MixError(f"{split}: numbers not in the prompt: " + "; ".join(problems[:10]))
+    return out, {"why so much: her rewrites": len(used_why), "period totals re-rendered": rerendered,
+                 "period totals: her rewrites": len(used_final) - dropped,
+                 "period totals: dropped by her": dropped + len(unused)}
+
+
+def build(out_dir: Path = PLAIN_DIR) -> dict:
+    DECIDED_USED.clear()
+    SQL_FIXES_USED.clear()
+    LANGUAGE_FIXES_USED.clear()
+    report = m10.build(out_dir=out_dir, sources=SOURCES, seed=SEED, finish=finish)
+    if lost := sorted(set(DECIDED) - DECIDED_USED):
+        raise MixError(f"her decisions of 2026-12-09 that match no line: {lost}")
+    if lost := sorted(set(audit_sql_fixes.FIXES) - SQL_FIXES_USED):
+        raise MixError(f"the audit's SQL fixes that no longer apply: {lost}")
+    if lost := sorted((set(arabizi_fixes.FIXES) | set(arabizi_fixes.TARGETS)) - LANGUAGE_FIXES_USED, key=str):
+        raise MixError(f"the audit's language fixes that match no line: {lost}")
+    return report
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--results", action="store_true")
+    parser.add_argument("--out", type=Path, default=None, help="write the plain mix here instead (a scratch build)")
+    args = parser.parse_args(argv)
+    try:
+        report = m10.with_results(PLAIN_DIR, OUT_DIR) if args.results else build(args.out or PLAIN_DIR)
+    except (m9.LeakError, MixError) as exc:
+        print("REFUSED:", *str(exc).split("; "), sep="\n  ")
+        return 1
+    print(json.dumps(report, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

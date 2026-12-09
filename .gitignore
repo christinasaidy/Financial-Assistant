@@ -37,6 +37,8 @@ research/dataset/data/ft8/
 research/dataset/data/ft9/
 research/dataset/data/ft10/
 research/dataset/data/her/
+# every built folder, present and future (ft11, mix11_plain and on): the tracked files are only at the top level
+research/dataset/data/*/
 
 # Private notes: real tenant values, addresses and open security items. The repository is public.
 docs/private/

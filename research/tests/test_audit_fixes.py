@@ -51,10 +51,11 @@ def test_no_reviewed_line_is_dropped_and_one_gold_gets_a_corrected_target():
         ("b3-36-3", "adeysh bedfa3 3adatan 3al manicure bel shaher?"): "CLARIFY: ma edert le2e fatoura 3an manicure"}  # fmt: skip
 
 
-def test_the_golds_the_apps_checks_disagree_with_are_listed_with_their_reason():
-    # b5-sl-v-68 (djej for 'whole chicken') left on 2026-12-02: the app agrees with it now
-    assert {spec for spec, _ in A.GOLD_DISAGREES_WITH_THE_APP} == {"ft6-b2-sh15", "ft6-cd-j7", "ft6-cd-n7_8", "ft6-cd-n6_11"}
-    assert all(why.startswith(("check_dates", "check_meaning")) for why in A.GOLD_DISAGREES_WITH_THE_APP.values())
+def test_no_approved_gold_is_listed_as_refused_and_the_ones_the_app_once_refused_say_what_changed():
+    # b5-sl-v-68 (djej for 'whole chicken') agreed on 2026-12-02; the other four on 2026-12-08 (her decision 1, D090)
+    assert A.GOLD_DISAGREES_WITH_THE_APP == {}
+    assert {spec for spec, _ in A.APP_NOW_AGREES} == {"ft6-b2-sh15", "ft6-cd-j7", "ft6-cd-n7_8", "ft6-cd-n6_11"}
+    assert all(why.startswith("2026-12-08") for why in A.APP_NOW_AGREES.values())
 
 
 def test_a_retargeted_row_keeps_its_question_and_prompt_and_becomes_a_question_back():
@@ -162,7 +163,7 @@ def _user_with(brand: str) -> int:
 
 def test_in_the_mix_the_rows_she_wanted_back_pass_the_apps_own_checks_and_the_listed_ones_are_there_as_approved():
     """j17, vs25, vs28 as stored (shops unswapped), b3-36-3 as a question back; question texts untouched. The golds
-    of GOLD_DISAGREES_WITH_THE_APP are in the mix, and the app still disagrees with each."""
+    of APP_NOW_AGREES are checked by the test below."""
     from dataclasses import replace
 
     from app.domain.assistant.errors import QueryRejected, UnusableReply
@@ -191,15 +192,13 @@ def test_in_the_mix_the_rows_she_wanted_back_pass_the_apps_own_checks_and_the_li
     assert set(found) == set(wanted), found
 
 
-HISTORY_DEPENDENT = {"ft6-cd-j7", "ft6-cd-n7_8", "ft6-cd-n6_11"}  # refused with some of the earlier turns the mix adds, not with others
-
-
-def test_in_the_mix_the_golds_the_app_disagrees_with_are_there_and_it_still_disagrees():
-    from app.domain.assistant.errors import QueryRejected, UnusableReply
+def test_in_the_mix_the_golds_the_app_once_refused_are_there_and_now_pass_its_checks():
+    """Her approved golds the kept-period check and the word-list block refused (before 2026-12-08) run in the app now,
+    whatever earlier turns the mix put before them: prepare, check_dates and check_meaning all take them."""
     from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 
     rules = SqlGlotQueryRules()
-    keys = {(spec, A._key(question)) for spec, question in A.GOLD_DISAGREES_WITH_THE_APP}
+    keys = {(spec, A._key(question)) for spec, question in A.APP_NOW_AGREES}
     seen = set()
     for split, row in _rows():
         spec = row["labels"].get("spec")
@@ -210,12 +209,8 @@ def test_in_the_mix_the_golds_the_app_disagrees_with_are_there_and_it_still_disa
             continue
         gold = row["messages"][1]["content"]
         asked = "\n".join([*(e.question for e in parts.history), parts.question])
-        if spec in HISTORY_DEPENDENT:  # the mix adds earlier turns at random: whether the check refuses it differs per build
-            seen.add((spec, A._key(parts.question)))
-            continue
-        with pytest.raises((QueryRejected, UnusableReply)):
-            rules.prepare(gold, parts.names, parts.today)
-            rules.check_dates(gold, asked, parts.today)
-            rules.check_meaning(gold, parts.question, parts.history, parts.names, parts.today)
+        rules.prepare(gold, parts.names, parts.today)
+        rules.check_dates(gold, asked, parts.today)
+        rules.check_meaning(gold, parts.question, parts.history, parts.names, parts.today)
         seen.add((spec, A._key(parts.question)))
     assert seen == keys, keys - seen

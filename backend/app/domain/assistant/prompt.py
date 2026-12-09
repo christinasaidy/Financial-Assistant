@@ -201,7 +201,8 @@ Rules:
 - "When was the last time I bought X / went to <shop>": the latest date, MAX(receipt_date).
 - "When did I go to <shop> / buy X" in a period: list the dates (receipt_date, vendor), by date.
 - A summary of a period (tolkhis, telkhis, mlakhas, lakhesle) is spending by category for that period.
-- Compute every difference, percentage or average in the query itself.
+- Compute every difference, percentage or average in the query itself. Two months, weeks or years compared can be
+  one row per period instead: the app gives each period's total and the difference.
 - Use earlier questions in the chat to fill in what a follow-up leaves out ("and last month?"), but never reuse
   numbers from earlier answers.
 - In a chat, what the new question says replaces the earlier item, shop, period or measure; what it leaves out

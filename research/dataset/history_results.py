@@ -106,11 +106,21 @@ def seeded_runs(users: set[int]):
     if not settings.readonly_database_url:
         raise ValueError("needs the configured read-only database role")
     guard, rules = SqlGlotGuard(), SqlGlotQueryRules()
+    hers: dict = {}
     for number in sorted(users):
         if number in SHORT_USERS:  # batch 5's short lists (short_lists_build.py)
             user = make_short_user(load_batch4_catalogue(), number)
         else:
-            user = w.user_data(number).user
+            try:
+                user = w.user_data(number).user
+            except w.DraftError:  # not a batch 1-4 user: one of her sentences' users (held-out A, C, D)
+                if not hers:
+                    from research.dataset.her_lines import test_users  # noqa: PLC0415
+
+                    hers = test_users()
+                if number not in hers:
+                    raise
+                user = hers[number]
         with tempfile.TemporaryDirectory() as storage:
             services = build.build_evaluation(settings, StandIn(), user.today, Path(storage))
             user_id = seed_user(services, user)
