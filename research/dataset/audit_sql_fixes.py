@@ -46,6 +46,12 @@ def _all(new: str) -> tuple:
     return (("gold", None, new),)
 
 
+def _brand_alone(item: str, brand: str) -> tuple:
+    """A24: the item filter the question never said taken out, the brand put in its place (first, as ft6_words'
+    brand builders write it)."""
+    return (("gold", f" AND brand = '{brand}'", ""), ("gold", f"item_name = '{item}'", f"brand = '{brand}'"))
+
+
 FIXES: dict[tuple[str, str], tuple] = {
     # A1 "the pieces inside each pack" (diapers): the pieces, as b2-18-4 does
     **{("b2-18-17", q): (("gold", _QUANTITY, _PIECES),) for q in (
@@ -172,6 +178,72 @@ FIXES: dict[tuple[str, str], tuple] = {
        for key in (("b3-32-9", "Bala ma t2elle adde dafa3et, kam mara 3abbet benzine men Medco hal shaher?"),
                    ("b3-37-8", "Mn nhar el erb3a la hala2 kam mara 3abbet benzine mn Medco?"),
                    ("b5-50-0", "Tab w 3edele kam mara 3abbet benzine mn Medco hay el jem3a"))},
+    # A24 a brand named alone (her ruling of 2026-11-29: "a brand that is the product, by its brand alone"): the
+    # brand only, never an item the question does not say. Each user's brand is that one item, so the rows are the
+    # same; the price questions (ft11_rules' r-x lines) and b2's wordings that drop the item word had taught the
+    # model to add an item beside every brand (ft11's exam, 2026-12-10: Ajax read as 'chocolate spread')
+    **{key: _brand_alone(item, brand) for (item, brand), keys in {
+        ('toothpaste', 'signal'): (
+            ('ft6-ch-r-x24', "se3r el signal byekhtelef men ma7al la ma7al?"),
+        ),
+        ('painkillers', 'panadol'): (
+            ('b2-9-12', "Aday sarafet 3a Panadol nhar el taleta?"),
+            ('b2-9-12', "nhar el tleta el Panadol la7alo, shu tole3 masroufe 3le?"),
+        ),
+        ('deodorant', 'dove'): (
+            ('ft6-ch-r-x16', "shu el fare2 bl dove between Bou Khalil w Happy"),
+        ),
+        ('chocolate', 'milka'): (
+            ('ft6-ch-r-x29', "shefle iza fara2 se3r el milka hay el sene w el abla"),
+            ('ft6-ch-r-x03', "el milka 3am jeeba arkhas bi Happy aw Rizk Market"),
+            ('ft6-ch-r-x12', "fare2 el se3r tab3 el milka bayn Happy w Rizk Market"),
+        ),
+        ('laban', 'candia'): (
+            ('ft6-ch-r-x08', "wain arkhas el candia bi Bou Khalil aw Carrefour"),
+            ('ft6-ch-r-x15', "shu el fare2 bl candia between Bou Khalil w Carrefour"),
+        ),
+        ('chocolate', 'cadbury'): (
+            ('ft6-ch-r-x06', "el cadbury arkhas bi Carrefour aw Hibou"),
+        ),
+        ('noodles', 'indomie'): (
+            ('b2-10-24', "7seble kel li dafa3to 3al Indomie men awal el sene"),
+        ),
+        ('labneh', 'taanayel'): (
+            ('ft6-ch-r-x13', "fare2 el se3r tab3 el taanayel bain Bou Khalil w Happy"),
+            ('ft6-ch-r-x04', "el taanayel 3am jeeba arkhas bi Bou Khalil aw Happy"),
+        ),
+        ('cheese', 'kiri'): (
+            ('ft6-ch-r-x14', "fare2 el se3r tab3 el kiri beyn Happy w O&C"),
+            ('ft6-ch-r-x07', "wain arkhas el kiri bi Happy aw O&C"),
+        ),
+        ('chocolate spread', 'nutella'): (
+            ('b2-4-15', "Jame3le masroufe 3a Nutella el shaher li mara2"),
+            ('b2-4-15', "Baddi aaref aday dafa3et 3l Nutella el shaher li mara2 la7alo"),
+            ('19-4', "7seble aday sarafet 3a nutella hal wikend"),
+            ('b2-4-15', "el shaher li mara2 adde kalafetne el Nutella bel majmou3?"),
+        ),
+        ('chewing gum', 'trident'): (
+            ('ft6-ch-r-x05', "el trident arkhas bi Carrefour aw Hibou"),
+        ),
+        ('juice', 'tropicana'): (
+            ('ft6-ch-r-x18', "tropicana nafs el se3r bi Carrefour w Spinneys"),
+        ),
+        ('ketchup', 'heinz'): (
+            ('ft6-ch-r-x17', "heinz nafs el se3r bi Carrefour w Rizk Market"),
+        ),
+        ('cheese', 'picon'): (
+            ('ft6-ch-r-x30', "el picon zed se3ro aw no2is 3an el sene el madye?"),
+        ),
+        ('shampoo', 'head & shoulders'): (
+            ('ft6-ch-r-x20', "adesh 3am edfa3 3al head & shoulders bi kel ma7al?"),
+        ),
+        ('soda', 'pepsi'): (
+            ('ft6-ch-r-x22', "fi fare2 bi se3r el pepsi bayn el mahalet?"),
+        ),
+    }.items() for key in keys},
+    # ... and t14114's Panadol question kept in the history of the chat after it
+    ("ch4-t-3", "w khayye?"): (("prompt", "WHERE item_name = 'painkillers' AND brand = 'panadol' AND ",
+                                 "WHERE brand = 'panadol' AND "),),
 }  # fmt: skip
 
 

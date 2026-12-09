@@ -174,3 +174,27 @@ def test_the_period_is_kept_in_the_target_and_in_the_chat_s_history():
     rows, _, counts = a.fixed([_row("s2", "aktar mahal def3a eendo?", TOP_SHOP,
                                     f"Earlier in this chat:\nQuestion: adesh sarafet hal shaher?\nReply: {MONTH_TOTAL}\n\n")])
     assert counts["kept period"] == 1 and MONTH in rows[0]["messages"][-1]["content"]
+
+
+def test_a_brand_named_alone_filters_on_the_brand_only():  # A24, her ruling of 2026-11-29
+    old = ("SELECT vendor, currency, COUNT(*) AS purchase_count, ROUND(AVG(COALESCE(unit_price, line_total / quantity) / "
+           "size_amount * 100), 2) AS average_price_per_100 FROM purchases WHERE item_name = 'chocolate' AND vendor IN "
+           "('Happy', 'Rizk Market') AND size_unit IN ('g', 'ml') AND brand = 'milka' GROUP BY vendor, currency, size_unit")
+    question = "el milka 3am jeeba arkhas bi Happy aw Rizk Market"
+    rows, used, _ = a.fixed([_row("ft6-ch-r-x03", question, old)])
+    assert rows[0]["messages"][-1]["content"] == (
+        "SELECT vendor, currency, COUNT(*) AS purchase_count, ROUND(AVG(COALESCE(unit_price, line_total / quantity) / "
+        "size_amount * 100), 2) AS average_price_per_100 FROM purchases WHERE brand = 'milka' AND vendor IN "
+        "('Happy', 'Rizk Market') AND size_unit IN ('g', 'ml') GROUP BY vendor, currency, size_unit")
+    assert used == {("ft6-ch-r-x03", question)}
+    total = ("SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases "
+             "WHERE item_name = 'painkillers' AND brand = 'panadol' AND receipt_date = '2025-12-16' GROUP BY currency")
+    earlier = f"Earlier in this chat:\nQuestion: nhar el tleta el Panadol la7alo, shu tole3 masroufe 3le?\nReply: {total}\n\n"
+    rows, _, _ = a.fixed([_row("ch4-t-3", "w khayye?", "UNSUPPORTED", earlier)])
+    assert "WHERE brand = 'panadol' AND receipt_date" in rows[0]["messages"][0]["content"]
+    assert "item_name" not in rows[0]["messages"][0]["content"]
+    # a brand question that names its item keeps it ("Nutella chocolate spread": both said)
+    said = "how much did I spend on Nutella chocolate spread this weekend"
+    keep = total.replace("painkillers", "chocolate spread").replace("panadol", "nutella")
+    rows, used, _ = a.fixed([_row("19-4", said, keep)])
+    assert rows[0]["messages"][-1]["content"] == keep and not used
