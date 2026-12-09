@@ -28,6 +28,7 @@ from research.evaluation.ft5_run import (
     check_model_host,
     own_reply,
     prompt_key,
+    results_in_history,
 )
 from research.evaluation.ft5_sets import _question
 
@@ -73,12 +74,7 @@ class Account:
     def with_results(self, history):
         """The history with each query's result under it, as ft10 and ft11 were trained (history_results) and the
         app sends it with ASSISTANT_HISTORY_RESULTS on, whatever this machine's setting says."""
-        from dataclasses import replace  # noqa: PLC0415
-
-        from app.domain.assistant.prompt import history_result  # noqa: PLC0415
-
-        return tuple(replace(e, result=history_result(self.run(e.reply).rows)) if e.reply.startswith("SELECT") else e
-                     for e in history)  # fmt: skip
+        return results_in_history(history, lambda sql: self.run(sql).rows)
 
 
 def run(settings, model, path: Path = SET_FILE) -> list[dict]:
