@@ -86,6 +86,49 @@ def with_results(row: dict, run: Run) -> tuple[dict, Counter]:
     return {**row, "messages": [{**row["messages"][0], "content": content}, *row["messages"][1:]]}, counts
 
 
+def settled(sql: str, columns: list[str], rows: list[tuple]) -> list[tuple]:
+    """The rows with their ties in one fixed order, so every build shows the same result line. Rows the query's ORDER
+    BY leaves equal (three receipts of one day under "ORDER BY receipt_date") come back in the database's physical
+    order, which changes from run to run as users are seeded and removed; within each run of equal sort keys they are
+    put in the order of their values. With no ORDER BY every row is a tie. A sort key that is not one of the result's
+    columns leaves the rows as they came (nothing to tell ties by), and a LIMIT is the database's own choice."""
+    import sqlglot  # noqa: PLC0415
+    from sqlglot import exp  # noqa: PLC0415
+
+    def plain(row: tuple) -> tuple:
+        return tuple((value is None, str(value)) for value in row)
+
+    try:
+        tree = sqlglot.parse_one(sql, read="postgres")
+    except sqlglot.errors.ParseError:
+        return rows
+    first = tree  # a UNION's ORDER BY is its own; its columns are its first SELECT's
+    while isinstance(first, exp.Union):
+        first = first.this
+    if not isinstance(first, exp.Select) or tree.args.get("limit"):
+        return rows
+    order = tree.args.get("order")
+    if order is None:
+        return sorted(rows, key=plain)
+    shown = {e.sql(): i for i, e in enumerate(first.expressions) if not isinstance(e, exp.Alias)}
+    shown |= {e.this.sql(): i for i, e in enumerate(first.expressions) if isinstance(e, exp.Alias)}
+    keys = []
+    for ordered in order.expressions:
+        name = ordered.this.name if isinstance(ordered.this, exp.Column) else ""
+        if name in columns:
+            keys.append(columns.index(name))
+        elif ordered.this.sql() in shown:
+            keys.append(shown[ordered.this.sql()])
+        else:
+            return rows
+    out, start = [], 0
+    for end in range(1, len(rows) + 1):
+        if end == len(rows) or [rows[end][k] for k in keys] != [rows[start][k] for k in keys]:
+            out += sorted(rows[start:end], key=plain)
+            start = end
+    return out
+
+
 def result_line(rows) -> str:
     """What the app saves for a query's rows (assistant_service): "nothing found" when nothing matched."""
     return history_result(()) if answers.is_empty_result(rows) else history_result(rows)
@@ -131,8 +174,9 @@ def seeded_runs(users: set[int]):
                 def run(user: int, sql: str, today: date) -> str | None:
                     if (sql, today) not in cache:
                         try:
-                            rows = services.assistant.run_query(user_id, rules.prepare(guard.check(sql), names, today)).rows
-                            cache[sql, today] = result_line(rows)
+                            prepared = rules.prepare(guard.check(sql), names, today)
+                            found = services.assistant.run_query(user_id, prepared)
+                            cache[sql, today] = result_line(settled(prepared, found.columns, found.rows))
                         except (UnsafeQuery, QueryRejected, QueryFailed):
                             cache[sql, today] = None
                     return cache[sql, today]
