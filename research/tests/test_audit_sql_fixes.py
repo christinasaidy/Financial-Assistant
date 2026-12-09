@@ -121,3 +121,56 @@ def test_a_receipt_list_request_lists_and_a_fill_up_count_counts_fuel():
     assert rows[0]["messages"][-1]["content"] == (
         "SELECT COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE item_name = 'fuel' AND vendor = 'Medco' AND "
         "receipt_date >= '2026-11-18'")
+
+
+# Her decision of 2026-12-09: "which shop / category most" after a question about all the spending in a period
+MONTH = ("receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + "
+         "INTERVAL '1 month'")  # fmt: skip
+MONTH_TOTAL = f"SELECT currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts WHERE {MONTH} GROUP BY currency"
+TOP_SHOP = "SELECT vendor, SUM(total_usd) AS total_spent_usd FROM receipts GROUP BY vendor ORDER BY total_spent_usd DESC LIMIT 1"
+TOP_CATEGORY = ("SELECT category, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category <> 'Tax, "
+                "discounts & rounding' GROUP BY category ORDER BY total_spent_usd DESC LIMIT 1")  # fmt: skip
+
+
+def test_a_top_shop_or_category_follow_up_keeps_the_period():
+    assert a.kept_period(MONTH_TOTAL, "aktar mahal def3a eendo?", TOP_SHOP) == (
+        f"SELECT vendor, SUM(total_usd) AS total_spent_usd FROM receipts WHERE {MONTH} GROUP BY vendor ORDER BY "
+        "total_spent_usd DESC LIMIT 1")  # fmt: skip
+    day = "SELECT SUM(total_usd) AS total_spent_usd FROM receipts WHERE receipt_date = CURRENT_DATE - 2"
+    assert a.kept_period(day, "aa shu rah akbar part mn masroufe", TOP_CATEGORY) == (
+        "SELECT category, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category <> 'Tax, discounts "
+        "& rounding' AND receipt_date = CURRENT_DATE - 2 GROUP BY category ORDER BY total_spent_usd DESC LIMIT 1")  # fmt: skip
+
+
+def test_the_period_is_not_kept_when_there_is_none_to_keep_or_the_question_has_its_own():
+    for question in ("aktar mahal def3a eendo bel majmou3?", "Top shop overall?", "3adatan aktar mahal bedfa3 3endo?",
+                     "aktar mahal def3a eendo hal sene?", "aktar mahal def3a eendo men awal ma sajalet?"):
+        assert a.kept_period(MONTH_TOTAL, question, TOP_SHOP) == TOP_SHOP, question
+    one_item = MONTH_TOTAL.replace("FROM receipts WHERE", "FROM purchases WHERE item_name = 'cake' AND")
+    two_months = ("SELECT SUM(total_usd) FILTER (WHERE receipt_date >= date_trunc('month', CURRENT_DATE)) AS this_month "
+                  "FROM receipts WHERE receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'")  # fmt: skip
+    by_month = ("SELECT date_trunc('month', receipt_date) AS month, SUM(total_usd) AS total_spent_usd FROM receipts "
+                "WHERE receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '6 months' GROUP BY month")  # fmt: skip
+    latest = "SELECT receipt_date, vendor, total FROM receipts ORDER BY receipt_date DESC LIMIT 1"
+    for before in (one_item, two_months, by_month, latest):
+        assert a.kept_period(before, "aktar mahal def3a eendo?", TOP_SHOP) == TOP_SHOP, before
+    cheapest = ("SELECT vendor, currency, ROUND(AVG(line_total), 2) AS average_price FROM purchases WHERE item_name = "
+                "'garlic' GROUP BY vendor, currency ORDER BY average_price, vendor")  # fmt: skip
+    assert a.kept_period(MONTH_TOTAL, "wen arkhas el toum?", cheapest) == cheapest
+
+
+def test_the_period_is_kept_in_the_target_and_in_the_chat_s_history():
+    history = (f"Earlier in this chat:\nQuestion: adesh sarafet hal shaher?\nReply: {MONTH_TOTAL}\n"
+               f"Question: aktar mahal def3a eendo?\nReply: {TOP_SHOP}\n\n")
+    rows, _, counts = a.fixed([_row("s1", "w aktar category?", TOP_CATEGORY, history)])
+    prompt, gold = rows[0]["messages"][0]["content"], rows[0]["messages"][-1]["content"]
+    assert f"Reply: SELECT vendor, SUM(total_usd) AS total_spent_usd FROM receipts WHERE {MONTH} GROUP BY" in prompt
+    # the third question keeps the month too: its last reply, the top shop, is judged as fixed
+    assert counts == {**counts, "kept period in history": 1, "kept period": 1}
+    assert gold == TOP_CATEGORY.replace(" GROUP BY", f" AND {MONTH} GROUP BY") and rows[0]["labels"]["audit_sql_fix"]
+    chain = (f"Earlier in this chat:\nQuestion: adesh sarafet hal shaher?\nReply: {MONTH_TOTAL}\nQuestion: aktar mahal "
+             f"def3a eendo?\nReply: {TOP_SHOP}\nQuestion: w aktar category?\nReply: {TOP_CATEGORY}\n\n")  # fmt: skip
+    assert a.kept_period_in_history(f"x\n\n{chain}Question: merci\nReply:").count(MONTH) == 3
+    rows, _, counts = a.fixed([_row("s2", "aktar mahal def3a eendo?", TOP_SHOP,
+                                    f"Earlier in this chat:\nQuestion: adesh sarafet hal shaher?\nReply: {MONTH_TOTAL}\n\n")])
+    assert counts["kept period"] == 1 and MONTH in rows[0]["messages"][-1]["content"]

@@ -35,6 +35,7 @@ RAW = Path(__file__).parent / "raw" / "ft11"
 WHY_INPUTS = RAW / "why_inputs.json"
 WHY_ANSWERS = RAW / "why_answers.json"
 PERIOD_REDRAFTS = RAW / "period_redrafts.json"
+KEPT_PERIOD_ANSWERS = RAW / "kept_period_answers.json"
 
 
 class MixError(Exception):
@@ -156,8 +157,46 @@ def finish(rows: list[dict], split: str) -> tuple[list[dict], dict]:
     rows, report = _answers_finished(rows, split)
     rows, used, language = arabizi_fixes.fixed(rows)  # last: the fixes above find their lines by the old question
     LANGUAGE_FIXES_USED.update(used)
+    rows, kept = kept_period_answers(rows, split)  # after the language fixes: keyed by the final wording
     return rows, {"query prompts renewed": renewed, "her decisions of 2026-12-09": decided,
-                  "the audit's SQL fixes": sql_fixes, **report, "the audit's language fixes": language}
+                  "the audit's SQL fixes": sql_fixes, **report, "the audit's language fixes": language,
+                  "kept period: her answers": kept}
+
+
+_LAST_QUESTION = re.compile(r"\nQuestion: (.*)")
+
+
+@cache
+def kept_period_finals() -> dict[tuple[str, str, str, str], str]:
+    """(split, spec, final question, old answer) -> her approved answer."""
+    out = {}
+    for x in json.loads(KEPT_PERIOD_ANSWERS.read_text(encoding="utf-8")):
+        key = (x["split"], x["spec"], x["question"], x["answer"])
+        if key in out:
+            raise MixError(f"two answers for one line: {key[:3]}")
+        out[key] = x["final"]
+    return out
+
+
+def kept_period_answers(rows: list[dict], split: str) -> tuple[list[dict], int]:
+    """Her decision of 2026-12-09: a follow-up that keeps the period of the question before it (audit_sql_fixes.
+    kept_period) is answered with that period said, so the user knows which period the number covers. Her approved
+    answers (reports/ft11_kept_period_answers_review.md) replace the old ones; one that matches no line stops the build."""
+    finals, used, out = kept_period_finals(), set(), []
+    for row in rows:
+        prompt, answer = row["messages"][0]["content"], row["messages"][-1]["content"]
+        prefix = "ANSWER: " if answer.startswith("ANSWER: ") else ""
+        question = _LAST_QUESTION.search(prompt)
+        key = (split, str(row["labels"].get("spec")), question and question.group(1), answer.removeprefix(prefix).strip())
+        if key in finals:
+            if problem := number_problem(prompt, finals[key]):
+                raise MixError(f"{key[1]}: {problem}")
+            row = _with(row, prompt, prefix + finals[key], kept_period_said=True)
+            used.add(key)
+        out.append(row)
+    if lost := [key[1:3] for key in finals if key[0] == split and key not in used]:
+        raise MixError(f"{split}: her kept-period answers that match no line: {lost}")
+    return out, len(used)
 
 
 # Her decisions of 2026-12-09 on the full audit (reports/full_audit/PROPOSED_CORRECTIONS.md), applied to the lines the

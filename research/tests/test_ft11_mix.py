@@ -27,10 +27,47 @@ def _row(prompt: str, answer: str, spec: str = "b2-16-24", **labels) -> dict:
 
 @pytest.fixture
 def decisions(monkeypatch):
-    found = {"why": {}, "finals": {}}
+    found = {"why": {}, "finals": {}, "kept": {}}
     monkeypatch.setattr(f, "why_lines", lambda: found["why"])
     monkeypatch.setattr(f, "period_finals", lambda: found["finals"])
+    monkeypatch.setattr(f, "kept_period_finals", lambda: found["kept"])
     return found
+
+
+# Her decision of 2026-12-09: a follow-up that keeps last week's period says the period (review line t02622)
+KEPT = HEAD + "\n".join([
+    "Earlier questions in this chat (oldest first):",
+    "- aday akalet 3and Malak el Tawouk ekher jemaa?",
+    "Question: la2 mish hek azdi, badi adesh dafa3et honik",
+    "Result columns: vendor | currency | total_spent",
+    "Row: Malak el Tawouk | USD | 4.50",
+])
+NO_PERIOD = "Sarafte 3and Malak el Tawouk $4.50."
+SAID = "Ekher jemaa, sarafte 3and Malak el Tawouk $4.50."
+KEPT_KEY = ("train", "k1-t-9", "la2 mish hek azdi, badi adesh dafa3et honik", NO_PERIOD)
+
+
+def test_her_kept_period_answer_says_the_period(decisions):
+    decisions["kept"][KEPT_KEY] = SAID
+    rows, report = f.finish([_row(KEPT, NO_PERIOD, spec="k1-t-9")], "train")
+    assert rows[0]["messages"][-1]["content"] == SAID
+    assert rows[0]["messages"][0]["content"] == KEPT and rows[0]["labels"]["kept_period_said"] is True
+    assert report["kept period: her answers"] == 1
+
+
+def test_the_same_old_answer_to_another_question_is_left_alone(decisions):
+    decisions["kept"][KEPT_KEY] = SAID
+    other = KEPT.replace("la2 mish hek azdi, badi adesh dafa3et honik", "w adde def3a 3andon?")
+    with pytest.raises(f.MixError, match="kept-period answers that match no line"):
+        f.finish([_row(other, NO_PERIOD, spec="k1-t-9")], "train")
+    rows, _ = f.finish([_row(other, NO_PERIOD, spec="k1-t-9")], "validation")  # her line is for train only
+    assert rows[0]["messages"][-1]["content"] == NO_PERIOD
+
+
+def test_a_kept_period_answer_with_a_number_the_prompt_lacks_is_refused(decisions):
+    decisions["kept"][KEPT_KEY] = "Ekher jemaa, sarafte 3and Malak el Tawouk $5.40."
+    with pytest.raises(f.MixError, match="5.40"):
+        f.finish([_row(KEPT, NO_PERIOD, spec="k1-t-9")], "train")
 
 
 def test_her_rewrite_replaces_the_answer_that_added_the_two_months(decisions):

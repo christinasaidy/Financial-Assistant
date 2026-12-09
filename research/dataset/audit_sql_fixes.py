@@ -16,6 +16,10 @@ A26 (an answer's wording) goes to her as a draft.
 import re
 import unicodedata
 
+from app.domain.assistant.checks import (
+    names_a_period,  # the app's own test of a follow-up's period
+)
+
 from research.dataset.ft6_words import PERIODS
 
 TW, L3M, YR = PERIODS["tw"], PERIODS["l3m"], PERIODS["yr"]
@@ -233,6 +237,62 @@ def visits_in_history(prompt: str) -> str:
                           prompt)
 
 
+# Her decision of 2026-12-09 (her 7 December chat, H010): "which shop / which category most" right after a question
+# about all her spending in one period keeps that period. Her phrasings 17 and 18 of 2026-11-24 ("aktar mahal def3a
+# eendo?", "aktar category def3a aalaya?") were built as "overall": 7 training lines dropped the period, 48 kept it.
+# "bel majmou3 / overall" still mean all receipts (her set 13's own rule), as do all time, "the last time", "when"
+# and "usually" (checks.names_a_period).
+_OVERALL = re.compile(r"(?<![a-z0-9])(bel majmou3|bl majmou3|bel majmou|overall|overal|in total|all my receipts|"
+                      r"bi my receipts|kel fwatire|kel el fwatir)(?![a-z0-9])", re.IGNORECASE)  # fmt: skip
+_TOP = re.compile(r"GROUP BY (vendor|category) ORDER BY \w+ DESC")
+_ONE_SUBJECT = re.compile(r"(item_name|brand|vendor|category)\s*(=|IN\b)\s*\(?'", re.IGNORECASE)
+_CLAUSES = re.compile(r" WHERE (.*?)(?= GROUP BY | ORDER BY | LIMIT |$)", re.DOTALL)
+
+
+def _period_of(sql: str) -> str | None:
+    """The receipt_date conditions of a query about all the spending in one period, or None (a filter on an item, a
+    shop, a brand or a category; no period; or several periods side by side)."""
+    if (_ONE_SUBJECT.search(sql) or "FILTER (WHERE receipt_date" in sql or ", receipt_date)" in sql.split(" FROM ")[0]
+            or sql.count(" WHERE ") != 1 or not (where := _CLAUSES.search(sql))):  # fmt: skip
+        return None
+    dated = [c for c in where.group(1).split(" AND ") if c.startswith("receipt_date")]
+    if not dated or any(c.count("(") != c.count(")") for c in dated):
+        return None
+    return " AND ".join(dated)
+
+
+def kept_period(previous_sql: str, question: str, sql: str) -> str:
+    """`sql` with the period of `previous_sql` when it answers "which shop / category most" with no period of its own
+    after a question about all the spending in one period; otherwise `sql` unchanged."""
+    if (not sql.startswith("SELECT") or "receipt_date" in sql or not _TOP.search(sql) or _ONE_SUBJECT.search(sql)
+            or names_a_period(question) or _OVERALL.search(question) or (period := _period_of(previous_sql)) is None):  # fmt: skip
+        return sql
+    head, sep, tail = sql.partition(" GROUP BY ")
+    return f"{head} AND {period}{sep}{tail}" if " WHERE " in head else f"{head} WHERE {period}{sep}{tail}"
+
+
+_EXCHANGE = re.compile(r"^Question: (.*)\nReply: (.*)$", re.MULTILINE)
+
+
+def kept_period_in_history(prompt: str) -> str:
+    """The same rule on each earlier reply of the chat, judged by the reply before it as fixed (a period kept twice in
+    a row: "adesh sarafet hal shaher?", "aktar mahal def3a eendo?", "w aktar category?")."""
+    exchanges = list(_EXCHANGE.finditer(prompt.split("\n\nQuestion: ")[0] if "Earlier in this chat:" in prompt else ""))
+    out, end, previous = [], 0, exchanges[0].group(2) if exchanges else ""
+    for this in exchanges[1:]:
+        new = kept_period(previous, this.group(1), this.group(2))
+        if new != this.group(2):
+            out += [prompt[end:this.start(2)], new]
+            end = this.end(2)
+        previous = new
+    return "".join(out) + prompt[end:] if out else prompt
+
+
+def _last_reply(prompt: str) -> str:
+    replies = [m.group(2) for m in _EXCHANGE.finditer(prompt.split("\n\nQuestion: ")[0])] if "Earlier in this chat:" in prompt else []
+    return replies[-1] if replies else ""
+
+
 def _final_question(prompt: str) -> str:
     return prompt.rsplit("\nQuestion: ", 1)[-1].removesuffix("\nReply:").strip()
 
@@ -240,7 +300,8 @@ def _final_question(prompt: str) -> str:
 def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
     """(rows, the FIXES keys used, counts). A row whose key is in FIXES but lacks an old text is left as it is (a
     copy of the question in another chat); a key used by no row is the caller's to refuse."""
-    out, used, counts = [], set(), {"fixed": 0, "realiased": 0, "per unit": 0, "khodra": 0, "visits in history": 0}
+    out, used, counts = [], set(), {"fixed": 0, "realiased": 0, "per unit": 0, "khodra": 0, "visits in history": 0,
+                           "kept period": 0, "kept period in history": 0}
     for row in rows:
         prompt, gold = row["messages"][0]["content"], row["messages"][-1]["content"]
         key = (str(row["labels"].get("spec")), _final_question(prompt))
@@ -253,6 +314,9 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
                     prompt = prompt.replace(old, new, 1)
             used.add(key)
             counts["fixed"] += 1
+        if (new := kept_period_in_history(prompt)) != prompt:  # first: the target is judged by its fixed last reply
+            prompt = new
+            counts["kept period in history"] += 1
         if gold.startswith(("SELECT", "WITH")):
             for name, rule in (("realiased", realiased), ("per unit", per_unit)):
                 if (new := rule(gold)) != gold:
@@ -261,6 +325,9 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
             if (new := khodra(key[1], gold)) != gold:
                 gold = new
                 counts["khodra"] += 1
+            if (new := kept_period(_last_reply(prompt), key[1], gold)) != gold:
+                gold = new
+                counts["kept period"] += 1
         if (new := visits_in_history(prompt)) != prompt:
             prompt = new
             counts["visits in history"] += 1
