@@ -72,9 +72,12 @@ class Replayer(Recorder):
 
 
 def _run(model: Recorder, drafts: dict | None = None, items: tuple = ITEMS, jobs_files: tuple = (JOBS,),
-         talk_jobs: Path | None = TALK_JOBS, retired: frozenset = RETIRED) -> list[dict]:
+         talk_jobs: Path | None = TALK_JOBS, retired: frozenset = RETIRED, after_seed=None,
+         what_else: bool = False) -> list[dict]:
     """Each item's last question through the app with its user's data; `drafts` given, each draft goes through the
-    answer step and the result says whether the app took it as written. ft12_answers passes its own items and jobs."""
+    answer step and the result says whether the app took it as written. ft12_answers passes its own items and jobs;
+    ft13_answers passes `after_seed`, called as ft6_chats.prepare calls it (its hand-entered subscriptions)."""
+    from app.domain.assistant import follow_ups  # noqa: PLC0415
     from app.domain.assistant.prompt import Gender  # noqa: PLC0415
     from research.dataset.users import gender_of, remove_user, seed_user  # noqa: PLC0415
 
@@ -96,27 +99,41 @@ def _run(model: Recorder, drafts: dict | None = None, items: tuple = ITEMS, jobs
         with tempfile.TemporaryDirectory() as storage:
             services = build.build_evaluation(settings, model, data.today, Path(storage))
             user_id = seed_user(services, data.user)
+            if after_seed is not None:
+                after_seed(services, user_id, number)
             try:
                 for n, job in mine:
                     earlier = [(t["question"], t.get("checked_reply") or t["gold_reply"], t.get("shown") or "")
                                for t in job["turns"][:-1]]  # fmt: skip
                     last = job["turns"][-1]
                     model.answer = last.get("checked_reply") or last["gold_reply"]
-                    outcome = services.assistant.run_question(user_id, last["question"], c.as_exchanges(earlier))
-                    result = outcome.result
                     # a talk chat has its user's gender in its earlier replies already; a query chat has none, so its
                     # answer takes one by position
                     gender = gender_of(job["user"]) if job["id"] in talk_ids else GENDERS[n % 3]
                     model.prompts.clear()
                     if drafts is not None:
                         model.draft = drafts.get(job["id"], "")
+                    entry = {"id": job["id"], "split": "validation" if number in w.VALIDATION else "train",
+                             "language": job["language"], "gender": gender, "question": last["question"],
+                             "answer": ""}  # fmt: skip
+                    # "w ghayro?" straight after a query is the app's own (assistant_service._what_else): it runs that
+                    # query again with no LIMIT and the model writes the answer from the rows not shown yet. The model
+                    # never sees the question at the SQL step, so the answer is recorded as the app asks for it.
+                    handled = None
+                    if what_else and follow_ups.is_what_else(last["question"]):
+                        handled = services.assistant._what_else(user_id, last["question"], c.as_exchanges(earlier), [],
+                                                                Gender(gender))  # fmt: skip
+                    if handled is not None:
+                        out.append(entry | {"prompt": model.prompts[0], "shown": handled[0], "what_else": True,
+                                            "sent_back": len(model.prompts) > 1})  # fmt: skip
+                        continue
+                    outcome = services.assistant.run_question(user_id, last["question"], c.as_exchanges(earlier))
+                    result = outcome.result
+                    model.prompts.clear()
                     shown = services.assistant.write_answer(last["question"], result,
                                                             services.assistant._sources(user_id, result.sql),
                                                             Gender(gender), tuple(q for q, _, _ in earlier))  # fmt: skip
-                    out.append({"id": job["id"], "split": "validation" if number in w.VALIDATION else "train",
-                                "language": job["language"], "gender": gender, "question": last["question"],
-                                "prompt": model.prompts[0], "answer": "", "shown": shown,
-                                "sent_back": len(model.prompts) > 1})  # fmt: skip
+                    out.append(entry | {"prompt": model.prompts[0], "shown": shown, "sent_back": len(model.prompts) > 1})
             finally:
                 remove_user(services, user_id)
     out.sort(key=lambda x: items.index(x["id"]))
@@ -127,6 +144,20 @@ def inputs(inputs_file: Path = INPUTS, **run) -> int:
     out = [{k: v for k, v in x.items() if k not in ("shown", "sent_back")} for x in _run(Recorder(), **run)]
     inputs_file.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return len(out)
+
+
+def same_prompt(now: str, recorded: str | None) -> bool:
+    """The same prompt, or the same one with its rows in another order: a query with no ORDER BY (an item's total per
+    currency) gives its rows in whatever order the database reads them, and the data did not move."""
+    if recorded is None or now == recorded:
+        return now == recorded
+
+    def parts(prompt: str) -> tuple[list[str], list[str]]:
+        lines = prompt.split("\n")
+        rows = sorted(line for line in lines if line.startswith("Row: "))
+        return [line for line in lines if not line.startswith("Row: ")], rows
+
+    return parts(now) == parts(recorded)
 
 
 def check(inputs_file: Path = INPUTS, written: Path = WRITTEN, **run) -> dict:
@@ -144,7 +175,7 @@ def check(inputs_file: Path = INPUTS, written: Path = WRITTEN, **run) -> dict:
         found = []
         if not draft:
             found.append("no draft")
-        if x["prompt"] != recorded.get(x["id"]):
+        if not same_prompt(x["prompt"], recorded.get(x["id"])):
             found.append("prompt changed since --inputs")
         text, attempts = x["shown"] if isinstance(x["shown"], tuple) else (x["shown"], ())
         if x["sent_back"]:

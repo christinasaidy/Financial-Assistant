@@ -486,10 +486,10 @@ def _app_turn(services, user_id: int, standin: StandIn, turn: Turn, gold: str, e
     shown = ""
     if outcome.result is not None:
         from app.domain.assistant.answer import is_empty_result
-        from app.domain.assistant.app_messages import for_question
+        from app.domain.assistant.app_messages import no_matches
 
         # an empty result is answered by the app itself with its no-match line (AssistantService._answer)
-        shown = (for_question(turn.question).no_matches if is_empty_result(outcome.result.rows)
+        shown = (no_matches(turn.question, outcome.result.sql) if is_empty_result(outcome.result.rows)
                  else shown_text(turn.question, outcome.result.columns, outcome.result.rows))  # fmt: skip
     elif outcome.reply is not None and found["form"] == "UNSUPPORTED":
         from app.domain.assistant import app_messages  # noqa: PLC0415
@@ -500,7 +500,9 @@ def _app_turn(services, user_id: int, standin: StandIn, turn: Turn, gold: str, e
     return found, shown, checked
 
 
-def prepare(chats: list[Chat] | None = None, jobs_file: Path = JOBS_FILE) -> list[dict]:
+def prepare(chats: list[Chat] | None = None, jobs_file: Path = JOBS_FILE, after_seed=None) -> list[dict]:
+    """`after_seed(services, user_id, number)`: what a batch adds through the app once the user is seeded (ft13: the
+    subscriptions entered by hand, which no receipt makes), before the prompt names are read."""
     chats = read_drafts() if chats is None else chats
     settings = build.load_settings()
     if not settings.readonly_database_url:
@@ -518,6 +520,8 @@ def prepare(chats: list[Chat] | None = None, jobs_file: Path = JOBS_FILE) -> lis
             services = build.build_evaluation(settings, standin, data.today, Path(storage))
             user_id = seed_user(services, data.user)
             try:
+                if after_seed is not None:
+                    after_seed(services, user_id, number)
                 names = services.assistant.prompt_names(user_id)
                 for chat in mine:
                     jobs.append(_prepare_chat(services, user_id, standin, chat, names, data.today))
@@ -712,9 +716,10 @@ def audit(chats: list[Chat] | None = None, mix: list[tuple[str, str]] | None = N
 
 def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, chats: list[Chat] | None = None,
            titles: dict[str, str] | None = None, heading: str = "Fine-tune 6, batch 3: conversations (her chat's failures)",
-           ) -> str:
+           app_takes: frozenset[str] = frozenset()) -> str:
     """Her review file: the flagged chats first (with why), then the rest by part. Each chat: the earlier turns, then
-    the final one in bold, each with what the assistant does."""
+    the final one in bold, each with what the assistant does. `app_takes`: chats whose last turn the app answers
+    itself on purpose (their answer step is the example), so that turn is not flagged."""
     chats = read_drafts() if chats is None else chats
     jobs = {j["id"]: j for j in (read_jobs() if jobs is None else jobs)}
     copied = test_copies(all_questions(chats))
@@ -729,7 +734,8 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, chats: list
             for n, entry in enumerate(job["turns"], 1):
                 if not entry["outcome"]["passed"]:
                     why.append(f"turn {n}: the app sent the gold back: {'; '.join(entry['outcome']['problems']) or entry['outcome']}")
-        why += wording_problems(chat)
+        last = f"turn {len(chat.turns)}: the app answers it itself"
+        why += [x for x in wording_problems(chat) if not (chat.id in app_takes and x.startswith(last))]
         why += [f"{q!r}: {'; '.join(x)}" for q, x in copied.items() if q in {t_.question for t_ in chat.turns}]
         entry = _chat_entry(chat)
         if why:
