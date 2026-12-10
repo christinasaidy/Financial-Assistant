@@ -212,3 +212,16 @@ def test_splits_by_period_says_which_results_get_period_totals():  # used to re-
     assert answers.splits_by_period(*TWO_MONTHS)
     assert not answers.splits_by_period(["category", "currency", "total_spent_usd"],
                                         [("Dining", "LBP", Decimal(1)), ("Groceries", "USD", Decimal(2))])  # fmt: skip
+
+
+def test_prices_and_average_receipts_are_never_added_up():  # 2026-12-10: two shops' prices summed to "10.33"
+    prices = (["vendor", "item_name", "purchase_count", "average_price_usd", "more_than_cheapest_usd"],
+              [("Spinneys", "shower gel", 1, Decimal("5.03"), Decimal("0.00")),
+               ("Bou Khalil", "shower gel", 1, Decimal("5.30"), Decimal("0.27"))])
+    assert answers.column_totals(*prices) == {"purchase_count": Decimal("2")}
+    receipts = (["currency", "receipts", "average_receipt", "average_receipt_usd"],
+                [("LBP", 5, Decimal("859000.00"), Decimal("9.60")), ("USD", 10, Decimal("30.92"), Decimal("30.92"))])
+    assert answers.column_totals(*receipts) == {"receipts": Decimal("15")}
+    spent = (["currency", "total_spent", "total_spent_usd"],
+             [("LBP", Decimal("900000"), Decimal("10.05")), ("USD", Decimal("20.00"), Decimal("20.00"))])
+    assert answers.column_totals(*spent)["total_spent_usd"] == Decimal("30.05")  # amounts still add up

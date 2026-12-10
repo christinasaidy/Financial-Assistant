@@ -98,7 +98,21 @@ def result_numbers(rows: Sequence[Sequence[object]]) -> list[Decimal]:
 PART_COLUMN = "part"  # two questions in one query: which question a row answers (2026-11-26)
 
 
+_NOT_ADDED = re.compile(r"price|cheapest|average_receipt")  # a price or an average receipt: rows of it never add up
+
+
 def column_totals(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> dict[str, Decimal]:
+    """Every total that means something: prices (the shops' prices of a comparison, 2026-12-10: "$5.03 and $5.30"
+    gave "average_price_usd = 10.33") and average receipts are not added up; amounts are."""
+    return {name: total for name, total in _column_totals(columns, rows).items() if adds_up(name)}
+
+
+def adds_up(name: str) -> bool:
+    """Can a column's rows be added up into a total? Not prices nor average receipts."""
+    return not _NOT_ADDED.search(name.split(" (", 1)[0])
+
+
+def _column_totals(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> dict[str, Decimal]:
     """The total of each numeric column over two or more rows, exactly (rounded only when shown). With a `part`
     column, each part is totalled on its own ("amount_usd (Carrefour)"), never two questions' numbers together.
 

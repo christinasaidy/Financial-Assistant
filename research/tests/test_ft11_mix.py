@@ -139,6 +139,29 @@ def test_a_stored_query_prompt_gets_the_rule_as_the_app_writes_it_now():
     assert f.current_prompt(stored) == now
 
 
+def test_a_prompt_stored_before_prices_were_compared_in_dollars_gets_the_new_price_rule():  # her decision, 2026-12-10
+    from datetime import date
+
+    from app.domain.assistant.prompt import Gender, UserNames, build_prompt
+
+    now = build_prompt("wen arkhas el heinz?", UserNames(items=("ketchup",), vendors=("O&C",), categories=()),
+                       date(2026, 12, 10), (), gender=Gender.MAN)
+    assert "in USD (line_total_usd / quantity" in now
+    stored = now.replace("  both without a size), in USD (line_total_usd / quantity, so lira and dollar prices compare); "
+                         "also return how many\n  purchases each figure is based on.\n",
+                         "  both without a size) and the same currency; also return how many purchases each figure "
+                         "is based on.\n")
+    assert stored != now
+    old_rule = "- Compute every difference, percentage or average in the query itself.\n"
+    both_old = stored.replace(old_rule.rstrip("\n") + " Two months, weeks or years compared can be\n  one row per period "
+                              "instead: the app gives each period's total and the difference.\n", old_rule)
+    assert both_old != stored
+    assert f.current_prompt(stored) == now
+    assert f.current_prompt(both_old) == now
+    with pytest.raises(f.MixError):
+        f.current_prompt(stored.replace("and the same currency", "and any currency"))
+
+
 def test_the_short_prompt_replaces_only_the_rules_and_is_the_prompt_the_pod_test_used():  # her call, 2026-12-08
     from datetime import date
 

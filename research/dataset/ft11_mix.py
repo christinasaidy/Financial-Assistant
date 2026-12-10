@@ -102,6 +102,12 @@ def number_problem(prompt: str, answer: str) -> str | None:
 OLD_RULE = "- Compute every difference, percentage or average in the query itself.\n"
 NEW_RULE = ("- Compute every difference, percentage or average in the query itself. Two months, weeks or years compared "
             "can be\n  one row per period instead: the app gives each period's total and the difference.\n")
+# Her decision of 2026-12-10: prices set side by side are compared in USD, so lira and dollar prices compare.
+OLD_PRICE_RULE = ("  both without a size) and the same currency; also return how many purchases each figure is based on.\n")
+NEW_PRICE_RULE = ("  both without a size), in USD (line_total_usd / quantity, so lira and dollar prices compare); also return how many\n"
+                  "  purchases each figure is based on.\n")
+# Every change to the app's query rules since the stored lines were written, oldest first.
+RULE_CHANGES = ((OLD_RULE, NEW_RULE), (OLD_PRICE_RULE, NEW_PRICE_RULE))
 
 
 # Her call of 2026-12-08: ft11 trains on the short prompt (research/evaluation/short_prompt.py); the thin rules it
@@ -143,7 +149,9 @@ def short_prompt(prompt: str) -> str:
 
 def current_prompt(prompt: str) -> str:
     """A stored query-step prompt with the app's rules of today. Raises if its rules are not the app's after that."""
-    new = prompt.replace(OLD_RULE, NEW_RULE, 1) if OLD_RULE in prompt and NEW_RULE not in prompt else prompt
+    new = prompt
+    for old, now in RULE_CHANGES:
+        new = new.replace(old, now, 1) if old in new and now not in new else new
     if not new.startswith(fixed_part()):
         raise MixError("its rules are not the app's")
     return new
@@ -332,11 +340,11 @@ def _renewed(rows: list[dict]) -> tuple[list[dict], int]:
 
 def _answers_finished(rows: list[dict], split: str) -> tuple[list[dict], dict]:
     from research.dataset.answer_periods import is_answer  # noqa: PLC0415
-    from research.dataset.answer_totals import rerender  # noqa: PLC0415
+    from research.dataset.answer_totals import rerender, without_totals_that_do_not_add_up  # noqa: PLC0415
 
     why, finals = why_lines(), period_finals()
     out, problems, used_why, used_final = [], [], [], set()
-    rerendered = dropped = 0
+    rerendered = dropped = totals_cut = 0
     for row in rows:
         spec = str(row["labels"].get("spec"))
         if not is_answer(row):
@@ -367,7 +375,11 @@ def _answers_finished(rows: list[dict], split: str) -> tuple[list[dict], dict]:
                         new = with_gender(new, decision["final_gender"])
                 row = _with(row, new, answer, period_totals=True,
                             **({"gender": decision["final_gender"]} if decision and decision.get("final_gender") else {}))
-        if (row["labels"].get("why_rewritten") or row["labels"].get("period_totals")) and \
+        if (cut := without_totals_that_do_not_add_up(row["messages"][0]["content"])) != row["messages"][0]["content"]:
+            row = _with(row, cut, row["messages"][-1]["content"], totals_cut=True)
+            totals_cut += 1
+        if (row["labels"].get("why_rewritten") or row["labels"].get("period_totals")
+                or row["labels"].get("totals_cut")) and \
                 (problem := number_problem(row["messages"][0]["content"], row["messages"][-1]["content"])):
             problems.append(f"{spec}: {problem}")
         out.append(row)
@@ -384,7 +396,8 @@ def _answers_finished(rows: list[dict], split: str) -> tuple[list[dict], dict]:
         raise MixError(f"{split}: numbers not in the prompt: " + "; ".join(problems[:10]))
     return out, {"why so much: her rewrites": len(used_why), "period totals re-rendered": rerendered,
                  "period totals: her rewrites": len(used_final) - dropped,
-                 "period totals: dropped by her": dropped + len(unused)}
+                 "period totals: dropped by her": dropped + len(unused),
+                 "totals that do not add up, taken out": totals_cut}
 
 
 def build(out_dir: Path = PLAIN_DIR, sources: dict | None = None) -> dict:

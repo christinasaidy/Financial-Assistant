@@ -34,7 +34,7 @@ def test_the_most_expensive_shop_comes_first():
     old = PER_100
     rows, used, _ = a.fixed([_row("b3-35-2", "Where was cat litter most expensive?", old)])
     new = rows[0]["messages"][-1]["content"]
-    assert "ORDER BY average_price_per_100 DESC, vendor" in new and "size_unit ORDER" in new
+    assert "ORDER BY average_price_per_100_usd DESC, vendor" in new and "size_unit ORDER" in new  # in dollars (12-10)
     assert used == {("b3-35-2", "Where was cat litter most expensive?")}
 
 
@@ -184,10 +184,10 @@ def test_a_brand_named_alone_filters_on_the_brand_only():  # A24, her ruling of 
            "('Happy', 'Rizk Market') AND size_unit IN ('g', 'ml') AND brand = 'milka' GROUP BY vendor, currency, size_unit")
     question = "el milka 3am jeeba arkhas bi Happy aw Rizk Market"
     rows, used, _ = a.fixed([_row("ft6-ch-r-x03", question, old)])
-    assert rows[0]["messages"][-1]["content"] == (  # and, a price, each item of the brand apart (2026-12-10)
-        "SELECT vendor, item_name, currency, size_amount, size_unit, COUNT(*) AS purchase_count, "
-        f"{AVG} AS average_price FROM purchases WHERE brand = 'milka' AND vendor IN ('Happy', 'Rizk Market') "
-        "GROUP BY vendor, item_name, currency, size_amount, size_unit ORDER BY item_name, average_price, vendor")
+    assert rows[0]["messages"][-1]["content"] == (  # and, a price, each item of the brand apart, in dollars (12-10)
+        "SELECT vendor, item_name, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / "
+        "quantity), 2) AS average_price_usd FROM purchases WHERE brand = 'milka' AND vendor IN ('Happy', 'Rizk Market') "
+        "GROUP BY vendor, item_name, size_amount, size_unit ORDER BY item_name, average_price_usd, vendor")
     assert used == {("ft6-ch-r-x03", question)}
     total = ("SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases "
              "WHERE item_name = 'painkillers' AND brand = 'panadol' AND receipt_date = '2025-12-16' GROUP BY currency")
@@ -262,3 +262,62 @@ def test_an_earlier_brand_alone_price_in_a_chat_is_judged_by_its_own_question():
     rows, _, counts = a.fixed([_row("x-1", "w el kleenex?", "UNSUPPORTED", earlier)])
     assert ("Reply: SELECT receipt_date, vendor, item_name, currency, " in rows[0]["messages"][0]["content"]
             and counts["per item in history"] == 1)
+
+
+U = "line_total_usd / quantity"
+
+
+def test_prices_set_side_by_side_are_compared_in_dollars():  # her decision of 2026-12-10
+    old = (f"SELECT vendor, currency, COUNT(*) AS purchase_count, ROUND(AVG({P} / size_amount * 100), 2) AS "
+           f"average_price_per_100, ROUND(AVG({P} / size_amount * 100) - MIN(AVG({P} / size_amount * 100)) OVER "
+           "(PARTITION BY currency), 2) AS more_than_cheapest FROM purchases WHERE item_name = 'chocolate' AND vendor IN "
+           "('Happy', 'Rizk Market') AND brand = 'milka' AND size_unit IN ('g', 'ml') GROUP BY vendor, currency ORDER BY "
+           "currency, average_price_per_100, vendor")
+    assert a.in_dollars(old) == (
+        f"SELECT vendor, COUNT(*) AS purchase_count, ROUND(AVG({U} / size_amount * 100), 2) AS average_price_per_100_usd, "
+        f"ROUND(AVG({U} / size_amount * 100) - MIN(AVG({U} / size_amount * 100)) OVER (), 2) AS more_than_cheapest_usd "
+        "FROM purchases WHERE item_name = 'chocolate' AND vendor IN ('Happy', 'Rizk Market') AND brand = 'milka' AND "
+        "size_unit IN ('g', 'ml') GROUP BY vendor ORDER BY average_price_per_100_usd, vendor")
+
+
+def test_a_brand_alone_in_dollars_keeps_each_item_and_size_apart():
+    shopdiff = a.per_item(f"SELECT vendor, currency, COUNT(*) AS purchase_count, ROUND(AVG({P}), 2) AS average_price, "
+                          f"ROUND(AVG({P}) - MIN(AVG({P})) OVER (PARTITION BY currency), 2) AS more_than_cheapest FROM "
+                          "purchases WHERE brand = 'dove' GROUP BY vendor, currency ORDER BY currency, average_price, vendor")
+    assert a.in_dollars(shopdiff) == (
+        f"SELECT vendor, item_name, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG({U}), 2) AS "
+        f"average_price_usd, ROUND(AVG({U}) - MIN(AVG({U})) OVER (PARTITION BY item_name, size_amount, size_unit), 2) AS "
+        "more_than_cheapest_usd FROM purchases WHERE brand = 'dove' GROUP BY vendor, item_name, size_amount, size_unit "
+        "ORDER BY item_name, average_price_usd, vendor")
+
+
+def test_a_subquery_and_its_having_are_left_and_the_month_average_stops_mixing_currencies():
+    sub = ("brand IN (SELECT brand FROM purchases WHERE item_name = 'labneh' AND vendor IN ('Bou Khalil', 'Happy') GROUP "
+           "BY brand HAVING COUNT(DISTINCT vendor) = 2)")
+    assert a.in_dollars(f"SELECT brand, vendor, currency, COUNT(*) AS purchase_count, ROUND(AVG({P}), 2) AS average_price "
+                        f"FROM purchases WHERE {sub} GROUP BY brand, vendor, currency") == (
+        f"SELECT brand, vendor, COUNT(*) AS purchase_count, ROUND(AVG({U}), 2) AS average_price_usd FROM purchases WHERE "
+        f"{sub} GROUP BY brand, vendor")
+    # an outer HAVING is read too
+    assert a.in_dollars(f"SELECT item_name, currency, ROUND(AVG({P}), 2) AS price FROM purchases GROUP BY item_name, "
+                        f"currency HAVING AVG({P}) > 1 ORDER BY currency, AVG({P}) DESC") == (
+        f"SELECT item_name, ROUND(AVG({U}), 2) AS price_usd FROM purchases GROUP BY item_name HAVING AVG({U}) > 1 ORDER BY "
+        f"AVG({U}) DESC")
+    assert a.in_dollars(f"SELECT date_trunc('month', receipt_date) AS month, ROUND(AVG({P}), 2) AS average_price FROM "
+                        "purchases WHERE item_name = 'tea' GROUP BY month ORDER BY month") == (
+        f"SELECT date_trunc('month', receipt_date) AS month, ROUND(AVG({U}), 2) AS average_price_usd FROM purchases WHERE "
+        "item_name = 'tea' GROUP BY month ORDER BY month")
+
+
+def test_one_items_own_prices_keep_the_currency_paid():
+    kept = [
+        f"SELECT receipt_date, vendor, currency, {P} AS price, size_amount, size_unit FROM purchases WHERE item_name = "
+        "'tea' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1",  # the latest price
+        f"SELECT currency, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG({P}), 2) AS average_price FROM "
+        "purchases WHERE item_name = 'tea' GROUP BY currency, size_amount, size_unit",  # usually pay
+        f"WITH prices AS (SELECT item_name, currency, {P} AS price FROM purchases) SELECT item_name, currency FROM prices",
+        "SELECT vendor, currency, SUM(total) AS total_spent, SUM(total_usd) AS total_spent_usd FROM receipts GROUP BY "
+        "vendor, currency",  # spending, not prices
+    ]
+    for sql in kept:
+        assert a.in_dollars(sql) == sql

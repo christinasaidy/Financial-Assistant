@@ -389,6 +389,60 @@ def per_item(sql: str, question: str = "") -> str:
     return out + (f" LIMIT {parts['LIMIT']}" if "LIMIT" in parts else "")
 
 
+_USD_PRICE = "line_total_usd / quantity"
+_COMPARED = ("vendor", "brand", "item_name", "year", "month")  # what a price comparison sets side by side
+
+
+def in_dollars(sql: str) -> str:
+    """Her decision of 2026-12-10: prices set side by side (between shops, brands or items, or year against year, or
+    month against month) are compared in USD. Every line has its USD value at the rate saved with its receipt
+    (line_total_usd), so a shop paid in lira and one paid in dollars can still be compared, instead of the answer saying
+    it cannot; the month shape, which grouped no currency, averaged lira and dollars together. The unit price becomes
+    line_total_usd / quantity (the app's Standard skill does the same), the currency leaves the columns, the grouping,
+    the order and the windows, and each price column says _usd. One item's own prices (the latest, a history, the
+    average and range) keep the currency paid; so do the queries that keep to one currency (a price change, what got
+    more expensive)."""
+    if _PRICE_EXPR not in sql or sql.startswith("WITH"):
+        return sql
+    parts = _outer(sql)
+    grouping, having = parts.get("GROUP BY", ""), ""
+    if (at := _mask(grouping).find(" HAVING ")) >= 0:
+        grouping, having = grouping[:at], grouping[at + len(" HAVING "):]
+    group = [g.strip() for g in _split(grouping, ", ")] if grouping else []
+    if not any(g in _COMPARED for g in group) or ("currency" not in group and "month" not in group):
+        return sql
+    renamed: dict[str, str] = {}
+    columns = []
+    for column in _split(parts["SELECT"], ", "):
+        if column == "currency":
+            continue
+        if _PRICE_EXPR in column:
+            body, alias = column.rsplit(" AS ", 1)
+            column = f"{body.replace(_PRICE_EXPR, _USD_PRICE)} AS {renamed.setdefault(alias, alias + '_usd')}"
+            column = re.sub(r"PARTITION BY ([^)]*)", lambda m: "PARTITION BY " + ", ".join(
+                p for p in m.group(1).split(", ") if p != "currency"), column).replace("OVER (PARTITION BY )", "OVER ()")
+        columns.append(column)
+    group = [g for g in group if g != "currency"]
+    order = []
+    for term in _split(parts["ORDER BY"], ", ") if "ORDER BY" in parts else []:
+        name, _, rest = term.partition(" ")
+        if name == "currency":
+            continue
+        term = (renamed.get(name, name) + (" " + rest if rest else "")).replace(_PRICE_EXPR, _USD_PRICE)
+        order.append(re.sub(r"\bcurrency, ", "", term))
+    out = f"SELECT {', '.join(columns)} FROM {parts['FROM']}"
+    out += f" WHERE {parts['WHERE']}" if "WHERE" in parts else ""
+    out += f" GROUP BY {', '.join(group)}"
+    out += f" HAVING {having.replace(_PRICE_EXPR, _USD_PRICE)}" if having else ""
+    out += f" ORDER BY {', '.join(order)}" if order else ""
+    return out + (f" LIMIT {parts['LIMIT']}" if "LIMIT" in parts else "")
+
+
+def in_dollars_in_history(prompt: str) -> str:
+    """in_dollars for each earlier reply of a chat's history."""
+    return _REPLY_SQL.sub(lambda m: m.group(1) + in_dollars(m.group(2)), prompt)
+
+
 def per_item_in_history(prompt: str) -> str:
     """per_item for each earlier reply of a chat's history, judged by the question just above it."""
     out, question = [], ""
@@ -499,7 +553,8 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
     """(rows, the FIXES keys used, counts). A row whose key is in FIXES but lacks an old text is left as it is (a
     copy of the question in another chat); a key used by no row is the caller's to refuse."""
     out, used, counts = [], set(), {"fixed": 0, "realiased": 0, "per unit": 0, "khodra": 0, "visits in history": 0,
-                           "kept period": 0, "kept period in history": 0, "per item": 0, "per item in history": 0}
+                           "kept period": 0, "kept period in history": 0, "per item": 0, "per item in history": 0,
+                           "in dollars": 0, "in dollars in history": 0}
     for row in rows:
         prompt, gold = row["messages"][0]["content"], row["messages"][-1]["content"]
         key = (str(row["labels"].get("spec")), _final_question(prompt))
@@ -523,6 +578,9 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
             if (new := per_item(gold, key[1])) != gold:
                 gold = new
                 counts["per item"] += 1
+            if (new := in_dollars(gold)) != gold:
+                gold = new
+                counts["in dollars"] += 1
             if (new := khodra(key[1], gold)) != gold:
                 gold = new
                 counts["khodra"] += 1
@@ -535,6 +593,9 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
         if (new := per_item_in_history(prompt)) != prompt:
             prompt = new
             counts["per item in history"] += 1
+        if (new := in_dollars_in_history(prompt)) != prompt:
+            prompt = new
+            counts["in dollars in history"] += 1
         if (prompt, gold) != (row["messages"][0]["content"], row["messages"][-1]["content"]):
             labels = {**row["labels"], "audit_sql_fix": True}
             if not gold.startswith(("SELECT", "WITH")):

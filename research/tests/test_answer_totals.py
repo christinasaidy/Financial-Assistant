@@ -28,3 +28,31 @@ def test_a_result_with_no_period_keeps_its_totals_untouched():
     by_category = OLD.replace("month | currency", "category | currency").replace("2026-11-01T00:00:00+02:00", "Dining")
     by_category = by_category.replace("2026-12-01T00:00:00+02:00", "Groceries")
     assert rerender(by_category) == by_category  # its total was rendered from exact values: never re-summed
+
+
+# Training line train 449 of mix12_plain (2026-12-10): the app showed the two currencies' average receipts added up.
+AVERAGE_RECEIPTS = "\n".join([
+    "Question: adde my average receipt ekher shaher?",
+    "Result columns: currency | receipts | average_receipt | average_receipt_usd",
+    "Row: LBP | 5 | 859000.00 | 9.60",
+    "Row: USD | 10 | 30.92 | 30.92",
+    "Column totals: average_receipt_usd = 40.52",
+    "",
+    "Answer:",
+])
+
+
+def test_average_receipts_added_up_are_taken_out_and_nothing_else_changes():
+    from research.dataset.answer_totals import without_totals_that_do_not_add_up as cut
+
+    assert cut(AVERAGE_RECEIPTS) == AVERAGE_RECEIPTS.replace("Column totals: average_receipt_usd = 40.52\n", "")
+
+
+def test_a_total_that_adds_up_keeps_its_value_beside_one_that_does_not():
+    from research.dataset.answer_totals import without_totals_that_do_not_add_up as cut
+
+    both = AVERAGE_RECEIPTS.replace("average_receipt_usd = 40.52", "total_spent_usd = 52.10, average_price_usd = 10.33")
+    assert "Column totals: total_spent_usd = 52.10\n" in cut(both)
+    assert "average_price_usd" not in cut(both)
+    amounts = OLD.replace("437.36", "437.35")  # a stored value is kept as it is, not recomputed
+    assert cut(amounts) == amounts

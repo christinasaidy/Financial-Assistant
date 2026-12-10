@@ -27,10 +27,10 @@ P = "COALESCE(unit_price, line_total / quantity)"
 
 def test_a_brand_alone_compares_two_shops_per_item_and_size(g):
     # g-b62, user 26: Nivea is a moisturizer and a shower gel (her decision of 2026-12-10: each item apart, no ask-back)
-    assert _final(g, "g-b62") == (
-        "SELECT vendor, item_name, currency, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG("
-        f"{P}), 2) AS average_price FROM purchases WHERE brand = 'nivea' AND vendor IN ('Bou Khalil', 'Spinneys') "
-        "GROUP BY vendor, item_name, currency, size_amount, size_unit ORDER BY item_name, average_price, vendor")
+    assert _final(g, "g-b62") == (  # and in dollars, so the lira and the dollar shop compare (her decision, 12-10)
+        "SELECT vendor, item_name, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / "
+        "quantity), 2) AS average_price_usd FROM purchases WHERE brand = 'nivea' AND vendor IN ('Bou Khalil', "
+        "'Spinneys') GROUP BY vendor, item_name, size_amount, size_unit ORDER BY item_name, average_price_usd, vendor")
     # the item said too keeps both filters and its own measure, as before
     rules = importlib.import_module("research.dataset.ft11_rules")
     assert "item_name = 'chocolate'" in rules.b_twoshops("chocolate@milka>Happy,Rizk Market", "", "", w.user_data(16))
@@ -75,8 +75,11 @@ def test_the_biggest_receipt_with_a_category_in_it(g):
 
 def test_the_reviewed_list_holds_every_chat_she_reviewed(g, tmp_path, monkeypatch):
     chats = g.read_drafts()
-    assert len(chats) == 473  # her two review files (433), and 40 two-item brands that wait for her
-    assert g.write_reviewed(chats, tmp_path / "reviewed.json") == 433
+    assert len(chats) == 473  # her two review files (433), and 40 two-item brands
+    # changed requirement: she reviewed the 40 two-item brands too (ft12_brand_items_review_v2.md, 2026-12-10)
+    assert g.write_reviewed(chats, tmp_path / "reviewed.json") == 473
+    monkeypatch.setattr(g, "UNREVIEWED", ("g-b308",))
+    assert g.write_reviewed(chats, tmp_path / "reviewed.json") == 472  # a chat still waiting stays out
     monkeypatch.setattr(g, "REVIEWED_BY_HER", False)
     with pytest.raises(c.DraftError, match="waits for her review"):
         g.write_reviewed(chats, tmp_path / "reviewed.json")

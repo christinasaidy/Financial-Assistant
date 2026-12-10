@@ -140,7 +140,8 @@ Rules:
 - A unit price is COALESCE(unit_price, line_total / quantity). Per kilo or litre: unit price / size_amount * 1000.
   Compare prices between shops per 100 g or 100 ml (unit price / size_amount * 100); per piece for sizes in pcs
   (unit price / size_amount); by unit price for lines with no size. Compare only lines with the same size_unit (or
-  both without a size) and the same currency; also return how many purchases each figure is based on.
+  both without a size), in USD (line_total_usd / quantity, so lira and dollar prices compare); also return how many
+  purchases each figure is based on.
 - "How many kilos / litres" is SUM(quantity * size_amount) FILTER (WHERE size_unit = 'g') / 1000 (or 'ml'); pieces
   are SUM(quantity * size_amount) FILTER (WHERE size_unit = 'pcs'), and a dozen is 12 pieces. Lines with no size
   are left out; also return COUNT(*) FILTER (WHERE size_amount IS NULL) AS purchases_without_size.

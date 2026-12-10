@@ -55,6 +55,25 @@ def rerender(prompt: str) -> str:
     return "\n".join(lines)
 
 
+def without_totals_that_do_not_add_up(prompt: str) -> str:
+    """The prompt with the totals the app no longer gives (answer.adds_up: prices and average receipts, 2026-12-10)
+    taken out of its "Column totals:" line; the other totals keep their values as rendered. Lines recorded from the
+    app before that change had them too, so every answer prompt goes through this."""
+    lines = prompt.split("\n")
+    at = next((i for i, line in enumerate(lines) if line.startswith("Column totals: ")), None)
+    if at is None:
+        return prompt
+    totals = lines[at][len("Column totals: "):].split(", ")
+    kept = [total for total in totals if app_answers.adds_up(total.split(" = ", 1)[0])]
+    if len(kept) == len(totals):
+        return prompt
+    if kept:
+        lines[at] = "Column totals: " + ", ".join(kept)
+    else:
+        del lines[at]
+    return "\n".join(lines)
+
+
 def report(mix: Path) -> dict:
     changed, redraft, total = [], [], 0
     for split in ("train", "validation"):

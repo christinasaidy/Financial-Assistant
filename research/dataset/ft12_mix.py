@@ -4,6 +4,8 @@
   brand only (307 lines, mostly spending totals, where ft11's data was 747 item-and-brand lines to 75 brand-only),
   places in her words, an item carried over a short reply, "X w Y nafs el shi", "bel X asde Y" and questions back
   with no gender.
+- data/ft12 answers (ft12_answers --build): 76 answers to a brand named alone in a price question, each item shown
+  apart and prices set side by side in USD (her review of ft12_brand_items_review_v2.md, 2026-12-10).
 
 The lines are finished exactly as ft11's (ft11_mix.finish, same seed), so the two mixes differ only by the batch.
 
@@ -21,7 +23,7 @@ from research.dataset import ft10_mix as m10
 from research.dataset import ft11_mix as m11
 from research.dataset.mix import DATA_DIR
 
-SOURCES = {**m11.SOURCES, "ft12": ("gaps",)}
+SOURCES = {**m11.SOURCES, "ft12": ("gaps", "answers")}
 PLAIN_DIR = DATA_DIR / "mix12_plain"
 OUT_DIR = DATA_DIR / "mix12"
 

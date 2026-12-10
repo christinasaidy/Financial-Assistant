@@ -381,9 +381,10 @@ def build_gold(turn: Turn, user: int) -> str:
         sql = BUILDERS[kind](arg, period_sql(period, data.today), shop, data)
     except w.DraftError as exc:
         raise DraftError(f"{turn.question!r}: {exc}") from exc
-    from research.dataset.audit_sql_fixes import per_item  # noqa: PLC0415
+    from research.dataset.audit_sql_fixes import in_dollars, per_item  # noqa: PLC0415
 
-    return per_item(sql, turn.question)  # a brand named alone in a price question shows each of its items (2026-12-10)
+    # a brand named alone in a price question shows each of its items; prices set side by side are in USD (2026-12-10)
+    return in_dollars(per_item(sql, turn.question))
 
 
 def describe(turn: Turn, user: int) -> str:

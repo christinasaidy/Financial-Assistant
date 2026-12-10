@@ -320,7 +320,8 @@ def test_the_prompt_states_the_unit_price_and_size_conventions():
     assert "A unit price is COALESCE(unit_price, line_total / quantity). Per kilo or litre: unit price / size_amount * 1000." in prompt
     assert "per 100 g or 100 ml (unit price / size_amount * 100); per piece for sizes in pcs" in prompt
     assert "by unit price for lines with no size" in prompt
-    assert "Compare only lines with the same size_unit (or\n  both without a size) and the same currency" in prompt
+    # Changed requirement, her decision of 2026-12-10: prices compared between shops are in USD, not per currency
+    assert "Compare only lines with the same size_unit (or\n  both without a size), in USD (line_total_usd / quantity" in prompt
     assert "SUM(quantity * size_amount) FILTER (WHERE size_unit = 'g') / 1000" in prompt
     assert "a dozen is 12 pieces" in prompt
     assert "COUNT(*) FILTER (WHERE size_amount IS NULL) AS purchases_without_size" in prompt
