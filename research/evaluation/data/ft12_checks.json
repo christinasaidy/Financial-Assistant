@@ -1,0 +1,185 @@
+{
+ "about": "Fine-tune 12's two new behaviours as a test set (2026-12-10), for ft12 against ft10 and ft11: Golds built by ft12_checks.build_set.",
+ "questions": [
+  {
+   "id": "B01",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "dairy khoury, wain arkhas shi?",
+   "behaviour": "brand alone (laban, labneh): every shop, each item apart, in USD",
+   "accept": [
+    {
+     "sql": "SELECT vendor, item_name, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity), 2) AS average_price_usd FROM purchases WHERE brand = 'dairy khoury' GROUP BY vendor, item_name, size_amount, size_unit ORDER BY item_name, average_price_usd, vendor"
+    }
+   ]
+  },
+  {
+   "id": "B02",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "el dairy khoury kenet arkhas 3and Carrefour aw 3and Fahed?",
+   "behaviour": "brand alone, two shops: each item apart, in USD",
+   "accept": [
+    {
+     "sql": "SELECT vendor, item_name, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity), 2) AS average_price_usd FROM purchases WHERE brand = 'dairy khoury' AND vendor IN ('Carrefour', 'Fahed Supermarket') GROUP BY vendor, item_name, size_amount, size_unit ORDER BY item_name, average_price_usd, vendor"
+    }
+   ]
+  },
+  {
+   "id": "B03",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "fi fare2 bel se3r tab3 dairy khoury bayn Spinneys w Fahed Supermarket?",
+   "behaviour": "brand alone, the difference: each item apart, in USD",
+   "accept": [
+    {
+     "sql": "SELECT vendor, item_name, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity), 2) AS average_price_usd, ROUND(AVG(line_total_usd / quantity) - MIN(AVG(line_total_usd / quantity)) OVER (PARTITION BY item_name, size_amount, size_unit), 2) AS more_than_cheapest_usd FROM purchases WHERE brand = 'dairy khoury' AND vendor IN ('Fahed Supermarket', 'Spinneys') GROUP BY vendor, item_name, size_amount, size_unit ORDER BY item_name, average_price_usd, vendor"
+    }
+   ]
+  },
+  {
+   "id": "B04",
+   "user": "T2",
+   "language": "en",
+   "question": "Where's nivea cheapest for me?",
+   "behaviour": "brand alone (moisturizer, shower gel): every shop, each item apart, in USD",
+   "accept": [
+    {
+     "sql": "SELECT vendor, item_name, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity), 2) AS average_price_usd FROM purchases WHERE brand = 'nivea' GROUP BY vendor, item_name, size_amount, size_unit ORDER BY item_name, average_price_usd, vendor"
+    }
+   ]
+  },
+  {
+   "id": "B05",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "al wadi aand Abou Jihad aw aand O&C, wen arkhas?",
+   "behaviour": "brand alone, two shops with different items (foul / hummus): each item apart, never asked back",
+   "accept": [
+    {
+     "sql": "SELECT vendor, item_name, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity), 2) AS average_price_usd FROM purchases WHERE brand = 'al wadi' AND vendor IN ('Abou Jihad', 'O&C') GROUP BY vendor, item_name, size_amount, size_unit ORDER BY item_name, average_price_usd, vendor"
+    }
+   ]
+  },
+  {
+   "id": "B06",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "wayn kenet el cortas arkhas?",
+   "behaviour": "brand alone (foul, hummus, jam): every shop, each item apart, in USD",
+   "accept": [
+    {
+     "sql": "SELECT vendor, item_name, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity), 2) AS average_price_usd FROM purchases WHERE brand = 'cortas' GROUP BY vendor, item_name, size_amount, size_unit ORDER BY item_name, average_price_usd, vendor"
+    }
+   ]
+  },
+  {
+   "id": "B07",
+   "user": "T3",
+   "language": "arabizi",
+   "question": "dolly arkhas bi Rizk Market walla bi Bou Khalil?",
+   "behaviour": "brand alone, two shops with different items (rice / tuna): each item apart, never asked back",
+   "accept": [
+    {
+     "sql": "SELECT vendor, item_name, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity), 2) AS average_price_usd FROM purchases WHERE brand = 'dolly' AND vendor IN ('Bou Khalil', 'Rizk Market') GROUP BY vendor, item_name, size_amount, size_unit ORDER BY item_name, average_price_usd, vendor"
+    }
+   ]
+  },
+  {
+   "id": "B08",
+   "user": "T3",
+   "language": "en",
+   "question": "Was al wadi cheaper at Hibou or Rizk Market?",
+   "behaviour": "brand alone, one of its items at both shops: the item shown, in USD",
+   "accept": [
+    {
+     "sql": "SELECT vendor, item_name, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity), 2) AS average_price_usd FROM purchases WHERE brand = 'al wadi' AND vendor IN ('Hibou', 'Rizk Market') GROUP BY vendor, item_name, size_amount, size_unit ORDER BY item_name, average_price_usd, vendor"
+    }
+   ]
+  },
+  {
+   "id": "C01",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "el na3na3 arkhas bi Fahed Supermarket aw Spinneys?",
+   "behaviour": "two shops, one paid in lira and one in dollars: compared in USD",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity), 2) AS average_price_usd FROM purchases WHERE item_name = 'mint' AND vendor IN ('Fahed Supermarket', 'Spinneys') AND size_amount IS NULL GROUP BY vendor, size_unit"
+    }
+   ]
+  },
+  {
+   "id": "C02",
+   "user": "T1",
+   "language": "arabizi",
+   "question": "wen dafa3et a2al 3al kaak, Maison M walla Furn el Hara?",
+   "behaviour": "two shops, each paid in both currencies: one USD price per shop",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity), 2) AS average_price_usd FROM purchases WHERE item_name = 'kaak' AND vendor IN ('Furn el Hara', 'Maison M') AND size_amount IS NULL GROUP BY vendor, size_unit"
+    }
+   ]
+  },
+  {
+   "id": "C03",
+   "user": "T1",
+   "language": "en",
+   "question": "Was labneh cheaper at Carrefour or Spinneys?",
+   "behaviour": "two shops, one paid in lira and one in dollars: compared in USD",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity / size_amount * 100), 2) AS average_price_per_100_usd FROM purchases WHERE item_name = 'labneh' AND vendor IN ('Carrefour', 'Spinneys') AND size_unit IN ('g', 'ml') GROUP BY vendor, size_unit"
+    }
+   ]
+  },
+  {
+   "id": "C04",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "el ma7arem arkhas 3and Abou Jihad aw O&C?",
+   "behaviour": "two shops, one paid in lira and one in dollars: compared in USD",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity), 2) AS average_price_usd FROM purchases WHERE item_name = 'tissues' AND vendor IN ('Abou Jihad', 'O&C') AND size_amount IS NULL GROUP BY vendor, size_unit"
+    }
+   ]
+  },
+  {
+   "id": "C05",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "cappuccino: Cafe Younes aw Dunkin, wain arkhasle?",
+   "behaviour": "two shops, each paid in both currencies: one USD price per shop",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity), 2) AS average_price_usd FROM purchases WHERE item_name = 'cappuccino' AND vendor IN ('Cafe Younes', 'Dunkin') AND size_amount IS NULL GROUP BY vendor, size_unit"
+    }
+   ]
+  },
+  {
+   "id": "C06",
+   "user": "T2",
+   "language": "arabizi",
+   "question": "wen arkhas el kabis?",
+   "behaviour": "every shop, paid in lira at one and dollars at the others: compared in USD",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity / size_amount * 100), 2) AS average_price_per_100_usd FROM purchases WHERE item_name = 'pickles' AND size_unit IN ('g', 'ml') GROUP BY vendor ORDER BY average_price_per_100_usd, vendor"
+    }
+   ]
+  },
+  {
+   "id": "C07",
+   "user": "T3",
+   "language": "en",
+   "question": "Did I pay less for juice at Rizk Market or Spinneys?",
+   "behaviour": "two shops, one paid in lira and one in dollars: compared in USD",
+   "accept": [
+    {
+     "sql": "SELECT vendor, COUNT(*) AS purchase_count, ROUND(AVG(line_total_usd / quantity / size_amount * 100), 2) AS average_price_per_100_usd FROM purchases WHERE item_name = 'juice' AND vendor IN ('Rizk Market', 'Spinneys') AND size_unit IN ('g', 'ml') GROUP BY vendor, size_unit"
+    }
+   ]
+  }
+ ]
+}

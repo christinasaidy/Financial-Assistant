@@ -363,9 +363,9 @@ def drafted(turn: Turn) -> str:
     return "UNSUPPORTED" if turn.form == "UNSUPPORTED" else turn.gold
 
 
-def build_gold(turn: Turn, user: int) -> str:
+def build_gold(turn: Turn, user: int, data: "w.UserData | None" = None) -> str:
     """The reply for a turn: its SQL (built from the user's own data), CLARIFY / REPLY text in the user's form, or
-    UNSUPPORTED."""
+    UNSUPPORTED. `data` is the user's data when the user is not a training user (a test user, research.evaluation)."""
     if turn.form == "UNSUPPORTED":
         return "UNSUPPORTED"
     if turn.form in ("CLARIFY", "REPLY"):
@@ -376,7 +376,7 @@ def build_gold(turn: Turn, user: int) -> str:
     kind, arg, period, shop = gold_parts(turn.gold)
     if kind not in BUILDERS:
         raise DraftError(f"{turn.question!r}: unknown builder {kind!r}")
-    data = w.user_data(user)
+    data = w.user_data(user) if data is None else data
     try:
         sql = BUILDERS[kind](arg, period_sql(period, data.today), shop, data)
     except w.DraftError as exc:

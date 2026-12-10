@@ -26,11 +26,14 @@ def _row(prompt: str, answer: str, spec: str = "b2-16-24", **labels) -> dict:
 
 
 @pytest.fixture
-def decisions(monkeypatch):
-    found = {"why": {}, "finals": {}, "kept": {}}
+def decisions(monkeypatch, ft6_restored):  # usd_answers imports the later chat batches, which rebind ft6_chats
+    from research.dataset import usd_answers
+
+    found = {"why": {}, "finals": {}, "kept": {}, "usd": {}}
     monkeypatch.setattr(f, "why_lines", lambda: found["why"])
     monkeypatch.setattr(f, "period_finals", lambda: found["finals"])
     monkeypatch.setattr(f, "kept_period_finals", lambda: found["kept"])
+    monkeypatch.setattr(usd_answers, "replacements", lambda: found["usd"])
     return found
 
 
@@ -231,3 +234,10 @@ def test_lines_the_decisions_do_not_name_are_left_alone():
 def test_a_shape_the_fix_does_not_expect_is_refused():
     with pytest.raises(f.MixError):
         f.top_one("SELECT vendor, SUM(total_usd) AS spent FROM receipts GROUP BY vendor ORDER BY spent DESC")
+
+
+def test_a_number_in_a_column_name_is_allowed_as_the_app_allows_it_from_the_sql():  # 2026-12-10, prices in USD
+    prompt = HEAD + ("Question: aya tahine arkhas?\nResult columns: brand | purchase_count | average_price_per_100_usd\n"
+                     "Row: al wadi | 1 | 0.75\nRow: al kamal | 2 | 0.80\n")
+    assert f.number_problem(prompt, "Al wadi arkhas: $0.75 la kel 100 g, w al kamal $0.80.") is None
+    assert f.number_problem(prompt, "Al wadi arkhas: $0.75 la kel 250 g.") is not None

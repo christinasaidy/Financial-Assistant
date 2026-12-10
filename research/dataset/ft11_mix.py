@@ -81,7 +81,8 @@ def with_gender(prompt: str, gender: str) -> str:
 def number_problem(prompt: str, answer: str) -> str | None:
     """The app's own check (answer.check_numbers) with what the app allows (assistant_service): the numbers of the
     result, its totals, today, the question and the period, and the number of rows. The prompt does not hold the SQL,
-    so a number only the query states (a LIMIT) counts only as the row count."""
+    so a number only the query states (a LIMIT) counts only as the row count; the numbers in its column names come
+    from the query too ("average_price_per_100_usd": the app allows the 100 of "* 100" in the SQL)."""
     from decimal import Decimal  # noqa: PLC0415
 
     from app.domain.assistant.answer import check_numbers, numbers_in  # noqa: PLC0415
@@ -89,8 +90,10 @@ def number_problem(prompt: str, answer: str) -> str | None:
 
     given = prompt[prompt.index("\nToday: "):] if "\nToday: " in prompt else prompt
     rows = sum(line.startswith("Row: ") for line in prompt.split("\n"))
+    columns = re.search(r"^Result columns: (.*)$", prompt, re.M)
+    named = numbers_in(columns.group(1).replace("_", " ")) if columns else []
     try:
-        check_numbers(answer.removeprefix("ANSWER: "), [*numbers_in(given), Decimal(rows)], "the prompt")
+        check_numbers(answer.removeprefix("ANSWER: "), [*numbers_in(given), *named, Decimal(rows)], "the prompt")
     except UnusableReply as exc:
         return str(exc)
     return None
@@ -166,9 +169,34 @@ def finish(rows: list[dict], split: str) -> tuple[list[dict], dict]:
     rows, used, language = arabizi_fixes.fixed(rows)  # last: the fixes above find their lines by the old question
     LANGUAGE_FIXES_USED.update(used)
     rows, kept = kept_period_answers(rows, split)  # after the language fixes: keyed by the final wording
+    rows, usd = in_dollars_answers(rows, split)  # last: keyed by the line as everything above leaves it
     return rows, {"query prompts renewed": renewed, "her decisions of 2026-12-09": decided,
                   "the audit's SQL fixes": sql_fixes, **report, "the audit's language fixes": language,
-                  "kept period: her answers": kept}
+                  "kept period: her answers": kept, "comparison answers in dollars": usd}
+
+
+def in_dollars_answers(rows: list[dict], split: str) -> tuple[list[dict], int]:
+    """Her decision of 2026-12-10: prices set side by side are compared in USD. An answer line whose comparison rows
+    were split by currency takes the rows the app gives today (usd_answers), with its answer as it was when that still
+    holds and redrafted once she has reviewed it; one that matches no line stops the build."""
+    from research.dataset import usd_answers  # noqa: PLC0415
+
+    finals, used, out = usd_answers.replacements(), set(), []
+    for row in rows:
+        prompt, answer = row["messages"][0]["content"], row["messages"][-1]["content"]
+        if not usd_answers.is_query_step(prompt):
+            question = _LAST_QUESTION.search(prompt)
+            key = (split, row["labels"].get("spec"), question and question.group(1), answer)
+            if key in finals:
+                new_prompt, new_answer = finals[key]
+                if problem := number_problem(new_prompt, new_answer):
+                    raise MixError(f"{key[1]}: {problem}")
+                row = _with(row, new_prompt, new_answer, prices_in_dollars=True)
+                used.add(key)
+        out.append(row)
+    if lost := [key[1:3] for key in finals if key[0] == split and key not in used]:
+        raise MixError(f"{split}: comparison answers in dollars that match no line: {lost}")
+    return out, len(used)
 
 
 _LAST_QUESTION = re.compile(r"\nQuestion: (.*)")
