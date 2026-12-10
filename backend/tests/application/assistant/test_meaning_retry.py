@@ -34,6 +34,8 @@ def _spellings(limit: int) -> list[tuple[KnownName, tuple[str, ...]]]:
 
 
 NAMES = SimpleNamespace(brands=_brands, item_spellings=_spellings)  # the names port: brands, item spellings
+# Listed by next payment, as the repository gives them; one entered by hand with no receipt (her Claude Max).
+SUBSCRIPTIONS = SimpleNamespace(list_all=lambda: [SimpleNamespace(name=n) for n in ("netflix", "Claude Max", "Anghami")])
 
 
 def unit_of_work(user_id: int):
@@ -42,6 +44,7 @@ def unit_of_work(user_id: int):
         vendors=SimpleNamespace(recent_names=lambda limit: ["Spinneys", "Pharmacie Mazloum", "Pharmacie Nassar"]),
         categories=SimpleNamespace(list_all=lambda: [SimpleNamespace(name=n) for n in ("Groceries", "Health", "Dining")]),
         names=NAMES,
+        subscriptions=SUBSCRIPTIONS,
     )
 
     @contextmanager
@@ -57,6 +60,7 @@ def one_pharmacy(user_id: int):
         vendors=SimpleNamespace(recent_names=lambda limit: ["Spinneys", "Pharmacie Mazloum"]),
         categories=SimpleNamespace(list_all=lambda: [SimpleNamespace(name="Health")]),
         names=NAMES,
+        subscriptions=SUBSCRIPTIONS,
     )
 
     @contextmanager
@@ -181,6 +185,16 @@ def test_the_prompt_names_carry_the_users_brands_newest_first_with_the_limit(): 
     ASKED_LIMITS.clear()
     names = service(FakeAssistantModel(), Runner()).prompt_names(1)
     assert names.brands == ["terea", "almarai"] and ASKED_LIMITS == [BRAND_NAMES_LIMIT] == [100]
+
+
+def test_the_prompt_names_carry_every_subscription_by_name_even_with_no_receipt():  # 2026-12-10
+    assert service(FakeAssistantModel(), Runner()).prompt_names(1).subscriptions == ["Anghami", "Claude Max", "netflix"]
+
+
+def test_the_subscriptions_reach_the_prompt_the_model_is_sent():
+    model = FakeAssistantModel(sql=[RICE])
+    service(model, Runner()).run_question(1, "aday sarafet 3al roz?")
+    assert 'The user\'s subscriptions: "Anghami", "Claude Max", "netflix"' in model.sql_prompts[0]
 
 
 def test_the_brands_reach_the_prompt_the_model_is_sent():

@@ -118,6 +118,9 @@ DEFAULT_HISTORY_CHARACTERS = 6000
 # A question back may name a small count the user did not type ("azdak awal 3 oshhor mn el sene?", "ekher 10
 # iyem?"): months, weeks or days, never an amount. Her call, 2026-11-24: 27 approved questions back were refused.
 CLARIFY_COUNTS = tuple(Decimal(n) for n in range(1, 32))
+# The support lines a reply may name when a user says they are in distress ("be2tol 7ale"): Embrace Lifeline, Lebanon's
+# emotional support and suicide prevention line, 1564. A short reply may otherwise only repeat the question's numbers.
+SUPPORT_LINES = (Decimal(1564),)
 # A turn still running after this long is taken to be abandoned (its worker stopped or hung) and given up, so the
 # conversation can be asked again. Above the Beta workflow's worst case: four model calls, each up to twice 60 s.
 DEFAULT_TURN_TIMEOUT_SECONDS = 900.0
@@ -444,7 +447,7 @@ class AssistantService:
         )
 
     def prompt_names(self, user_id: int) -> UserNames:
-        """The user's item, vendor, category and brand names exactly as the SQL step's prompt lists them. The research
+        """The user's item, vendor, category, brand and subscription names exactly as the SQL step's prompt lists them. The research
         dataset builds its training prompts with these, so training matches what the app sends."""
         with self._uow(user_id) as work:
             return UserNames(
@@ -453,6 +456,7 @@ class AssistantService:
                 vendors=work.vendors.recent_names(VENDOR_NAMES_LIMIT),
                 categories=[category.name for category in work.categories.list_all()] + list(VIEW_CATEGORIES),
                 brands=[brand.name for brand in work.names.brands(BRAND_NAMES_LIMIT)],
+                subscriptions=sorted({item.name for item in work.subscriptions.list_all()}, key=str.lower),
             )  # fmt: skip
 
     def item_words(self, user_id: int) -> dict[str, tuple[str, ...]]:
@@ -512,7 +516,7 @@ class AssistantService:
 
         result = outcome.result
         if answers.is_empty_result(result.rows):  # nothing matched: no need to ask the model to say so
-            return finished(AnswerKind.ANSWER, for_question(question).no_matches, sql=result.sql,
+            return finished(AnswerKind.ANSWER, app_messages.no_matches(question, result.sql), sql=result.sql,
                             row_count=len(result.rows), result=history_result(()))
         receipt_ids = self._sources(user_id, result.sql)
         text = self._write_answer(question, result, receipt_ids, attempts, gender,
@@ -640,6 +644,8 @@ class AssistantService:
                     allowed = answers.numbers_in(question)
                     if reply.form is ReplyForm.CLARIFY:
                         allowed = [*allowed, *CLARIFY_COUNTS]
+                    if reply.form is ReplyForm.REPLY:
+                        allowed = [*allowed, *SUPPORT_LINES]
                     answers.check_numbers(reply.text, allowed, "the question")
                     if reply.form is ReplyForm.CLARIFY:
                         self._rules.check_question_back(reply.text, question, history, names)

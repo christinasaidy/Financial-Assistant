@@ -225,3 +225,11 @@ def test_prices_and_average_receipts_are_never_added_up():  # 2026-12-10: two sh
     spent = (["currency", "total_spent", "total_spent_usd"],
              [("LBP", Decimal("900000"), Decimal("10.05")), ("USD", Decimal("20.00"), Decimal("20.00"))])
     assert answers.column_totals(*spent)["total_spent_usd"] == Decimal("30.05")  # amounts still add up
+
+
+def test_a_figure_for_all_the_rows_repeated_on_each_is_never_added_up():  # 2026-12-10: "why so much", 9 lines of 1 receipt
+    why = (["item_name", "currency", "line_total", "line_total_usd", "lines_in_all", "receipts_in_all", "spent_usd_in_all"],
+           [("chicken sandwich", "LBP", Decimal("2520000"), Decimal("28.16"), 9, 1, Decimal("92.02")),
+            ("coffee", "LBP", Decimal("1440000"), Decimal("16.09"), 9, 1, Decimal("92.02"))])
+    assert answers.column_totals(*why) == {"line_total": Decimal("3960000"), "line_total_usd": Decimal("44.25")}
+    assert answers.adds_up("spent_usd_in_all (Carrefour)") is False and answers.adds_up("in_all_shops") is True

@@ -21,6 +21,8 @@ class Messages:
     scan: str  # ... about adding or scanning a receipt (2026-11-26)
     receipts: str  # ... about changing or deleting one (2026-11-26)
     no_matches: str
+    no_subscriptions: str  # nothing matched in the subscriptions (her call, 2026-12-10: ishtirak, not fatoura)
+    no_budgets: str  # ... in the budgets
     failure: str
     not_available: str
     table_intro: str
@@ -35,6 +37,8 @@ ENGLISH = Messages(
     scan="To add a receipt, see the Scan screen.",
     receipts="To change or delete a receipt, see the Receipts screen.",
     no_matches=english.NO_MATCHES,
+    no_subscriptions="I couldn't find any subscriptions matching that.",
+    no_budgets="I couldn't find any budgets matching that.",
     failure=english.FAILURE,
     not_available=english.NOT_AVAILABLE,
     table_intro=english.TABLE_INTRO,
@@ -47,6 +51,8 @@ ARABIZI = Messages(
     scan="Lal fwatir el jdide, fi safhet el Scan.",  # approved 2026-11-26
     receipts="Lal ta3dil aw el ma7e, fi safhet el Receipts.",  # ⚠ for her review
     no_matches="Ma la2ayt wala fatoura.",
+    no_subscriptions="Ma la2ayt wala ishtirak.",  # her word, 2026-12-10
+    no_budgets="Ma la2ayt wala budget.",  # her word, 2026-12-10
     failure="Sorry, ma 2deret jeweb 3a hal su2al.",
     not_available="El assistant msh shaghal halla2.",
     table_intro="Hayde el natije:",
@@ -96,6 +102,21 @@ _PAST = re.compile(r"(?<![a-z0-9])(did|have|has|had) (i|you|we) (ever )?(add|sca
 
 def for_question(question: str) -> Messages:
     return ARABIZI if is_arabizi(question) else ENGLISH
+
+
+_READS = re.compile(r"\b(?:from|join)\s+(budgets|subscriptions)\b", re.IGNORECASE)
+
+
+def no_matches(question: str, sql: str) -> str:
+    """Nothing matched, said about what the query read (her call, 2026-12-10: "Ma la2ayt wala fatoura" came back for a
+    subscription and a budget that were not there): a budget when it reads the budgets, a subscription when it reads
+    the subscriptions, else a receipt."""
+    messages, tables = for_question(question), {table.lower() for table in _READS.findall(sql)}
+    if "budgets" in tables:
+        return messages.no_budgets
+    if "subscriptions" in tables:
+        return messages.no_subscriptions
+    return messages.no_matches
 
 
 # Someone else's spending ("w marti?", "shu aam yedfa3 khaye...", "aday def3a ekhti..."): her own refusal (her review of

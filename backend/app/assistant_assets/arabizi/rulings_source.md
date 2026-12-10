@@ -404,3 +404,6 @@ after showing the lines is weird.
   man: **7abeb / habeb 2a3ref** (woman 7abe / habbe 2a3ref). "can you te7jezle" (not "can you 7jezle"); the bare
   request "7jezle" stays right (2026-11-26). Her own "fawe7ish" line stays as she wrote it.
 - (2026-12-09, her edit of the prices-in-general ask-back) "according to your receipts" = **hasab fwatirak / fwatirik** (next to the older "mn fwatirak"; no-gender: "hasab el fwatir"). "you (f) bought them" = **jebtiyon**; "they were" = **kenu**. "Ouf!" stays out of "Yala maaley, ntebeh / ntebhe tene mara".
+- (2026-12-10) "I bought": **shtaret / chtaret / shtarait / chtarait** (her list), next to shtrit / shtarayt / jebet / jebt. Never "eshtaret" or "eshtarayt".
+- (2026-12-10, her answer) 11 or more receipts: **"17 fatoura"** (singular), not "17 fwatir"; 3–10 "N fwatir".
+- (2026-12-10, her edit) A noun the receipt belongs to joins fatoura in the construct form: **"62 fatourit mat3am"** (the restaurant's receipts), not "62 fwatir mata3em" / "62 fatoura mata3em". Same shape as "fatourit Spinneys".

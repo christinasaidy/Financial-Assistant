@@ -98,7 +98,9 @@ def result_numbers(rows: Sequence[Sequence[object]]) -> list[Decimal]:
 PART_COLUMN = "part"  # two questions in one query: which question a row answers (2026-11-26)
 
 
-_NOT_ADDED = re.compile(r"price|cheapest|average_receipt")  # a price or an average receipt: rows of it never add up
+# A price or an average receipt, or one figure for all the rows repeated on each ("receipts_in_all", 2026-12-10: the
+# "why so much" lines with their receipts and total): rows of it never add up.
+_NOT_ADDED = re.compile(r"price|cheapest|average_receipt|_in_all$")
 
 
 def column_totals(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> dict[str, Decimal]:
@@ -108,7 +110,7 @@ def column_totals(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> d
 
 
 def adds_up(name: str) -> bool:
-    """Can a column's rows be added up into a total? Not prices nor average receipts."""
+    """Can a column's rows be added up into a total? Not prices, average receipts or figures for all the rows."""
     return not _NOT_ADDED.search(name.split(" (", 1)[0])
 
 

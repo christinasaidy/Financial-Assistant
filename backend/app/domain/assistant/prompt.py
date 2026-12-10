@@ -255,6 +255,9 @@ class UserNames:
     # The brands printed on the user's items, lower case, most recently used first (2026-11-30). Last and empty by
     # default only so the research jobs saved before it (names without brands) still load; the app always passes it.
     brands: Sequence[str] = field(default_factory=list)
+    # The user's subscriptions by name (2026-12-10): one entered by hand may have no receipt at all (her Claude Max),
+    # so the names and vendors alone never showed the model it exists. Empty by default for the saved research jobs.
+    subscriptions: Sequence[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -300,6 +303,7 @@ def build_prompt(
         "The user's brands: " + _quoted(names.brands),
         "The user's vendors: " + _quoted(names.vendors),
         "The user's categories: " + _quoted(names.categories),
+        "The user's subscriptions: " + _quoted(names.subscriptions),
     ]
     if history:
         parts += ["", "Earlier in this chat:"]

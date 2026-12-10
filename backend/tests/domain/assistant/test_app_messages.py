@@ -162,3 +162,27 @@ def test_a_refusal_about_the_user_herself_stays_the_general_one():
     assert app_messages.unsupported("how much will I spend next month?") == app_messages.ENGLISH.unsupported
     assert app_messages.unsupported("aday ha ysir masroufe el shaher el jeye?", "woman") == (
         app_messages.ARABIZI.unsupported)
+
+
+# Nothing matched (her call, 2026-12-10): said about what the query read, in the language of the question.
+@pytest.mark.parametrize(("asked", "sql", "said"), [
+    ("shu dafa3et subscription bi oct", "SELECT name, amount FROM subscriptions WHERE next_payment < CURRENT_DATE",
+     "Ma la2ayt wala ishtirak."),
+    ("adesh ba2ili bel budget?", "SELECT category, remaining FROM budgets WHERE month = '2026-12-01'",
+     "Ma la2ayt wala budget."),
+    ("kif saret el groceries budget", "SELECT b.remaining FROM purchases p JOIN budgets b ON b.category = p.category",
+     "Ma la2ayt wala budget."),
+    ("shu sarafet bi 2025", "SELECT SUM(total_usd) FROM receipts WHERE receipt_date < '2026-01-01'",
+     "Ma la2ayt wala fatoura."),
+    ("When is my Netflix due?", "SELECT next_payment FROM subscriptions WHERE name = 'Netflix'",
+     "I couldn't find any subscriptions matching that."),
+    ("How much budget is left?", "SELECT remaining FROM budgets", "I couldn't find any budgets matching that."),
+    ("How much did I spend in 2025?", "SELECT SUM(total_usd) FROM receipts", ENGLISH.no_matches),
+])  # fmt: skip
+def test_nothing_matched_is_said_about_what_the_query_read(asked, sql, said):
+    assert app_messages.no_matches(asked, sql) == said
+
+
+def test_a_column_or_category_named_like_a_table_is_not_that_table():
+    sql = "SELECT SUM(total_usd) FROM purchases WHERE category = 'Subscriptions'"  # paid on receipts: still a receipt
+    assert app_messages.no_matches("shu dafa3et 3al subscriptions", sql) == "Ma la2ayt wala fatoura."

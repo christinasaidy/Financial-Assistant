@@ -431,6 +431,30 @@ def test_a_question_back_may_name_a_small_count_the_user_did_not_type(client, mo
     assert len(model.sql_prompts) == 1  # accepted on the first try
 
 
+def test_a_reply_to_distress_may_name_the_support_line(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["REPLY: Ana hon. Fi nas bisma3ouk bi Embrace 3al 1564, bi ay wa2et."]
+    answer = ask(client, headers, "ma 3am bt7amal, be2tol 7ale")
+    assert (answer["kind"], answer["content"]) == ("reply", "Ana hon. Fi nas bisma3ouk bi Embrace 3al 1564, bi ay wa2et.")
+    assert len(model.sql_prompts) == 1  # accepted on the first try
+
+
+def test_a_reply_may_not_name_any_other_number_the_user_did_not_type(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["REPLY: Embrace 3al 1564, 24/24.", "REPLY: Embrace 3al 1564, bi ay wa2et."]
+    answer = ask(client, headers, "ma 3am bt7amal")
+    assert answer["content"] == "Embrace 3al 1564, bi ay wa2et."
+    assert "numbers that are not in the question: 24, 24" in model.sql_prompts[1]
+
+
+def test_a_question_back_may_not_name_the_support_line(client, model, alice):
+    headers, _, _ = alice
+    model.sql_replies = ["CLARIFY: 1564?", "CLARIFY: shu el ma2soud bel zabt?"]
+    answer = ask(client, headers, "adde sarafet?")
+    assert answer["content"] == "shu el ma2soud bel zabt?"
+    assert "numbers that are not in the question: 1564" in model.sql_prompts[1]
+
+
 def test_a_question_back_with_an_amount_the_user_did_not_type_is_asked_again(client, model, alice):
     headers, _, _ = alice
     model.sql_replies = ["CLARIFY: el $50 li dafa3eton?", "CLARIFY: shu el ma2soud bel zabt?"]  # neutral (C1)
@@ -668,15 +692,19 @@ def test_the_answer_kind_is_saved_as_answer(container, model, alice):
 def test_prompt_names_are_exactly_the_names_the_model_is_sent(client, container, model, alice):
     """The dataset builds its training prompts with these names, so they must be the ones the app sends."""
     headers, user_id, _ = alice
+    # Entered by hand, with no receipt (her Claude Max, 2026-12-10): it is listed all the same.
+    body = {"name": "Claude Max", "amount": "100", "currency": "USD", "repeats": "monthly", "next_payment": "2026-12-20"}
+    assert client.post("/subscriptions", json=body, headers=headers).status_code == 201
     model.sql_replies, model.answer_replies = [E1_SQL], [E1_ANSWER]
     ask(client, headers, "How much did I spend on groceries this month?")
 
     names = container.assistant.prompt_names(user_id)
     sent = model.sql_prompts[0]
     for label, values in (("items", names.items), ("brands", names.brands), ("vendors", names.vendors),
-                          ("categories", names.categories)):
+                          ("categories", names.categories), ("subscriptions", names.subscriptions)):
         assert f"The user's {label}: " + ", ".join(f'"{v}"' for v in values) in sent
     assert "laban" in names.items and "Spinneys" in names.vendors and "Uncategorized" in names.categories
+    assert names.subscriptions == ["Claude Max"] and "Claude Max" not in names.vendors
 
 
 def test_the_answer_step_runs_alone_with_the_speakers_gender_and_saves_nothing(container, model):

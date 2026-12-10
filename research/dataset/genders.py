@@ -268,7 +268,9 @@ MASCULINE_WORDS = ("fik", "baddak", "azdak", "2asdak", "elak", "se3dak", "bse3da
                    # the talk replies' (table I below)
                    "2elle", "2elteli", "3a2belak", "7a2ak", "7alak", "ajedak", "bshuflak", "btetzakar", "dale3", "farjik",
                    "ghanej", "jebt", "ma3ak", "ntebeh", "rte7", "salemtak", "sheflak", "shuflak", "tenbeset", "terja3",
-                   "tru7", "tse3dak", "wa7dak", "ya3tik", "ze3jak")  # fmt: skip
+                   "tru7", "tse3dak", "wa7dak", "ya3tik", "ze3jak",
+                   # the ft13 talk replies' (FT13_TALK below): a "thank you" answered to a woman takes her form too
+                   "y3afik", "ysallmak", "ykhalik", "y3inak", "edayk")  # fmt: skip
 _MASCULINE = re.compile(r"(?<!\w)(" + "|".join(MASCULINE_WORDS) + r")(?!\w)", re.IGNORECASE)
 
 
@@ -508,8 +510,37 @@ SMALLTALK6 = {
 # (the batches' replays); never exported to the app's pack (FORMS) and never written into new lines.
 OLD_ASK_BACK = Forms("CLARIFY: ma edert le2e fatoura 3an {x}, 2asdak {y}?", "CLARIFY: ma edert le2e fatoura 3an {x}, 2asdik {y}?",
                      "CLARIFY: ma edert le2e fatoura 3an {x}, ya3ne {y}?")
+# ft13's talk replies (drafted 2026-12-10 for her review, every one new): "ya3tik el 3afye" and "tislam" answered in
+# more than the two words she approved (afye-1, afye-2), being tired, hungry or stressed about money. The neutral forms
+# hold no "you".
+FT13_TALK = {
+    'y3afi-a': Forms('REPLY: Allah y3afik w ykhalik!', 'REPLY: Allah y3afiki w ykhaliki!', 'REPLY: Allah y3afi el kel, merci!'),
+    'y3afi-b': Forms('REPLY: Allah ykhalik! W eza fi shi tene, ana hon.', 'REPLY: Allah ykhaliki! W eza fi shi tene, ana hon.',
+                     'REPLY: Merci! W eza fi shi tene, ana hon.'),
+    'y3afi-c': Forms('REPLY: Allah y3afik! Ana hon aya wa2et.', 'REPLY: Allah y3afiki! Ana hon aya wa2et.',
+                     'REPLY: Merci! Ana hon aya wa2et.'),
+    'y3afi-d': Forms('REPLY: Y3afik Allah!', 'REPLY: Y3afiki Allah!', 'REPLY: Allah y3afi el kel!'),
+    'y3afi-e': Forms('REPLY: Allah y3afik w ysallmak!', 'REPLY: Allah y3afiki w ysallmik!', 'REPLY: Ahla w sahla, merci!'),
+    'y3afi-f': Forms('REPLY: Allah y3afik, merci!', 'REPLY: Allah y3afiki, merci!', 'REPLY: Merci, ya hala!'),
+    'y3afi-g': Forms('REPLY: Hahaha, Allah y3afik!', 'REPLY: Hahaha, Allah y3afiki!', 'REPLY: Hahaha, merci!'),
+    'y3afi-h': Forms('REPLY: Y3afik! Eza baddak shi tene, 2elle.', 'REPLY: Y3afiki! Eza baddik shi tene, 2elile.',
+                     'REPLY: Ya hala! Eza fi shi tene, ana hon.'),
+    'y3afi-i': Forms('REPLY: Allah y3afik w ya3tik el 3afye!', 'REPLY: Allah y3afiki w ya3tiki el 3afye!',
+                     'REPLY: Allah ya3te el kel el 3afye!'),
+    'tislam': Forms('REPLY: Allah ysallmak!', 'REPLY: Allah ysallmik!', 'REPLY: Ahla w sahla!'),
+    'tislam-edayk': Forms('REPLY: Allah ysallem edayk.', 'REPLY: Allah ysallem edayki.', 'REPLY: Ya hala, merci!'),
+    'sleepy': Forms('REPLY: Nem shwe, ana hon ba3den.', 'REPLY: Neme shwe, ana hon ba3den.',
+                    'REPLY: Shwayet nom bi sa3do! Ana hon ba3den.'),
+    'hungry': Forms('REPLY: Yalla kol shi, sa7tein!', 'REPLY: Yalla kele shi, sa7tein!', 'REPLY: Yalla, sa7tein!'),
+    'money-stress': Forms('REPLY: Allah y3inak! Eza baddak nshuf wen ra7o aktar shi, ana hon.',
+                          'REPLY: Allah y3inik! Eza baddik nshuf wen ra7o aktar shi, ana hon.',
+                          'REPLY: Allah y3in! Eza fi shi bel fwatir, ana hon.'),
+    'bill-stress': Forms('REPLY: Allah y3inak. W eza baddak tshuf adesh dafa3et kahraba, 2elle.',
+                         'REPLY: Allah y3inik. W eza baddik tshoufe adesh dafa3te kahraba, 2elile.',
+                         'REPLY: Allah y3in. W eza fi su2al 3an el kahraba bel fwatir, ana hon.'),
+}  # fmt: skip
 _ALL_FORMS = (*FORMS, *SMALLTALK.values(), *(forms for group in DECIDING.values() for forms in group), *PRICES.values(),
-              PHARMACIES, TESHREEN, AKEL, *TALK.values(), *SMALLTALK6.values(), OLD_ASK_BACK)  # fmt: skip
+              PHARMACIES, TESHREEN, AKEL, *TALK.values(), *SMALLTALK6.values(), *FT13_TALK.values(), OLD_ASK_BACK)  # fmt: skip
 # Stored replies whose man's form was changed after they were written: the old text still finds its new forms.
 RETIRED = {"REPLY: Ma3ak 7a2, kel shi sar ghale! Badak tshuf 3a shu ra7 aktar shi masari?": SMALLTALK[27],
            # "Es2alne" is wrong, it is "s2alne" (her ruling, 2026-11-26)

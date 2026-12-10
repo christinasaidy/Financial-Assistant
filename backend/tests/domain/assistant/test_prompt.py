@@ -102,6 +102,20 @@ def test_a_user_with_no_brands_gets_none_yet_and_the_default_is_no_brands():
     assert UserNames(["a"], ["b"], ["c"]).brands == []
 
 
+def test_the_prompt_lists_the_users_subscriptions_after_their_categories():  # 2026-12-10: her Claude Max had no receipt
+    names = UserNames(items=["laban"], vendors=["Spinneys"], categories=["Groceries"], brands=[],
+                      subscriptions=["Claude Max", "Netflix"])  # fmt: skip
+    lines = build_prompt("hi", names, TODAY, gender=Gender.NOT_GIVEN).split("\n")
+    at = lines.index('The user\'s categories: "Groceries"')
+    assert lines[at + 1] == 'The user\'s subscriptions: "Claude Max", "Netflix"'
+    assert lines.index(lines[at + 1]) < lines.index("Question: hi")
+
+
+def test_a_user_with_no_subscriptions_gets_none_yet_and_the_default_is_none():
+    assert "The user's subscriptions: (none yet)" in build_prompt("hi", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    assert UserNames(["a"], ["b"], ["c"]).subscriptions == []
+
+
 def test_the_brand_rule_says_to_use_a_brand_exactly_as_listed():  # approved 2026-11-30
     prompt = build_prompt("hi", NAMES, TODAY, gender=Gender.NOT_GIVEN)
     assert ("\n- Filter on brand = '<brand>' only when the user names a brand, using a brand exactly as listed "
