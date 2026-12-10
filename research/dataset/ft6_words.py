@@ -53,7 +53,8 @@ LAST_REVIEW = RAW_DIR / f"review_round{ROUND - 1}_her_edits.md"  # as she edited
 LAST_DRAFTS = RAW_DIR / f"drafts_round{ROUND - 1}.txt"
 MIX_TRAIN = build.DATA_DIR / "mix" / "train.jsonl"
 EVALUATION_DATA = Path(__file__).resolve().parents[1] / "evaluation" / "data"
-VALIDATION = frozenset({28, 29, 30, 40, 41, 50, 51})  # build.VALIDATION_USERS and batches 3-4's VALIDATION
+# build.VALIDATION_USERS and batches 3-4's VALIDATION, and the copies of them with budgets of their own (79, 80)
+VALIDATION = frozenset({28, 29, 30, 40, 41, 50, 51, 79, 80})
 LANGUAGES = {"ar": "arabizi", "mix": "mixed", "en": "english"}
 FORMS = ("SQL", "CLARIFY", "UNSUPPORTED", "REPLY")
 PRICE = t.UNIT_PRICE
@@ -151,6 +152,13 @@ def _with_extra(user):
 
 @cache
 def user_data(number: int) -> UserData:
+    from research.dataset.users import BUDGET_USERS  # noqa: PLC0415
+
+    if number in BUDGET_USERS:  # a copy of an earlier user's receipts, with budgets of its own
+        copied = user_data(BUDGET_USERS[number][0])
+        from dataclasses import replace  # noqa: PLC0415
+
+        return UserData(replace(copied.user, number=number), copied.catalogue)
     if number <= build.USER_COUNT:
         catalogue = build.load_catalogue()
         from research.dataset.users import make_user  # noqa: PLC0415

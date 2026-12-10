@@ -21,7 +21,7 @@ from research.dataset import ft13_batch
 RAW = ft13_batch.RAW_DIR
 INPUTS, WRITTEN = RAW / "answer_inputs.json", RAW / "answers.json"
 OUT = build.DATA_DIR / "ft13"
-JOBS_FILES = (RAW / "jobs_queries.jsonl", RAW / "jobs_answers.jsonl")
+JOBS_FILES = (RAW / "jobs_queries.jsonl", RAW / "jobs_answers.jsonl", RAW / "jobs_budgets.jsonl")
 
 
 def items(jobs_files: tuple = JOBS_FILES, recorded: Path = INPUTS) -> tuple[str, ...]:
@@ -37,7 +37,8 @@ def items(jobs_files: tuple = JOBS_FILES, recorded: Path = INPUTS) -> tuple[str,
 
 TITLES = {"boughtmost": "Bought most / spent most on", "ordinals": "The 2nd, 3rd ... one", "subs": "Subscriptions",
           "why": "Why so much (reasons: lines, receipts, the biggest ones)", "budgetrows": "Every budget",
-          "ghayro": "\"W ghayro?\" (the next ones)", "typos": "Typed with a typo (the answer uses the right name)"}  # fmt: skip
+          "ghayro": "\"W ghayro?\" (the next ones)", "typos": "Typed with a typo (the answer uses the right name)",
+          "budgets": "Spent on a category this month: the budget when it has one, else the spending"}  # fmt: skip
 
 
 def review_section(doubts: Path = RAW / "answers_doubts.md") -> str:

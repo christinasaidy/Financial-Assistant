@@ -178,15 +178,36 @@ def with_subscriptions(prompt: str) -> str:
     return prompt
 
 
-def current_prompt(prompt: str) -> str:
-    """A stored query-step prompt with the app's rules of today, and its user's subscriptions. Raises if its rules
-    are not the app's after that."""
+# The app lists the categories with a budget this month after the subscriptions (2026-12-11, her yes: a spending
+# question on a budgeted category this month gets the budget answer). A research user's budgets are known from their
+# number (budgets_subs.budget_categories: a budget from four months before their today, so this month has it), so the
+# line is written from there whatever a stored prompt says: prompts stored before the line have none, and the builders
+# that rebuild a prompt from stored names write "(none yet)".
+def with_budgets(prompt: str, user: int) -> str:
+    """A stored query-step prompt with its user's budgets line, as the app writes it now."""
+    from app.domain.assistant.prompt import _quoted  # noqa: PLC0415
+
+    from research.dataset.budgets_subs import budget_categories  # noqa: PLC0415
+
+    line = "The user's budgets this month: " + _quoted(sorted(budget_categories(user), key=str.lower))
+    there = re.search(_NAME_LINE.format("budgets this month"), prompt, re.M)
+    if there is not None:
+        return prompt[:there.start()] + line + prompt[there.end():]
+    subscriptions = re.search(_NAME_LINE.format("subscriptions"), prompt, re.M)
+    if subscriptions is None:
+        raise MixError("it has no subscriptions line")
+    return prompt[:subscriptions.end()] + "\n" + line + prompt[subscriptions.end():]
+
+
+def current_prompt(prompt: str, user: int) -> str:
+    """A stored query-step prompt with the app's rules of today, and its user's subscriptions and budgets. Raises if
+    its rules are not the app's after that."""
     new = prompt
     for old, now in RULE_CHANGES:
         new = new.replace(old, now, 1) if old in new and now not in new else new
     if not new.startswith(fixed_part()):
         raise MixError("its rules are not the app's")
-    return with_subscriptions(new)
+    return with_budgets(with_subscriptions(new), user)
 
 
 def finish(rows: list[dict], split: str) -> tuple[list[dict], dict]:
@@ -199,9 +220,11 @@ def finish(rows: list[dict], split: str) -> tuple[list[dict], dict]:
     LANGUAGE_FIXES_USED.update(used)
     rows, kept = kept_period_answers(rows, split)  # after the language fixes: keyed by the final wording
     rows, usd = in_dollars_answers(rows, split)  # last: keyed by the line as everything above leaves it
+    rows, budget = budget_answers(rows, split)
     return rows, {"query prompts renewed": renewed, "her decisions of 2026-12-09": decided,
                   "the audit's SQL fixes": sql_fixes, **report, "the audit's language fixes": language,
-                  "kept period: her answers": kept, "comparison answers in dollars": usd}
+                  "kept period: her answers": kept, "comparison answers in dollars": usd,
+                  "spending answers now on the budget": budget}
 
 
 def in_dollars_answers(rows: list[dict], split: str) -> tuple[list[dict], int]:
@@ -210,7 +233,23 @@ def in_dollars_answers(rows: list[dict], split: str) -> tuple[list[dict], int]:
     holds and redrafted once she has reviewed it; one that matches no line stops the build."""
     from research.dataset import usd_answers  # noqa: PLC0415
 
-    finals, used, out = usd_answers.replacements(), set(), []
+    return _replaced_answers(rows, split, usd_answers.replacements(), "comparison answers in dollars",
+                             prices_in_dollars=True)  # fmt: skip
+
+
+def budget_answers(rows: list[dict], split: str) -> tuple[list[dict], int]:
+    """Her yes of 2026-12-11: a category's spending this month reads its budget when it has one. An answer line on
+    that category's spending rows takes the budget rows the app gives today, with its redrafted answer once she has
+    reviewed it (research/dataset/budget_answers)."""
+    from research.dataset import budget_answers as b  # noqa: PLC0415
+
+    return _replaced_answers(rows, split, b.replacements(), "spending answers now on the budget", on_budget=True)
+
+
+def _replaced_answers(rows: list[dict], split: str, finals: dict, what: str, **label) -> tuple[list[dict], int]:
+    from research.dataset import usd_answers  # noqa: PLC0415
+
+    used, out = set(), []
     for row in rows:
         prompt, answer = row["messages"][0]["content"], row["messages"][-1]["content"]
         if not usd_answers.is_query_step(prompt):
@@ -220,11 +259,11 @@ def in_dollars_answers(rows: list[dict], split: str) -> tuple[list[dict], int]:
                 new_prompt, new_answer = finals[key]
                 if problem := number_problem(new_prompt, new_answer):
                     raise MixError(f"{key[1]}: {problem}")
-                row = _with(row, new_prompt, new_answer, prices_in_dollars=True)
+                row = _with(row, new_prompt, new_answer, **label)
                 used.add(key)
         out.append(row)
     if lost := [key[1:3] for key in finals if key[0] == split and key not in used]:
-        raise MixError(f"{split}: comparison answers in dollars that match no line: {lost}")
+        raise MixError(f"{split}: {what} that match no line: {lost}")
     return out, len(used)
 
 
@@ -381,7 +420,7 @@ def _renewed(rows: list[dict]) -> tuple[list[dict], int]:
         prompt = row["messages"][0]["content"]
         if prompt.startswith("You answer questions"):
             try:
-                new = current_prompt(prompt)
+                new = current_prompt(prompt, row["labels"]["user"])
                 new = short_prompt(new) if SHORT_PROMPT else new
             except MixError as exc:
                 unreadable.append(f"{row['labels'].get('spec')}: {exc}")

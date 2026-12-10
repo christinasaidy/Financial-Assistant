@@ -492,6 +492,37 @@ def in_dollars_in_history(prompt: str) -> str:
     return _REPLY_SQL.sub(lambda m: m.group(1) + in_dollars(m.group(2)), prompt)
 
 
+# Her yes of 2026-12-11: a question on what the user spent in one category this month, when that category has a budget
+# this month (the prompt's budgets line, ft11_mix.with_budgets), reads the budget, which says what is spent along with
+# the limit and what remains. A category with no budget, last month, two months side by side, shops, counts and shares
+# stay on category_spending.
+_THIS_MONTH_SPENT = re.compile(
+    r"^SELECT currency, SUM\(amount\) AS total_spent, SUM\(amount_usd\) AS total_spent_usd FROM category_spending "
+    r"WHERE category = '((?:[^']|'')+)' AND " + re.escape(_MONTH) + r" GROUP BY currency$")  # fmt: skip
+_BUDGETS_LINE = re.compile(r"^The user's budgets this month: (.*)$", re.M)
+
+
+def budgeted(prompt: str) -> frozenset[str]:
+    """The categories the prompt's budgets line names (none when it has no line)."""
+    line = _BUDGETS_LINE.search(prompt)
+    return frozenset(re.findall(r'"([^"]*)"', line.group(1))) if line else frozenset()
+
+
+def as_budget(sql: str, budgets: frozenset[str]) -> str:
+    from research.dataset.budgets_subs import budget_sql  # noqa: PLC0415
+
+    found = _THIS_MONTH_SPENT.match(sql)
+    if found is None or found.group(1).replace("''", "'") not in budgets:
+        return sql
+    return budget_sql(found.group(1))
+
+
+def as_budget_in_history(prompt: str) -> str:
+    """as_budget for each earlier reply of a chat's history, with the prompt's own budgets."""
+    budgets = budgeted(prompt)
+    return _REPLY_SQL.sub(lambda m: m.group(1) + as_budget(m.group(2), budgets), prompt)
+
+
 def per_item_in_history(prompt: str) -> str:
     """per_item for each earlier reply of a chat's history, judged by the question just above it."""
     out, question = [], ""
@@ -603,7 +634,8 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
     copy of the question in another chat); a key used by no row is the caller's to refuse."""
     out, used, counts = [], set(), {"fixed": 0, "realiased": 0, "per unit": 0, "khodra": 0, "visits in history": 0,
                            "kept period": 0, "kept period in history": 0, "per item": 0, "per item in history": 0,
-                           "in dollars": 0, "in dollars in history": 0, "why counts": 0, "why counts in history": 0}
+                           "in dollars": 0, "in dollars in history": 0, "why counts": 0, "why counts in history": 0,
+                           "as budget": 0, "as budget in history": 0}
     for row in rows:
         prompt, gold = row["messages"][0]["content"], row["messages"][-1]["content"]
         key = (str(row["labels"].get("spec")), _final_question(prompt))
@@ -639,6 +671,9 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
             if (new := kept_period(_last_reply(prompt), key[1], gold)) != gold:
                 gold = new
                 counts["kept period"] += 1
+            if (new := as_budget(gold, budgeted(prompt))) != gold:  # last: after the period is settled
+                gold = new
+                counts["as budget"] += 1
         if (new := visits_in_history(prompt)) != prompt:
             prompt = new
             counts["visits in history"] += 1
@@ -651,6 +686,9 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
         if (new := why_counts_in_history(prompt)) != prompt:
             prompt = new
             counts["why counts in history"] += 1
+        if (new := as_budget_in_history(prompt)) != prompt:
+            prompt = new
+            counts["as budget in history"] += 1
         if (prompt, gold) != (row["messages"][0]["content"], row["messages"][-1]["content"]):
             labels = {**row["labels"], "audit_sql_fix": True}
             if not gold.startswith(("SELECT", "WITH")):

@@ -48,8 +48,12 @@ def test_spent_most_adds_up_money_and_never_counts(user3):
                                            ("2nd", " LIMIT 1 OFFSET 1"), ("4th", " LIMIT 1 OFFSET 3"),
                                            ("1st", " LIMIT 1 OFFSET 0")])  # fmt: skip
 def test_an_ordinal_is_that_one_place_and_a_number_is_that_many(user3, arg, tail):
-    for builder in (b.b_topbought, b.b_topspent, b.b_topshopnth, b.b_visitednth):
+    for builder in (b.b_topspent, b.b_topshopnth):  # money: never tied
         assert builder(arg, YEAR, "", user3).endswith(tail)
+    for builder in (b.b_topbought, b.b_visitednth):  # counts: a place is every name with that place's count
+        sql = builder(arg, YEAR, "", user3)
+        assert sql.endswith(tail) if not arg.endswith(("st", "nd", "rd", "th")) else (
+            sql.startswith("WITH counted AS (") and f"DESC{tail}) ORDER BY " in sql)
 
 
 def test_bought_most_at_a_shop_needs_the_users_own_shop(user3):
@@ -62,7 +66,7 @@ def test_bought_most_at_a_shop_needs_the_users_own_shop(user3):
 def test_the_places_visited_by_place_leave_out_bills():
     data = w.user_data(29)
     sql = b.b_visitednth("3rd", "", "", data)
-    assert "COUNT(DISTINCT receipt_id) AS visits" in sql and "'Utilities'" in sql and sql.endswith("LIMIT 1 OFFSET 2")
+    assert "COUNT(DISTINCT receipt_id) AS visits" in sql and "'Utilities'" in sql and "LIMIT 1 OFFSET 2) ORDER BY vendor" in sql
 
 
 def test_hand_subscriptions_go_to_train_users_and_one_validation_user():
@@ -146,15 +150,26 @@ def test_a_user_line_in_the_other_genders_words_is_a_problem():
     assert b.talk_problems([_talk("t-4", "el sheghel ze3ajne", "reply;Yi, sorry!", user=none)]) == {}
 
 
-def test_the_review_reads_the_three_drafts_files_jobs_in_one_and_refuses_a_missing_one(tmp_path, monkeypatch):
+def test_the_review_reads_the_four_drafts_files_jobs_in_one_and_refuses_a_missing_one(tmp_path, monkeypatch):
     monkeypatch.setattr(b, "RAW_DIR", tmp_path)
-    for name in ("talk", "queries"):
+    for name in ("talk", "queries", "budgets"):
         (tmp_path / f"jobs_{name}.jsonl").write_text(f'{{"id": "{name}"}}\n', encoding="utf-8")
     with pytest.raises(c.DraftError, match="answers"):
         b.combined_jobs(tmp_path / "jobs.jsonl")
     (tmp_path / "jobs_answers.jsonl").write_text('{"id": "answers"}\n', encoding="utf-8")
     out = b.combined_jobs(tmp_path / "jobs.jsonl")
-    assert [line[8:-2] for line in out.read_text(encoding="utf-8").splitlines()] == ["talk", "queries", "answers"]
+    assert [line[8:-2] for line in out.read_text(encoding="utf-8").splitlines()] == ["talk", "queries", "answers",
+                                                                                      "budgets"]
+
+
+def test_a_budget_asked_about_with_none_gets_her_rent_forms_for_any_category():  # 2026-12-11
+    forms = b.no_budget_forms("CLARIFY: ma 3endak budget lal health.")
+    assert (forms.man, forms.woman, forms.not_given) == (
+        "CLARIFY: ma 3endak budget lal health.", "CLARIFY: ma 3endik budget lal health.", "CLARIFY: ma fi budget lal health.")
+    none = b.no_budget_forms("CLARIFY: ma 3endak wala budget hal shaher.")
+    assert (none.woman, none.not_given) == ("CLARIFY: ma 3endik wala budget hal shaher.",
+                                            "CLARIFY: ma fi wala budget hal shaher.")
+    assert b.no_budget_forms("CLARIFY: ma 3endak fatoura bi X.") is None
 
 
 def test_a_chat_whose_last_turn_the_app_answers_itself_is_no_sql_line(tmp_path, monkeypatch):
@@ -177,3 +192,13 @@ def test_the_review_flags_a_what_else_turn_only_where_the_app_taking_it_is_not_t
     flagged = text.split("## ⚠ Flagged", 1)[1].split("\n## ", 1)[0]
     assert "g-2" in flagged and "the app answers it itself" in flagged  # not on purpose: still flagged
     assert "g-1" not in flagged and "g-1" in text  # on purpose (its answer step is the example): listed, not flagged
+
+
+def test_a_counted_place_gives_every_name_tied_at_that_place():  # her q13-ordinals-40 question, 2026-12-11
+    counted = "SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending GROUP BY vendor"
+    assert b._counted_place(counted, "vendor", "visits", "4th") == (
+        "WITH counted AS (SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending GROUP BY vendor) "
+        "SELECT vendor, visits FROM counted WHERE visits = (SELECT visits FROM counted ORDER BY visits DESC LIMIT 1 "
+        "OFFSET 3) ORDER BY vendor")
+    assert b._counted_place(counted, "vendor", "visits", "3") is None  # the top 3: a list, not a place
+    assert b._counted_place(counted, "vendor", "visits", "") is None

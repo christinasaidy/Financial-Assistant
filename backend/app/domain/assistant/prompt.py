@@ -258,6 +258,9 @@ class UserNames:
     # The user's subscriptions by name (2026-12-10): one entered by hand may have no receipt at all (her Claude Max),
     # so the names and vendors alone never showed the model it exists. Empty by default for the saved research jobs.
     subscriptions: Sequence[str] = field(default_factory=list)
+    # The categories with a budget this month (2026-12-11, her yes): "kif saraft 3al transport hal shaher" is the
+    # Transport budget when there is one, else the spending total, so the model must see which exist.
+    budgets: Sequence[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -304,6 +307,7 @@ def build_prompt(
         "The user's vendors: " + _quoted(names.vendors),
         "The user's categories: " + _quoted(names.categories),
         "The user's subscriptions: " + _quoted(names.subscriptions),
+        "The user's budgets this month: " + _quoted(names.budgets),
     ]
     if history:
         parts += ["", "Earlier in this chat:"]

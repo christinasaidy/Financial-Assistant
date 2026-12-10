@@ -101,6 +101,7 @@ from app.domain.assistant.usage import (
     over_cap,
     turn_usage,
 )
+from app.domain.budgets.budget import budgets_for_month
 from app.domain.receipts.normalization import MAX_NAME_WORDS, names_for_prompt
 from app.domain.receipts.status import ReceiptStatus
 
@@ -447,7 +448,7 @@ class AssistantService:
         )
 
     def prompt_names(self, user_id: int) -> UserNames:
-        """The user's item, vendor, category, brand and subscription names exactly as the SQL step's prompt lists them. The research
+        """The user's item, vendor, category, brand, subscription and budget names exactly as the SQL step's prompt lists them. The research
         dataset builds its training prompts with these, so training matches what the app sends."""
         with self._uow(user_id) as work:
             return UserNames(
@@ -457,7 +458,16 @@ class AssistantService:
                 categories=[category.name for category in work.categories.list_all()] + list(VIEW_CATEGORIES),
                 brands=[brand.name for brand in work.names.brands(BRAND_NAMES_LIMIT)],
                 subscriptions=sorted({item.name for item in work.subscriptions.list_all()}, key=str.lower),
+                budgets=self._budgeted_categories(work),
             )  # fmt: skip
+
+    def _budgeted_categories(self, work: UnitOfWork) -> list[str]:
+        """The categories with a budget this month, by name (a budget repeats until a new amount is set)."""
+        today = self._today()
+        month = date(today.year, today.month, 1)
+        applying = budgets_for_month(work.budgets.list_up_to(month), month)
+        names = {category.id: category.name for category in work.categories.list_all()}
+        return sorted((names[category_id] for category_id in applying if category_id in names), key=str.lower)
 
     def item_words(self, user_id: int) -> dict[str, tuple[str, ...]]:
         """The words saved with each of the user's items (the receipt reader's search words, the printed text in Latin

@@ -427,8 +427,11 @@ def test_rejected_spellings_are_found_as_whole_words():
 
 def test_the_validation_users_are_the_batches_own():
     from research.dataset import batch3, batch4, build
+    from research.dataset.users import BUDGET_USERS
 
-    assert w.VALIDATION == set(build.VALIDATION_USERS) | set(batch3.VALIDATION) | set(batch4.VALIDATION)
+    batches = set(build.VALIDATION_USERS) | set(batch3.VALIDATION) | set(batch4.VALIDATION)
+    copies = {number for number, (copied, _) in BUDGET_USERS.items() if copied in batches}  # with budgets of their own
+    assert w.VALIDATION == batches | copies
 
 
 def test_periods_follow_the_prompt_rules():

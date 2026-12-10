@@ -40,14 +40,15 @@ from research.dataset import ft11_rules  # noqa: F401  (registers ft10's, ft11's
 from research.dataset import ft12_gaps  # noqa: F401  (its builders)
 
 RAW_DIR = build.RAW_DIR / "ft13"
-DRAFTS = (RAW_DIR / "drafts_talk.txt", RAW_DIR / "drafts_queries.txt", RAW_DIR / "drafts_answers.txt")  # talk, queries, the answer batch's chats
+DRAFTS = (RAW_DIR / "drafts_talk.txt", RAW_DIR / "drafts_queries.txt", RAW_DIR / "drafts_answers.txt",
+          RAW_DIR / "drafts_budgets.txt")  # talk, queries, the answer batch's chats, the budgets batch (2026-12-11)
 JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEWED = RAW_DIR / "reviewed.json"
 REVIEW_FILE = c.REVIEW_FILE.parent / "ft13_batch_review.md"
 PARTS = ("talkchain", "identity", "insults", "feelings", "y3afi", "distress", "shortfollow", "boughtmost", "ordinals",
-         "subs", "why", "budgetrows", "ghayro", "typos", "receipts")  # fmt: skip
+         "subs", "why", "budgetrows", "ghayro", "typos", "receipts", "budgets")  # fmt: skip
 ALONE = ("identity", "insults", "feelings", "y3afi", "distress", "boughtmost", "ordinals", "subs", "why", "budgetrows",
-         "typos", "receipts")  # fmt: skip
+         "typos", "receipts", "budgets")  # fmt: skip
 TITLES = {"talkchain": "Long chats, talk after talk: a different reply each time",
           "identity": "Who it is: Fatourati, built on Qwen",
           "insults": "Insults: calm, offers to try again",
@@ -62,7 +63,8 @@ TITLES = {"talkchain": "Long chats, talk after talk: a different reply each time
           "budgetrows": "Every budget named, none left out",
           "ghayro": "w ghayro? after the top one: the next ones",
           "typos": "A misspelt name: the answer uses the right one",
-          "receipts": "A list of item lines: the answer says how many receipts"}  # fmt: skip
+          "receipts": "A list of item lines: the answer says how many receipts",
+          "budgets": "Spent on a category this month: the budget when it has one, else the spending"}  # fmt: skip
 
 # Subscriptions entered by hand in the app, with no receipt (her Claude Max): added through the app's own service
 # right after the user is seeded. Only the subs part's users have them, and their chats never query subscriptions in
@@ -113,12 +115,23 @@ def _place(a: str) -> str:
     return f" LIMIT {int(a)}"
 
 
+def _counted_place(counted: str, name: str, measure: str, a: str) -> str | None:
+    """ "3rd" asked of a count (times bought, visits): the count in third place, with every name that has it. Counts
+    tie often (q13-ordinals-40: one shop twice, eight once, so "the 4th" named one of the eight at random, her
+    question of 2026-12-11); the names tied there share the place, so all of them are the answer. The count is the
+    third row's (LIMIT 1 OFFSET 2, as a place is elsewhere). None for anything but a place."""
+    if not a.endswith(("st", "nd", "rd", "th")):
+        return None
+    return (f"WITH counted AS ({counted}) SELECT {name}, {measure} FROM counted WHERE {measure} = (SELECT {measure} "
+            f"FROM counted ORDER BY {measure} DESC LIMIT 1 OFFSET {int(a[:-2]) - 1}) ORDER BY {name}")
+
+
 def b_topbought(a, p, s, d):
     """The items bought most: on the most receipts (times), bills, subscriptions and rides left out, as "what I usually
     buy" counts them (prompt.py); at a shop if one is named."""
     where = w._w(w._not_bills(d), w._shop(s, d) if s else "", p)
-    return (f"SELECT item_name, COUNT(DISTINCT receipt_id) AS times FROM purchases{where} GROUP BY item_name "
-            f"ORDER BY times DESC, item_name{_place(a)}")
+    counted = f"SELECT item_name, COUNT(DISTINCT receipt_id) AS times FROM purchases{where} GROUP BY item_name"
+    return _counted_place(counted, "item_name", "times", a) or f"{counted} ORDER BY times DESC, item_name{_place(a)}"
 
 
 def b_topspent(a, p, s, d):
@@ -134,8 +147,9 @@ def b_topshopnth(a, p, s, d):
 
 
 def b_visitednth(a, p, s, d):
-    """The place visited most, by place: visits, bills, subscriptions and rides left out."""
-    return w.b_places("", p, s, d) + _place(a)
+    """The place visited most, by place: visits, bills, subscriptions and rides left out; every place sharing it."""
+    counted = w.b_places("", p, s, d).removesuffix(" ORDER BY visits DESC")
+    return _counted_place(counted, "vendor", "visits", a) or w.b_places("", p, s, d) + _place(a)
 
 
 c.BUILDERS.update({"topbought": b_topbought, "topspent": b_topspent, "topshopnth": b_topshopnth,
@@ -144,9 +158,29 @@ c.WHAT.update({"topbought": "the items bought most (times), {a}", "topspent": "t
                "topshopnth": "the shop spent most at, {a}", "visitednth": "the place visited most, {a}"})  # fmt: skip
 
 
+# A budget asked about on a category with none this month (the budgets part): her rent ask-back's three forms
+# (budgets_subs._NO_RENT, "ma 3endak budget lal ajar."), for any category word the user said.
+_NO_BUDGET = re.compile(r"^CLARIFY: ma 3endak (budget lal [^.]+|wala budget hal shaher)\.$")
+
+
+def no_budget_forms(text: str):
+    """The man / woman / not-given forms of "ma 3endak budget lal X." (or "ma 3endak wala budget hal shaher.", a user
+    with no budget at all), or None for any other reply."""
+    from research.dataset.genders import Forms  # noqa: PLC0415
+
+    found = _NO_BUDGET.match(text)
+    if found is None:
+        return None
+    rest = found.group(1)
+    return Forms(text, f"CLARIFY: ma 3endik {rest}.", f"CLARIFY: ma fi {rest}.")
+
+
 def read_drafts(paths: tuple[Path, ...] = DRAFTS) -> list:
     """Every chat of the drafts files there are; an id may be used once across them."""
     chats = [chat for path in paths if path.exists() for chat in c.read_drafts(path, PARTS, ALONE)]
+    for turn in (turn for chat in chats for turn in chat.turns if turn.form == "CLARIFY"):
+        if (forms := no_budget_forms("CLARIFY: " + turn.gold.split(";", 1)[1].strip())) and forms not in c.LOCAL_FORMS:
+            c.LOCAL_FORMS.append(forms)
     seen: set[str] = set()
     for chat in chats:
         if chat.id in seen:
@@ -208,7 +242,7 @@ def talk_problems(chats: list) -> dict[str, list[str]]:
 
 def combined_jobs(out: Path = JOBS_FILE) -> Path:
     """The three drafts files' jobs (--prepare --only talk|queries|answers) in one file, for the review and the replay."""
-    parts = [RAW_DIR / f"jobs_{name}.jsonl" for name in ("talk", "queries", "answers")]
+    parts = [RAW_DIR / f"jobs_{name}.jsonl" for name in ("talk", "queries", "answers", "budgets")]
     missing = [p.name for p in parts if not p.exists()]
     if missing:
         raise c.DraftError(f"run --prepare --only for: {missing}")
@@ -260,7 +294,7 @@ def main(argv=None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     for flag in ("--prepare", "--review", "--replay"):
         mode.add_argument(flag, action="store_true")
-    parser.add_argument("--only", choices=("talk", "queries", "answers"), help="--prepare one drafts file, into its own jobs file")
+    parser.add_argument("--only", choices=("talk", "queries", "answers", "budgets"), help="--prepare one drafts file, into its own jobs file")
     args = parser.parse_args(argv)
     if args.prepare:
         paths, jobs_file = DRAFTS, JOBS_FILE

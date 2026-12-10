@@ -87,13 +87,20 @@ def _next_month(day: date) -> date:
     return following.replace(day=min(day.day, last.day))
 
 
+def budget_categories(number: int) -> tuple[str, ...]:
+    """The categories the user has a budget on: BUDGET_CATEGORIES, or their own (users.BUDGET_USERS)."""
+    from research.dataset.users import BUDGET_USERS  # noqa: PLC0415
+
+    return BUDGET_USERS[number][1] if number in BUDGET_USERS else BUDGET_CATEGORIES
+
+
 def plan(user) -> tuple[list[PlannedBudget], list[PlannedSubscription]]:
     """`user`: a users.SyntheticUser. The same user always gets the same plan."""
     rng = random.Random(f"fyp-dataset/budgets/{user.number}")
     start = _month_start(user.today, 4)
     complete = [_month_start(user.today, back) for back in (1, 2, 3)]
     budgets = []
-    for category in BUDGET_CATEGORIES:
+    for category in budget_categories(user.number):
         spent = sum((r.total * (1 if r.currency == "USD" else 1 / RATE) for r in user.receipts
                      if r.category == category and _month_start(r.day) in complete), Decimal(0)) / 3  # fmt: skip
         base = max(spent, Decimal(20)) * Decimal(str(rng.uniform(0.6, 1.4)))

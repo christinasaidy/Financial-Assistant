@@ -18,6 +18,7 @@ OLD = HEAD + "\n".join([
 SUMMED = "Bel majmou3 lal shahrein ta2riban $437.36."
 # by hand: November 103.64 + 172.57 = 276.21, December 117.32 + 43.83 = 161.15, difference 115.06
 REWRITE = "El masruf ken aktar bi November 2026 b ta2riban $115.06."
+NO_BUDGETS = 70  # a user with no budget (users.BUDGET_USERS): the app's prompt below says "(none yet)" for them too
 
 
 def _row(prompt: str, answer: str, spec: str = "b2-16-24", **labels) -> dict:
@@ -139,7 +140,7 @@ def test_a_stored_query_prompt_gets_the_rule_as_the_app_writes_it_now():
                 "app gives each period's total and the difference.\n")
     assert new_rule in now  # the app's prompt has her option A (2026-12-08)
     stored = now.replace(new_rule, old_rule)
-    assert f.current_prompt(stored) == now
+    assert f.current_prompt(stored, NO_BUDGETS) == now
 
 
 def test_a_prompt_stored_before_prices_were_compared_in_dollars_gets_the_new_price_rule():  # her decision, 2026-12-10
@@ -159,10 +160,10 @@ def test_a_prompt_stored_before_prices_were_compared_in_dollars_gets_the_new_pri
     both_old = stored.replace(old_rule.rstrip("\n") + " Two months, weeks or years compared can be\n  one row per period "
                               "instead: the app gives each period's total and the difference.\n", old_rule)
     assert both_old != stored
-    assert f.current_prompt(stored) == now
-    assert f.current_prompt(both_old) == now
+    assert f.current_prompt(stored, NO_BUDGETS) == now
+    assert f.current_prompt(both_old, NO_BUDGETS) == now
     with pytest.raises(f.MixError):
-        f.current_prompt(stored.replace("and the same currency", "and any currency"))
+        f.current_prompt(stored.replace("and the same currency", "and any currency"), NO_BUDGETS)
 
 
 def _app_prompt(vendors, subscriptions, history=()):
@@ -186,21 +187,59 @@ def test_a_prompt_stored_before_the_subscriptions_line_gets_its_users_paid_subsc
                       history=[("aday sarafet 3al Spotify?", "SELECT 1")])
     stored = _before_the_line(now)
     assert stored != now
-    assert f.current_prompt(stored) == now
-    assert f.current_prompt(now) == now  # once is enough
+    assert f.current_prompt(stored, NO_BUDGETS) == now
+    assert f.current_prompt(now, NO_BUDGETS) == now  # once is enough
 
 
 def test_a_user_who_paid_no_subscription_shop_gets_none_yet():
     now = _app_prompt(("Spinneys", "Ishtirak el Hay"), ())
     assert "The user's subscriptions: (none yet)" in now
-    assert f.current_prompt(_before_the_line(now)) == now
+    assert f.current_prompt(_before_the_line(now), NO_BUDGETS) == now
 
 
 def test_a_builder_that_passed_no_subscriptions_is_corrected_but_a_listed_one_stays():
     paid = _app_prompt(("Spinneys", "Shahid"), ())  # written by a builder whose stored names had none
-    assert f.current_prompt(paid) == _app_prompt(("Spinneys", "Shahid"), ("Shahid",))
+    assert f.current_prompt(paid, NO_BUDGETS) == _app_prompt(("Spinneys", "Shahid"), ("Shahid",))
     by_hand = _app_prompt(("Spinneys",), ("Claude Max",))  # entered by hand, no receipt: kept as the app gave it
-    assert f.current_prompt(by_hand) == by_hand
+    assert f.current_prompt(by_hand, NO_BUDGETS) == by_hand
+
+
+def _budgets_prompt(budgets):
+    from datetime import date
+
+    from app.domain.assistant.prompt import Gender, UserNames, build_prompt
+
+    names = UserNames(items=("pepsi",), vendors=("Spinneys",), categories=("Groceries", "Health"), budgets=budgets)
+    return build_prompt("kif masrufe 3al groceries hal shaher?", names, date(2026, 12, 11), (), gender=Gender.MAN)
+
+
+def _without_budgets_line(prompt: str) -> str:
+    return "\n".join(line for line in prompt.split("\n") if not line.startswith("The user's budgets this month: "))
+
+
+def test_a_prompt_stored_before_the_budgets_line_gets_the_five_budgets_every_earlier_user_has():  # 2026-12-11
+    five = ("Dining", "Groceries", "Household", "Shopping", "Transport")  # budgets_subs.plan, by hand
+    now = _budgets_prompt(five)
+    assert 'The user\'s budgets this month: "Dining", "Groceries", "Household", "Shopping", "Transport"' in now
+    stored = _without_budgets_line(now)
+    assert stored != now
+    assert f.current_prompt(stored, 3) == now
+    assert f.current_prompt(now, 3) == now  # once is enough
+    assert f.current_prompt(_budgets_prompt(()), 3) == now  # a builder that passed no budgets is corrected
+
+
+def test_a_user_with_budgets_of_their_own_gets_their_own_line():
+    assert f.current_prompt(_without_budgets_line(_budgets_prompt(())), 71) == _budgets_prompt(("Groceries",))
+    assert f.current_prompt(_budgets_prompt(("Groceries",)), 77) == _budgets_prompt(())  # 77 has none
+    assert f.current_prompt(_without_budgets_line(_budgets_prompt(())), 73) == _budgets_prompt(("Health", "Shopping"))
+
+
+def test_the_budgets_line_is_read_back_from_a_prompt():
+    from research.dataset.rerender import read_prompt
+
+    assert list(read_prompt(_budgets_prompt(("Health", "Shopping"))).names.budgets) == ["Health", "Shopping"]
+    assert list(read_prompt(_budgets_prompt(())).names.budgets) == []
+    assert list(read_prompt(_without_budgets_line(_budgets_prompt(("Health",)))).names.budgets) == []
 
 
 def test_the_short_prompt_replaces_only_the_rules_and_is_the_prompt_the_pod_test_used():  # her call, 2026-12-08

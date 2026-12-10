@@ -381,10 +381,12 @@ def build_gold(turn: Turn, user: int, data: "w.UserData | None" = None) -> str:
         sql = BUILDERS[kind](arg, period_sql(period, data.today), shop, data)
     except w.DraftError as exc:
         raise DraftError(f"{turn.question!r}: {exc}") from exc
-    from research.dataset.audit_sql_fixes import in_dollars, per_item  # noqa: PLC0415
+    from research.dataset.audit_sql_fixes import as_budget, in_dollars, per_item  # noqa: PLC0415
+    from research.dataset.budgets_subs import budget_categories  # noqa: PLC0415
 
-    # a brand named alone in a price question shows each of its items; prices set side by side are in USD (2026-12-10)
-    return in_dollars(per_item(sql, turn.question))
+    # a brand named alone in a price question shows each of its items; prices set side by side are in USD (2026-12-10);
+    # a category's spending this month reads its budget when it has one (2026-12-11)
+    return as_budget(in_dollars(per_item(sql, turn.question)), frozenset(budget_categories(user)))
 
 
 def describe(turn: Turn, user: int) -> str:

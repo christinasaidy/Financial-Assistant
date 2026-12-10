@@ -349,3 +349,58 @@ def test_why_so_much_gives_the_lines_receipts_and_total_for_all_of_them():  # he
     rows, _, counts = a.fixed([_row("x-1", "ley hal2ad?", old, history=f"Question: w el ba2e?\nReply: {old}\n")])
     assert rows[0]["messages"][-1]["content"] == new and f"Reply: {new}\n" in rows[0]["messages"][0]["content"]
     assert counts["why counts"] == 1 and counts["why counts in history"] == 1
+
+
+THIS_MONTH = ("receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + "
+              "INTERVAL '1 month'")
+LAST_MONTH = ("receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month' AND receipt_date < "
+              "date_trunc('month', CURRENT_DATE)")
+
+
+def _spent(category, period=THIS_MONTH):
+    return ("SELECT currency, SUM(amount) AS total_spent, SUM(amount_usd) AS total_spent_usd FROM category_spending "
+            f"WHERE category = '{category}' AND {period} GROUP BY currency")
+
+
+def _budget(category):
+    return ("SELECT currency, monthly_limit, spent, remaining FROM budgets WHERE month = date_trunc('month', CURRENT_DATE) "
+            f"AND category = '{category}'")
+
+
+def _budgets_row(budgets, question, gold, history=""):
+    row = _row("b2-1-1", question, gold, history)
+    line = "The user's budgets this month: " + (", ".join(f'"{b}"' for b in budgets) or "(none yet)")
+    row["messages"][0]["content"] = row["messages"][0]["content"].replace("\n\n", f"\n{line}\n\n", 1)
+    return row
+
+
+def test_a_category_spent_this_month_with_a_budget_reads_the_budget():  # her yes of 2026-12-11
+    rows, _, counts = a.fixed([_budgets_row(("Groceries", "Transport"), "kif masrufe 3al transport hal shaher?",
+                                            _spent("Transport"))])
+    assert rows[0]["messages"][-1]["content"] == _budget("Transport")
+    assert counts["as budget"] == 1
+
+
+def test_no_budget_last_month_or_shops_stay_on_spending():
+    kept = [
+        _budgets_row(("Groceries",), "kif masrufe 3al transport hal shaher?", _spent("Transport")),  # no budget
+        _budgets_row((), "aday sarafet 3al groceries hal shaher?", _spent("Groceries")),  # none at all
+        _budgets_row(("Groceries",), "w el shaher el madi?", _spent("Groceries", LAST_MONTH)),  # last month
+        _budgets_row(("Groceries",), "wen sarafet?", _spent("Groceries").replace("SELECT currency", "SELECT vendor, "
+                     "currency").replace("GROUP BY currency", "GROUP BY vendor, currency")),  # shops
+    ]
+    rows, _, counts = a.fixed(kept)
+    assert [r["messages"][-1]["content"] for r in rows] == [r["messages"][-1]["content"] for r in kept]
+    assert counts["as budget"] == 0
+
+
+def test_an_earlier_reply_on_a_budgeted_category_reads_the_budget_too():
+    history = ("Earlier in this chat:\nQuestion: shu masrufe 3al groceries he shaher?\nReply: " + _spent("Groceries") +
+               "\nQuestion: w 3al health?\nReply: " + _spent("Health") + "\n\n")
+    row = _budgets_row(("Groceries",), "w el shaher el madi?", _spent("Health", LAST_MONTH), history)
+    rows, _, counts = a.fixed([row])
+    prompt = rows[0]["messages"][0]["content"]
+    assert "Reply: " + _budget("Groceries") + "\n" in prompt
+    assert "Reply: " + _spent("Health") + "\n" in prompt  # no budget on Health
+    assert rows[0]["messages"][-1]["content"] == _spent("Health", LAST_MONTH)
+    assert counts["as budget in history"] == 1
