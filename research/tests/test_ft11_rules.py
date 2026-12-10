@@ -77,6 +77,6 @@ def test_the_average_receipt_of_a_kind_of_shop_reads_that_kinds_receipts_in_the_
     period = "receipt_date >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'"
     sql = r.b_avgreceiptkind("Groceries", period, "", None)
     assert sql.startswith("SELECT currency, COUNT(*) AS receipts, ROUND(AVG(total), 2) AS average_receipt")
-    inner = sql.split("receipt_id IN (SELECT receipt_id FROM purchases WHERE ", 1)[1]
-    assert inner.startswith(f"category = 'Groceries' AND {period})")
+    # the period on the receipts, the subquery on the category only (the period inside timed out, 2026-12-10)
+    assert f"FROM receipts WHERE {period} AND receipt_id IN (SELECT receipt_id FROM purchases WHERE category = "            "'Groceries') GROUP BY currency" in sql
     assert "vendor IN" not in sql

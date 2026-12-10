@@ -387,11 +387,12 @@ def _answers_finished(rows: list[dict], split: str) -> tuple[list[dict], dict]:
                  "period totals: dropped by her": dropped + len(unused)}
 
 
-def build(out_dir: Path = PLAIN_DIR) -> dict:
+def build(out_dir: Path = PLAIN_DIR, sources: dict | None = None) -> dict:
+    """The mix with every fix; a later mix (ft12_mix) passes its own sources, finished the same way."""
     DECIDED_USED.clear()
     SQL_FIXES_USED.clear()
     LANGUAGE_FIXES_USED.clear()
-    report = m10.build(out_dir=out_dir, sources=SOURCES, seed=SEED, finish=finish)
+    report = m10.build(out_dir=out_dir, sources=SOURCES if sources is None else sources, seed=SEED, finish=finish)
     if lost := sorted(set(DECIDED) - DECIDED_USED):
         raise MixError(f"her decisions of 2026-12-09 that match no line: {lost}")
     if lost := sorted(set(audit_sql_fixes.FIXES) - SQL_FIXES_USED):

@@ -1,6 +1,6 @@
 """The ft12 gap batch: a brand named alone is filtered on the brand only (her ruling of 2026-11-29), in every price
-builder; the expected SQL is the 25 fixed training lines' own (audit_sql_fixes A24), written out by hand. The batch
-stays out of training until her review.
+builder; the expected SQL is the 25 fixed training lines' own (audit_sql_fixes A24), written out by hand. She
+reviewed the batch on 2026-12-10 (both review files).
 
 ft10_chats rebinds functions of ft6_chats when it is imported, so the batch is imported inside conftest's ft6_restored
 (see test_ft11_rules)."""
@@ -12,38 +12,56 @@ import pytest
 from research.dataset import ft6_chats as c
 from research.dataset import ft6_words as w
 
-PER_100 = "ROUND(AVG(COALESCE(unit_price, line_total / quantity) / size_amount * 100), 2) AS average_price_per_100"
-
-
 @pytest.fixture(scope="module")
 def g(ft6_restored):
     yield importlib.import_module("research.dataset.ft12_gaps")
 
 
-def test_a_brand_alone_compares_two_shops_on_the_brand_only(g):
+def _final(g, ident):
+    chat = next(chat for chat in g.read_drafts() if chat.id == ident)
+    return c.build_gold(chat.final, chat.user)
+
+
+P = "COALESCE(unit_price, line_total / quantity)"
+
+
+def test_a_brand_alone_compares_two_shops_per_item_and_size(g):
+    # g-b62, user 26: Nivea is a moisturizer and a shower gel (her decision of 2026-12-10: each item apart, no ask-back)
+    assert _final(g, "g-b62") == (
+        "SELECT vendor, item_name, currency, size_amount, size_unit, COUNT(*) AS purchase_count, ROUND(AVG("
+        f"{P}), 2) AS average_price FROM purchases WHERE brand = 'nivea' AND vendor IN ('Bou Khalil', 'Spinneys') "
+        "GROUP BY vendor, item_name, currency, size_amount, size_unit ORDER BY item_name, average_price, vendor")
+    # the item said too keeps both filters and its own measure, as before
     rules = importlib.import_module("research.dataset.ft11_rules")
-    # user 16 buys Milka chocolate only (A24's r-x03 line, its target after the fix)
-    assert rules.b_twoshops("#milka>Happy,Rizk Market", "", "", w.user_data(16)) == (
-        f"SELECT vendor, currency, COUNT(*) AS purchase_count, {PER_100} FROM purchases WHERE brand = 'milka' AND "
-        "vendor IN ('Happy', 'Rizk Market') AND size_unit IN ('g', 'ml') GROUP BY vendor, currency, size_unit")
-    # the item said too keeps both, as before
     assert "item_name = 'chocolate'" in rules.b_twoshops("chocolate@milka>Happy,Rizk Market", "", "", w.user_data(16))
 
 
-def test_a_brand_alone_in_the_price_history_and_the_last_price(g):
-    data = w.user_data(41)  # Indomie noodles, bought 4 times
-    history = w.b_history("#indomie", "", "", data)
-    assert "item_name" not in history and history.count("brand = 'indomie'") == 2  # the rows and the latest currency
-    assert w.b_latest("#indomie", "", "", data) == (
+def test_a_brand_alone_price_history_and_last_price_show_the_item(g):
+    assert _final(g, "g-b64") == (  # Dolly, user 25: rice and tuna
+        f"SELECT receipt_date, vendor, item_name, currency, {P} AS price, size_amount, size_unit FROM purchases WHERE "
+        "brand = 'dolly' AND currency = (SELECT currency FROM purchases WHERE brand = 'dolly' ORDER BY receipt_date "
+        "DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date")
+    assert _final(g, "g-b67") == (  # President, user 27: cheese and feta
+        f"SELECT receipt_date, vendor, item_name, currency, {P} AS price, size_amount, size_unit FROM purchases WHERE "
+        "brand = 'president' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")
+
+
+def test_an_item_said_with_its_brand_keeps_both_filters_in_any_builder(g):
+    # "shefle se3r pasta barilla" (her g-b58 edit of 2026-12-10): the latest price, of that item of that brand
+    assert w.b_latest("pasta@barilla", "", "", w.user_data(19)) == (
         "SELECT receipt_date, vendor, currency, COALESCE(unit_price, line_total / quantity) AS price, size_amount, "
-        "size_unit FROM purchases WHERE brand = 'indomie' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")
+        "size_unit FROM purchases WHERE item_name = 'pasta' AND brand = 'barilla' "
+        "ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")
+    with pytest.raises(w.DraftError, match="never bought rice of the brand barilla"):
+        w._item_filter("rice@barilla", w.user_data(19))
 
 
-def test_a_brand_the_user_never_bought_or_one_of_two_sizes_is_refused(g):
+def test_a_brand_the_user_never_bought_is_refused_and_one_of_two_sizes_is_priced_per_item(g):
     with pytest.raises(w.DraftError, match="no item of the brand"):
         w._item_filter("#ajax", w.user_data(41))
-    with pytest.raises(w.DraftError, match="more than one size unit"):  # user 2's Candia: labneh (g) and milk (ml)
-        w._unit("#candia", w.user_data(2))
+    assert w._unit("#candia", w.user_data(2)) is None  # Candia: labneh (g) and milk (ml), each priced apart
+    with pytest.raises(w.DraftError, match="more than one size unit"):  # two items named: still one unit or refused
+        w._unit("labneh,milk", w.user_data(2))
 
 
 def test_the_biggest_receipt_with_a_category_in_it(g):
@@ -55,6 +73,25 @@ def test_the_biggest_receipt_with_a_category_in_it(g):
         "ORDER BY total_usd DESC LIMIT 1")
 
 
-def test_the_batch_waits_for_her_review(g, tmp_path):
+def test_the_reviewed_list_holds_every_chat_she_reviewed(g, tmp_path, monkeypatch):
+    chats = g.read_drafts()
+    assert len(chats) == 473  # her two review files (433), and 40 two-item brands that wait for her
+    assert g.write_reviewed(chats, tmp_path / "reviewed.json") == 433
+    monkeypatch.setattr(g, "REVIEWED_BY_HER", False)
     with pytest.raises(c.DraftError, match="waits for her review"):
-        g.write_reviewed([], tmp_path / "reviewed.json")
+        g.write_reviewed(chats, tmp_path / "reviewed.json")
+
+
+def test_the_answer_items_are_brand_alone_price_questions_split_by_how_many_items_the_brand_covers(g):
+    answers = importlib.import_module("research.dataset.ft12_answers")
+    chats = {chat.id: chat for chat in g.read_drafts()}
+    assert len(answers.ITEMS) == len(set(answers.ITEMS)) == 76
+    for ident in answers.ITEMS:
+        chat = chats[ident]
+        kind, arg = chat.final.gold.split(";")[:2]
+        assert kind in ("twoshops", "everyshop", "shopdiff", "history", "latest", "yearprice") and arg.startswith("#")
+        sql = c.build_gold(chat.final, chat.user)
+        assert "item_name" in sql and "item_name =" not in sql, ident  # each item shown apart, none filtered
+        brand = arg[1:].split(">")[0]
+        count = len(w._brand_items(brand, w.user_data(chat.user)))
+        assert (count > 1) == (ident in answers.TWO_ITEMS), (ident, brand, count)  # TWO_ITEMS: two or more

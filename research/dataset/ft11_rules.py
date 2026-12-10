@@ -179,12 +179,14 @@ def b_yearprice(a, p, s, d):
 def b_avgreceiptkind(a, p, s, d):
     """ "fwatire mn el supermarkets adey kenet 3am tkun": the average receipt of the shops of a kind (R7: supermarkets
     are the vendors of Groceries spending)."""
-    # the receipts with that kind's lines in the period. Measured on user 27, last year: an all-time vendor list of
+    # the receipts of the period that have that kind's lines. Measured on user 27, last year: an all-time vendor list of
     # category_spending took 18.8 s and counted every receipt of any shop that ever sold one grocery (30 LBP receipts);
-    # category_spending by receipt_id 4.9 s (the app's limit); purchases by receipt_id 0.2 s, the same 18 + 16
-    kind = f"receipt_id IN (SELECT receipt_id FROM purchases{w._w(f'category = {t.quoted(a)}', p)})"
+    # category_spending by receipt_id 4.9 s (the app's limit). The period inside the purchases subquery took 0.2 s then,
+    # and on 2026-12-10 hit the app's statement timeout twice in a row (5 s); the period on the receipts, with the
+    # subquery on the category only, 1.6 s and the same 18 + 16 (ft12_gaps.b_biggestcat had the same timeout)
+    kind = f"receipt_id IN (SELECT receipt_id FROM purchases WHERE category = {t.quoted(a)})"
     return ("SELECT currency, COUNT(*) AS receipts, ROUND(AVG(total), 2) AS average_receipt, ROUND(AVG(total_usd), 2) "
-            f"AS average_receipt_usd FROM receipts WHERE {kind} GROUP BY currency")
+            f"AS average_receipt_usd FROM receipts{w._w(p, kind)} GROUP BY currency")
 
 
 c.BUILDERS.update({"twoshops": b_twoshops, "shopdiff": b_shopdiff, "everyshop": b_everyshop, "cheapkilo": b_cheapkilo,

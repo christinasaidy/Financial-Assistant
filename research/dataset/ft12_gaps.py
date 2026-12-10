@@ -60,8 +60,8 @@ def read_drafts() -> list:
     return c.read_drafts(DRAFTS, PARTS, ALONE)
 
 
-REVIEWED_BY_HER = False  # set when she has reviewed reports/ft12_gaps_review.md
-UNREVIEWED: tuple[str, ...] = ()
+REVIEWED_BY_HER = True  # she reviewed reports/ft12_gaps_review.md and ft12_gaps_review_2.md (2026-12-10)
+UNREVIEWED: tuple[str, ...] = tuple(f"g-b{n}" for n in range(308, 348))  # two-item brands, drafted 12-10
 
 
 def write_reviewed(chats: list | None = None, path: Path = REVIEWED) -> int:

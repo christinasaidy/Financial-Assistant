@@ -275,6 +275,132 @@ def per_unit(sql: str) -> str:
     return sql[:found.end(2)] + ", size_unit" + sql[found.end(2):]
 
 
+_PRICE_EXPR = "COALESCE(unit_price, line_total / quantity)"
+_BY_WEIGHT = re.compile(r"(?<![a-z0-9])(kilo|kilu|kg|kgs|kilogram|kilograms|litre|liter|litr|litres|liters)(?![a-z0-9])",
+                        re.IGNORECASE)
+_SIZE_BASIS = re.compile(r"^(size_unit IN \('g', 'ml'\)|size_unit = '(g|ml|pcs)'|size_amount IS NULL)$")
+_KEYWORDS = ("SELECT ", " FROM ", " WHERE ", " GROUP BY ", " ORDER BY ", " LIMIT ")
+
+
+def _mask(sql: str) -> str:
+    """sql with everything inside parentheses or quotes blanked, so the outer query's keywords and commas stand out."""
+    out, depth, quoted = [], 0, False
+    for ch in sql:
+        if ch == "'":
+            quoted = not quoted
+        elif not quoted and ch == "(":
+            depth += 1
+        elif not quoted and ch == ")":
+            depth -= 1
+            out.append("_")
+            continue
+        out.append("_" if quoted or depth or ch == "'" else ch)
+    return "".join(out)
+
+
+def _outer(sql: str) -> dict[str, str]:
+    """The outer query's clauses by keyword (a subquery's WHERE or ORDER BY stays inside its clause)."""
+    masked = _mask(sql)
+    found = sorted((masked.find(k), k) for k in _KEYWORDS if masked.find(k) >= 0)
+    return {k.strip(): sql[at + len(k):(found[n + 1][0] if n + 1 < len(found) else len(sql))]
+            for n, (at, k) in enumerate(found)}
+
+
+def _split(text: str, sep: str) -> list[str]:
+    masked, out, start = _mask(text), [], 0
+    while (at := masked.find(sep, start)) >= 0:
+        out.append(text[start:at])
+        start = at + len(sep)
+    return [*out, text[start:]]
+
+
+def _with_item(parts: list[str]) -> list[str]:
+    """item_name after vendor, else after the year, else first (the column order every per-item query keeps)."""
+    for anchor in ("vendor", "year"):
+        for n, part in enumerate(parts):
+            if part == anchor or part.endswith(f" AS {anchor}"):
+                return [*parts[:n + 1], "item_name", *parts[n + 1:]]
+    return ["item_name", *parts]
+
+
+def brand_alone_price(sql: str) -> bool:
+    """A price question that names a brand alone: a brand filter, no item, a unit price."""
+    return "brand = '" in sql and "item_name" not in sql and _PRICE_EXPR in sql
+
+
+def per_item(sql: str, question: str = "") -> str:
+    """Her decision of 2026-12-10: a brand named alone in a price question is filtered on the brand only (her ruling of
+    2026-11-29) and shows each item of the brand apart, so the model never needs to know which items, or which sizes, a
+    brand covers (the prompt lists brands, not their items). The unit price per item and size: a comparison between
+    shops per vendor, item and size, a 'more than the cheapest' within the item and size, a year or an average per item
+    and size, a price history or the latest price with the item and size on each row. Her Colgate (toothpaste in ml, a
+    toothbrush with no size) and Lipton (iced tea in ml, tea in pieces) come out as each product's own price. A question
+    that asks per kilo or litre keeps that measure, with the item added."""
+    if not brand_alone_price(sql):
+        return sql
+    parts = _outer(sql)
+    columns = _split(parts["SELECT"], ", ")
+    conditions = _split(parts["WHERE"], " AND ") if "WHERE" in parts else []
+    group = _split(parts["GROUP BY"], ", ") if "GROUP BY" in parts else []
+    order = _split(parts["ORDER BY"], ", ") if "ORDER BY" in parts else []
+    renamed: dict[str, str] = {}
+    if _BY_WEIGHT.search(question):
+        columns = [c.replace("OVER (PARTITION BY currency)", "OVER (PARTITION BY item_name, currency)") for c in columns]
+        columns = _with_item(columns)
+        group = _with_item(group) if group else group
+    else:
+        conditions = [c for c in conditions if not _SIZE_BASIS.match(c)]
+        kept = []
+        for column in columns:
+            if _PRICE_EXPR not in column:
+                if column not in ("size_amount", "size_unit"):
+                    kept.append(column)
+                continue
+            alias = column.rsplit(" AS ", 1)[1]
+            if " OVER (" in column:
+                new_alias = "more_than_cheapest"
+                kept.append(f"ROUND(AVG({_PRICE_EXPR}) - MIN(AVG({_PRICE_EXPR})) OVER (PARTITION BY item_name, currency, "
+                            f"size_amount, size_unit), 2) AS {new_alias}")
+            elif group:
+                function = "MIN" if column.startswith("ROUND(MIN(") else "MAX" if column.startswith("ROUND(MAX(") else "AVG"
+                new_alias = {"MIN": "lowest_price", "MAX": "highest_price", "AVG": "average_price"}[function]
+                kept.append(f"ROUND({function}({_PRICE_EXPR}), 2) AS {new_alias}")
+            else:
+                new_alias = "price"
+                kept.append(f"{_PRICE_EXPR} AS {new_alias}")
+            renamed[alias] = new_alias
+        columns = _with_item(kept)
+        if group:
+            at = columns.index("currency") + 1
+            columns[at:at] = ["size_amount", "size_unit"]
+            group = _with_item([g for g in group if g not in ("size_amount", "size_unit")])
+            at = group.index("currency") + 1
+            group[at:at] = ["size_amount", "size_unit"]
+        else:
+            columns += ["size_amount", "size_unit"]
+    if group and not order and "vendor" in group and "average_price" in renamed.values():
+        order = ["average_price", "vendor"]  # a comparison between shops: the cheapest first
+    if group:  # each item's rows together
+        order = ["item_name", *[" ".join([renamed.get(o.split(" ")[0], o.split(" ")[0]), *o.split(" ")[1:]]) for o in order]]
+    out = f"SELECT {', '.join(columns)} FROM {parts['FROM']}"
+    out += f" WHERE {' AND '.join(conditions)}" if conditions else ""
+    out += f" GROUP BY {', '.join(group)}" if group else ""
+    out += f" ORDER BY {', '.join(order)}" if order else ""
+    return out + (f" LIMIT {parts['LIMIT']}" if "LIMIT" in parts else "")
+
+
+def per_item_in_history(prompt: str) -> str:
+    """per_item for each earlier reply of a chat's history, judged by the question just above it."""
+    out, question = [], ""
+    for line in prompt.split("\n"):
+        if line.startswith("Question: "):
+            question = line[len("Question: "):]
+        elif (found := _REPLY_SQL.match(line)) is not None:
+            line = found.group(1) + per_item(found.group(2), question)
+        out.append(line)
+    return "\n".join(out)
+
+
 _KHODRA_WORDS = re.compile(r"\b(khodra|khodar|khodr|vegetables?|veggies)\b", re.I)
 _NOT_KHODRA = ("chickpeas", "foul", "lentils", "olives")  # D4: canned or dry legumes and olives are not khodra
 _IN_LIST = re.compile(r"item_name IN \(([^)]*)\)")
@@ -373,7 +499,7 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
     """(rows, the FIXES keys used, counts). A row whose key is in FIXES but lacks an old text is left as it is (a
     copy of the question in another chat); a key used by no row is the caller's to refuse."""
     out, used, counts = [], set(), {"fixed": 0, "realiased": 0, "per unit": 0, "khodra": 0, "visits in history": 0,
-                           "kept period": 0, "kept period in history": 0}
+                           "kept period": 0, "kept period in history": 0, "per item": 0, "per item in history": 0}
     for row in rows:
         prompt, gold = row["messages"][0]["content"], row["messages"][-1]["content"]
         key = (str(row["labels"].get("spec")), _final_question(prompt))
@@ -394,6 +520,9 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
                 if (new := rule(gold)) != gold:
                     gold = new
                     counts[name] += 1
+            if (new := per_item(gold, key[1])) != gold:
+                gold = new
+                counts["per item"] += 1
             if (new := khodra(key[1], gold)) != gold:
                 gold = new
                 counts["khodra"] += 1
@@ -403,6 +532,9 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
         if (new := visits_in_history(prompt)) != prompt:
             prompt = new
             counts["visits in history"] += 1
+        if (new := per_item_in_history(prompt)) != prompt:
+            prompt = new
+            counts["per item in history"] += 1
         if (prompt, gold) != (row["messages"][0]["content"], row["messages"][-1]["content"]):
             labels = {**row["labels"], "audit_sql_fix": True}
             if not gold.startswith(("SELECT", "WITH")):

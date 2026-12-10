@@ -71,20 +71,22 @@ class Replayer(Recorder):
         return self.draft
 
 
-def _run(model: Recorder, drafts: dict | None = None) -> list[dict]:
+def _run(model: Recorder, drafts: dict | None = None, items: tuple = ITEMS, jobs_files: tuple = (JOBS,),
+         talk_jobs: Path | None = TALK_JOBS, retired: frozenset = RETIRED) -> list[dict]:
     """Each item's last question through the app with its user's data; `drafts` given, each draft goes through the
-    answer step and the result says whether the app took it as written."""
+    answer step and the result says whether the app took it as written. ft12_answers passes its own items and jobs."""
     from app.domain.assistant.prompt import Gender  # noqa: PLC0415
     from research.dataset.users import gender_of, remove_user, seed_user  # noqa: PLC0415
 
-    jobs = {j["id"]: j for path in (JOBS, TALK_JOBS) for j in c.read_jobs(path)}
-    talk_ids = {j["id"] for j in c.read_jobs(TALK_JOBS)}
-    missing = [ident for ident in ITEMS if ident not in jobs and ident not in RETIRED]
+    talk = c.read_jobs(talk_jobs) if talk_jobs else []
+    jobs = {j["id"]: j for path in jobs_files for j in c.read_jobs(path)} | {j["id"]: j for j in talk}
+    talk_ids = {j["id"] for j in talk}
+    missing = [ident for ident in items if ident not in jobs and ident not in retired]
     if missing:
-        raise SystemExit(f"not in {JOBS.name} (run ft11_chats --prepare first): {missing}")
+        raise SystemExit(f"not in {', '.join(p.name for p in jobs_files)} (run --prepare first): {missing}")
     by_user = defaultdict(list)
-    for n, ident in enumerate(ITEMS):
-        if ident in RETIRED:
+    for n, ident in enumerate(items):
+        if ident in retired:
             continue
         by_user[jobs[ident]["user"]].append((n, jobs[ident]))
     settings = build.load_settings()
@@ -117,27 +119,27 @@ def _run(model: Recorder, drafts: dict | None = None) -> list[dict]:
                                 "sent_back": len(model.prompts) > 1})  # fmt: skip
             finally:
                 remove_user(services, user_id)
-    out.sort(key=lambda x: ITEMS.index(x["id"]))
+    out.sort(key=lambda x: items.index(x["id"]))
     return out
 
 
-def inputs() -> int:
-    out = [{k: v for k, v in x.items() if k not in ("shown", "sent_back")} for x in _run(Recorder())]
-    INPUTS.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+def inputs(inputs_file: Path = INPUTS, **run) -> int:
+    out = [{k: v for k, v in x.items() if k not in ("shown", "sent_back")} for x in _run(Recorder(), **run)]
+    inputs_file.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return len(out)
 
 
-def check() -> dict:
+def check(inputs_file: Path = INPUTS, written: Path = WRITTEN, **run) -> dict:
     """Every drafted answer through the app's answer step: its prompt must be the recorded one (the data did not
     move), the app must take it at the first attempt and show it as written."""
     from app.domain.assistant import reply_checks  # noqa: PLC0415
     from app.infrastructure.sql.query_rules import load_reply_forms  # noqa: PLC0415
 
-    drafts = json.loads(WRITTEN.read_text(encoding="utf-8"))
-    recorded = {x["id"]: x["prompt"] for x in json.loads(INPUTS.read_text(encoding="utf-8"))}
+    drafts = json.loads(written.read_text(encoding="utf-8"))
+    recorded = {x["id"]: x["prompt"] for x in json.loads(inputs_file.read_text(encoding="utf-8"))}
     forms = load_reply_forms()
     problems = {}
-    for x in _run(Replayer(), drafts):
+    for x in _run(Replayer(), drafts, **run):
         draft = drafts.get(x["id"], "")
         found = []
         if not draft:
@@ -158,18 +160,19 @@ def check() -> dict:
     return {"checked": len(drafts), "problems": problems}
 
 
-def build_lines() -> dict:
-    items = json.loads(INPUTS.read_text(encoding="utf-8"))
-    written = json.loads(WRITTEN.read_text(encoding="utf-8"))
+def build_lines(inputs_file: Path = INPUTS, written_file: Path = WRITTEN, out: Path = OUT,
+                source: str = "ft11/answers") -> dict:
+    items = json.loads(inputs_file.read_text(encoding="utf-8"))
+    written = json.loads(written_file.read_text(encoding="utf-8"))
     report = {}
     for split in ("train", "validation"):
         lines = [{"messages": [{"role": "user", "content": x["prompt"]}, {"role": "assistant", "content": written[x["id"]]}],
                   "labels": {"spec": f"{x['id']}-answer", "kind": "answer", "template": "ANSWER", "language": x["language"],
-                             "gender": x["gender"], "split": split, "source": "ft11/answers",
+                             "gender": x["gender"], "split": split, "source": source,
                              "app_prompt": True}}  # the app's own prompt, recorded after E1
                  for x in items if x["split"] == split and written.get(x["id"])]  # fmt: skip
-        OUT.mkdir(parents=True, exist_ok=True)
-        (OUT / f"answers_{split}.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines),
+        out.mkdir(parents=True, exist_ok=True)
+        (out / f"answers_{split}.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines),
                                                      encoding="utf-8")  # fmt: skip
         report[split] = len(lines)
     return report

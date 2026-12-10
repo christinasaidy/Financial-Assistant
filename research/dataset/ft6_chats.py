@@ -378,9 +378,12 @@ def build_gold(turn: Turn, user: int) -> str:
         raise DraftError(f"{turn.question!r}: unknown builder {kind!r}")
     data = w.user_data(user)
     try:
-        return BUILDERS[kind](arg, period_sql(period, data.today), shop, data)
+        sql = BUILDERS[kind](arg, period_sql(period, data.today), shop, data)
     except w.DraftError as exc:
         raise DraftError(f"{turn.question!r}: {exc}") from exc
+    from research.dataset.audit_sql_fixes import per_item  # noqa: PLC0415
+
+    return per_item(sql, turn.question)  # a brand named alone in a price question shows each of its items (2026-12-10)
 
 
 def describe(turn: Turn, user: int) -> str:
@@ -389,6 +392,7 @@ def describe(turn: Turn, user: int) -> str:
     kind, arg, period, shop = gold_parts(turn.gold)
     words = WHAT[kind]  # a template, or a function of the argument when an empty one means something else
     shown = re.sub(r"^#([^>]*)", r"\1 (the brand)", arg)  # "#milka>A,B": a brand named alone
+    shown = re.sub(r"^([^@#>]+)@([^>]+)", r"\1 \2", shown)  # "pasta@barilla": the item and its brand
     what = words(arg) if callable(words) else words.format(
         a=shown.replace(",", ", ").replace(">", " — ").lstrip("@") + (" items" if arg.startswith("@") else ""))
     what = "the top category" if (kind, arg) == ("topcats", "1") else what

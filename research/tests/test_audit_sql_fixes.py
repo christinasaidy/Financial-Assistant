@@ -9,6 +9,8 @@ def _row(spec, question, gold, history=""):
             "labels": {"spec": spec, "kind": "sql"}}
 
 
+P = "COALESCE(unit_price, line_total / quantity)"
+AVG = f"ROUND(AVG({P}), 2)"
 PER_100 = ("SELECT vendor, currency, COUNT(*) AS purchase_count, ROUND(AVG(COALESCE(unit_price, line_total / quantity) / "
            "size_amount * 100), 2) AS average_price_per_100 FROM purchases WHERE item_name = 'cat litter' AND size_unit "
            "IN ('g', 'ml') GROUP BY vendor, currency ORDER BY average_price_per_100, vendor")  # fmt: skip
@@ -182,10 +184,10 @@ def test_a_brand_named_alone_filters_on_the_brand_only():  # A24, her ruling of 
            "('Happy', 'Rizk Market') AND size_unit IN ('g', 'ml') AND brand = 'milka' GROUP BY vendor, currency, size_unit")
     question = "el milka 3am jeeba arkhas bi Happy aw Rizk Market"
     rows, used, _ = a.fixed([_row("ft6-ch-r-x03", question, old)])
-    assert rows[0]["messages"][-1]["content"] == (
-        "SELECT vendor, currency, COUNT(*) AS purchase_count, ROUND(AVG(COALESCE(unit_price, line_total / quantity) / "
-        "size_amount * 100), 2) AS average_price_per_100 FROM purchases WHERE brand = 'milka' AND vendor IN "
-        "('Happy', 'Rizk Market') AND size_unit IN ('g', 'ml') GROUP BY vendor, currency, size_unit")
+    assert rows[0]["messages"][-1]["content"] == (  # and, a price, each item of the brand apart (2026-12-10)
+        "SELECT vendor, item_name, currency, size_amount, size_unit, COUNT(*) AS purchase_count, "
+        f"{AVG} AS average_price FROM purchases WHERE brand = 'milka' AND vendor IN ('Happy', 'Rizk Market') "
+        "GROUP BY vendor, item_name, currency, size_amount, size_unit ORDER BY item_name, average_price, vendor")
     assert used == {("ft6-ch-r-x03", question)}
     total = ("SELECT currency, SUM(line_total) AS total_spent, SUM(line_total_usd) AS total_spent_usd FROM purchases "
              "WHERE item_name = 'painkillers' AND brand = 'panadol' AND receipt_date = '2025-12-16' GROUP BY currency")
@@ -198,3 +200,65 @@ def test_a_brand_named_alone_filters_on_the_brand_only():  # A24, her ruling of 
     keep = total.replace("painkillers", "chocolate spread").replace("panadol", "nutella")
     rows, used, _ = a.fixed([_row("19-4", said, keep)])
     assert rows[0]["messages"][-1]["content"] == keep and not used
+
+
+# Her decision of 2026-12-10: a brand named alone in a price question shows each item of the brand apart, by item and
+# size, so the model never needs to know which items or sizes a brand covers (the prompt lists the brands only).
+COLGATE = ("SELECT vendor, currency, COUNT(*) AS purchase_count, ROUND(AVG(COALESCE(unit_price, line_total / quantity)), "
+           "2) AS average_price, ROUND(AVG(COALESCE(unit_price, line_total / quantity)) - MIN(AVG(COALESCE(unit_price, "
+           "line_total / quantity))) OVER (PARTITION BY currency), 2) AS more_than_cheapest FROM purchases WHERE brand = "
+           "'colgate' AND size_amount IS NULL GROUP BY vendor, currency ORDER BY currency, average_price, vendor")
+
+
+def test_a_brand_alone_price_gap_between_shops_is_per_item_and_size():
+    assert a.per_item(COLGATE, "byefro2 se3r el colgate bayn supermarket w supermarket") == (
+        "SELECT vendor, item_name, currency, size_amount, size_unit, COUNT(*) AS purchase_count, "
+        f"{AVG} AS average_price, ROUND(AVG({P}) - MIN(AVG({P})) OVER (PARTITION BY item_name, currency, size_amount, "
+        "size_unit), 2) AS more_than_cheapest FROM purchases WHERE brand = 'colgate' GROUP BY vendor, item_name, "
+        "currency, size_amount, size_unit ORDER BY item_name, currency, average_price, vendor")
+
+
+def test_a_brand_alone_price_history_shows_the_item_and_size_and_leaves_its_subquery_alone():
+    old = (f"SELECT receipt_date, vendor, currency, {P} / size_amount * 1000 AS price_per_kilo FROM purchases WHERE "
+           "brand = 'cheerios' AND size_unit = 'g' AND currency = (SELECT currency FROM purchases WHERE brand = "
+           "'cheerios' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date")
+    assert a.per_item(old, "how has the price of cheerios changed?") == (
+        f"SELECT receipt_date, vendor, item_name, currency, {P} AS price, size_amount, size_unit FROM purchases WHERE "
+        "brand = 'cheerios' AND currency = (SELECT currency FROM purchases WHERE brand = 'cheerios' ORDER BY "
+        "receipt_date DESC, receipt_id DESC LIMIT 1) ORDER BY receipt_date")
+
+
+def test_a_question_per_kilo_keeps_its_measure_with_the_item_added():
+    old = (f"SELECT currency, COUNT(*) AS purchase_count, ROUND(AVG({P} / size_amount * 1000), 2) AS "
+           "average_price_per_kilo FROM purchases WHERE brand = 'nutella' AND size_unit = 'g' GROUP BY currency")
+    assert a.per_item(old, "shu average se3er el kilo el nutella li shtarayta") == (
+        f"SELECT item_name, currency, COUNT(*) AS purchase_count, ROUND(AVG({P} / size_amount * 1000), 2) AS "
+        "average_price_per_kilo FROM purchases WHERE brand = 'nutella' AND size_unit = 'g' GROUP BY item_name, "
+        "currency ORDER BY item_name")
+
+
+def test_a_year_comparison_of_a_brand_alone_is_per_item_and_size():
+    old = ("SELECT date_trunc('year', receipt_date) AS year, currency, COUNT(*) AS purchase_count, ROUND(AVG("
+           f"{P}), 2) AS average_price FROM purchases WHERE brand = 'lipton' AND receipt_date >= date_trunc('year', "
+           "CURRENT_DATE) - INTERVAL '1 year' GROUP BY year, currency ORDER BY year, currency")
+    assert a.per_item(old, "aday ken se3r el lipton el sene el madye w aday hal sene?") == (
+        "SELECT date_trunc('year', receipt_date) AS year, item_name, currency, size_amount, size_unit, COUNT(*) AS "
+        f"purchase_count, {AVG} AS average_price FROM purchases WHERE brand = 'lipton' AND receipt_date >= "
+        "date_trunc('year', CURRENT_DATE) - INTERVAL '1 year' GROUP BY year, item_name, currency, size_amount, "
+        "size_unit ORDER BY item_name, year, currency")
+
+
+def test_an_item_said_a_total_or_no_brand_is_left_alone():
+    said = PER_100.replace("item_name = 'cat litter'", "item_name = 'toothpaste' AND brand = 'colgate'")
+    total = "SELECT currency, SUM(line_total) AS total_spent FROM purchases WHERE brand = 'colgate' GROUP BY currency"
+    for sql in (said, total, PER_100):
+        assert a.per_item(sql, "wen arkhas") == sql
+
+
+def test_an_earlier_brand_alone_price_in_a_chat_is_judged_by_its_own_question():
+    latest = (f"SELECT receipt_date, vendor, currency, {P} AS price, size_amount, size_unit FROM purchases WHERE brand = "
+              "'fine' ORDER BY receipt_date DESC, receipt_id DESC LIMIT 1")
+    earlier = f"Earlier in this chat:\nQuestion: adesh ken se3r Fine ekher mara?\nReply: {latest}\n\n"
+    rows, _, counts = a.fixed([_row("x-1", "w el kleenex?", "UNSUPPORTED", earlier)])
+    assert ("Reply: SELECT receipt_date, vendor, item_name, currency, " in rows[0]["messages"][0]["content"]
+            and counts["per item in history"] == 1)

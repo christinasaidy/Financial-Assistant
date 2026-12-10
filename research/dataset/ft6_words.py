@@ -234,6 +234,11 @@ def _items(arg: str, data: UserData) -> list[str]:
         if not found:
             raise DraftError(f"user {data.user.number} has no items of the kind {kind}")
         return found
+    if "@" in arg:  # "pasta@barilla": the item and its brand, both said
+        item, _, brand = arg.partition("@")
+        if item not in _brand_items(brand, data):
+            raise DraftError(f"user {data.user.number} never bought {item} of the brand {brand}")
+        return [item]
     names = [name.strip() for name in arg.split(",")]
     missing = [name for name in names if name not in data.items]
     if missing:
@@ -247,6 +252,9 @@ def _item_filter(arg: str, data: UserData) -> str:
     if arg.startswith("#"):
         _brand_items(arg[1:], data)
         return _brand(arg[1:])
+    if "@" in arg and not arg.startswith("@"):  # the item and its brand, both said: both filters
+        item = _items(arg, data)[0]
+        return f"{t.item_is(item)} AND {_brand(arg.partition('@')[2])}"
     names = _items(arg, data)
     return t.items_in(names) if len(names) > 1 or arg.startswith("@") else t.item_is(names[0])
 
@@ -259,6 +267,8 @@ def _shop(shop: str, data: UserData) -> str:
 
 def _unit(arg: str, data: UserData) -> str | None:
     units = {line.size_unit for _, line in data.lines if line.item in _items(arg, data)}
+    if len(units) > 1 and arg.startswith("#"):  # a brand alone is priced per item and size (audit_sql_fixes.per_item)
+        return None
     if len(units) != 1:
         raise DraftError(f"{arg}: more than one size unit {units}")
     return next(iter(units))
