@@ -25,45 +25,47 @@ NUMBERS = {"T1": 935, "T2": 929, "T3": 912}
 
 # id, user, language, question, gold (ft6_chats' builder;arg;period;shop), behaviour
 QUESTIONS = (
-    ("B01", "T1", "arabizi", "dairy khoury, wain arkhas shi?", "everyshop;#dairy khoury;;",
-     "brand alone (laban, labneh): every shop, each item apart, in USD"),
-    ("B02", "T1", "arabizi", "el dairy khoury kenet arkhas 3and Carrefour aw 3and Fahed?",
-     "twoshops;#dairy khoury>Carrefour,Fahed Supermarket;;", "brand alone, two shops: each item apart, in USD"),
-    ("B03", "T1", "arabizi", "fi fare2 bel se3r tab3 dairy khoury bayn Spinneys w Fahed Supermarket?",
-     "shopdiff;#dairy khoury>Fahed Supermarket,Spinneys;;", "brand alone, the difference: each item apart, in USD"),
+    ("B01", "T1", "arabizi", "president, wain arkhas shi?", "everyshop;#president;;",
+     "brand alone (feta, milk, mozzarella): every shop, each item apart, in USD"),
+    ("B02", "T1", "arabizi", "el president kenet arkhas 3and Carrefour aw 3and Bou Khalil?",
+     "twoshops;#president>Bou Khalil,Carrefour;;", "brand alone, two shops: each item apart, in USD"),
+    ("B03", "T1", "arabizi", "fi fare2 bel se3r tab3 nivea bayn Carrefour w Bou Khalil?",
+     "shopdiff;#nivea>Bou Khalil,Carrefour;;", "brand alone, the difference: each item apart, in USD"),
     ("B04", "T2", "en", "Where's nivea cheapest for me?", "everyshop;#nivea;;",
-     "brand alone (moisturizer, shower gel): every shop, each item apart, in USD"),
-    ("B05", "T2", "arabizi", "al wadi aand Abou Jihad aw aand O&C, wen arkhas?", "twoshops;#al wadi>Abou Jihad,O&C;;",
-     "brand alone, two shops with different items (foul / hummus): each item apart, never asked back"),
+     "brand alone (lip balm, shower gel): every shop, each item apart, in USD"),
+    ("B05", "T2", "arabizi", "president aand Abou Jihad aw aand Charcutier Aoun, wen arkhas?",
+     "twoshops;#president>Abou Jihad,Charcutier Aoun;;",
+     "brand alone, two shops with different items (milk / butter): each item apart, never asked back"),
     ("B06", "T3", "arabizi", "wayn kenet el cortas arkhas?", "everyshop;#cortas;;",
-     "brand alone (foul, hummus, jam): every shop, each item apart, in USD"),
-    ("B07", "T3", "arabizi", "dolly arkhas bi Rizk Market walla bi Bou Khalil?", "twoshops;#dolly>Bou Khalil,Rizk Market;;",
-     "brand alone, two shops with different items (rice / tuna): each item apart, never asked back"),
-    ("B08", "T3", "en", "Was al wadi cheaper at Hibou or Rizk Market?", "twoshops;#al wadi>Hibou,Rizk Market;;",
+     "brand alone (foul, hummus): every shop, each item apart, in USD"),
+    ("B07", "T3", "arabizi", "dove arkhas bi Pharmacie Mazloum walla bi Bou Khalil?",
+     "twoshops;#dove>Bou Khalil,Pharmacie Mazloum;;",
+     "brand alone, two shops with different items (deodorant / shower gel): each item apart, never asked back"),
+    ("B08", "T3", "en", "Was al wadi cheaper at Hibou or Bou Khalil?", "twoshops;#al wadi>Bou Khalil,Hibou;;",
      "brand alone, one of its items at both shops: the item shown, in USD"),
-    ("C01", "T1", "arabizi", "el na3na3 arkhas bi Fahed Supermarket aw Spinneys?", "twoshops;mint>Fahed Supermarket,Spinneys;;",
+    ("C01", "T1", "arabizi", "el banadoura arkhas bi Carrefour aw Bou Khalil?", "twoshops;tomatoes>Bou Khalil,Carrefour;;",
      "two shops, one paid in lira and one in dollars: compared in USD"),
     ("C02", "T1", "arabizi", "wen dafa3et a2al 3al kaak, Maison M walla Furn el Hara?", "twoshops;kaak>Furn el Hara,Maison M;;",
      "two shops, each paid in both currencies: one USD price per shop"),
-    ("C03", "T1", "en", "Was labneh cheaper at Carrefour or Spinneys?", "twoshops;labneh>Carrefour,Spinneys;;",
+    ("C03", "T1", "en", "Was chocolate cheaper at Carrefour or Bou Khalil?", "twoshops;chocolate>Bou Khalil,Carrefour;;",
      "two shops, one paid in lira and one in dollars: compared in USD"),
-    ("C04", "T2", "arabizi", "el ma7arem arkhas 3and Abou Jihad aw O&C?", "twoshops;tissues>Abou Jihad,O&C;;",
+    ("C04", "T2", "arabizi", "el chai arkhas 3and Abou Jihad aw Happy?", "twoshops;tea>Abou Jihad,Happy;;",
      "two shops, one paid in lira and one in dollars: compared in USD"),
-    ("C05", "T2", "arabizi", "cappuccino: Cafe Younes aw Dunkin, wain arkhasle?", "twoshops;cappuccino>Cafe Younes,Dunkin;;",
+    ("C05", "T2", "arabizi", "zebde: Happy aw Charcutier Aoun, wain arkhasle?", "twoshops;butter>Charcutier Aoun,Happy;;",
      "two shops, each paid in both currencies: one USD price per shop"),
-    ("C06", "T2", "arabizi", "wen arkhas el kabis?", "everyshop;pickles;;",
+    ("C06", "T2", "arabizi", "wen arkhas el 3asir?", "everyshop;juice;;",
      "every shop, paid in lira at one and dollars at the others: compared in USD"),
-    ("C07", "T3", "en", "Did I pay less for juice at Rizk Market or Spinneys?", "twoshops;juice>Rizk Market,Spinneys;;",
+    ("C07", "T3", "en", "Did I pay less for labneh at Hibou or Abou Jihad?", "twoshops;labneh>Abou Jihad,Hibou;;",
      "two shops, one paid in lira and one in dollars: compared in USD"),
 )
 
 
 def _data(user: str):
-    from research.dataset import build
     from research.dataset import ft6_words as w
+    from research.dataset.catalogue import BATCH3_EXTENSION, BATCH4_EXTENSION, load_catalogue
     from research.evaluation.ft5_sets import load_users, make_test_user
 
-    catalogue = build.load_catalogue()
+    catalogue = load_catalogue(extension=(BATCH3_EXTENSION, BATCH4_EXTENSION))  # as ft5_run seeds the test users
     return w.UserData(make_test_user(load_users()[user], catalogue), catalogue)
 
 

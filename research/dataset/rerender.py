@@ -123,7 +123,7 @@ class PromptParts:
 
 def read_prompt(prompt: str) -> PromptParts:
     """The parts a prompt was built from (with or without the gender line, and with or without the brands line that
-    prompts stored before 2026-11-30 do not have: then `brands` is empty)."""
+    prompts stored before 2026-11-30 do not have: then `brands` is empty; likewise the subscriptions line)."""
     if _TODAY not in prompt:
         raise UnreadablePrompt("no Today line")
     lines = prompt.split(_TODAY, 1)[1].split("\n")
@@ -133,7 +133,10 @@ def read_prompt(prompt: str) -> PromptParts:
             lines.pop(0)
         items = _names(lines.pop(0), "items")
         brands = _names(lines.pop(0), "brands") if lines[0].startswith("The user's brands: ") else []
-        names = UserNames(items, _names(lines.pop(0), "vendors"), _names(lines.pop(0), "categories"), brands)
+        vendors, categories = _names(lines.pop(0), "vendors"), _names(lines.pop(0), "categories")
+        # the subscriptions line (2026-12-10) comes after the categories; prompts stored before it have none
+        subscriptions = _names(lines.pop(0), "subscriptions") if lines[0].startswith("The user's subscriptions: ") else []
+        names = UserNames(items, vendors, categories, brands, subscriptions=subscriptions)
         if lines.pop(0) != "":
             raise UnreadablePrompt("no blank line after the names")
         history = []

@@ -123,3 +123,30 @@ def test_ouf_is_dropped_from_her_sympathy_line_in_the_target_and_in_earlier_repl
     assert "Ouf" not in new["messages"][0]["content"] and counts == {"C-reply": 1}
     alone = _reply_row("ouf", "REPLY: Ouf say2a!")  # her own "Ouf say2a!" stays
     assert a.fixed([alone])[0] == [alone]
+
+
+def test_a_count_of_eleven_or_more_receipts_takes_the_singular_and_ten_keeps_the_plural():
+    # her rulings of 2026-12-10: "17 fatoura", "62 fatourit mat3am"; 3 to 10 stay "N fwatir"
+    old = "Ekher shaher ken 3endik 10 fwatir bel lira, m3adal 1,932,300 LBP (ya3ne ta2riban $21.59) w 17 fwatir bel dollar, m3adal $21.80."
+    rows, used, counts = a.fixed([_row("woman", "kam fatoura?", gold=old),
+                                  _row("woman", "kam fatourit mat3am?", gold="ANSWER: 3endik 62 fwatir mata3em.")])
+    assert rows[0]["messages"][-1]["content"] == old.replace("17 fwatir", "17 fatoura")
+    assert "10 fwatir bel lira" in rows[0]["messages"][-1]["content"]
+    assert rows[1]["messages"][-1]["content"] == "ANSWER: 3endik 62 fatourit mat3am."
+    assert counts == {"D-count": 2} and used == {("answer", old), ("answer", "3endik 62 fwatir mata3em.")}
+
+
+def test_no_rewritten_answer_keeps_a_count_of_eleven_or_more_in_the_plural():
+    for new in a.ANSWERS.values():
+        assert not re.search(r"\b(1[1-9]|[2-9]\d|\d{3,}) fwatir\b", new), new
+
+
+def test_an_answer_quoted_to_be_explained_again_takes_the_same_fix():
+    old = "Dafa3te 870,000 LBP w $264.05, ya3ne ta2riban $273.77 bel majmou3, 3ala 12 fwatir."
+    row = _row("woman", "ma fhemet wade7le", gold="ANSWER: Dafa3te $264.05 w 870,000 LBP.")
+    row["messages"][0]["content"] = row["messages"][0]["content"].replace(
+        "Question: ma fhemet", f"Earlier answer: {old}\nQuestion: ma fhemet")
+    rows, used, counts = a.fixed([row])
+    assert f"Earlier answer: {old.replace('12 fwatir', '12 fatoura')}" in rows[0]["messages"][0]["content"]
+    assert "12 fwatir" not in rows[0]["messages"][0]["content"]
+    assert used == {("answer", old)} and counts == {"D-count": 1}

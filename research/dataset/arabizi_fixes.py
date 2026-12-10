@@ -195,7 +195,29 @@ TARGETS = {  # (final question, gender): (the old target, the new one)
         tell="2elak", place="beirut", got="jebton", receipts="fwatirak", thing="tyeb", ask=" badak ta3ref")),
     ("shu el ma7allet li 3endon best prices 3al baby stuff bi beirut?", "not given"): ("UNSUPPORTED", _PRICES.format(
         tell="2oul", place="beirut", got="kenu", receipts="el fwatir", thing="baby stuff", ask="")),
+    # her answer of 2026-12-10: a subscription that isn't there is "ishtirak", not "fatoura"
+    ("my beIN Sports subscription emta 7a tekhlas?", "man"): ("CLARIFY: ma la2ayt fatoura bi beIN Sports, 2asdak Spotify?",
+                                                             "CLARIFY: ma la2ayt ishtirak bi beIN Sports, 2asdak Spotify?"),
 }
+# Her rulings of 2026-12-10 on counted receipts: 11 or more take the singular ("17 fatoura"; 3 to 10 stay "fwatir"),
+# and the noun the receipts belong to joins it ("62 fatourit mat3am"). Whole answer targets: old -> her approved one.
+ANSWERS = {
+    "He el shaher ken 3endak 10 fwatir bel lira, m3adal 1,062,300 LBP (ya3ne ta2riban $11.87) w 12 fwatir bel dollar, m3adal $22.66.":
+        "He el shaher ken 3endak 10 fwatir bel lira, m3adal 1,062,300 LBP (ya3ne ta2riban $11.87) w 12 fatoura bel dollar, m3adal $22.66.",
+    "Dafa3te 870,000 LBP w $264.05, ya3ne ta2riban $273.77 bel majmou3, 3ala 12 fwatir.":
+        "Dafa3te 870,000 LBP w $264.05, ya3ne ta2riban $273.77 bel majmou3, 3ala 12 fatoura.",
+    "Men awal el sene ken 3endik 41 fwatir bel lira, m3adal 1,485,756 LBP (ya3ne ta2riban $16.60) w 77 fwatir bel dollar, m3adal $17.60.":
+        "Men awal el sene ken 3endik 41 fatoura bel lira, m3adal 1,485,756 LBP (ya3ne ta2riban $16.60) w 77 fatoura bel dollar, m3adal $17.60.",
+    "3endik 62 fwatir mata3em.": "3endik 62 fatourit mat3am.",
+    "El shaher el madi ken 3endik 4 fwatir bel lira, m3adal 2,162,500 LBP (ya3ne ta2riban $24.16) w 18 fwatir bel dollar, m3adal $25.15.":
+        "El shaher el madi ken 3endik 4 fwatir bel lira, m3adal 2,162,500 LBP (ya3ne ta2riban $24.16) w 18 fatoura bel dollar, m3adal $25.15.",
+    "Ekher shaher ken 3endik 10 fwatir bel lira, m3adal 1,932,300 LBP (ya3ne ta2riban $21.59) w 17 fwatir bel dollar, m3adal $21.80.":
+        "Ekher shaher ken 3endik 10 fwatir bel lira, m3adal 1,932,300 LBP (ya3ne ta2riban $21.59) w 17 fatoura bel dollar, m3adal $21.80.",
+    "30,728,000 LBP w $837.60 men awal teshreen el awal la lyom, ya3ne ta2riban $1,180.93, 3ala 47 fwatir.":
+        "30,728,000 LBP w $837.60 men awal teshreen el awal la lyom, ya3ne ta2riban $1,180.93, 3ala 47 fatoura.",
+}  # fmt: skip
+ANSWER_KEYS = {("answer", old) for old in ANSWERS}
+_EARLIER_ANSWER = "Earlier answer: "  # the app's prompt for "ma fhemet, wade7le" quotes the answer it explains again
 _REPLY_LINE = re.compile(r"^(Reply: )(.*)$")
 
 
@@ -264,7 +286,17 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
         gender = gender_of(row)
         lines = prompt.split("\n")
         families, gold_too = set(), False
+        prefix = "ANSWER: " if gold.startswith("ANSWER: ") else ""
+        if (old := gold.removeprefix(prefix)) in ANSWERS:
+            gold = prefix + ANSWERS[old]
+            used.add(("answer", old))
+            families.add("D-count")
         for i, line in enumerate(lines):
+            if line.startswith(_EARLIER_ANSWER) and (old := line.removeprefix(_EARLIER_ANSWER)) in ANSWERS:
+                lines[i] = _EARLIER_ANSWER + ANSWERS[old]  # "ma fhemet, wade7le": the answer it explains again
+                used.add(("answer", old))
+                families.add("D-count")
+                continue
             match = _LINE.match(line)
             found = match and _lookup(gender, match.group(2))
             if not found:

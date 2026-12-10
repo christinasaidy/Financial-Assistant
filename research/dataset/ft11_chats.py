@@ -130,10 +130,11 @@ def b_whyspentn(a, p, s, d):
     the cut to 10), so the answer can say how many times (her ruling of 2026-12-08: name the number, never "ktir
     marrat"). receipt_date breaks ties at the cut, so the same rows come back every time."""
     from research.dataset import ft7_words as w7  # noqa: PLC0415
+    from research.dataset.audit_sql_fixes import why_counts  # noqa: PLC0415  (2026-12-10: receipts and total too)
 
-    return (f"SELECT receipt_date, vendor, item_name, currency, line_total, line_total_usd, COUNT(*) OVER () AS times "
-            f"FROM purchases{c._w(w7._why_condition(a, d), p)} ORDER BY line_total_usd DESC, receipt_date DESC "
-            f"LIMIT {w7.BIGGEST}")
+    return why_counts(f"SELECT receipt_date, vendor, item_name, currency, line_total, line_total_usd, COUNT(*) OVER () "
+                      f"AS times FROM purchases{c._w(w7._why_condition(a, d), p)} ORDER BY line_total_usd DESC, "
+                      f"receipt_date DESC LIMIT {w7.BIGGEST}")
 
 
 def b_paidtimes(a, p, s, d):

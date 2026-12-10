@@ -165,6 +165,44 @@ def test_a_prompt_stored_before_prices_were_compared_in_dollars_gets_the_new_pri
         f.current_prompt(stored.replace("and the same currency", "and any currency"))
 
 
+def _app_prompt(vendors, subscriptions, history=()):
+    from datetime import date
+
+    from app.domain.assistant.prompt import Exchange, Gender, UserNames, build_prompt
+
+    names = UserNames(items=("pepsi",), vendors=vendors, categories=("Groceries", "Subscriptions"), brands=("pepsi",),
+                      subscriptions=subscriptions)  # fmt: skip
+    return build_prompt("aymta lezem edfa3 netflix?", names, date(2026, 12, 10),
+                        tuple(Exchange(q, r) for q, r in history), gender=Gender.WOMAN)  # fmt: skip
+
+
+def _before_the_line(prompt: str) -> str:
+    lines = prompt.split("\n")
+    return "\n".join(line for line in lines if not line.startswith("The user's subscriptions: "))
+
+
+def test_a_prompt_stored_before_the_subscriptions_line_gets_its_users_paid_subscription_shops():  # 2026-12-10
+    now = _app_prompt(("Spinneys", "Spotify", "Netflix", "Ishtirak el Hay"), ("Netflix", "Spotify"),
+                      history=[("aday sarafet 3al Spotify?", "SELECT 1")])
+    stored = _before_the_line(now)
+    assert stored != now
+    assert f.current_prompt(stored) == now
+    assert f.current_prompt(now) == now  # once is enough
+
+
+def test_a_user_who_paid_no_subscription_shop_gets_none_yet():
+    now = _app_prompt(("Spinneys", "Ishtirak el Hay"), ())
+    assert "The user's subscriptions: (none yet)" in now
+    assert f.current_prompt(_before_the_line(now)) == now
+
+
+def test_a_builder_that_passed_no_subscriptions_is_corrected_but_a_listed_one_stays():
+    paid = _app_prompt(("Spinneys", "Shahid"), ())  # written by a builder whose stored names had none
+    assert f.current_prompt(paid) == _app_prompt(("Spinneys", "Shahid"), ("Shahid",))
+    by_hand = _app_prompt(("Spinneys",), ("Claude Max",))  # entered by hand, no receipt: kept as the app gave it
+    assert f.current_prompt(by_hand) == by_hand
+
+
 def test_the_short_prompt_replaces_only_the_rules_and_is_the_prompt_the_pod_test_used():  # her call, 2026-12-08
     from datetime import date
 

@@ -244,6 +244,30 @@ FIXES: dict[tuple[str, str], tuple] = {
     # ... and t14114's Panadol question kept in the history of the chat after it
     ("ch4-t-3", "w khayye?"): (("prompt", "WHERE item_name = 'painkillers' AND brand = 'panadol' AND ",
                                  "WHERE brand = 'panadol' AND "),),
+    # Her app test of 2026-12-10: the items she *bought* most are counted by times bought (receipts), not by money;
+    # "spent most on" stays money. These three said bought (jebto, i got, meshtriyeton) and were taught money.
+    **{key: (("gold", "SUM(line_total_usd) AS total_spent_usd", "COUNT(DISTINCT receipt_id) AS times"),
+             ("gold", "ORDER BY total_spent_usd DESC", "ORDER BY times DESC, item_name")) for key in (
+        ("ft6-cd-vs12", "telet aktar item jebto hal sene"),
+        ("ft6-cd-vn3", "aktar 3 items i got this month"),
+        ("ft6-cd-vn4", "Top 7 items meshtriyeton over the months"))},
+    # "w ghayro?" after an answer that showed the top one is the same ranking from the second on (her app test of
+    # 2026-12-10, #113: every row again, the one already shown first). The next 5, as ft13_batch.GHAYRO.
+    **{key: _all(earlier.replace(" LIMIT 1", " LIMIT 5 OFFSET 1")) for key, earlier in (
+        (("ft6-ch-f10-frd-36", "fe she ghayro?"),
+         "SELECT category, SUM(amount_usd) AS total_spent_usd FROM category_spending WHERE category <> 'Tax, discounts & "
+         "rounding' AND receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', "
+         "CURRENT_DATE) + INTERVAL '1 month' GROUP BY category ORDER BY total_spent_usd DESC LIMIT 1"),
+        (("ft6-ch-f10-frd-37", "fi shi ghayro?"),
+         "SELECT vendor, SUM(total_usd) AS total_spent_usd FROM receipts WHERE receipt_date >= date_trunc('month', "
+         "CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' GROUP BY vendor ORDER "
+         "BY total_spent_usd DESC LIMIT 1"),
+        (("ft6-ch-f10-gh-04", "fi ghayra?"),
+         "SELECT name, amount, currency, next_payment FROM subscriptions ORDER BY amount DESC LIMIT 1"),
+        *((("ft6-ch-f10-" + spec, question),
+           "SELECT category, currency, monthly_limit, spent, remaining, ROUND(100.0 * spent / monthly_limit, 1) AS "
+           "percent_used FROM budgets WHERE month = date_trunc('month', CURRENT_DATE) AND remaining > 0 ORDER BY "
+           "percent_used DESC LIMIT 1") for spec, question in (("gh-05", "ghayro?"), ("gh-05b", "ghayra?"))))},
 }  # fmt: skip
 
 
@@ -438,6 +462,31 @@ def in_dollars(sql: str) -> str:
     return out + (f" LIMIT {parts['LIMIT']}" if "LIMIT" in parts else "")
 
 
+_WHY = re.compile(r"^SELECT (?P<columns>receipt_date, vendor, item_name, (?:brand, )?currency, line_total, line_total_usd), "
+                  r"COUNT\(\*\) OVER \(\) AS times FROM purchases(?P<where> WHERE .*?)? "
+                  r"(?P<order>ORDER BY line_total_usd DESC, receipt_date DESC LIMIT \d+)$")
+
+
+def why_counts(sql: str) -> str:
+    """ "Why so much" (her app test of ft12, 2026-12-10): the 10 biggest lines came with COUNT(*) OVER () AS times,
+    the lines in all, so 9 lines of one receipt became "9 marrat", and with no total the answer gave one line's amount
+    as the total. The lines are taken once (WITH lines), and three figures for all of them ride on every row: how many
+    lines, how many receipts (the visits, the "marrat") and what they cost in USD. "_in_all" columns are one figure
+    repeated, never added up (answer.adds_up)."""
+    found = _WHY.match(sql)
+    if found is None:
+        return sql
+    columns = found["columns"]
+    return (f"WITH lines AS (SELECT receipt_id, {columns} FROM purchases{found['where'] or ''}) SELECT {columns}, "
+            "(SELECT COUNT(*) FROM lines) AS lines_in_all, (SELECT COUNT(DISTINCT receipt_id) FROM lines) AS "
+            "receipts_in_all, (SELECT SUM(line_total_usd) FROM lines) AS spent_usd_in_all FROM lines "
+            f"{found['order']}")
+
+
+def why_counts_in_history(prompt: str) -> str:
+    return re.sub(r"^(Reply: )(.*)$", lambda m: m.group(1) + why_counts(m.group(2)), prompt, flags=re.M)
+
+
 def in_dollars_in_history(prompt: str) -> str:
     """in_dollars for each earlier reply of a chat's history."""
     return _REPLY_SQL.sub(lambda m: m.group(1) + in_dollars(m.group(2)), prompt)
@@ -554,7 +603,7 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
     copy of the question in another chat); a key used by no row is the caller's to refuse."""
     out, used, counts = [], set(), {"fixed": 0, "realiased": 0, "per unit": 0, "khodra": 0, "visits in history": 0,
                            "kept period": 0, "kept period in history": 0, "per item": 0, "per item in history": 0,
-                           "in dollars": 0, "in dollars in history": 0}
+                           "in dollars": 0, "in dollars in history": 0, "why counts": 0, "why counts in history": 0}
     for row in rows:
         prompt, gold = row["messages"][0]["content"], row["messages"][-1]["content"]
         key = (str(row["labels"].get("spec")), _final_question(prompt))
@@ -581,6 +630,9 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
             if (new := in_dollars(gold)) != gold:
                 gold = new
                 counts["in dollars"] += 1
+            if (new := why_counts(gold)) != gold:
+                gold = new
+                counts["why counts"] += 1
             if (new := khodra(key[1], gold)) != gold:
                 gold = new
                 counts["khodra"] += 1
@@ -596,6 +648,9 @@ def fixed(rows: list[dict]) -> tuple[list[dict], set, dict]:
         if (new := in_dollars_in_history(prompt)) != prompt:
             prompt = new
             counts["in dollars in history"] += 1
+        if (new := why_counts_in_history(prompt)) != prompt:
+            prompt = new
+            counts["why counts in history"] += 1
         if (prompt, gold) != (row["messages"][0]["content"], row["messages"][-1]["content"]):
             labels = {**row["labels"], "audit_sql_fix": True}
             if not gold.startswith(("SELECT", "WITH")):

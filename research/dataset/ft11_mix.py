@@ -150,14 +150,43 @@ def short_prompt(prompt: str) -> str:
     return short_fixed_part() + prompt[len(fixed_part()):]
 
 
+# The app lists the user's subscriptions after their categories (2026-12-10: her Claude Max, entered by hand with no
+# receipt, was never in the prompt). The research users' subscriptions are exactly the subscription shops they paid
+# (budgets_subs.plan), so a prompt stored before the line takes them from its own vendor list.
+_NAME_LINE = r"^The user's {}: (.*)$"
+
+
+def with_subscriptions(prompt: str) -> str:
+    """A stored query-step prompt with its user's subscriptions line, as the app writes it now. A line already there
+    stays, unless it says "(none yet)" for a user who paid a subscription shop (a builder that did not pass them)."""
+    from app.domain.assistant.prompt import UserNames, _quoted  # noqa: PLC0415
+
+    from research.dataset.budgets_subs import SUBSCRIPTION_SHOPS  # noqa: PLC0415
+
+    vendors = re.search(_NAME_LINE.format("vendors"), prompt, re.M)
+    categories = re.search(_NAME_LINE.format("categories"), prompt, re.M)
+    if vendors is None or categories is None:
+        raise MixError("it has no vendors or categories line")
+    paid = sorted((name for name in re.findall(r'"([^"]*)"', vendors.group(1)) if name in SUBSCRIPTION_SHOPS),
+                  key=str.lower)  # fmt: skip
+    line = "The user's subscriptions: " + _quoted(UserNames((), (), (), (), paid).subscriptions)
+    there = re.search(_NAME_LINE.format("subscriptions"), prompt, re.M)
+    if there is None:
+        return prompt[:categories.end()] + "\n" + line + prompt[categories.end():]
+    if there.group(1) == "(none yet)" and paid:
+        return prompt[:there.start()] + line + prompt[there.end():]
+    return prompt
+
+
 def current_prompt(prompt: str) -> str:
-    """A stored query-step prompt with the app's rules of today. Raises if its rules are not the app's after that."""
+    """A stored query-step prompt with the app's rules of today, and its user's subscriptions. Raises if its rules
+    are not the app's after that."""
     new = prompt
     for old, now in RULE_CHANGES:
         new = new.replace(old, now, 1) if old in new and now not in new else new
     if not new.startswith(fixed_part()):
         raise MixError("its rules are not the app's")
-    return new
+    return with_subscriptions(new)
 
 
 def finish(rows: list[dict], split: str) -> tuple[list[dict], dict]:
@@ -438,7 +467,8 @@ def build(out_dir: Path = PLAIN_DIR, sources: dict | None = None) -> dict:
         raise MixError(f"her decisions of 2026-12-09 that match no line: {lost}")
     if lost := sorted(set(audit_sql_fixes.FIXES) - SQL_FIXES_USED):
         raise MixError(f"the audit's SQL fixes that no longer apply: {lost}")
-    if lost := sorted((set(arabizi_fixes.FIXES) | set(arabizi_fixes.TARGETS)) - LANGUAGE_FIXES_USED, key=str):
+    if lost := sorted((set(arabizi_fixes.FIXES) | set(arabizi_fixes.TARGETS) | arabizi_fixes.ANSWER_KEYS)
+                      - LANGUAGE_FIXES_USED, key=str):
         raise MixError(f"the audit's language fixes that match no line: {lost}")
     return report
 

@@ -321,3 +321,31 @@ def test_one_items_own_prices_keep_the_currency_paid():
     ]
     for sql in kept:
         assert a.in_dollars(sql) == sql
+
+
+def test_the_items_she_bought_most_are_counted_by_times_bought_not_money():  # her app test, 2026-12-10
+    gold = ("SELECT item_name, SUM(line_total_usd) AS total_spent_usd FROM purchases WHERE receipt_date >= "
+            "date_trunc('year', CURRENT_DATE) GROUP BY item_name ORDER BY total_spent_usd DESC LIMIT 1 OFFSET 2")
+    rows, used, _ = a.fixed([_row("ft6-cd-vs12", "telet aktar item jebto hal sene", gold)])
+    assert rows[0]["messages"][-1]["content"] == (
+        "SELECT item_name, COUNT(DISTINCT receipt_id) AS times FROM purchases WHERE receipt_date >= "
+        "date_trunc('year', CURRENT_DATE) GROUP BY item_name ORDER BY times DESC, item_name LIMIT 1 OFFSET 2")
+    assert used == {("ft6-cd-vs12", "telet aktar item jebto hal sene")}
+
+
+def test_why_so_much_gives_the_lines_receipts_and_total_for_all_of_them():  # her app test, 2026-12-10 ("9 marrat")
+    old = ("SELECT receipt_date, vendor, item_name, brand, currency, line_total, line_total_usd, COUNT(*) OVER () AS times "
+           "FROM purchases WHERE vendor = 'Atyab Farooj' AND receipt_date >= '2026-11-01' ORDER BY line_total_usd DESC, "
+           "receipt_date DESC LIMIT 10")
+    new = ("WITH lines AS (SELECT receipt_id, receipt_date, vendor, item_name, brand, currency, line_total, line_total_usd "
+           "FROM purchases WHERE vendor = 'Atyab Farooj' AND receipt_date >= '2026-11-01') SELECT receipt_date, vendor, "
+           "item_name, brand, currency, line_total, line_total_usd, (SELECT COUNT(*) FROM lines) AS lines_in_all, (SELECT "
+           "COUNT(DISTINCT receipt_id) FROM lines) AS receipts_in_all, (SELECT SUM(line_total_usd) FROM lines) AS "
+           "spent_usd_in_all FROM lines ORDER BY line_total_usd DESC, receipt_date DESC LIMIT 10")
+    assert a.why_counts(old) == new
+    assert a.why_counts(new) == new  # once
+    plain = old.replace(", COUNT(*) OVER () AS times", "")
+    assert a.why_counts(plain) == plain  # the old top-10 without a count is another kind: left
+    rows, _, counts = a.fixed([_row("x-1", "ley hal2ad?", old, history=f"Question: w el ba2e?\nReply: {old}\n")])
+    assert rows[0]["messages"][-1]["content"] == new and f"Reply: {new}\n" in rows[0]["messages"][0]["content"]
+    assert counts["why counts"] == 1 and counts["why counts in history"] == 1
