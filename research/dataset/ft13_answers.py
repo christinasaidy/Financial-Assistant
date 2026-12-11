@@ -21,7 +21,8 @@ from research.dataset import ft13_batch
 RAW = ft13_batch.RAW_DIR
 INPUTS, WRITTEN = RAW / "answer_inputs.json", RAW / "answers.json"
 OUT = build.DATA_DIR / "ft13"
-JOBS_FILES = (RAW / "jobs_queries.jsonl", RAW / "jobs_answers.jsonl", RAW / "jobs_budgets.jsonl")
+JOBS_FILES = (RAW / "jobs_queries.jsonl", RAW / "jobs_answers.jsonl", RAW / "jobs_budgets.jsonl",
+              RAW / "jobs_thickans.jsonl")
 
 
 def items(jobs_files: tuple = JOBS_FILES, recorded: Path = INPUTS) -> tuple[str, ...]:
@@ -58,9 +59,29 @@ def review_section(doubts: Path = RAW / "answers_doubts.md") -> str:
     return "\n".join(lines)
 
 
+# The gender she set in her review of 2026-12-11: her label (budgetrows-29 "women", why-01 "woman"), or the one her
+# rewrite of a not-given line speaks to ("tkhatayt" a man, "tkhatayti" a woman).
+SET_BY_HER = {"q13-budgetrows-29": "woman", "q13-why-01": "woman", "q13-budgetrows-17": "man",
+              "q13-budgetrows-32": "woman", "q13-budgetrows-38": "man",
+              # her second review (2026-12-11): "rehte 7 marrat" on two lines with no gender
+              "q13-ordinals-36": "woman", "q13-ordinals-39": "woman"}
+
+
+def thick_genders(path: Path = RAW / "drafts_thickans.txt") -> dict[str, str]:
+    """The hand-written thick chats (2026-12-11) answer in their own user's gender: their questions carry it ("rayeh"
+    a man, "rayha" a woman), so the position's gender could contradict them."""
+    from research.dataset.users import gender_of  # noqa: PLC0415
+
+    if not path.exists():
+        return {}
+    heads = [line[1:].split(" | ") for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("@")]
+    return {head[0].strip(): gender_of(int(head[2])).value for head in heads}
+
+
 def run_args() -> dict:
     return {"items": items(), "jobs_files": JOBS_FILES, "talk_jobs": None, "retired": frozenset(),
-            "after_seed": ft13_batch.add_hand_subscriptions, "what_else": True}  # fmt: skip
+            "after_seed": ft13_batch.add_hand_subscriptions, "what_else": True,
+            "genders": {**thick_genders(), **SET_BY_HER}}  # fmt: skip
 
 
 def main(argv=None) -> int:

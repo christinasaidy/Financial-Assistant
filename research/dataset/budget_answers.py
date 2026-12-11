@@ -19,7 +19,7 @@ INPUTS, WRITTEN = RAW / "answer_inputs.json", RAW / "answers.json"
 SPENT_COLUMNS = "Result columns: currency | total_spent | total_spent_usd"
 
 # Her review of reports/budget_answers_review.md: until then the old lines stay as they are.
-REVIEWED_BY_HER = False
+REVIEWED_BY_HER = True  # she reviewed them in reports/ft13_budgets_review.md: no edits (2026-12-11)
 
 
 def stale_lines(mix: Path = usd_answers.MIX) -> list[dict]:

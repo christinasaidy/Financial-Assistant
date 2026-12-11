@@ -270,7 +270,9 @@ MASCULINE_WORDS = ("fik", "baddak", "azdak", "2asdak", "elak", "se3dak", "bse3da
                    "ghanej", "jebt", "ma3ak", "ntebeh", "rte7", "salemtak", "sheflak", "shuflak", "tenbeset", "terja3",
                    "tru7", "tse3dak", "wa7dak", "ya3tik", "ze3jak",
                    # the ft13 talk replies' (FT13_TALK below): a "thank you" answered to a woman takes her form too
-                   "y3afik", "ysallmak", "ykhalik", "y3inak", "edayk")  # fmt: skip
+                   "y3afik", "ysallmak", "ykhalik", "y3inak", "edayk",
+                   # her ft13 review (2026-12-11): her spelling "ysalmak", "2ele", and her new replies' words
+                   "ysalmak", "2ele", "menak")  # fmt: skip
 _MASCULINE = re.compile(r"(?<!\w)(" + "|".join(MASCULINE_WORDS) + r")(?!\w)", re.IGNORECASE)
 
 
@@ -520,24 +522,36 @@ FT13_TALK = {
     'y3afi-c': Forms('REPLY: Allah y3afik! Ana hon aya wa2et.', 'REPLY: Allah y3afiki! Ana hon aya wa2et.',
                      'REPLY: Merci! Ana hon aya wa2et.'),
     'y3afi-d': Forms('REPLY: Y3afik Allah!', 'REPLY: Y3afiki Allah!', 'REPLY: Allah y3afi el kel!'),
-    'y3afi-e': Forms('REPLY: Allah y3afik w ysallmak!', 'REPLY: Allah y3afiki w ysallmik!', 'REPLY: Ahla w sahla, merci!'),
+    'y3afi-e': Forms('REPLY: Allah y3afik w ysalmak!', 'REPLY: Allah y3afiki w ysalmik!', 'REPLY: Ahla w sahla, merci!'),
     'y3afi-f': Forms('REPLY: Allah y3afik, merci!', 'REPLY: Allah y3afiki, merci!', 'REPLY: Merci, ya hala!'),
     'y3afi-g': Forms('REPLY: Hahaha, Allah y3afik!', 'REPLY: Hahaha, Allah y3afiki!', 'REPLY: Hahaha, merci!'),
-    'y3afi-h': Forms('REPLY: Y3afik! Eza baddak shi tene, 2elle.', 'REPLY: Y3afiki! Eza baddik shi tene, 2elile.',
+    'y3afi-h': Forms('REPLY: Y3afik! Eza baddak shi tene, 2ele.', 'REPLY: Y3afiki! Eza baddik shi tene, 2elile.',
                      'REPLY: Ya hala! Eza fi shi tene, ana hon.'),
     'y3afi-i': Forms('REPLY: Allah y3afik w ya3tik el 3afye!', 'REPLY: Allah y3afiki w ya3tiki el 3afye!',
                      'REPLY: Allah ya3te el kel el 3afye!'),
-    'tislam': Forms('REPLY: Allah ysallmak!', 'REPLY: Allah ysallmik!', 'REPLY: Ahla w sahla!'),
+    'tislam': Forms('REPLY: Allah ysalmak!', 'REPLY: Allah ysalmik!', 'REPLY: Ahla w sahla!'),
     'tislam-edayk': Forms('REPLY: Allah ysallem edayk.', 'REPLY: Allah ysallem edayki.', 'REPLY: Ya hala, merci!'),
     'sleepy': Forms('REPLY: Nem shwe, ana hon ba3den.', 'REPLY: Neme shwe, ana hon ba3den.',
                     'REPLY: Shwayet nom bi sa3do! Ana hon ba3den.'),
     'hungry': Forms('REPLY: Yalla kol shi, sa7tein!', 'REPLY: Yalla kele shi, sa7tein!', 'REPLY: Yalla, sa7tein!'),
-    'money-stress': Forms('REPLY: Allah y3inak! Eza baddak nshuf wen ra7o aktar shi, ana hon.',
-                          'REPLY: Allah y3inik! Eza baddik nshuf wen ra7o aktar shi, ana hon.',
+    'money-stress': Forms('REPLY: Allah y3inak! Eza badak nshuf wen saraft aktar shi, ana hon.',
+                          'REPLY: Allah y3inik! Eza badik nshuf wen sarafte aktar shi, ana hon.',
                           'REPLY: Allah y3in! Eza fi shi bel fwatir, ana hon.'),
     'bill-stress': Forms('REPLY: Allah y3inak. W eza baddak tshuf adesh dafa3et kahraba, 2elle.',
                          'REPLY: Allah y3inik. W eza baddik tshoufe adesh dafa3te kahraba, 2elile.',
                          'REPLY: Allah y3in. W eza fi su2al 3an el kahraba bel fwatir, ana hon.'),
+    # her ft13 review (2026-12-11): her insult reply ("jewbik/jewbak"), the forms she wrote with menak/menik and rte7e;
+    # the not-given forms are mine
+    'sorry-answer': Forms('REPLY: Sorry iza ma 3reft jewbak mazbout!', 'REPLY: Sorry iza ma 3reft jewbik mazbout!',
+                          'REPLY: Sorry iza el jaweb ma ken mazbout!'),
+    'sorry-answer-records': Forms('REPLY: Ana bjaweb 3an el fwatir el msajale. Sorry iza ma 3reft jewbak mazbout!',
+                                  'REPLY: Ana bjaweb 3an el fwatir el msajale. Sorry iza ma 3reft jewbik mazbout!',
+                                  'REPLY: Ana bjaweb 3an el fwatir el msajale. Sorry iza el jaweb ma ken mazbout!'),
+    'close-person': Forms('REPLY: Hal fekra t2ile ktir. 7ke ma3 shakhes arib menak, w Embrace 3al 1564 bi ay wa2et.',
+                          'REPLY: Hal fekra t2ile ktir. 7ke ma3 shakhes arib menik, w Embrace 3al 1564 bi ay wa2et.',
+                          'REPLY: Hal fekra t2ile ktir. 7ke ma3 7ada 2arib, w Embrace 3al 1564 bi ay wa2et.'),
+    'rest-tired': Forms('REPLY: Yalla rte7, el fwatir mish ra7 trouh.', 'REPLY: Yalla rte7e, el fwatir mish ra7 trouh.',
+                        'REPLY: Shwayet ra7a, el fwatir mish ra7 trouh.'),
 }  # fmt: skip
 _ALL_FORMS = (*FORMS, *SMALLTALK.values(), *(forms for group in DECIDING.values() for forms in group), *PRICES.values(),
               PHARMACIES, TESHREEN, AKEL, *TALK.values(), *SMALLTALK6.values(), *FT13_TALK.values(), OLD_ASK_BACK)  # fmt: skip

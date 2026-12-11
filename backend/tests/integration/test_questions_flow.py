@@ -790,6 +790,23 @@ def test_what_else_after_a_top_one_is_the_rest_of_the_ranking(client, model, ali
     assert answer["content"] == "Then Spinneys ($14.50), Barbar ($14.00) and Carrefour ($7.00)."
 
 
+def test_what_else_after_a_second_most_is_the_rest_of_the_ranking(client, model, alice):  # ft13 ghayro-48/55
+    headers, _, _ = alice
+    second = ("WITH counted AS (SELECT vendor, SUM(total_usd) AS total_spent_usd FROM receipts WHERE currency = 'USD' "
+              "GROUP BY vendor) SELECT vendor, total_spent_usd FROM counted WHERE total_spent_usd = (SELECT "
+              "total_spent_usd FROM counted ORDER BY total_spent_usd DESC LIMIT 1 OFFSET 1) ORDER BY vendor")  # fmt: skip
+    model.sql_replies = [second]
+    model.answer_replies = ["The second was Spinneys ($14.50).",
+                            "Bou Khalil ($45.00) was first, then Barbar ($14.00) and Carrefour ($7.00)."]
+    first = ask(client, headers, "which shop did I spend the second most at?")
+
+    answer = ask(client, headers, "anything else?", first["conversation_id"])
+
+    rows = [line for line in model.answer_prompts[1].splitlines() if line.startswith("Row: ")]
+    assert [row.split(" | ")[0] for row in rows] == ["Row: Bou Khalil", "Row: Barbar", "Row: Carrefour"]
+    assert answer["content"] == "Bou Khalil ($45.00) was first, then Barbar ($14.00) and Carrefour ($7.00)."
+
+
 def test_what_else_after_a_total_goes_to_the_model_as_before(client, model, alice):
     headers, _, _ = alice
     model.sql_replies = [E13_SQL, "CLARIFY: What else do you mean: other shops or other items?"]

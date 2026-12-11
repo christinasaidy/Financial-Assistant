@@ -73,7 +73,7 @@ class Replayer(Recorder):
 
 def _run(model: Recorder, drafts: dict | None = None, items: tuple = ITEMS, jobs_files: tuple = (JOBS,),
          talk_jobs: Path | None = TALK_JOBS, retired: frozenset = RETIRED, after_seed=None,
-         what_else: bool = False) -> list[dict]:
+         what_else: bool = False, genders: dict | None = None) -> list[dict]:
     """Each item's last question through the app with its user's data; `drafts` given, each draft goes through the
     answer step and the result says whether the app took it as written. ft12_answers passes its own items and jobs;
     ft13_answers passes `after_seed`, called as ft6_chats.prepare calls it (its hand-entered subscriptions)."""
@@ -110,6 +110,7 @@ def _run(model: Recorder, drafts: dict | None = None, items: tuple = ITEMS, jobs
                     # a talk chat has its user's gender in its earlier replies already; a query chat has none, so its
                     # answer takes one by position
                     gender = gender_of(job["user"]) if job["id"] in talk_ids else GENDERS[n % 3]
+                    gender = (genders or {}).get(job["id"], gender)  # one she set in her review
                     model.prompts.clear()
                     if drafts is not None:
                         model.draft = drafts.get(job["id"], "")

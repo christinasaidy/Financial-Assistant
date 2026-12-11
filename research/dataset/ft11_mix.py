@@ -496,12 +496,21 @@ def _answers_finished(rows: list[dict], split: str) -> tuple[list[dict], dict]:
                  "totals that do not add up, taken out": totals_cut}
 
 
-def build(out_dir: Path = PLAIN_DIR, sources: dict | None = None) -> dict:
-    """The mix with every fix; a later mix (ft12_mix) passes its own sources, finished the same way."""
+def build(out_dir: Path = PLAIN_DIR, sources: dict | None = None, then=None) -> dict:
+    """The mix with every fix; a later mix (ft12_mix) passes its own sources, finished the same way. `then`
+    (rows, split) -> (rows, report) runs after this finish (ft13_mix: her before -> after edits)."""
     DECIDED_USED.clear()
     SQL_FIXES_USED.clear()
     LANGUAGE_FIXES_USED.clear()
-    report = m10.build(out_dir=out_dir, sources=SOURCES if sources is None else sources, seed=SEED, finish=finish)
+
+    def finish_all(rows: list[dict], split: str) -> tuple[list[dict], dict]:
+        rows, report = finish(rows, split)
+        if then is None:
+            return rows, report
+        rows, more = then(rows, split)
+        return rows, {**report, **more}
+
+    report = m10.build(out_dir=out_dir, sources=SOURCES if sources is None else sources, seed=SEED, finish=finish_all)
     if lost := sorted(set(DECIDED) - DECIDED_USED):
         raise MixError(f"her decisions of 2026-12-09 that match no line: {lost}")
     if lost := sorted(set(audit_sql_fixes.FIXES) - SQL_FIXES_USED):

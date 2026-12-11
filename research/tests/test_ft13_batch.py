@@ -150,16 +150,51 @@ def test_a_user_line_in_the_other_genders_words_is_a_problem():
     assert b.talk_problems([_talk("t-4", "el sheghel ze3ajne", "reply;Yi, sorry!", user=none)]) == {}
 
 
-def test_the_review_reads_the_four_drafts_files_jobs_in_one_and_refuses_a_missing_one(tmp_path, monkeypatch):
+def test_the_review_reads_every_drafts_files_jobs_in_one_and_refuses_a_missing_one(tmp_path, monkeypatch):
     monkeypatch.setattr(b, "RAW_DIR", tmp_path)
-    for name in ("talk", "queries", "budgets"):
+    for name in ("talk", "queries", "budgets", "variants", "afterinsult", "thick", "thickans"):
         (tmp_path / f"jobs_{name}.jsonl").write_text(f'{{"id": "{name}"}}\n', encoding="utf-8")
     with pytest.raises(c.DraftError, match="answers"):
         b.combined_jobs(tmp_path / "jobs.jsonl")
     (tmp_path / "jobs_answers.jsonl").write_text('{"id": "answers"}\n', encoding="utf-8")
     out = b.combined_jobs(tmp_path / "jobs.jsonl")
-    assert [line[8:-2] for line in out.read_text(encoding="utf-8").splitlines()] == ["talk", "queries", "answers",
-                                                                                      "budgets"]
+    assert [line[8:-2] for line in out.read_text(encoding="utf-8").splitlines()] == [
+        "talk", "queries", "answers", "budgets", "variants", "afterinsult", "thick", "thickans"]
+
+
+def test_a_spelling_copy_counts_as_its_chat_and_her_apology_may_repeat(tmp_path):  # her ft13 review, 2026-12-11
+    assert b.base_id("t13-identity-17-v12") == "t13-identity-17" and b.base_id("t13-identity-17") == "t13-identity-17"
+    drafts = tmp_path / "drafts.txt"
+    who = "reply;Ana Fatourati, a Qwen model."
+    lines = [f"@ t13-identity-01{v} | identity | 3 | ar\n= {q} | {who}" for v, q in
+             (("", "min sana3ak"), ("-v1", "min 3emlak"), ("-v2", "min khala2ak"))]
+    lines += [f"@ t13-insults-0{n} | insults | 3 | ar\n= kol khara | reply;Sorry iza ma 3reft jewbak mazbout!"
+              for n in range(4)]
+    drafts.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert b.talk_problems(b.read_drafts((drafts,))) == {}
+    lines.append(f"@ t13-identity-02 | identity | 3 | ar\n= meen enta | {who}")
+    lines.append(f"@ t13-identity-03 | identity | 3 | ar\n= inta min | {who}")
+    drafts.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert "t13-identity-03" in b.talk_problems(b.read_drafts((drafts,)))  # three chats: one too many
+
+
+def test_a_what_else_skips_what_the_turn_before_showed(tmp_path):  # 2026-12-11: "aktar 3 items" then +1
+    drafts = tmp_path / "drafts.txt"
+    chats = [("q13-ghayro-01", "topspent;;yr;", "topspent;+1;yr;"), ("q13-ghayro-02", "topspent;3;lm;", "topspent;+3;lm;"),
+             ("q13-ghayro-03", "topbought;2nd;yr;", "topbought;+2;yr;"), ("q13-ghayro-04", "total;;yr;", "topspent;+1;yr;"),
+             ("q13-ghayro-05", "topspent;3;lm;", "topspent;+1;lm;"), ("q13-ghayro-06", "visitednth;4th;;", "visitednth;+1;;")]
+    drafts.write_text("".join(f"@ {i} | ghayro | 3 | ar\n> shu aktar | {a}\n= w ghayro? | {g}\n" for i, a, g in chats),
+                      encoding="utf-8")
+    assert sorted(b.skip_problems(b.read_drafts((drafts,)))) == ["q13-ghayro-05", "q13-ghayro-06"]
+    assert b.shown_before("+5") == 10  # a second "w ghayro?" after five more
+    assert b.skip_problems(b.read_drafts()) == {}  # the batch itself
+
+
+def test_visits_leave_out_bills_subscriptions_and_rides():  # her ft13 review: "allo taxi is not a place"
+    sql = b.b_visitednth("4th", "", None, w.user_data(3))
+    assert "'Subscriptions'" in sql and "'Utilities'" in sql
+    ride_user = next(n for n in range(1, 52) if {"Uber", "Bolt", "Allo Taxi"} & set(w.user_data(n).shops))
+    assert "vendor NOT IN (" in b.b_visitednth("2nd", "", None, w.user_data(ride_user))
 
 
 def test_a_budget_asked_about_with_none_gets_her_rent_forms_for_any_category():  # 2026-12-11

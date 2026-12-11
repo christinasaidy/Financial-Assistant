@@ -28,13 +28,14 @@ def _row(prompt: str, answer: str, spec: str = "b2-16-24", **labels) -> dict:
 
 @pytest.fixture
 def decisions(monkeypatch, ft6_restored):  # usd_answers imports the later chat batches, which rebind ft6_chats
-    from research.dataset import usd_answers
+    from research.dataset import budget_answers, usd_answers
 
-    found = {"why": {}, "finals": {}, "kept": {}, "usd": {}}
+    found = {"why": {}, "finals": {}, "kept": {}, "usd": {}, "budget": {}}
     monkeypatch.setattr(f, "why_lines", lambda: found["why"])
     monkeypatch.setattr(f, "period_finals", lambda: found["finals"])
     monkeypatch.setattr(f, "kept_period_finals", lambda: found["kept"])
     monkeypatch.setattr(usd_answers, "replacements", lambda: found["usd"])
+    monkeypatch.setattr(budget_answers, "replacements", lambda: found["budget"])
     return found
 
 

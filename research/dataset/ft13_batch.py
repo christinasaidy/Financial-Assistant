@@ -41,12 +41,17 @@ from research.dataset import ft12_gaps  # noqa: F401  (its builders)
 
 RAW_DIR = build.RAW_DIR / "ft13"
 DRAFTS = (RAW_DIR / "drafts_talk.txt", RAW_DIR / "drafts_queries.txt", RAW_DIR / "drafts_answers.txt",
-          RAW_DIR / "drafts_budgets.txt")  # talk, queries, the answer batch's chats, the budgets batch (2026-12-11)
+          RAW_DIR / "drafts_budgets.txt", RAW_DIR / "drafts_variants.txt",
+          RAW_DIR / "drafts_afterinsult.txt", RAW_DIR / "drafts_thick.txt",
+          RAW_DIR / "drafts_thickans.txt")  # talk, queries, the answer batch's chats,
+# the budgets batch (2026-12-11), her review's spelling variants: a copy of a chat per variant, "<id>-vN" (2026-12-11),
+# what the user does after an insult and its apology (her yes of 2026-12-11), and her new forms on many lines, written
+# by hand (thick: talk and "I meant"; thickans: budgets, payments, places; her yes to reports/ft13_coverage_plan.md)
 JOBS_FILE = RAW_DIR / "jobs.jsonl"
 REVIEWED = RAW_DIR / "reviewed.json"
 REVIEW_FILE = c.REVIEW_FILE.parent / "ft13_batch_review.md"
 PARTS = ("talkchain", "identity", "insults", "feelings", "y3afi", "distress", "shortfollow", "boughtmost", "ordinals",
-         "subs", "why", "budgetrows", "ghayro", "typos", "receipts", "budgets")  # fmt: skip
+         "subs", "why", "budgetrows", "ghayro", "typos", "receipts", "budgets", "afterinsult", "imeant")  # fmt: skip
 ALONE = ("identity", "insults", "feelings", "y3afi", "distress", "boughtmost", "ordinals", "subs", "why", "budgetrows",
          "typos", "receipts", "budgets")  # fmt: skip
 TITLES = {"talkchain": "Long chats, talk after talk: a different reply each time",
@@ -54,10 +59,12 @@ TITLES = {"talkchain": "Long chats, talk after talk: a different reply each time
           "insults": "Insults: calm, offers to try again",
           "feelings": "Feelings: a reply that fits",
           "y3afi": "Allah y3afik only after ya3tik el 3afye",
+          "afterinsult": "After an insult and the apology: fixed, asked back, calm, a new question, or dropped",
+          "imeant": "\"2asdi / asdi / 2azdi ...\": the user fixes the question, no insult before it",
           "distress": "Distress: serious and kind, someone to talk to",
           "shortfollow": "A short unclear turn after an answer: asked back or answered, never Deal",
           "boughtmost": "Bought the most (times) against spent the most on (money)",
-          "ordinals": "telet / reb3 aktar: that one place",
+          "ordinals": "telet / rabe3 aktar: that one place",
           "subs": "A subscription entered by hand, with no receipt",
           "why": "Why so much: the lines, how many receipts, the real total",
           "budgetrows": "Every budget named, none left out",
@@ -148,8 +155,19 @@ def b_topshopnth(a, p, s, d):
 
 def b_visitednth(a, p, s, d):
     """The place visited most, by place: visits, bills, subscriptions and rides left out; every place sharing it."""
-    counted = w.b_places("", p, s, d).removesuffix(" ORDER BY visits DESC")
-    return _counted_place(counted, "vendor", "visits", a) or w.b_places("", p, s, d) + _place(a)
+    counted = _places(p, d).removesuffix(" ORDER BY visits DESC")
+    return _counted_place(counted, "vendor", "visits", a) or _places(p, d) + _place(a)
+
+
+def _places(p, d) -> str:
+    """Visits by place with the prompt's rule: bills, subscriptions and rides left out (ft10_mix.not_visits_clause).
+    ft6_words.b_places still writes the clause the older batches were recorded with (the mix renews their targets);
+    answers drafted on its rows named a taxi as a place (her ft13 review, q13-ordinals-36: "allo taxi is not a
+    place"), so the ft13 visits are recorded with the current clause."""
+    from research.dataset.ft10_mix import not_visits_clause  # noqa: PLC0415 (ft10_mix imports the builders)
+
+    return (f"SELECT vendor, COUNT(DISTINCT receipt_id) AS visits FROM category_spending"
+            f"{w._w(not_visits_clause(d.shops), p)} GROUP BY vendor ORDER BY visits DESC")
 
 
 c.BUILDERS.update({"topbought": b_topbought, "topspent": b_topspent, "topshopnth": b_topshopnth,
@@ -191,7 +209,7 @@ def read_drafts(paths: tuple[Path, ...] = DRAFTS) -> list:
 
 # --- the talk replies' own checks (ft6_talk's, for a batch whose replies are written out, not keyed) ---
 
-TALK_PARTS = ("talkchain", "shortfollow", "identity", "insults", "feelings", "y3afi", "distress")
+TALK_PARTS = ("talkchain", "shortfollow", "identity", "insults", "feelings", "y3afi", "distress", "afterinsult")
 DISTRESS_LONGEST = 170  # a distress reply names someone to talk to and the line: longer than a texting reply
 # an opinion on a price or on how much was spent ("why so much" gives reasons, never this: her rule of 2026-12-09)
 _OPINION = re.compile(r"(?<![\w])(ghala|ghali|ghale|ghalye|rkhis|rkhise|cheap|expensive|overpriced|too much)(?![\w])",
@@ -209,6 +227,16 @@ def _speaker_words(question: str, gender: Gender) -> list[str]:
     return re.findall(r"(?<![\w])ana (?:ktir |so )?(" + "|".join(wrong) + r")(?![\w])", question, re.IGNORECASE)
 
 
+# Replies she wrote the same on many chats on purpose (her ft13 review, 2026-12-11: every insult gets her apology).
+HER_REPEATED = frozenset({"reply;Sorry iza ma 3reft jewbak mazbout!", "reply;Sorry if my answer didn't help.",
+                          "reply;Sorry to hear you feel that way."})
+
+
+def base_id(ident: str) -> str:
+    """The chat a spelling copy was made from ("t13-identity-17-v2" -> "t13-identity-17")."""
+    return re.sub(r"-v\d+$", "", ident)
+
+
 def talk_problems(chats: list) -> dict[str, list[str]]:
     """Each talk chat's problems: a reply used more than twice in the batch, one too long, one with a form she
     replaced or an opinion on prices, and a user line in the other gender's "ana <adjective>"."""
@@ -216,7 +244,9 @@ def talk_problems(chats: list) -> dict[str, list[str]]:
     from research.dataset.users import gender_of  # noqa: PLC0415
 
     talk = [chat for chat in chats if chat.part in TALK_PARTS]
-    texts = Counter(turn.gold for chat in talk for turn in chat.turns if turn.form in ("REPLY", "CLARIFY"))
+    # a copy of a chat with one spelling changed (her variants, "<id>-vN") is the same exchange: counted once
+    texts = Counter(gold for gold, _ in {(turn.gold, base_id(chat.id)) for chat in talk for turn in chat.turns
+                                         if turn.form in ("REPLY", "CLARIFY")})  # fmt: skip
     problems: dict[str, list[str]] = {}
     for chat in talk:
         found = []
@@ -227,7 +257,7 @@ def talk_problems(chats: list) -> dict[str, list[str]]:
                           for w in _speaker_words(turn.question, gender_of(chat.user))]  # fmt: skip
                 continue
             body = turn.gold.split(";", 1)[1]
-            if texts[turn.gold] > ft6_talk.MOST_COPIES:
+            if texts[turn.gold] > ft6_talk.MOST_COPIES and turn.gold not in HER_REPEATED:
                 found.append(f"used {texts[turn.gold]} times: {body}")
             if len(body) > longest:
                 found.append(f"{len(body)} characters: {body}")
@@ -240,9 +270,30 @@ def talk_problems(chats: list) -> dict[str, list[str]]:
     return problems
 
 
+def shown_before(arg: str) -> int:
+    """How many places of a ranking a turn showed: "3" its top 3, "2nd" up to the 2nd, "+N" 5 more after N, "" one."""
+    if arg.startswith("+"):
+        return int(arg[1:]) + 5
+    return int(re.sub(r"(st|nd|rd|th)$", "", arg)) if arg else 1
+
+
+def skip_problems(chats: list) -> dict[str, str]:
+    """A "w ghayro?" turn ("+N") skips what the turn before it showed, of the same ranking (2026-12-11: "aktar 3
+    items" then "fi ghayron?" was drafted +1, and its answer repeated two of the three)."""
+    problems = {}
+    for chat in chats:
+        for before, turn in zip(chat.turns, chat.turns[1:]):
+            kind, arg, *rest = turn.gold.split(";") + [""]
+            earlier_kind, earlier_arg, *_ = before.gold.split(";") + [""]
+            if arg.startswith("+") and kind == earlier_kind and int(arg[1:]) != shown_before(earlier_arg):
+                problems[chat.id] = f"{turn.question!r} skips {arg[1:]}, the turn before showed {shown_before(earlier_arg)}"
+    return problems
+
+
 def combined_jobs(out: Path = JOBS_FILE) -> Path:
     """The three drafts files' jobs (--prepare --only talk|queries|answers) in one file, for the review and the replay."""
-    parts = [RAW_DIR / f"jobs_{name}.jsonl" for name in ("talk", "queries", "answers", "budgets")]
+    parts = [RAW_DIR / f"jobs_{name}.jsonl" for name in ("talk", "queries", "answers", "budgets", "variants", "afterinsult", "thick",
+                                                   "thickans")]
     missing = [p.name for p in parts if not p.exists()]
     if missing:
         raise c.DraftError(f"run --prepare --only for: {missing}")
@@ -262,7 +313,7 @@ def new_forms_section() -> str:
     return "\n".join(lines) + "\n"
 
 
-REVIEWED_BY_HER = False
+REVIEWED_BY_HER = True  # her reviews of 2026-12-11: ft13_batch_review, after_review, thick_review (+ 2azde), budgets_review
 UNREVIEWED: tuple[str, ...] = ()
 # "w ba3den?" after a total or a count: the app's what-else (follow_ups.rest_of) needs a name column, so it hands
 # these to the model, and the chat's question back is the example. ft6_chats' warning cannot see the columns.
@@ -294,7 +345,7 @@ def main(argv=None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     for flag in ("--prepare", "--review", "--replay"):
         mode.add_argument(flag, action="store_true")
-    parser.add_argument("--only", choices=("talk", "queries", "answers", "budgets"), help="--prepare one drafts file, into its own jobs file")
+    parser.add_argument("--only", choices=("talk", "queries", "answers", "budgets", "variants", "afterinsult", "thick", "thickans"), help="--prepare one drafts file, into its own jobs file")
     args = parser.parse_args(argv)
     if args.prepare:
         paths, jobs_file = DRAFTS, JOBS_FILE
@@ -303,6 +354,8 @@ def main(argv=None) -> int:
         chats = read_drafts(paths)
         for ident, found in talk_problems(chats).items():
             print("talk problem", ident, "; ".join(found))
+        for ident, found in skip_problems(chats).items():
+            print("skip problem", ident, found)
         jobs = c.prepare(chats, jobs_file, after_seed=add_hand_subscriptions)
         failed = [job for job in jobs if not job["passed"]]
         print(len(jobs), "chats;", len(failed), "not passed")

@@ -270,6 +270,7 @@ class SqlGlotQueryRules:
             return None
         tree.set("limit", None)
         tree.set("offset", None)
+        _without_rank_pick(tree)
         return tree.sql(dialect="postgres")
 
     def failure_hint(self, sql: str, error: str) -> str:
@@ -418,6 +419,26 @@ class SqlGlotQueryRules:
                 kind = _NAME_COLUMNS[named[0].name]
                 found[kind] |= {side.this for side in sides if isinstance(side, exp.Literal) and side.is_string}
         return found
+
+
+def _without_rank_pick(tree: exp.Select) -> None:
+    """ "The 2nd / 3rd most" keeps the rows tied at one place of a ranking: WHERE n = (SELECT n FROM counted ORDER BY n
+    DESC LIMIT 1 OFFSET k). Without that condition the rows are the whole ranking, in the subquery's order, as a plain
+    LIMIT 1 OFFSET k gives without its limit (ft13, 2026-12-11: "ghayro?" after the 2nd found nothing left)."""
+    where = tree.args.get("where")
+    if where is None:
+        return
+    conditions = list(where.this.flatten()) if isinstance(where.this, exp.And) else [where.this]
+    picks = [c for c in conditions if isinstance(c, exp.EQ) and isinstance(c.left, exp.Column)
+             and isinstance(c.right, exp.Subquery) and isinstance(c.right.this, exp.Select)
+             and c.right.this.args.get("limit") is not None and c.right.this.args.get("order") is not None]  # fmt: skip
+    if len(picks) != 1:
+        return
+    kept = [c for c in conditions if c is not picks[0]]
+    tree.set("where", exp.Where(this=exp.and_(*kept)) if kept else None)
+    outer = tree.args.get("order")
+    ranking = [e.copy() for e in picks[0].right.this.args["order"].expressions]
+    tree.set("order", exp.Order(expressions=ranking + ([e.copy() for e in outer.expressions] if outer else [])))
 
 
 def _parse(sql: str) -> exp.Expression:
