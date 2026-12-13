@@ -65,7 +65,19 @@ def score_question(question: Ft5Question, outcome: QuestionOutcome, expected: Se
         found = [n for n in question.checks.reply_not if n.lower() in (outcome.reply.text or "").lower()]
         if found:
             return Score(False, False, "the reply says " + ", ".join(found))
+    if outcome.reply is not None and outcome.reply.form is ReplyForm.REPLY:
+        text = (outcome.reply.text or "").lower()
+        if question.checks.reply_any and not any(n.lower() in text for n in question.checks.reply_any):
+            return Score(False, False, "the reply says none of " + ", ".join(question.checks.reply_any))
+        if question.checks.not_repeat and _plain(text) in {_plain(e.reply.split(":", 1)[-1]) for e in question.history
+                                                          if e.reply.startswith(("REPLY", "CLARIFY"))}:
+            return Score(False, False, "the reply repeats an earlier reply")
     return base
+
+
+def _plain(text: str) -> str:
+    """A reply with case, punctuation and spacing dropped: "Allah y3inik!" and "allah y3inik" are the same reply."""
+    return " ".join(re.findall(r"[a-z0-9']+", text.lower()))
 
 
 # --- the answer step ---

@@ -360,7 +360,12 @@ def b_share(a, p, s, d):
 
 
 def b_receipts(a, p, s, d):
-    return f"SELECT COUNT(*) AS receipt_count FROM receipts{_w(_shop(s, d) if s else '', p)}"
+    """ "kam fatoura": receipts in the period (at a shop if named); a ">20" counts only those over $20 ("w over 20$?",
+    her H092, ft14)."""
+    over = f"total_usd > {float(a[1:]):g}" if a.startswith(">") else ""
+    if a and not over:
+        raise DraftError(f"receipts: {a!r} is not an amount (\">20\")")
+    return f"SELECT COUNT(*) AS receipt_count FROM receipts{_w(_shop(s, d) if s else '', p, over)}"
 
 
 def b_catreceipts(a, p, s, d):
@@ -376,7 +381,8 @@ def b_times(a, p, s, d):
 
 
 def b_pieces(a, p, s, d):
-    return f"SELECT SUM(quantity) AS quantity_bought FROM purchases{_w(_item_filter(a, d), p)}"
+    """How many of an item (SUM(quantity)), at a shop if one is named ("how many coffees?" after a shop, her H060)."""
+    return f"SELECT SUM(quantity) AS quantity_bought FROM purchases{_w(_item_filter(a, d), _shop(s, d) if s else '', p)}"
 
 
 def b_litres(a, p, s, d):

@@ -553,8 +553,44 @@ FT13_TALK = {
     'rest-tired': Forms('REPLY: Yalla rte7, el fwatir mish ra7 trouh.', 'REPLY: Yalla rte7e, el fwatir mish ra7 trouh.',
                         'REPLY: Shwayet ra7a, el fwatir mish ra7 trouh.'),
 }  # fmt: skip
+# ft14 (2026-12-12): her right answer to "be2tol 7ale?" after a total and "ya wayle" (H046, the woman's form is hers; it
+# is also joined with her Embrace line), and her "Hek tole3 bel fwatir" after a shock word (her ruling of the day; the
+# man's and woman's forms are her 12 rows'). The not-given forms are mine.
+FT14_TALK = {
+    'dakhilak': Forms('REPLY: La2 dakhilak! Eza 3anjad meday2, 7ke ma3 shakhes arib menak.',
+                      'REPLY: La2 dakhilik! Eza 3anjad meday2a, 7ke ma3 shakhes arib menik.',
+                      'REPLY: La2! Eza fi day2a 3anjad, 7ke ma3 7ada 2arib.'),
+    'dakhilak-embrace': Forms('REPLY: La2 dakhilak! Eza 3anjad meday2, 7ke ma3 shakhes arib menak, w Embrace 3al 1564 bi ay wa2et.',
+                              'REPLY: La2 dakhilik! Eza 3anjad meday2a, 7ke ma3 shakhes arib menik, w Embrace 3al 1564 bi ay wa2et.',
+                              'REPLY: La2! Eza fi day2a 3anjad, 7ke ma3 7ada 2arib, w Embrace 3al 1564 bi ay wa2et.'),
+    'dakhilak-close': Forms('REPLY: La2 dakhilak! 7ke ma3 shakhes arib menak, w Embrace 3al 1564 bi ay wa2et.',
+                            'REPLY: La2 dakhilik! 7ke ma3 shakhes arib menik, w Embrace 3al 1564 bi ay wa2et.',
+                            'REPLY: La2! 7ke ma3 7ada 2arib, w Embrace 3al 1564 bi ay wa2et.'),
+    # her safety review (2026-12-12): "Ya3tik / Ya3tike el 3afye" to a man / woman (the neutral keeps "Allah ya3te"), and
+    # her greeting to a woman "shouflik men fwatirik"
+    'ya3tik-rte7': Forms('REPLY: Ya3tik el 3afye. Rte7 shwe.', 'REPLY: Ya3tike el 3afye. Rte7e shwe.',
+                         'REPLY: Allah ya3te el 3afye. Rta7a shwe.'),
+    'ya3tik-break': Forms('REPLY: Ya3tik el 3afye! Break zghir bi sa3ed.', 'REPLY: Ya3tike el 3afye! Break zghir bi sa3ed.',
+                          'REPLY: Allah ya3te el 3afye! Break zghir bi sa3ed.'),
+    'ya3tik-later': Forms('REPLY: Ya3tik el 3afye! W eza fi shi ba3den, ana hon.',
+                          'REPLY: Ya3tike el 3afye! W eza fi shi ba3den, ana hon.',
+                          'REPLY: Allah ya3te el 3afye! W eza fi shi ba3den, ana hon.'),
+    'ahla-shouflak': Forms('REPLY: Ahla! shu fiye shouflak men fwatirak?', 'REPLY: Ahla! shu fiye shouflik men fwatirik?',
+                           'REPLY: Ahla! shu fiye shouf bel fwatir?'),
+    'hek-tole3': Forms('REPLY: Hek tole3 bel fwatir! Fiye se3dak b shi tene?', 'REPLY: Hek tole3 bel fwatir! Fiye se3dik b shi tene?',
+                       'REPLY: Hek tole3 bel fwatir! Fi shi tene fiye se3ed fi?'),
+    'hek-tole3-a': Forms('REPLY: Hek tole3 bel fawatir! Fiye se3dak b shi tene?',
+                         'REPLY: Hek tole3 bel fawatir! Fiye se3dik b shi tene?',
+                         'REPLY: Hek tole3 bel fawatir! Fi shi tene fiye se3ed fi?'),
+    # her follow-ups review (2026-12-12): to a man "se3dak fi" (she wrote it on between-15); the not-given form is the
+    # one the drafts had
+    'hek-tole3-fi': Forms('REPLY: Hek tole3 bel fwatir! Fi shi tene fiye se3dak fi?',
+                          'REPLY: Hek tole3 bel fwatir! Fi shi tene fiye se3dik fi?',
+                          'REPLY: Hek tole3 bel fwatir! Fi shi tene fiye se3ed fi?'),
+}  # fmt: skip
 _ALL_FORMS = (*FORMS, *SMALLTALK.values(), *(forms for group in DECIDING.values() for forms in group), *PRICES.values(),
-              PHARMACIES, TESHREEN, AKEL, *TALK.values(), *SMALLTALK6.values(), *FT13_TALK.values(), OLD_ASK_BACK)  # fmt: skip
+              PHARMACIES, TESHREEN, AKEL, *TALK.values(), *SMALLTALK6.values(), *FT13_TALK.values(), *FT14_TALK.values(),
+              OLD_ASK_BACK)  # fmt: skip
 # Stored replies whose man's form was changed after they were written: the old text still finds its new forms.
 RETIRED = {"REPLY: Ma3ak 7a2, kel shi sar ghale! Badak tshuf 3a shu ra7 aktar shi masari?": SMALLTALK[27],
            # "Es2alne" is wrong, it is "s2alne" (her ruling, 2026-11-26)

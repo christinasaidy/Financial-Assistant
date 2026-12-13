@@ -6,7 +6,7 @@ documentation/research_critique/PLAN_2026-11-25.md, sections A1 and A3; the six 
     python -m research.dataset.ft6_chats --audit     # copies, the variant table, skew, leaks: drafts, and drafts + mix
     python -m research.dataset.ft6_chats --replay    # her reviewed chats -> data/ft6/chats_{train,validation}.jsonl
 
-Each item is a CHAT: 1-5 earlier turns (questions with their gold replies) and the final turn, whose gold is the
+Each item is a CHAT: 1-6 earlier turns (questions with their gold replies) and the final turn, whose gold is the
 example. The parts:
 1. list: a follow-up after a list keeps the list (its kind, shop, item) and changes only what it names ("w el shaher
    li ata3?" after a shop's purchases lists that shop's purchases for last month, never an older total);
@@ -77,7 +77,7 @@ PART_TITLES = {"list": "A follow-up after a list keeps the list", "currency": "O
                "twoago": "mn shahrein / mn jem3ten in a chat", "trend": "The monthly trend and price history",
                "retry": "A retry after \"that's wrong\"", "plain": "Plain long chats"}  # fmt: skip
 WANTED = {"list": 40, "currency": 20, "twoago": 15, "trend": 25, "retry": 20, "plain": 15}  # the plan's "about"
-MAX_EARLIER = 5
+MAX_EARLIER = 6  # the app sends at most 6 earlier exchanges (ASSISTANT_HISTORY_EXCHANGES); 5 before ft14 (2026-12-12)
 MAX_EXCHANGES, MAX_CHARACTERS = 6, 6000  # the app's DEFAULT_HISTORY_EXCHANGES / _CHARACTERS
 MOST_SAME = 2  # copies of one final question with the same history
 

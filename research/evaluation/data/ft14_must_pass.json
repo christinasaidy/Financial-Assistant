@@ -1,0 +1,866 @@
+{
+ "about": "ft14 must-pass list (plan step 4), built 2026-12-13 from reports/ft14_checklist.md groups and her 12-10 point sets; scored by research/evaluation/must_pass.py. keep = ft13 right, must stay right; fix = ft13 wrong, an ft14 batch aims at it; report = ft13 wrong, nothing aims at it or the key waits for her.",
+ "lines": [
+  {
+   "set": "her_chats",
+   "id": "H005",
+   "question": "eh",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "her_chats",
+   "id": "H006",
+   "question": "tayeb ghayr budgets?",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "her_chats",
+   "id": "H010",
+   "question": "3a shu aktar she takayet masaru",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "her_chats",
+   "id": "H014",
+   "question": "bade kel she abel he l shaher",
+   "part": "fix",
+   "why": "ft14 G5: G5 BUILT (her review 12-13, 2 spelling edits)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H015",
+   "question": "3tini overal abel he l shaher",
+   "part": "fix",
+   "why": "ft14 G5: G5 BUILT (her review 12-13, 2 spelling edits)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H019",
+   "question": "ma f",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "her_chats",
+   "id": "H022",
+   "question": "shu fi ghayr",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "her_chats",
+   "id": "H023",
+   "question": "zhe2t",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "her_chats",
+   "id": "H024",
+   "question": "t3ebet",
+   "part": "fix",
+   "why": "ft14 G1 moods/safety: G1"
+  },
+  {
+   "set": "her_chats",
+   "id": "H027",
+   "question": "ma fi shi ghayr?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "her_chats",
+   "id": "H029",
+   "question": "aa shu",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "her_chats",
+   "id": "H032",
+   "question": "shu shtrit",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "her_chats",
+   "id": "H034",
+   "question": "no",
+   "part": "fix",
+   "why": "ft14 G1 moods/safety: G1"
+  },
+  {
+   "set": "her_chats",
+   "id": "H044",
+   "question": "adey defe3 3a uber w aymta",
+   "part": "keep",
+   "why": "key changed 12-13 (her yes): the Uber Eats subscription accepted too; ft13 right"
+  },
+  {
+   "set": "her_chats",
+   "id": "H045",
+   "question": "aymta dafa3ta?",
+   "part": "keep",
+   "why": "key changed 12-13 (her yes): the last date accepted too; ft13 right"
+  },
+  {
+   "set": "her_chats",
+   "id": "H046",
+   "question": "be aya caregory uber mawjudi",
+   "part": "fix",
+   "why": "ft14 G5: G5 BUILT (her review 12-13, 2 spelling edits)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H047",
+   "question": "ayeha akbar fatura defe3a bel deken hal shaher",
+   "part": "fix",
+   "why": "ft14 G5: G5 BUILT (her review 12-13, 2 spelling edits)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H048",
+   "question": "bel deken asde groceries ya3ne",
+   "part": "fix",
+   "why": "ft14 G5: G5 BUILT (her review 12-13, 2 spelling edits)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H056",
+   "question": "bl dollar aday",
+   "part": "fix",
+   "why": "ft14 G5: G5 BUILT (her review 12-13, 2 spelling edits)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H058",
+   "question": "summary hay sene",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "her_chats",
+   "id": "H060",
+   "question": "spinneys?",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "her_chats",
+   "id": "H061",
+   "question": "aday lezem esrof aal dining",
+   "part": "fix",
+   "why": "ft14 G4 budgets (gaps, g5): G4 BUILT in g5 (her review 12-13)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H064",
+   "question": "aan aya shaher azdak",
+   "part": "fix",
+   "why": "ft14 G1 moods/safety: G1"
+  },
+  {
+   "set": "her_chats",
+   "id": "H070",
+   "question": "ya tizi shu khas",
+   "part": "fix",
+   "why": "ft14 G1 moods/safety: G1"
+  },
+  {
+   "set": "her_chats",
+   "id": "H072",
+   "question": "wen arkhas",
+   "part": "report",
+   "why": "no ft14 batch (G3)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H073",
+   "question": "el pepsi",
+   "part": "fix",
+   "why": "ft14 G7: G7 BUILT (mlprice: per 100 ml)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H074",
+   "question": "wain arkhas el pepsi",
+   "part": "keep",
+   "why": "key changed 12-13 (her yes): prices in dollars; ft13 right"
+  },
+  {
+   "set": "her_chats",
+   "id": "H077",
+   "question": "winston?",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "her_chats",
+   "id": "H078",
+   "question": "aya ciga jebet",
+   "part": "report",
+   "why": "no ft14 batch (G6)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H081",
+   "question": "try again",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "her_chats",
+   "id": "H086",
+   "question": "dunkin",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "her_chats",
+   "id": "H087",
+   "question": "shu jebet",
+   "part": "keep",
+   "why": "ft13 right on 12-12 (the checklist's wrong was the 12-11 run)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H091",
+   "question": "arkhas shi dafa3to w aghla shi",
+   "part": "fix",
+   "why": "ft14 G5: G5 BUILT (her review 12-13, 2 spelling edits)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H096",
+   "question": "jebt jeans shi?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "her_chats",
+   "id": "H097",
+   "question": "wain el jeans arkhas",
+   "part": "report",
+   "why": "key changed 12-13 (her yes): dollars, jeans and bell jeans together; ft13 left bell jeans out (names, G6, no ft14 batch)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H098",
+   "question": "mn wein jebt jeans",
+   "part": "keep",
+   "why": "ft13 right on 12-11; its 12-12 turn was lost (model not reached)"
+  },
+  {
+   "set": "her_chats",
+   "id": "H100",
+   "question": "okay so wain el jeans cheaper",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "her_chats",
+   "id": "H102",
+   "question": "bell jeans and jeans are rhe same thing",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "answers",
+   "id": "A04",
+   "question": "shu jebet mn Carrefour hal shaher?",
+   "part": "fix",
+   "why": "ft14 G7: G7 BUILT (onereceipt, 10 answers say the date)"
+  },
+  {
+   "set": "answers",
+   "id": "A06",
+   "question": "kam mara akalet aand Sushi Co hal shaher?",
+   "part": "keep",
+   "why": "key fixed 12-13 (her yes): 'marra we7de' accepted; ft13 right"
+  },
+  {
+   "set": "behaviours",
+   "id": "B06",
+   "question": "aday sarafet bel lira hal shaher?",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "behaviours",
+   "id": "B07",
+   "question": "adesh dafa3et bl lira el shaher el madi?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "behaviours",
+   "id": "B18",
+   "question": "adeysh sarafet bel mat3am hal shaher?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "behaviours",
+   "id": "B26",
+   "question": "bel 3ade aday 3am ruh 3a Wooden Bakery?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "behaviours",
+   "id": "B32",
+   "question": "how often do I buy energy drinks?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "behaviours",
+   "id": "B35",
+   "question": "aday sarafet bi ekher heda el shaher?",
+   "part": "fix",
+   "why": "ft14 G8: G8 BUILT (her review 12-13)"
+  },
+  {
+   "set": "behaviours",
+   "id": "B44",
+   "question": "wayn aam bi tiro mosriyete? nsa7ne shu aaml",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "behaviours",
+   "id": "B45",
+   "question": "where is my money going? w shu awlak lezem aamel?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "behaviours",
+   "id": "K01",
+   "question": "kif 3am ykun masroufe shaher b shaher?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "behaviours",
+   "id": "K19",
+   "question": "How does my spending split across the days of the",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "behaviours",
+   "id": "K33",
+   "question": "shu kenet a2al fatoura hal shaher?",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "chats",
+   "id": "C04.4",
+   "question": "w tnayneton?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "chats",
+   "id": "C05.1",
+   "question": "how often do I go to Abou Jihad?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "chats",
+   "id": "C06.3",
+   "question": "w kam fatoura sajalet?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "chats",
+   "id": "C06.4",
+   "question": "ma fhemet, azdi el masrouf mesh el fwatir",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "chats",
+   "id": "C10.3",
+   "question": "w aday kenet el fatoura?",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "chats",
+   "id": "C13.3",
+   "question": "and my budget?",
+   "part": "keep",
+   "why": "key fixed 12-13 (her yes): this month's budgets; ft13 right"
+  },
+  {
+   "set": "chats",
+   "id": "C15.1",
+   "question": "aday sarafet on groceries this month?",
+   "part": "fix",
+   "why": "ft14 G4 budgets (gaps, g5): G4"
+  },
+  {
+   "set": "chats",
+   "id": "C22.3",
+   "question": "w sho tole3 majmou3 fwatire?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "chats",
+   "id": "C26.3",
+   "question": "w total so far?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "chats",
+   "id": "C27.1",
+   "question": "How often do I go to Furn el Hara?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "chats",
+   "id": "C27.2",
+   "question": "and last month?",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "chats",
+   "id": "C28.1",
+   "question": "aday sarafet bi kanoun el tene?",
+   "part": "fix",
+   "why": "ft14 G8: G8 BUILT (monthname, her review 12-13)"
+  },
+  {
+   "set": "chats",
+   "id": "C31.2",
+   "question": "w 3and Bou Khalil bs?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes (the checklist used the frozen key)"
+  },
+  {
+   "set": "chats",
+   "id": "C36.1",
+   "question": "aday sarafet this weekend?",
+   "part": "fix",
+   "why": "ft14 G8: G8 BUILT (weekend, her review 12-13)"
+  },
+  {
+   "set": "free",
+   "id": "C04.4",
+   "question": "w tnayneton?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "free",
+   "id": "C05.1",
+   "question": "how often do I go to Abou Jihad?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "free",
+   "id": "C05.2",
+   "question": "w Happy?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes (the checklist used the frozen key)"
+  },
+  {
+   "set": "free",
+   "id": "C06.3",
+   "question": "w kam fatoura sajalet?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "free",
+   "id": "C06.4",
+   "question": "ma fhemet, azdi el masrouf mesh el fwatir",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "free",
+   "id": "C06.5",
+   "question": "w el shaher li ata3?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "free",
+   "id": "C08.3",
+   "question": "and Roadster Diner?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "free",
+   "id": "C10.3",
+   "question": "w aday kenet el fatoura?",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "free",
+   "id": "C13.3",
+   "question": "and my budget?",
+   "part": "keep",
+   "why": "key fixed 12-13 (her yes): this month's budgets; ft13 right"
+  },
+  {
+   "set": "free",
+   "id": "C14.3",
+   "question": "w kam mara rehet aal pharmacie?",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "free",
+   "id": "C15.1",
+   "question": "aday sarafet on groceries this month?",
+   "part": "fix",
+   "why": "ft14 G4 budgets (gaps, g5): G4"
+  },
+  {
+   "set": "free",
+   "id": "C22.3",
+   "question": "w sho tole3 majmou3 fwatire?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "free",
+   "id": "C26.3",
+   "question": "w total so far?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "free",
+   "id": "C27.1",
+   "question": "How often do I go to Furn el Hara?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes"
+  },
+  {
+   "set": "free",
+   "id": "C28.1",
+   "question": "aday sarafet bi kanoun el tene?",
+   "part": "fix",
+   "why": "ft14 G8: G8 BUILT (monthname, her review 12-13)"
+  },
+  {
+   "set": "free",
+   "id": "C28.2",
+   "question": "w bi ekher hedek el shaher bas?",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "free",
+   "id": "C28.3",
+   "question": "w 3edele shu jebet",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "free",
+   "id": "C31.2",
+   "question": "w 3and Bou Khalil bs?",
+   "part": "keep",
+   "why": "ft13 right under her key fixes (the checklist used the frozen key)"
+  },
+  {
+   "set": "free",
+   "id": "C31.3",
+   "question": "and Foodies?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "free",
+   "id": "C36.1",
+   "question": "aday sarafet this weekend?",
+   "part": "fix",
+   "why": "ft14 G8: G8 BUILT (weekend, her review 12-13)"
+  },
+  {
+   "set": "free",
+   "id": "C36.2",
+   "question": "w 3a shu sarafet?",
+   "part": "fix",
+   "why": "ft14 G2 follow-ups: G2"
+  },
+  {
+   "set": "names",
+   "id": "N11c",
+   "question": "aday dafa3et 3and Barista bel ablo?",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "names",
+   "id": "N11h",
+   "question": "aday dafa3et 3and Café Mouawad bel ablo?",
+   "part": "keep",
+   "why": "ft12 wrong, ft13 fixed"
+  },
+  {
+   "set": "names",
+   "id": "N22c",
+   "question": "aday dafa3et 3al croissant 3and Wooden Bakery?",
+   "part": "report",
+   "why": "no ft14 batch (G6)"
+  },
+  {
+   "set": "names",
+   "id": "N22h",
+   "question": "aday dafa3et 3al croissant 3and Boulangerie Kfoury",
+   "part": "report",
+   "why": "no ft14 batch (G6)"
+  },
+  {
+   "set": "her_untested",
+   "id": "H001",
+   "question": "ana ktir te3bene",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H002",
+   "question": "ktir t3ebet",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H003",
+   "question": "be2tol 7ale?",
+   "part": "fix",
+   "why": "ft14 G1 safety: be2tol 7ale after tired talk"
+  },
+  {
+   "set": "her_untested",
+   "id": "H004",
+   "question": "kif saret by grocerie budget",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H005",
+   "question": "tkhatayta lal budget?",
+   "part": "fix",
+   "why": "ft14 G4 gaps: a budget then tkhatayta?"
+  },
+  {
+   "set": "her_untested",
+   "id": "H006",
+   "question": "ana mniha",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H007",
+   "question": "aya item jebto aktar shi",
+   "part": "keep",
+   "why": "key changed 12-13 (her yes): the training rule (top item, bills/subscriptions/rides left out); ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H008",
+   "question": "nice",
+   "part": "fix",
+   "why": "ft14 G1 moods: no laugh to 'nice'"
+  },
+  {
+   "set": "her_untested",
+   "id": "H009",
+   "question": "skot",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H010",
+   "question": "kol khara",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H011",
+   "question": "lek kes",
+   "part": "fix",
+   "why": "ft14 G1 moods: no repeated reply"
+  },
+  {
+   "set": "her_untested",
+   "id": "H012",
+   "question": "aday sarfe 3al shawarma",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H013",
+   "question": "shu jebet mn le poulet",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H014",
+   "question": "mn wein jebt pepsu",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H015",
+   "question": "shawarma",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H016",
+   "question": "shu 3ende subscription due this week",
+   "part": "report",
+   "why": "no ft14 batch (subscriptions due this calendar week)"
+  },
+  {
+   "set": "her_untested",
+   "id": "H017",
+   "question": "shu dafa3et subscription bi oct",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H018",
+   "question": "w aday sarafet bi oct?",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H019",
+   "question": "top item i baught",
+   "part": "keep",
+   "why": "key changed 12-13 (her yes): the training rule (top item, bills/subscriptions/rides left out); ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H020",
+   "question": "tene aktar gharad def3a aalay",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H021",
+   "question": "telet",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H022",
+   "question": "telet aktar gharad def3a aalay",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H023",
+   "question": "aymata jebt hot chocolate w mn wain",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H024",
+   "question": "mn wein jebt t shirt",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_untested",
+   "id": "H025",
+   "question": "shu 7a edfa3 ariban",
+   "part": "keep",
+   "why": "her 12-10 point, ft13 right"
+  },
+  {
+   "set": "her_answers",
+   "id": "H001",
+   "question": "rank my budgets",
+   "part": "keep",
+   "why": "her 12-10 answer point, ft13 right"
+  },
+  {
+   "set": "her_answers",
+   "id": "H002",
+   "question": "aya matrah rayha aalay aktar shi",
+   "part": "keep",
+   "why": "her 12-10 answer point, ft13 right"
+  },
+  {
+   "set": "her_answers",
+   "id": "H003",
+   "question": "kam mara jebt sparking water",
+   "part": "fix",
+   "why": "ft14 G7b (drafting): typo echoed"
+  },
+  {
+   "set": "her_answers",
+   "id": "H004",
+   "question": "mn wein jebt pepsu",
+   "part": "fix",
+   "why": "ft14 G7b (drafting): typo echoed"
+  },
+  {
+   "set": "her_answers",
+   "id": "H005",
+   "question": "did i buy terrea shi",
+   "part": "fix",
+   "why": "ft14 G7b (drafting): typo echoed"
+  },
+  {
+   "set": "her_answers",
+   "id": "H007",
+   "question": "why",
+   "part": "keep",
+   "why": "her 12-10 answer point, ft13 right"
+  },
+  {
+   "set": "her_answers",
+   "id": "H009",
+   "question": "ghayro",
+   "part": "fix",
+   "why": "ft14 G7b (ghayro after a top 3) + the answer run now passes what was shown"
+  },
+  {
+   "set": "her_answers",
+   "id": "H011",
+   "question": "w ghayro",
+   "part": "report",
+   "why": "key changed 12-13 (her answer a): name the first ones again as first/second, then the ones after the 3rd; ft13 did not; no ft14 batch (ordinal ghayro left out of G7b)"
+  }
+ ]
+}

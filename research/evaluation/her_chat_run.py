@@ -45,12 +45,34 @@ def load(path: Path = SET_FILE) -> tuple[dict, list]:
     for turn in data["turns"]:
         ident = f"H{turn['n']:03d}"
         before = earlier.setdefault(turn["chat"], [])
-        question = _question(turn, ident, "her", turn["language"], tuple(before[-HISTORY:]))
+        question = _question(_plain_turn(turn), ident, "her", turn["language"], tuple(before[-HISTORY:]))
         questions.append(question)
         first = question.accept[0]
         reply = turn.get("history_reply") or first.sql or "UNSUPPORTED"
         before.append(Exchange(turn["question"], reply))
     return data, questions
+
+
+def _plain_turn(turn: dict) -> dict:
+    """A turn in the examiner's shapes (fyp_blind/fable, 2026-12-11) as the set reader takes it: {"clarify": ..} and
+    {"unsupported": ..} become reply forms, a reply's must_any / must_not and the turn's not_repeat become checks."""
+    accept, checks = [], dict(turn.get("checks", {}))
+    for item in turn["accept"]:
+        if "clarify" in item:
+            accept.append({"reply": "CLARIFY"})
+        elif "unsupported" in item:
+            accept.append({"reply": "UNSUPPORTED"})
+        elif "reply" in item:
+            accept.append({"reply": item["reply"]})
+            if item.get("must_any"):
+                checks["reply_any"] = tuple(item["must_any"])
+            if item.get("must_not"):
+                checks["reply_not"] = tuple(checks.get("reply_not", ())) + tuple(item["must_not"])
+        else:
+            accept.append(item)
+    if turn.get("not_repeat"):
+        checks["not_repeat"] = True
+    return {**turn, "accept": accept, "checks": checks}
 
 
 class Account:

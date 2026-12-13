@@ -70,7 +70,7 @@ def test_the_places_visited_by_place_leave_out_bills():
 
 
 def test_hand_subscriptions_go_to_train_users_and_one_validation_user():
-    assert set(b.HAND_SUBSCRIPTIONS) - w.VALIDATION == {3, 8, 14, 21, 33}
+    assert set(b.HAND_SUBSCRIPTIONS) - w.VALIDATION == {3, 8, 14, 21, 33, 37, 46}  # 37, 46: ft14 G8 (Netflix by hand)
     assert set(b.HAND_SUBSCRIPTIONS) & w.VALIDATION == {29}
     for number, subs in b.HAND_SUBSCRIPTIONS.items():
         w.user_data(number)  # a real batch 1-4 user

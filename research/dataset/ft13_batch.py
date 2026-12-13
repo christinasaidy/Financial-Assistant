@@ -84,6 +84,10 @@ HAND_SUBSCRIPTIONS: dict[int, tuple[tuple[str, str, str, str], ...]] = {
     21: (("Claude Pro", "20", "USD", "monthly"), ("Disney+", "7.99", "USD", "monthly")),
     33: (("Gym Abou Ali", "1500000", "LBP", "monthly"), ("Canva Pro", "119.99", "USD", "yearly")),
     29: (("Claude Max", "200", "USD", "monthly"), ("Adobe", "22.99", "USD", "monthly")),  # validation
+    # ft14 G8 (12-13): her own case (#28), Netflix entered by hand with no receipt, so it is in the subscriptions and
+    # not the vendors; users with no Netflix receipts and no chat that reads subscriptions (their answers cannot move)
+    46: (("Netflix", "4.20", "USD", "monthly"), ("Claude Max", "100", "USD", "monthly")),
+    37: (("Netflix", "4.20", "USD", "monthly"), ("Duolingo", "8.99", "USD", "monthly")),
 }
 
 
