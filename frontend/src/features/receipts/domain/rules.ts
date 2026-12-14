@@ -10,6 +10,16 @@ export function isListed(receipt: ReceiptSummary): receipt is Listable {
   return receipt.status === 'confirmed' && receipt.receiptDate !== null && receipt.currency !== null && receipt.total !== null;
 }
 
+/** The receipts read but not reviewed yet (D092): how many, and the oldest by when it was added. */
+export type WaitingForReview = { count: number; oldestId: number };
+
+/** Only 'needs_review' counts: confirmed, failed and still-processing receipts do not wait for the user. Null when none. */
+export function waitingForReview(receipts: readonly ReceiptSummary[]): WaitingForReview | null {
+  const waiting = receipts.filter((receipt) => receipt.status === 'needs_review');
+  const oldest = [...waiting].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id)[0];
+  return oldest ? { count: waiting.length, oldestId: oldest.id } : null;
+}
+
 function monthOf(date: string): string {
   return date.slice(0, 7);
 }

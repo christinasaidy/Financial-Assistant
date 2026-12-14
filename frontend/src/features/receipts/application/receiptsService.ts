@@ -3,6 +3,8 @@ import { toApiMonth } from '@/shared/format/dates';
 import {
   ReceiptsError,
   receiptsOfMonth,
+  waitingForReview,
+  type WaitingForReview,
   withCategory,
   withItemCategories,
   type ListedReceipt,
@@ -118,7 +120,24 @@ export class ReceiptsService {
     }
   }
 
-  /** Where a receipt's photo loads from (D064); only for a receipt with `hasPhoto`. */
+  /** A receipt's status ("needs_review", "confirmed", ...), for deciding where a notification opens. Throws ReceiptsError. */
+  async statusOf(id: number): Promise<string> {
+    try {
+      return (await this.repository.receipt(id)).status;
+    } catch (error) {
+      throw asReceiptsError(error);
+    }
+  }
+
+  /** The receipts read but not yet reviewed (D092); null when they cannot be had (the line is a hint, never an error). */
+  async waitingForReview(): Promise<WaitingForReview | null> {
+    try {
+      return waitingForReview(await this.repository.receipts());
+    } catch {
+      return null;
+    }
+  }
+
   /** Deletes a receipt (D074). Throws ReceiptsError. */
   async remove(id: number): Promise<void> {
     try {

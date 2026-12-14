@@ -120,3 +120,8 @@ export function errorSentence(error: ReceiptsError, doing: 'load' | 'save' | 'de
   if (doing === 'delete') return 'Fatourati could not delete this receipt. Try again in a moment.';
   return doing === 'load' ? 'The server could not send the receipts.' : 'Fatourati could not save this. Try again in a moment.';
 }
+
+/** The line above the list for receipts read but not reviewed (D092). */
+export function waitingText(count: number): string {
+  return count === 1 ? '1 receipt waiting for review' : `${count} receipts waiting for review`;
+}

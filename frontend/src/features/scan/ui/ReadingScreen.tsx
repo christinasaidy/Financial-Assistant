@@ -111,7 +111,7 @@ export function ReadingScreen({ service, rowMs = ROW_MS }: Props) {
             () =>
               router.replace({
                 pathname: '/scan/review',
-                params: { id: String(receipt.id) },
+                params: { id: String(receipt.id), fresh: '1' },
               }),
             DONE_MS,
           );
@@ -169,7 +169,7 @@ export function ReadingScreen({ service, rowMs = ROW_MS }: Props) {
                 onPress={() =>
                   router.replace({
                     pathname: '/scan/review',
-                    params: { id: String(failure.id) },
+                    params: { id: String(failure.id), fresh: '1' },
                   })
                 }
               />

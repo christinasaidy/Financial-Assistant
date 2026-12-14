@@ -131,6 +131,7 @@ export function notification(id: number, kind: string, title: string, body: stri
 export class FakeNotificationsRepository implements NotificationsRepository {
   items: AppNotification[] = [];
   readAll = 0;
+  readOne: number[] = [];
 
   async list(): Promise<NotificationList> {
     return { items: this.items, unreadCount: this.items.filter((item) => !item.read).length };
@@ -138,6 +139,10 @@ export class FakeNotificationsRepository implements NotificationsRepository {
 
   async unreadCount(): Promise<number> {
     return this.items.filter((item) => !item.read).length;
+  }
+
+  async markRead(id: number): Promise<void> {
+    this.readOne.push(id);
   }
 
   async markAllRead(): Promise<void> {
