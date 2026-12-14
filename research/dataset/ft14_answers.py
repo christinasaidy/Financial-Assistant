@@ -25,13 +25,13 @@ RAW = ft14_batch.RAW_DIR
 INPUTS, WRITTEN = RAW / "answer_inputs.json", RAW / "answers.json"
 SUBONLY = RAW / "answers_subonly.json"
 OUT = build.DATA_DIR / "ft14"
-JOBS_FILES = (RAW / "jobs_g7.jsonl", RAW / "jobs_g8.jsonl", RAW / "jobs_g7b.jsonl")
+JOBS_FILES = (RAW / "jobs_g7.jsonl", RAW / "jobs_g8.jsonl", RAW / "jobs_g7b.jsonl", RAW / "jobs_g9.jsonl", RAW / "jobs_g11.jsonl", RAW / "jobs_g12.jsonl")  # g9: ft15 presentation
 
 
 def items(jobs_files: tuple = JOBS_FILES) -> tuple[str, ...]:
     """Every G7 and G7b chat, and the G8 chats whose last turn reads a subscription with no receipt (#28), that passed."""
     return tuple(job["id"] for path in jobs_files for job in c.read_jobs(path)
-                 if job["passed"] and (job["id"].startswith(("t14-g7-", "t14-g7b-")) or job["part"] == "subonly")
+                 if job["passed"] and (job["id"].startswith(("t14-g7-", "t14-g7b-", "t15-g9-", "t15-g11-", "t15-g12-ghayroone-")) or job["part"] == "subonly")
                  and job["turns"][-1]["gold_reply"].lstrip().upper().startswith(("SELECT", "WITH")))  # fmt: skip
 
 

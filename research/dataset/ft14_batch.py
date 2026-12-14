@@ -33,7 +33,8 @@ from research.dataset import templates as t
 from research.dataset.genders import Forms
 
 RAW_DIR = build.RAW_DIR / "ft14"
-FILES = ("safety", "followups", "prices", "gaps", "moods", "kinds", "rambles", "g5", "g8", "g7", "g7b", "longchats")
+FILES = ("safety", "followups", "prices", "gaps", "moods", "kinds", "rambles", "g5", "g8", "g7", "g7b", "longchats",
+         "subspend", "shortshop", "g9", "g10", "g11", "g12", "g13", "g14", "g16")  # the last four: ft15 basics, presentation, small talk (2026-12-13)
 DRAFTS = tuple(RAW_DIR / f"drafts_{name}.txt" for name in FILES)
 REVIEWED = RAW_DIR / "reviewed.json"
 DATA_DIR = build.DATA_DIR / "ft14"
@@ -41,9 +42,20 @@ SET_B = Path(__file__).resolve().parents[3] / "fyp_blind" / "fable" / "fable_cha
 SPEC = "ft14-"
 PARTS = ("distress", "feelings", "keep", "point", "between", "change", "price", "kinds", "rambles", "kelshi", "overall", "shopcat",
          "biggestcat", "dollars", "cheapdear", "spendleft", "subonly", "endmonth", "monthname", "weekend", "ordinal",
-         "upcoming", "mlprice", "onereceipt", "onelang", "noextra", "typo", "ghayro", "longchat")
+         "upcoming", "mlprice", "onereceipt", "onelang", "noextra", "typo", "ghayro", "longchat",
+         "presen", "precat", "prehonik", "budget2m", "catwhere", "usualeat", "ghayroone", "itemword", "itemgeneral", "itemnone", "shortname", "shortalone", "pickboth", "pickneither",
+         "pushback", "whichperiod", "rankcats", "insult", "andwhen", "clarifyword", "newsflip", "atplace")  # ft17 gaps (2026-12-14)  # ft15 G9 presentation (2026-12-13)
+ALONE = ("shortalone",)  # parts whose chats may be one question with no earlier turn
 NEW_SUBJECT = "new subject"
 FOLLOW_UP_TITLES = {
+    "pushback": "Pushback (kezeb, met2aked?) after a total: the lines behind it (her H054)",
+    "whichperiod": "\"aan aya shaher azdak?\" after an answer: the period of that answer (her H064)",
+    "rankcats": "Every category ranked with no period said: all time, even after questions with a period (her H063)",
+    "insult": "An insult right after a warm or joking turn: no laugh (her H070)",
+    "andwhen": "\"adey dafa3et 3a X w aymta?\" after subscription questions: each receipt with its date (her H044)",
+    "clarifyword": "A word explained (\"bel deken asde groceries\"): the same question again with that meaning (her H048)",
+    "newsflip": "Good news vs bad news about someone, the same frame flipped",
+    "atplace": "A meal or visit at a place not in the list: a statement, no query",
     "keep": "Keep: the follow-up changes one thing and keeps the shop, month or measure",
     "point": "Point: the follow-up means a row of the answer before (that subscription, that place, that receipt)",
     "between": "Between: small talk in the middle, the follow-up still means the earlier subject",
@@ -70,6 +82,20 @@ FOLLOW_UP_TITLES = {
     "onelang": "A one-word English follow-up in an Arabizi chat: the whole answer in Arabizi (her #106)",
     "noextra": "The top place or item with no category or period asked: the answer adds none (her #9)",
     "typo": "Her shapes with a misspelt item or brand: the answer spells it right or leaves it out (her sparking / pepsu)",
+    "presen": "An English chat, a short English follow-up (\"on what?\"): the answer in English (her ft14 app chat #17)",
+    "precat": "A category said by its everyday word (supermarket, mata3em, kahraba): the answer names that category (#66)",
+    "prehonik": "\"shu jebet mn honik\" after a shop total: the answer names the shop (#83)",
+    "budget2m": "Every budget in two months side by side; a month with no budgets is said (her app chat #34, #36, #40)",
+    "catwhere": "\"Where did I buy groceries\" (a category, not an item): the category's shops (her #18); items stay items",
+    "usualeat": "Eat/drink verbs + bl 3ade / 3adatan: the usual amount a month, or how often (her #75)",
+    "shortname": "a shop named by a real part of its name (tahan = Abed Tahan, virgin = Virgin Megastore), after another question (g14)",
+    "pickboth": "after an \"X aw Y?\" ask-back the user says both (tnaynetun, both, l tnayn): one total of both shops (g14)",
+    "pickneither": "after an \"X aw Y?\" ask-back the user says neither (wala wa7de, neither): ask which name they mean (g14)",
+    "shortalone": "the same, as the first question of a chat (her Foodies lines were asked alone) (g14)",
+    "itemword": "an Arabizi word for an item on the list (approved spellings): query that item (g13, for after ft15)",
+    "itemgeneral": "an Arabizi word for an item not listed, a more general one is: ask back with it (g13)",
+    "itemnone": "an Arabizi word for something not on the list at all: ma la2ayt fatoura fiha ... (g13)",
+    "ghayroone": "\"w ghayro?\" after a 'where' with only one shop: the answer says there is no other (her #82)",
     "ghayro": "\"ghayro\" after a top 3 or an ordinal: the next ones, not the first again (her 12-10 answer points)",
     "longchat": "Long chats: 4-6 earlier exchanges, then a line in the situation your tests use (a greeting, tiredness, a birthday, "
                 "\"bhebak\", \"leyy\" after a refusal, a query after many replies)"}  # fmt: skip
@@ -139,6 +165,21 @@ c.period_sql, c.period_words = period_sql, period_words
 from research.dataset import ft6_requests as _rq  # noqa: E402
 
 c.BUILDERS.setdefault("boughtspent", _rq.b_boughtspent)
+
+# ft15 (2026-12-13, her app chat #34/#36/#40): every budget in two months side by side; a month with no budgets gives
+# no rows of its own, and the answer says so. a = "when1|when2" (tm, lm or a month number, as budgetsmon).
+from research.dataset import ft10_chats as _f10  # noqa: E402
+
+
+def b_budgets2m(a, p, s, d):
+    first, _, second = a.partition("|")
+    months = ", ".join(_f10._budget_month(when, d) for when in (first, second))
+    return ("SELECT month, category, currency, monthly_limit, spent, remaining FROM budgets WHERE month IN "
+            f"({months}) ORDER BY category, month")
+
+
+c.BUILDERS.update({"budgets2m": b_budgets2m})
+c.WHAT.update({"budgets2m": "every budget in two months, side by side"})
 c.WHAT.setdefault("boughtspent", "what was bought at {a}, line by line")
 
 # The mood batch's birthday replies (man, woman, no gender); the drafts write the man's form. The first and third
@@ -202,7 +243,11 @@ def longchat_forms(path: Path = LONGCHAT_LINES) -> tuple[Forms, ...]:
     return tuple(out)
 
 
-for _forms in MOOD_FORMS + ramble_forms() + longchat_forms():
+# g14 (2026-12-13): "neither" after an "X aw Y?" ask-back. The man's form is in training (3 rows); the woman's and the
+# no-gender form are mine and wait on her review.
+NEITHER_FORMS = (Forms("CLARIFY: tayeb, shu el esem li 3am tdawer 3ale?", "CLARIFY: tayeb, shu el esem li 3am tdawre 3ale?",
+                       "CLARIFY: tayeb, shu esem el ma7al bel zabt?"),)
+for _forms in NEITHER_FORMS + MOOD_FORMS + ramble_forms() + longchat_forms() + longchat_forms(RAW_DIR / "ft15_talk_lines.txt") + longchat_forms(RAW_DIR / "ft17_lines.txt"):
     if _forms not in c.LOCAL_FORMS:
         c.LOCAL_FORMS.append(_forms)
 
@@ -214,7 +259,17 @@ for _forms in MOOD_FORMS + ramble_forms() + longchat_forms():
 # them, so they train the query too); the other answers approved; her yes to dropping the 3 lines the app answers
 # itself (app_takes_turn: gaps shopwhat-08 t6, kinds ask-35 t2, rambles 027 t2)
 REVIEWED_BY_HER: tuple[str, ...] = ("safety", "followups", "prices", "gaps", "moods", "kinds", "rambles", "g5", "g8",
-                                    "g7", "g7b", "longchats")
+                                    "g7", "g7b", "longchats", "subspend", "shortshop", "g9", "g10", "g11", "g12", "g13", "g14",
+                                    "g16")
+# her g16 review of 2026-12-14 (reports/ft17_review.md, then ft17_review_b7_places.md): her edits applied, each slash
+# variant its own chat; newsflip dropped; places rebuilt as matched pairs; B7 deken = Groceries throughout
+# ft16 g13 (2026-12-13 night): reports/ft16_items_review.md, her edits applied (kyes zbele, dawa ghasil, khebz, mraba, buza, djej 3al fa7em...), one line deleted = chat dropped.
+# ft16 g14 (2026-12-13 night): reports/ft16_shortnames_review.md read with no edits = approved (her silence rule),
+# the flagged both/neither words and the woman / no-gender "neither" forms included
+# ft15 (2026-12-13): subspend + shortshop rebuilt on her approved question structures, her 30-line sample read
+# (reports/ft15_basics_sample30.md, her edits spread); g9 (25 presentation chats + answers) unedited = approved;
+# g10 small talk: her edits of 12-13 applied (sette / Salemeta / Salemto / Yi sorry / Eh ha2ak / Maaley ...), every
+# Arabizi reply one she approved before; other-language and "leyy" chats dropped on her word
 # longchats: her review of 12-13: the 30 random chats untouched (0 wrong, her sample rule), three edits in the lines file
 # (ley hek / lay inta hek, ze3lene, ze3len), applied in drafts_longchats.txt and longchat_lines.txt
 # moods: her review of 12-13. kinds: built only from lines trained in ft13, in orders that are mine; her random 30
@@ -232,7 +287,7 @@ def jobs_file(name: str) -> Path:
 
 
 def read_drafts(paths: tuple[Path, ...] = DRAFTS) -> list:
-    chats = [chat for path in paths if path.exists() for chat in c.read_drafts(path, PARTS)]
+    chats = [chat for path in paths if path.exists() for chat in c.read_drafts(path, PARTS, ALONE)]
     seen: set[str] = set()
     for chat in chats:
         if chat.id in seen:
@@ -279,7 +334,7 @@ def app_takes_turn(before: list[dict], question: str) -> bool:
 
 def examples(jobs: list[dict], reviewed: dict[str, list[str] | None]) -> list[dict]:
     """reviewed.json: chat id -> its questions as she approved them (every turn, in order), or null to drop it. One
-    row per turn after the first."""
+    row per turn after the first (every turn for the ALONE parts)."""
     from app.domain.assistant.prompt import UserNames, build_prompt  # noqa: PLC0415
 
     from research.dataset.users import gender_of  # noqa: PLC0415
@@ -300,7 +355,7 @@ def examples(jobs: list[dict], reviewed: dict[str, list[str] | None]) -> list[di
         for question in questions:
             if w.rejected(question):
                 raise c.DraftError(f"{ident}: rejected spelling {w.rejected(question)}")
-        for k in range(1, len(turns)):
+        for k in range(0 if job["part"] in ALONE else 1, len(turns)):  # a one-question chat trains its only turn
             turn = turns[k]
             if app_takes_turn(turns[:k], turn["question"]):
                 continue  # the app answers it itself: the model never sees it at the SQL step (its answer may train)
@@ -480,7 +535,7 @@ def main(argv=None) -> int:
             print("talk problem", ident, "; ".join(found))
         jobs = []
         for name in names:
-            mine = c.read_drafts(RAW_DIR / f"drafts_{name}.txt", PARTS)
+            mine = c.read_drafts(RAW_DIR / f"drafts_{name}.txt", PARTS, ALONE)
             jobs += c.prepare(mine, jobs_file(name), after_seed=fb.add_hand_subscriptions)
         failed = [job for job in jobs if not job["passed"]]
         print(len(jobs), "chats;", len(failed), "not passed")

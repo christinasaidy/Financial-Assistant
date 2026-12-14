@@ -81,10 +81,18 @@ def test_set_b_lines_are_caught_but_a_bare_thanks_is_anyones():
 
 def test_the_drafts_spread_one_to_six_turns_and_mark_only_questions_as_new_subjects():
     chats = b.read_drafts()
-    follow_ups = [chat for chat in chats if chat.part in b.FOLLOW_UP_TITLES]
+    follow_ups = [chat for chat in chats if chat.part in b.FOLLOW_UP_TITLES and chat.part not in b.ALONE]
+    alone = [chat for chat in chats if chat.part in b.ALONE]  # one-question chats (g14, 2026-12-13): her Foodies lines were asked alone
+    assert alone and all(len(chat.earlier) == 0 for chat in alone)
     spread = Counter(len(chat.earlier) for chat in follow_ups)
     assert set(spread) == {1, 2, 3, 4, 5, 6} and max(len(ch.earlier) for ch in chats) <= c.MAX_EARLIER
-    assert sum(spread[n] for n in (3, 4, 5, 6)) >= len(follow_ups) / 2  # the thin 3-6 buckets get most chats
+    # The thin 3-6 buckets get most of ft14's own chats. The later batches (subspend .. g16, ft15-ft17) are short on
+    # purpose: her one-question lines and "akid? / kezeb" pushback after one answer. Counted over every file, their
+    # 153 g16 chats moved the share to 49% with the long chats unchanged (1,058 -> 1,059).
+    ft14_files = {f"drafts_{name}.txt" for name in b.FILES[: b.FILES.index("longchats") + 1]}
+    ft14_ids = {chat.id for chat in b.read_drafts(tuple(p for p in b.DRAFTS if p.name in ft14_files))}
+    ft14_spread = Counter(len(chat.earlier) for chat in follow_ups if chat.id in ft14_ids)
+    assert sum(ft14_spread[n] for n in (3, 4, 5, 6)) >= sum(ft14_spread.values()) / 2
     marked = [turn for chat in chats for turn in chat.turns if turn.flag == b.NEW_SUBJECT]
     # a new subject is a question, a refusal or a question back (none answers the turn before); never a talk reply
     assert marked and all(turn.form in ("SQL", "UNSUPPORTED", "CLARIFY") for turn in marked)
@@ -135,3 +143,14 @@ def test_a_turn_the_app_answers_itself_is_found():
     assert not b.app_takes_turn(after_query, "w el be2e?")  # not in follow_ups' list: the model writes it
     assert not b.app_takes_turn([_asked("hi", "REPLY")], "w ghayro")  # no query before: the model gets it
     assert not b.app_takes_turn([_asked("kam?", "SQL"), _asked("hi", "REPLY")], "ma fhemet")  # not right after one
+
+
+def test_a_one_question_chat_trains_its_only_turn_and_others_skip_the_first():
+    jobs = [j for j in c.read_jobs(b.jobs_file("g14"))]
+    reviewed = {j["id"]: [t["question"] for t in j["turns"]] for j in jobs}
+    rows = b.examples(jobs, reviewed)
+    by_part = Counter(r["labels"]["chat_kind"] for r in rows)
+    alone = [j for j in jobs if j["part"] in b.ALONE]
+    assert by_part["shortalone"] == len(alone) and all(len(j["turns"]) == 1 for j in alone)
+    two = [j for j in jobs if j["part"] not in b.ALONE]
+    assert sum(by_part[p] for p in by_part if p not in b.ALONE) == sum(len(j["turns"]) - 1 for j in two)
