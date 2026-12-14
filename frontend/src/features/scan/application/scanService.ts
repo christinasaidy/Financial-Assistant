@@ -90,6 +90,11 @@ export class ScanService {
   }
 
   /** Deletes a scanned receipt that was not saved; a failure here is not worth an error on screen. */
+  /** Deletes a receipt waiting for review because she asked to (D092); unlike discard, a failure is reported. */
+  async delete(id: number): Promise<void> {
+    await this.repository.remove(id);
+  }
+
   async discard(id: number): Promise<void> {
     try {
       await this.repository.remove(id);

@@ -4,6 +4,9 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getContainer } from '@/container';
+import type { ReceiptsService } from '@/features/receipts/application/receiptsService';
+import { ReceiptsError } from '@/features/receipts/domain';
+import { errorSentence as receiptErrorSentence } from '@/features/receipts/ui/receiptsText';
 import type { SubscriptionsService } from '@/features/subscriptions/application/subscriptionsService';
 import { checkAmount, SubscriptionsError } from '@/features/subscriptions/domain';
 import { errorSentence as subscriptionErrorSentence, problemSentence } from '@/features/subscriptions/ui/subscriptionsText';
@@ -13,9 +16,9 @@ import { colors, radius, touchTarget } from '@/shared/theme';
 import { AppText, Button, DashedLine, LineIcon, PaperSheet, TextField, TextLink } from '@/shared/ui';
 
 import type { NotificationsService } from '../application/notificationsService';
-import { groupByDay, kindLabel, renewalQuestion, type AppNotification, type NotificationList, type RenewalQuestion } from '../domain';
+import { groupByDay, kindLabel, needsReceiptStatus, notificationTarget, receiptIdOf, renewalQuestion, type AppNotification, type NotificationList, type RenewalQuestion } from '../domain';
 
-type Props = { service?: NotificationsService; subscriptions?: SubscriptionsService; now?: () => Date };
+type Props = { service?: NotificationsService; subscriptions?: SubscriptionsService; receipts?: ReceiptsService; now?: () => Date };
 
 type State = { status: 'loading' } | { status: 'failed' } | { status: 'loaded'; data: NotificationList };
 
@@ -33,12 +36,13 @@ function when(createdAt: string, now: Date): string {
  * on the right, a cobalt dot on unread ones. "Did Netflix renew today?" carries Not this time and Yes, add it, and
  * the amount can be changed first. Opening the page marks the others read.
  */
-export function NotificationsScreen({ service, subscriptions, now = () => new Date() }: Props) {
+export function NotificationsScreen({ service, subscriptions, receipts, now = () => new Date() }: Props) {
   const notifications = useMemo(() => service ?? getContainer().notifications, [service]);
   const subs = useMemo(() => subscriptions ?? getContainer().subscriptions, [subscriptions]);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [state, setState] = useState<State>({ status: 'loading' });
+  const [problem, setProblem] = useState<string | null>(null);
   const mounted = useRef(true);
 
   const load = useCallback(async () => {
@@ -61,6 +65,30 @@ export function NotificationsScreen({ service, subscriptions, now = () => new Da
       };
     }, [load]),
   );
+
+  /**
+   * A receipt notification opens its receipt (D092): the review for one read or failed, its page for one already
+   * saved, price up and check total. The receipt's status decides the first; a receipt that is gone shows the
+   * server's sentence and opens nothing.
+   */
+  const open = async (item: AppNotification) => {
+    if (!item.read) void notifications.markRead(item.id);
+    setProblem(null);
+    let status: string | undefined;
+    if (needsReceiptStatus(item)) {
+      try {
+        status = await (receipts ?? getContainer().receipts).statusOf(receiptIdOf(item) as number);
+      } catch (error) {
+        setProblem(receiptErrorSentence(error instanceof ReceiptsError ? error : new ReceiptsError('unexpected', String(error)), 'load'));
+        return;
+      }
+    }
+    const target = notificationTarget(item, status);
+    if (!target) return;
+    const params = { id: String(target.receiptId) };
+    if (target.screen === 'review') router.push({ pathname: '/scan/review', params });
+    else router.push({ pathname: '/receipt/[id]', params });
+  };
 
   const groups = state.status === 'loaded' ? groupByDay(state.data.items, now()) : null;
 
@@ -88,13 +116,18 @@ export function NotificationsScreen({ service, subscriptions, now = () => new Da
       {groups ? (
         <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
           <PaperSheet on="bg" tear={null} outerStyle={styles.rollPlace} style={styles.roll} testID="notifications-roll">
+            {problem ? (
+              <AppText size={13} color="redText" style={styles.problem} accessibilityLiveRegion="polite" testID="notifications-problem">
+                {problem}
+              </AppText>
+            ) : null}
             {groups.today.length === 0 && groups.earlier.length === 0 ? (
               <AppText size={14} color="noteText" style={styles.empty}>
                 Nothing yet. Reminders for your subscriptions and budgets show up here.
               </AppText>
             ) : null}
-            {groups.today.length > 0 ? <Group title="Today" items={groups.today} now={now()} subscriptions={subs} onAnswered={() => void load()} /> : null}
-            {groups.earlier.length > 0 ? <Group title="Earlier" items={groups.earlier} now={now()} subscriptions={subs} onAnswered={() => void load()} /> : null}
+            {groups.today.length > 0 ? <Group title="Today" items={groups.today} now={now()} subscriptions={subs} onAnswered={() => void load()} onOpen={open} /> : null}
+            {groups.earlier.length > 0 ? <Group title="Earlier" items={groups.earlier} now={now()} subscriptions={subs} onAnswered={() => void load()} onOpen={open} /> : null}
           </PaperSheet>
         </ScrollView>
       ) : null}
@@ -102,7 +135,9 @@ export function NotificationsScreen({ service, subscriptions, now = () => new Da
   );
 }
 
-function Group({ title, items, now, subscriptions, onAnswered }: { title: string; items: AppNotification[]; now: Date; subscriptions: SubscriptionsService; onAnswered: () => void }) {
+type Open = (item: AppNotification) => Promise<void>;
+
+function Group({ title, items, now, subscriptions, onAnswered, onOpen }: { title: string; items: AppNotification[]; now: Date; subscriptions: SubscriptionsService; onAnswered: () => void; onOpen: Open }) {
   return (
     <View>
       <View style={styles.groupHead}>
@@ -115,7 +150,7 @@ function Group({ title, items, now, subscriptions, onAnswered }: { title: string
         return question && question.answer === null ? (
           <Question key={item.id} item={item} question={question} now={now} subscriptions={subscriptions} onAnswered={onAnswered} />
         ) : (
-          <Item key={item.id} item={item} now={now} />
+          <Item key={item.id} item={item} now={now} onOpen={onOpen} />
         );
       })}
     </View>
@@ -128,9 +163,17 @@ function labelColor(item: AppNotification): 'cobalt' | 'redText' | 'capLabel' {
   return 'capLabel';
 }
 
-function Item({ item, now }: { item: AppNotification; now: Date }) {
+function Item({ item, now, onOpen }: { item: AppNotification; now: Date; onOpen: Open }) {
+  // Only a notification about a receipt opens something; the others stay as they were.
+  const opens = receiptIdOf(item) !== null;
   return (
-    <View style={styles.item} testID={`notification-${item.id}`}>
+    <Pressable
+      accessibilityRole={opens ? 'button' : undefined}
+      disabled={!opens}
+      onPress={() => void onOpen(item)}
+      style={styles.item}
+      testID={`notification-${item.id}`}
+    >
       <View style={styles.between}>
         <View style={styles.label}>
           {!item.read ? <View style={styles.dot} accessibilityLabel="New" /> : null}
@@ -149,7 +192,7 @@ function Item({ item, now }: { item: AppNotification; now: Date }) {
         {item.body}
       </AppText>
       <DashedLine style={styles.rule} />
-    </View>
+    </Pressable>
   );
 }
 

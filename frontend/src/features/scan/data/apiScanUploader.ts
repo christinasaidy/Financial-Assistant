@@ -43,6 +43,9 @@ export const shrinkPhoto: Shrink = async (photo) => {
 function extension(mimeType: string): string {
   if (mimeType === 'image/png') return 'png';
   if (mimeType === 'image/webp') return 'webp';
+  // A HEIC that could not be shrunk keeps its own name: the backend then refuses it, instead of a .jpg lie.
+  if (mimeType === 'image/heic') return 'heic';
+  if (mimeType === 'image/heif') return 'heif';
   return 'jpg';
 }
 

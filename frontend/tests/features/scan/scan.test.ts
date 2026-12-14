@@ -242,6 +242,18 @@ describe('ApiScanUploader', () => {
     append.mockRestore();
   });
 
+  it('never names a HEIC that could not be shrunk a .jpg', async () => {
+    const append = jest.spyOn(FormData.prototype, 'append');
+    const { xhrFn } = xhrMock({ status: 202, body: { id: 58 } });
+    const http = createHttpClient({ baseUrl: 'http://x', getToken: () => null, onUnauthorized: jest.fn(), xhrFn });
+    const failing = new ApiScanUploader(http, async () => {
+      throw new Error('no memory');
+    });
+    await failing.upload({ uri: 'file:///IMG.heic', mimeType: 'image/heic' });
+    expect(append.mock.calls.at(-1)?.[1]).toMatchObject({ name: 'receipt.heic', type: 'image/heic' });
+    append.mockRestore();
+  });
+
   it('passes on the backend’s reason for refusing a photo', async () => {
     const { uploader } = uploaderWith({ status: 415, body: { detail: 'Only JPEG, PNG and WebP photos can be read' } });
     await expect(uploader.upload({ uri: 'file:///r.heic', mimeType: 'image/heic' })).rejects.toMatchObject({

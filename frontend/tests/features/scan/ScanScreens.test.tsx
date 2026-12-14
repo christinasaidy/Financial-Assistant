@@ -2,7 +2,8 @@
  * The scan screens with a fake backend, inside expo-router's test router (design/screens/09-12).
  */
 import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
-import { Text } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { Alert, Text } from 'react-native';
 
 import { ScanService } from '@/features/scan/application/scanService';
 import { CameraScreen } from '@/features/scan/ui/CameraScreen';
@@ -21,7 +22,10 @@ jest.mock('expo-camera', () => {
     useCameraPermissions: () => [globalThis.__cameraPermission, jest.fn()],
   };
 });
-jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: jest.fn(),
+  UIImagePickerPreferredAssetRepresentationMode: { Automatic: 'automatic', Compatible: 'compatible', Current: 'current' },
+}));
 
 declare global {
   var __cameraPermission: { granted: boolean; canAskAgain: boolean } | null;
@@ -66,6 +70,45 @@ describe('the camera (screen 09)', () => {
   });
 });
 
+describe('the photo library hand-over', () => {
+  const picker = ImagePicker.launchImageLibraryAsync as jest.Mock;
+  const heic = { canceled: false, assets: [{ uri: 'file:///IMG_1.heic', mimeType: 'image/heic' }] };
+  async function renderCamera() {
+    globalThis.__cameraPermission = { granted: true, canAskAgain: true };
+    return renderRouter(
+      { index: () => <CameraScreen />, 'scan/reading': () => <Text>Reading</Text> },
+      { initialUrl: '/' },
+    );
+  }
+
+  beforeEach(() => picker.mockReset());
+
+  it('asks for the original photo, with no quality, and passes its real type to Reading', async () => {
+    picker.mockResolvedValue(heic);
+    const router = await renderCamera();
+    await fireEvent.press(screen.getByRole('button', { name: 'Upload a photo' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/scan/reading'));
+    const options = picker.mock.calls[0][0];
+    expect(options.preferredAssetRepresentationMode).toBe('current');
+    expect(options).not.toHaveProperty('quality');
+    expect(router.getSearchParams()).toMatchObject({ uri: 'file:///IMG_1.heic', type: 'image/heic' });
+  });
+
+  it('disables Upload and the shutter while the picker answers, and a second tap does nothing', async () => {
+    let finish!: (value: unknown) => void;
+    picker.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const router = await renderCamera();
+    await fireEvent.press(screen.getByRole('button', { name: 'Upload a photo' }));
+    expect(screen.getByRole('button', { name: 'Upload a photo' }).props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByRole('button', { name: 'Take photo' }).props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(screen.getByRole('button', { name: 'Upload a photo' }));
+    expect(picker).toHaveBeenCalledTimes(1);
+    finish({ canceled: true, assets: null });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Upload a photo' }).props.accessibilityState).toMatchObject({ disabled: false }));
+    expect(router.getPathname()).toBe('/');
+  });
+});
+
 describe('reading (screen 10)', () => {
   it('sends the photo, ticks off what was found, then opens Review', async () => {
     const { router, repository } = await renderScan('/scan/reading?uri=file%3A%2F%2F%2Fr.jpg&type=image%2Fjpeg');
@@ -73,6 +116,24 @@ describe('reading (screen 10)', () => {
     await waitFor(() => expect(screen.getByTestId('step-Store')).toBeTruthy(), { timeout: 8000 });
     expect(repository.calls[0]).toBe('upload image/jpeg');
     await waitFor(() => expect(router.getPathname()).toBe('/scan/review'), { timeout: 8000 });
+  });
+
+  it('discards a receipt that arrives after Cancel was tapped, and does not open Review', async () => {
+    const repository = new FakeScanRepository();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const upload = repository.upload.bind(repository);
+    repository.upload = async (photo) => {
+      await gate;
+      return upload(photo);
+    };
+    const { router } = await renderScan('/scan/reading?uri=file%3A%2F%2F%2Fr.jpg&type=image%2Fjpeg', repository);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel and go back to camera' }));
+    expect(repository.calls).not.toContain('remove 100');
+    release();
+    await waitFor(() => expect(repository.calls.filter((call) => call === 'remove 100')).toHaveLength(1));
+    expect(router.getPathname()).not.toBe('/scan/review');
+    expect(repository.calls.some((call) => call.startsWith('receipt'))).toBe(false);
   });
 
   it('offers Retake and filling it in by hand when the photo could not be read', async () => {
@@ -101,6 +162,47 @@ describe('review (screen 11)', () => {
     await waitFor(() => expect(screen.getByTestId('review-sheet')).toBeTruthy());
     return result;
   }
+
+  it('as part of a scan, Back and Retake throw the unsaved receipt away and return to the camera', async () => {
+    const { router, repository } = await renderScan('/scan/review?id=100&fresh=1');
+    await waitFor(() => expect(screen.getByTestId('review-sheet')).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Back to the camera' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Retake' }));
+    await waitFor(() => expect(repository.calls).toContain('remove 100'));
+    expect(router.getPathname()).toBe('/scan');
+  });
+
+  it('opened from outside a scan (D092), Close keeps the receipt waiting and there is no Retake', async () => {
+    const { repository } = await openReview();
+    expect(screen.queryByRole('button', { name: 'Retake' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Back to the camera' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    expect(repository.calls).not.toContain('remove 100');
+  });
+
+  it('opened from outside a scan, Delete asks first and deletes only on Delete (D092)', async () => {
+    const choose = (label: string) =>
+      jest.spyOn(Alert, 'alert').mockImplementationOnce((title, _message, buttons) => {
+        expect(title).toBe('Delete this receipt?');
+        void buttons?.find((button) => button.text === label)?.onPress?.();
+      });
+    const { repository } = await openReview();
+    expect(screen.queryByRole('button', { name: 'Delete receipt' })).toBeTruthy();
+
+    choose('Cancel');
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete receipt' }));
+    expect(repository.calls).not.toContain('remove 100');
+
+    choose('Delete');
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete receipt' }));
+    await waitFor(() => expect(repository.calls).toContain('remove 100'));
+  });
+
+  it('as part of a scan there is no Delete, only Retake', async () => {
+    await renderScan('/scan/review?id=100&fresh=1');
+    await waitFor(() => expect(screen.getByTestId('review-sheet')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Delete receipt' })).toBeNull();
+  });
 
   it('shows what was read to edit, four items then the rest, and that they add up', async () => {
     await openReview();

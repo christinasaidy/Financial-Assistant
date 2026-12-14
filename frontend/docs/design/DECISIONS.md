@@ -1680,6 +1680,52 @@ considered, so the reasoning can be explained later.
   launch tear (14 x 7) and the launch-only colours are no longer used. The slips' tiles are Home's neutral letter
   tiles, not the ink-tinted ones of the mockup, so they match Home's rows exactly.
 
+## D091: The rating row becomes a note after a tap
+
+- **Status:** Accepted, 2026-12-14.
+- **Context:** Under Beta's latest data answer, "Was this right?" with ✓ and ✗ stayed after a tap, only the chosen
+  button turning ink (D047). After rating, the row still asked a question that was answered.
+- **Options considered:**
+  - **Keep the row:** the buttons stay, the chosen one in ink. Clear, but it keeps asking.
+  - **Replace it with a note:** one small grey line, "Marked as right" or "Marked as wrong", that brings the buttons
+    back on a tap.
+  - **Hide it completely:** nothing after the tap. Quiet, but a mis-tap cannot be seen or changed.
+- **Decision:** Replace it with a note (Christina, 2026-12-14). After a tap the row is one line in the same style as
+  "Was this right?" (size 13, `noteText`) under the same dashed line. Tapping the line shows ✓ and ✗ again, with the
+  chosen one in ink; tapping the chosen button again removes the rating, as before. The line is a button labelled
+  "Marked as right. Change your rating" (or "wrong").
+- **Consequences:** only the presentation changes (`AnswerCard`); the rating is stored as before and `useAssistant`'s
+  rate logic is untouched. No new colours, sizes or styles.
+
+## D092: Receipts read but not reviewed can be reached again
+
+- **Status:** Accepted, 2026-12-14.
+- **Context:** A scanned receipt that was read but not saved (status needs_review) could not be reached once the user
+  left the scan flow: the Receipts tab and Home list only confirmed receipts, and tapping a "Receipt read"
+  notification opened nothing. Found by Christina in her own use.
+- **Options considered:**
+  - A "Waiting for review" section or filter chip on the Receipts tab: a new element and a new look.
+  - Listing the unreviewed receipts in the roll, tinted: they have no date, total or category yet, so they do not fit
+    the rows or the month's total.
+  - One line above the list, opening the review (chosen), plus tapping the notification.
+- **Decision:**
+  - **Receipts tab:** above the list, one tappable line, "1 receipt waiting for review" / "N receipts waiting for
+    review", in the cobalt tint with a cobalt chevron (the tint of CHECK THIS on Review and of the renewal question
+    on Notifications). It opens the review of the oldest waiting receipt (by created date) at /scan/review. Nothing
+    is shown when none wait or while searching. It loads again whenever the tab comes into view, so it updates after
+    a review is saved.
+  - **Notifications:** tapping "Receipt read" or "Could not read" opens that receipt's review, or its page if it
+    was saved meanwhile; a receipt that no longer exists shows the server's sentence in red on the page. The new
+    kinds "Price up" (price_rise) and "Check total" (unusual_receipt) open the receipt page. The notification is
+    marked read when tapped. Budget and subscription notifications are unchanged.
+- **Review opened from outside a scan (Christina, 2026-12-14):** inside a scan, Back and Retake still delete the
+  unsaved receipt and return to the camera. Opened from a notification or the waiting line, Review has no photo
+  being taken: ← becomes Close, which only closes it and keeps the receipt waiting. Retake's place holds
+  "Delete" (cobalt, like Retake), which asks "Delete this receipt? It has not been saved yet. This cannot be
+  undone." and deletes it only on Delete. Reading marks the Review it opens as part of the scan (`fresh=1`); any
+  other way in keeps the receipt unless she deletes it.
+- **Consequences:** Saving goes to Filed as before, and Done returns to the tabs.
+
 ## D093: Notifications that matter (price up, unusual total, clearing receipt notifications)
 
 - **Status:** Accepted, 2026-12-14.

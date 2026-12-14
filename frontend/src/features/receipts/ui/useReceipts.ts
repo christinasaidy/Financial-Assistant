@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getContainer } from '@/container';
 
 import type { ReceiptsService } from '../application/receiptsService';
-import { ReceiptsError, type ReceiptMonth, type ReceiptPage, type ReceiptSearchResult } from '../domain';
+import { ReceiptsError, type ReceiptMonth, type ReceiptPage, type ReceiptSearchResult, type WaitingForReview } from '../domain';
 
 export type Loadable<T> = { status: 'loading' } | { status: 'failed'; error: ReceiptsError } | { status: 'loaded'; data: T };
 
@@ -143,4 +143,21 @@ export function useReceiptPage(service: ReceiptsService, id: number) {
       void load();
     },
   };
+}
+
+/** The receipts waiting for review (D092), loaded again each time the tab comes into view; null when none or unknown. */
+export function useWaitingForReview(service: ReceiptsService): WaitingForReview | null {
+  const [waiting, setWaiting] = useState<WaitingForReview | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void service.waitingForReview().then((found) => {
+        if (active) setWaiting(found);
+      });
+      return () => {
+        active = false;
+      };
+    }, [service]),
+  );
+  return waiting;
 }
