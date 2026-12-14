@@ -21,7 +21,7 @@ Arabizi answer says "sarafte" to a woman and "sarafet" to a man (decided 2026-11
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 
@@ -410,7 +410,9 @@ def build_answer_prompt(
     if period is not None:
         lines.append(f"Period: {period}")
     lines.append("Result columns: " + " | ".join(columns))
-    lines += ["Row: " + " | ".join(_shown(value) for value in row) for row in rows]
+    years = _year_columns(rows)
+    lines += ["Row: " + " | ".join(str(value.year) if i in years else _shown(value) for i, value in enumerate(row))
+              for row in rows]
     if column_totals:
         lines.append(
             "Column totals: " + ", ".join(f"{name} = {_shown(total)}" for name, total in column_totals.items())
@@ -452,6 +454,20 @@ def _reply_of(answer: Message) -> str | None:
 
 def _quoted(names: Sequence[str]) -> str:
     return ", ".join(f'"{name}"' for name in names) or "(none yet)"
+
+
+def _year_columns(rows: Sequence[Sequence[object]]) -> set[int]:
+    """The columns that hold whole years: every value a timestamp at midnight on 1 January, as date_trunc('year', ...)
+    gives. The answer step shows them as the year ("2026"): shown as 2026-01-01T00:00:00+02:00, ft17 took two rows of
+    one year for two years and called one "last year" (her app chat, 2026-12-14; with "2026" it said there was no
+    last year, 5 of 5 tries). Plain dates (receipt_date) and month buckets are shown as before, as the training was."""
+    if not rows:
+        return set()
+    return {
+        i for i in range(len(rows[0]))
+        if all(isinstance(row[i], datetime) and (row[i].month, row[i].day, row[i].hour, row[i].minute, row[i].second,
+                                                 row[i].microsecond) == (1, 1, 0, 0, 0, 0) for row in rows)
+    }  # fmt: skip
 
 
 def _shown(value: object) -> str:

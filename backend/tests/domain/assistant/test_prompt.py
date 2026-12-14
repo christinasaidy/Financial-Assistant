@@ -272,6 +272,28 @@ def test_the_answer_prompt_states_the_users_gender_after_the_date():
         assert lines[today + 1] == GENDER_LINES[gender] and lines[today + 2] == "Question: aday sarafet?"
 
 
+def test_year_buckets_are_shown_as_the_year_and_other_dates_as_before():
+    """Her app chat of 2026-12-14: "compare last year to this year" with only 2026 receipts returned two 2026 rows
+    (LBP, USD), shown as 2026-01-01T00:00:00+02:00; ft17 called one of them "last year". Shown as 2026 it did not."""
+    beirut = timezone.utc  # the offset does not matter: midnight on 1 January in the timestamp's own zone
+    year_2026, year_2025 = datetime(2026, 1, 1, tzinfo=beirut), datetime(2025, 1, 1, tzinfo=beirut)
+    rows = [(year_2026, "LBP", Decimal("23166094.00")), (year_2026, "USD", Decimal("271.38"))]
+    prompt = build_answer_prompt("compare last year to this year", ["year", "currency", "total_spent"], rows, {}, 25,
+                                 False, date(2026, 12, 14), gender=Gender.NOT_GIVEN)  # fmt: skip
+    assert "Row: 2026 | LBP | 23166094.00\nRow: 2026 | USD | 271.38" in prompt
+    two_years = build_answer_prompt("?", ["year", "total"], [(year_2025, Decimal("1.00")), (year_2026, Decimal("2.00"))],
+                                    {}, None, False, date(2026, 12, 14), gender=Gender.NOT_GIVEN)  # fmt: skip
+    assert "Row: 2025 | 1.00\nRow: 2026 | 2.00" in two_years
+    # month buckets, a mix of a year and a month, and plain dates stay as the training showed them
+    month = datetime(2026, 3, 1, tzinfo=beirut)
+    months = build_answer_prompt("?", ["month", "total"], [(year_2026, Decimal("1.00")), (month, Decimal("2.00"))],
+                                 {}, None, False, date(2026, 12, 14), gender=Gender.NOT_GIVEN)  # fmt: skip
+    assert f"Row: {year_2026.isoformat()} | 1.00\nRow: {month.isoformat()} | 2.00" in months
+    days = build_answer_prompt("?", ["receipt_date", "total"], [(date(2026, 1, 1), Decimal("1.00"))], {}, None, False,
+                               date(2026, 12, 14), gender=Gender.NOT_GIVEN)  # fmt: skip
+    assert "Row: 2026-01-01 | 1.00" in days
+
+
 def test_small_figures_keep_enough_places_and_a_cut_off_result_is_announced():
     prompt = build_answer_prompt("price per ml?", ["per_ml"], [(Decimal("0.00375"),)] * 3, {}, None, True,
                                  date(2026, 11, 3), gender=Gender.NOT_GIVEN)  # fmt: skip
