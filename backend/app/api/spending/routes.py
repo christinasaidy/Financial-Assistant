@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.container import Container
 from app.api.dependencies import get_container, get_current_user_id
-from app.api.spending.schemas import ForecastOut, MonthlySummaryOut
+from app.api.spending.schemas import ForecastOut, MonthlySummaryOut, TrendsOut
 from app.domain.shared.currency import Currency
 
 router = APIRouter(prefix="/spending", tags=["spending"])
@@ -38,3 +38,13 @@ def forecast(
     """Where this month's spending should end (D088), in `currency`; null in the user's first month."""
     result = container.spending.forecast(user_id, Currency(currency))
     return ForecastOut.from_forecast(result) if result else None
+
+
+@router.get("/trends", response_model=TrendsOut)
+def trends(
+    user_id: int = Depends(get_current_user_id),
+    container: Container = Depends(get_container),
+) -> TrendsOut:
+    """The Trends page (D097), in USD: this month and the 5 before it, the items that cost at least 10% more at the
+    same shop than the first time in that period, and the share paid in lira."""
+    return TrendsOut.from_trends(container.spending.trends(user_id))

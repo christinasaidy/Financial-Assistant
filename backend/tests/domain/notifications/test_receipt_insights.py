@@ -8,13 +8,11 @@ from app.domain.notifications.notification import NotificationKind
 from app.domain.notifications.receipt_insights import (
     PriceRise,
     biggest_price_rise,
-    is_price_rise,
     median,
     price_rise_notification,
-    to_usd,
-    unit_price_usd,
     unusual_receipt_notification,
 )
+from app.domain.receipts.prices import is_price_rise, to_usd, unit_price_usd
 from app.domain.shared.currency import Currency
 
 D = Decimal

@@ -1840,3 +1840,39 @@ Proposed earlier, still to discuss:
 - **Consequences:** only the drawing changes; the saved columns and rows stay exact, so chats saved before are drawn
   the new way too. The layout lives in `features/assistant/ui/resultTable.ts`. A result with many columns still
   gets narrow columns; that has not been designed.
+
+## D097: A Trends page, opened from Home's header
+
+- **Status:** Accepted, 2026-12-14.
+  - **The gap:** nothing showed how spending moves over several months, which items got dearer, or how much is paid in
+    lira. Christina approved a mockup of a Trends page.
+  - **Options for the entry:** a TRENDS row in the invoice (A); an icon button in Home's header (B); the word "Trends"
+    in the header (C).
+- **Decision:** Christina chose B. A third 44 × 44 button in Home's header, left of the account button, drawn like the
+  account and bell (20 px line icon, 1.7 stroke, ink), VoiceOver label "Trends". The icon is not in the design: it was
+  drawn in her line style at her request (a rising line with an arrowhead) and added to the line icons. It opens the
+  pushed screen `/trends`, with the back arrow and cap title the Settings and Notifications pages use.
+  - **Window and money:** the current month and the 5 before it. Only confirmed receipts, by their printed date, like
+    budgets and Home. Everything in USD, each receipt at its own saved rate (today's rate for one with none).
+  - **Three panels** on the grey, each on a paper sheet and each opening with one plain sentence that states the finding:
+    - **Spent per month:** one bar per month with its short name under it; this month in cobalt, the others in ink; a
+      dashed line at the average of the complete months that have any spending (this month is partial, so it is left
+      out). "December so far: $308.65. Your monthly average is $387.80." With no complete month, no line and only the
+      first sentence.
+    - **Prices · same item, same shop:** an item (same words in any order, as the "Price up" notification, D093) bought
+      at the same shop at least twice in the window; the unit price of the earliest purchase against the latest; rises
+      of at least 10% only, biggest percentage first, in a ruled table ITEM · SHOP / WAS / NOW / %. The first 6 rows,
+      then a cobalt "See all N" that shows the rest in place (absent with 6 or fewer). "8 items cost more than the first
+      time you bought them in this period." (one: "1 item cost more than the first time you bought it in this
+      period."). None: "No item got more expensive at the same shop in this period." and no table.
+    - **Paid in lira vs dollars:** per month, the share of its USD-equivalent spending that was on receipts in pounds,
+      as one split bar (USD in ink, LBP in `inkOther`, #7A7974) with "26% LBP" beside it; a month with no spending shows
+      an empty bar and "–". "This month 26% was paid in lira."
+  - **Empty:** with no confirmed receipt in the window, only "Trends appear once you have receipts." under the title.
+  - No chart library and no new colour: the bars are plain views, and the figures are Geist Mono.
+- **Consequences:** `GET /spending/trends` sends the months, the average and the price rises, already sorted; the screen
+  only draws them. The price rules (`to_usd`, `unit_prices_usd`, the 10% rule) moved from the notifications code to
+  `domain/receipts/prices.py` so the table and the notification cannot disagree. Values the design does not record,
+  chosen for this page: bars 28 px wide in a 120 px tall chart, a whole-dollar figure over each bar, the split bars
+  8 px tall with 2 px between the parts (the colour bar's), and "Nothing spent yet this month." for a month with no
+  spending.

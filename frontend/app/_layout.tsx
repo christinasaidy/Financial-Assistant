@@ -54,7 +54,7 @@ export default function RootLayout() {
  * Signed out: the (auth) screens. Signed in: the (tabs), settings pushed over them from the account button,
  * the budget form as a sheet over Budgets, a receipt's page, its photo full screen, its Change category and Split
  * items sheets, the scan flow full screen, and the Subscriptions page, its form as a sheet and the Notifications
- * page (D065).
+ * page (D065), and the Trends page (D097).
  * When the session ends (sign out, or a 401), the signed-in routes disappear and the router goes back to
  * index, which sends the user to sign in.
  */
@@ -81,6 +81,7 @@ function Routes() {
         <Stack.Screen name="subscription/[id]" />
         <Stack.Screen name="budget/[id]" />
         <Stack.Screen name="notifications" />
+        <Stack.Screen name="trends" />
       </Stack.Protected>
     </Stack>
   );

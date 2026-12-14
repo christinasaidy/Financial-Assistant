@@ -7,6 +7,7 @@ from app.application.spending.dtos import (
     CategoryAmount,
     CurrencySummary,
     MonthlySummary,
+    Trends,
 )
 from app.domain.receipts.status import ReceiptStatus
 from app.domain.shared.currency import Currency
@@ -25,6 +26,12 @@ from app.domain.spending.summary import (
     month_range,
     rounded,
     top_shops,
+)
+from app.domain.spending.trends import (
+    average_usd,
+    monthly_trend,
+    price_rises,
+    window_range,
 )
 
 UNCATEGORIZED = "Uncategorized"
@@ -93,3 +100,11 @@ class SpendingService:
         with self._uow(user_id) as work:
             receipts = work.receipts.list_confirmed_between(start, end)
         return top_shops(receipts, Currency.USD, self._default_lbp_per_usd, limit)
+
+    def trends(self, user_id: int) -> Trends:
+        """Six months of spending, the items that got dearer and the lira share (D097), in dollars."""
+        today = self._today()
+        with self._uow(user_id) as work:
+            receipts = work.receipts.list_confirmed_between(*window_range(today))
+        months = monthly_trend(receipts, today, self._default_lbp_per_usd)
+        return Trends(months, average_usd(months, today), price_rises(receipts))
