@@ -1726,6 +1726,40 @@ considered, so the reasoning can be explained later.
   other way in keeps the receipt unless she deletes it.
 - **Consequences:** Saving goes to Filed as before, and Done returns to the tabs.
 
+## D093: Notifications that matter (price up, unusual total, clearing receipt notifications)
+
+- **Status:** Accepted, 2026-12-14.
+  - **The gap:** "Receipt ready" notifications were noise: they stayed in the bell after the receipt was saved, and a
+    scan whose "Could not read" she had already watched on screen kept a notification with no way back. Christina
+    asked which notifications are worth sending.
+  - **Options:**
+    - Keep sending and only mark them read when handled: the bell still fills with old receipts.
+    - Remove the "ready" and "could not read" notifications once the receipt is handled, and add two that tell her
+      something she may not know (a price went up, a total looks wrong).
+    - Daily or weekly summaries, nudges after days without a receipt, "set a budget" nudges: rejected, they say
+      nothing about a receipt in hand.
+    - A delayed "forgotten receipts" reminder: she chose not to build it.
+- **Decision:**
+  - **Clearing (removed, not just marked read):** when a receipt is confirmed for the first time, or deleted, its
+    "ready" and "could not read" notifications are deleted, in the same step. Retake deletes the scan, so it clears
+    its "Could not read". The bell then only holds receipts that really wait.
+  - **Price up** (`price_rise`), checked on the first confirmation only, never on a later correction. For each line
+    with an item name and an amount, the user's most recent earlier confirmed purchase of the same item at the same
+    shop (same shop, same item words in any order, as item names are matched everywhere else) is found. Unit prices
+    (line total / quantity) are compared in dollars, each receipt at its own saved rate. A rise counts from 10%. One
+    notification per receipt, for the biggest rise. Title "Price up", body "Labneh at Spinneys is up 20%: $4.20, was
+    $3.50 on 2 Dec." (whole percent, dollars with two decimals, the earlier purchase's day and month).
+  - **Unusual total** (`unusual_receipt`), also on the first confirmation only. With at least 3 earlier confirmed
+    receipts at the same shop, a total in dollars of at least 3 times their median. Title "Check total", body "$180
+    at Zaatar w Zeit, about 6 times your usual there. Check the total?" (whole dollars from $10, cents below; "about N
+    times" rounded to a whole number).
+  - Both open the receipt (`receipt_id`) and are sent once per receipt. A check that cannot be made (no shop, a
+    pound amount with no saved rate, no earlier purchase) sends nothing and never stops a confirmation.
+- **Consequences:** two new notification kinds (migration 0025 widens the allowed list); the app must show their
+  titles and open the receipt from them. A receipt entered by hand, and a subscription payment saved as a receipt,
+  are checked like a scanned one. No summaries, inactivity nudges, "set a budget" nudges or forgotten-receipt
+  reminders exist.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

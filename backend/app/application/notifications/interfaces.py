@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Protocol
 
 from app.domain.notifications.notification import NewNotification, Notification
@@ -20,3 +21,6 @@ class NotificationRepository(Protocol):
 
     def record_answer(self, dedup_key: str, answer: str) -> None:
         """Note on the notification with this key how it was answered (`data.answer`), and mark it read."""
+
+    def remove(self, dedup_keys: Sequence[str]) -> int:
+        """Delete the notifications with these keys (read or not). Returns how many were removed."""
