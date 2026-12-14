@@ -48,6 +48,14 @@ export class ApiNotificationsRepository implements NotificationsRepository {
     }
   }
 
+  async markRead(id: number): Promise<void> {
+    try {
+      await this.http.request(`/notifications/${id}/read`, { method: 'POST' });
+    } catch (error) {
+      throw toError(error);
+    }
+  }
+
   async markAllRead(): Promise<void> {
     try {
       await this.http.request('/notifications/read-all', { method: 'POST' });

@@ -3,7 +3,7 @@
  */
 import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import * as ImagePicker from 'expo-image-picker';
-import { Text } from 'react-native';
+import { Alert, Text } from 'react-native';
 
 import { ScanService } from '@/features/scan/application/scanService';
 import { CameraScreen } from '@/features/scan/ui/CameraScreen';
@@ -162,6 +162,47 @@ describe('review (screen 11)', () => {
     await waitFor(() => expect(screen.getByTestId('review-sheet')).toBeTruthy());
     return result;
   }
+
+  it('as part of a scan, Back and Retake throw the unsaved receipt away and return to the camera', async () => {
+    const { router, repository } = await renderScan('/scan/review?id=100&fresh=1');
+    await waitFor(() => expect(screen.getByTestId('review-sheet')).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Back to the camera' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Retake' }));
+    await waitFor(() => expect(repository.calls).toContain('remove 100'));
+    expect(router.getPathname()).toBe('/scan');
+  });
+
+  it('opened from outside a scan (D092), Close keeps the receipt waiting and there is no Retake', async () => {
+    const { repository } = await openReview();
+    expect(screen.queryByRole('button', { name: 'Retake' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Back to the camera' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    expect(repository.calls).not.toContain('remove 100');
+  });
+
+  it('opened from outside a scan, Delete asks first and deletes only on Delete (D092)', async () => {
+    const choose = (label: string) =>
+      jest.spyOn(Alert, 'alert').mockImplementationOnce((title, _message, buttons) => {
+        expect(title).toBe('Delete this receipt?');
+        void buttons?.find((button) => button.text === label)?.onPress?.();
+      });
+    const { repository } = await openReview();
+    expect(screen.queryByRole('button', { name: 'Delete receipt' })).toBeTruthy();
+
+    choose('Cancel');
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete receipt' }));
+    expect(repository.calls).not.toContain('remove 100');
+
+    choose('Delete');
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete receipt' }));
+    await waitFor(() => expect(repository.calls).toContain('remove 100'));
+  });
+
+  it('as part of a scan there is no Delete, only Retake', async () => {
+    await renderScan('/scan/review?id=100&fresh=1');
+    await waitFor(() => expect(screen.getByTestId('review-sheet')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Delete receipt' })).toBeNull();
+  });
 
   it('shows what was read to edit, four items then the rest, and that they add up', async () => {
     await openReview();

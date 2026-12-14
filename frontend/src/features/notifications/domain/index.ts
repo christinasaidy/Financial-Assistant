@@ -69,9 +69,42 @@ export function kindLabel(item: AppNotification): string {
       return 'Receipt read';
     case 'receipt_failed':
       return 'Could not read';
+    case 'price_rise':
+      return 'Price up';
+    case 'unusual_receipt':
+      return 'Check total';
     default:
       return 'Fatourati';
   }
+}
+
+/** What tapping a notification opens: the scan flow's Review of a receipt, or a receipt's own page. */
+export type NotificationTarget = { screen: 'review' | 'receipt'; receiptId: number };
+
+const RECEIPT_KINDS = ['receipt_ready', 'receipt_failed', 'price_rise', 'unusual_receipt'];
+
+/** The receipt a notification is about, or null for any other kind or when its id is missing. */
+export function receiptIdOf(item: AppNotification): number | null {
+  if (!RECEIPT_KINDS.includes(item.kind)) return null;
+  const id = item.data.receipt_id;
+  return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** True when the receipt's status decides where a tap goes (read or failed: review, unless it was saved since). */
+export function needsReceiptStatus(item: AppNotification): boolean {
+  return receiptIdOf(item) !== null && (item.kind === 'receipt_ready' || item.kind === 'receipt_failed');
+}
+
+/**
+ * Which screen a notification opens (D092). "Receipt read" and "Could not read" open the receipt's review, unless
+ * it was saved meanwhile (`receiptStatus` is "confirmed"): then its page. "Price up" and "Check total" open the
+ * page. Budget and subscription notifications, and any without a receipt id, open nothing (null).
+ */
+export function notificationTarget(item: AppNotification, receiptStatus?: string): NotificationTarget | null {
+  const receiptId = receiptIdOf(item);
+  if (receiptId === null) return null;
+  if (needsReceiptStatus(item)) return { screen: receiptStatus === 'confirmed' ? 'receipt' : 'review', receiptId };
+  return { screen: 'receipt', receiptId };
 }
 
 /** Today's notifications apart from the earlier ones (D065), each newest first. */
