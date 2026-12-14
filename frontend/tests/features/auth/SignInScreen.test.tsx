@@ -89,7 +89,7 @@ describe('SignInScreen', () => {
     expect(screen.getByLabelText('Password').props.secureTextEntry).toBe(true);
   });
 
-  it('checks the fields only when the button is pressed, and does not call Microsoft', async () => {
+  it('does not check a field while it is first typed, and checks both when the button is pressed', async () => {
     const { provider } = await renderAuthRoutes('/sign-in');
     await fireEvent.changeText(screen.getByLabelText('Email'), 'maya');
     expect(screen.queryByText('Enter an email like name@example.com.')).toBeNull();
@@ -108,12 +108,36 @@ describe('SignInScreen', () => {
     expect(screen.getByText('Enter your email.')).toBeTruthy();
   });
 
-  it('removes a field message as soon as that field is edited', async () => {
+  it('re-checks a flagged email at every keystroke, and removes the password message when it is edited', async () => {
     await renderAuthRoutes('/sign-in');
     await pressSignIn();
     await fireEvent.changeText(screen.getByLabelText('Email'), 'm');
     expect(screen.queryByText('Enter your email.')).toBeNull();
+    expect(screen.getByText('Enter an email like name@example.com.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'maya@example.com');
+    expect(screen.queryByText('Enter an email like name@example.com.')).toBeNull();
     expect(screen.getByText('Enter your password.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'p');
+    expect(screen.queryByText('Enter your password.')).toBeNull();
+  });
+
+  it('checks the email when it is left, and from then on at every keystroke (D095)', async () => {
+    await renderAuthRoutes('/sign-in');
+    const email = screen.getByLabelText('Email');
+    await fireEvent.changeText(email, 'maya');
+    expect(screen.queryByText('Enter an email like name@example.com.')).toBeNull();
+    await fireEvent(email, 'blur');
+    expect(screen.getByText('Enter an email like name@example.com.')).toBeTruthy();
+    await fireEvent.changeText(email, 'maya@example.com');
+    expect(screen.queryByText('Enter an email like name@example.com.')).toBeNull();
+    await fireEvent.changeText(email, 'maya@');
+    expect(screen.getByText('Enter an email like name@example.com.')).toBeTruthy();
+  });
+
+  it('says nothing when an empty email is left', async () => {
+    await renderAuthRoutes('/sign-in');
+    await fireEvent(screen.getByLabelText('Email'), 'blur');
+    expect(screen.queryByText('Enter your email.')).toBeNull();
   });
 
   it('signs in and lets the session move to the signed-in routes', async () => {

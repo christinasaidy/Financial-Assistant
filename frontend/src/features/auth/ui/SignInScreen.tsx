@@ -5,7 +5,7 @@ import { AccessibilityInfo, Pressable, StyleSheet, type TextInput } from 'react-
 import { AppText, TextField } from '@/shared/ui';
 
 import { AuthError } from '../domain/errors';
-import { hasProblems, validateSignIn } from '../domain/validation';
+import { checkEmail, hasProblems, validateSignIn } from '../domain/validation';
 import { messageForError, problemMessages } from './authMessages';
 import { AuthScreenLayout } from './AuthScreenLayout';
 import { useSession } from './SessionProvider';
@@ -16,7 +16,8 @@ const noErrors: Errors = { email: null, password: null };
 
 /**
  * Sign in (design/screens/02-sign-in.png; Continue with Google where the design had Apple, D061), checked by Microsoft Entra.
- * The fields are checked when SIGN IN is pressed, not while typing; a field's message goes away as soon as it is edited. Once signed in, the session moves to the tabs by
+ * The email is checked when it is left with something typed in it, and from then on at every keystroke (D095); SIGN IN
+ * checks both fields. The password's message goes away as soon as it is edited. Once signed in, the session moves to the tabs by
  * itself (app/_layout.tsx).
  */
 export function SignInScreen() {
@@ -30,6 +31,8 @@ export function SignInScreen() {
   const submitting = useRef(false);
   const emailInput = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
+  /** The email was left with something typed in it: it is checked at every keystroke from then on (D095). */
+  const emailLeft = useRef(false);
 
   function ready() {
     submitting.current = false;
@@ -41,12 +44,25 @@ export function SignInScreen() {
     setPassword('');
   });
 
+  function emailMessage(value: string): string | null {
+    const problem = checkEmail(value);
+    return problem ? problemMessages[problem] : null;
+  }
+
   function edit(field: keyof Errors, setValue: (value: string) => void) {
     return (value: string) => {
       setValue(value);
-      if (errors[field]) setErrors((current) => ({ ...current, [field]: null }));
+      if (field === 'email' && (emailLeft.current || errors.email)) setErrors((current) => ({ ...current, email: emailMessage(value) }));
+      else if (errors[field]) setErrors((current) => ({ ...current, [field]: null }));
       if (formError) setFormError(null);
     };
+  }
+
+  /** Leaving the email checks it, unless it is empty: an empty field is only flagged by SIGN IN. */
+  function leaveEmail() {
+    if (email === '') return;
+    emailLeft.current = true;
+    setErrors((current) => ({ ...current, email: emailMessage(email) }));
   }
 
   async function submit() {
@@ -113,6 +129,7 @@ export function SignInScreen() {
         label="Email"
         value={email}
         onChangeText={edit('email', setEmail)}
+        onBlur={leaveEmail}
         error={errors.email}
         placeholder="name@example.com"
         keyboardType="email-address"

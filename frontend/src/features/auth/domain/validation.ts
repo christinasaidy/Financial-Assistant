@@ -123,6 +123,25 @@ export function validateSignUp(form: SignUpForm): SignUpProblems {
   return problems;
 }
 
+export type SignUpTextField = 'firstName' | 'surname' | 'email' | 'password' | 'confirm';
+export type SignUpTextProblem = FirstNameProblem | SurnameProblem | EmailProblem | PasswordProblem | ConfirmProblem;
+
+/** One typed field of create account, as validateSignUp checks it (the confirmation needs the password too). */
+export function checkSignUpField(field: SignUpTextField, form: SignUpForm): SignUpTextProblem | null {
+  switch (field) {
+    case 'firstName':
+      return checkFirstName(form.firstName);
+    case 'surname':
+      return checkSurname(form.surname);
+    case 'email':
+      return checkEmail(form.email);
+    case 'password':
+      return checkNewPassword(form.password);
+    case 'confirm':
+      return checkConfirmation(form.password, form.confirm);
+  }
+}
+
 /** The new password typed a second time, exactly: nothing is trimmed. */
 export function checkConfirmation(password: string, confirm: string): ConfirmProblem | null {
   if (confirm.length === 0) return 'confirm-missing';
