@@ -1680,6 +1680,23 @@ considered, so the reasoning can be explained later.
   launch tear (14 x 7) and the launch-only colours are no longer used. The slips' tiles are Home's neutral letter
   tiles, not the ink-tinted ones of the mockup, so they match Home's rows exactly.
 
+## D091: The rating row becomes a note after a tap
+
+- **Status:** Accepted, 2026-12-14.
+- **Context:** Under Beta's latest data answer, "Was this right?" with ✓ and ✗ stayed after a tap, only the chosen
+  button turning ink (D047). After rating, the row still asked a question that was answered.
+- **Options considered:**
+  - **Keep the row:** the buttons stay, the chosen one in ink. Clear, but it keeps asking.
+  - **Replace it with a note:** one small grey line, "Marked as right" or "Marked as wrong", that brings the buttons
+    back on a tap.
+  - **Hide it completely:** nothing after the tap. Quiet, but a mis-tap cannot be seen or changed.
+- **Decision:** Replace it with a note (Christina, 2026-12-14). After a tap the row is one line in the same style as
+  "Was this right?" (size 13, `noteText`) under the same dashed line. Tapping the line shows ✓ and ✗ again, with the
+  chosen one in ink; tapping the chosen button again removes the rating, as before. The line is a button labelled
+  "Marked as right. Change your rating" (or "wrong").
+- **Consequences:** only the presentation changes (`AnswerCard`); the rating is stored as before and `useAssistant`'s
+  rate logic is untouched. No new colours, sizes or styles.
+
 ## Open (not decided)
 
 From Christina, to discuss later:
