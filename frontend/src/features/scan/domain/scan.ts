@@ -55,6 +55,8 @@ export type Draft = {
   /** The total as typed: "38.40". */
   total: string;
   categoryId: number | null;
+  /** The category the receipt had when Review opened (none for a fresh scan). */
+  openedCategoryId: number | null;
   lines: ReceiptLine[];
 };
 
@@ -99,6 +101,7 @@ export function draftFrom(receipt: Receipt, today: Date): Draft {
     currency,
     total: tidy(receipt.total ?? ''),
     categoryId: receipt.categoryId,
+    openedCategoryId: receipt.categoryId,
     lines: receipt.lines.map((line) => ({ ...line, lineTotal: tidy(line.lineTotal), unitPrice: line.unitPrice === null ? null : tidy(line.unitPrice) })),
   };
 }
@@ -218,15 +221,25 @@ export function removeLine(draft: Draft, index: number): Draft {
   return { ...draft, lines: draft.lines.filter((_, at) => at !== index) };
 }
 
-/** The checked draft as the backend saves it. */
+/**
+ * The checked draft as the backend saves it. Review shows one category for the whole receipt, so a category picked
+ * there moves every line to it: a line's own category counts before the receipt's (D094), and a line left on the
+ * reader's guess would put the money somewhere the user never chose. Untouched, the lines keep their categories.
+ */
 export function payloadFrom(draft: Draft): ConfirmPayload {
+  const picked = draft.categoryId !== draft.openedCategoryId ? draft.categoryId : undefined;
   return {
     shopName: draft.shopName.trim(),
     receiptDate: parseDate(draft.date) as string,
     currency: draft.currency,
     total: draft.total.replace(/,/g, '').trim(),
     categoryId: draft.categoryId,
-    lines: draft.lines.map((line) => ({ ...line, description: line.description.trim(), lineTotal: line.lineTotal.replace(/,/g, '').trim() })),
+    lines: draft.lines.map((line) => ({
+      ...line,
+      ...(picked === undefined ? {} : { categoryId: picked }),
+      description: line.description.trim(),
+      lineTotal: line.lineTotal.replace(/,/g, '').trim(),
+    })),
   };
 }
 

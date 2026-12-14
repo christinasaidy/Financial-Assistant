@@ -118,6 +118,18 @@ describe('Review’s checks (D051)', () => {
     expect(payloadFrom({ ...draft, shopName: ' Spinneys ', total: '1,234.50' })).toMatchObject({ shopName: 'Spinneys', receiptDate: '2026-11-18', total: '1234.50' });
   });
 
+  it('moves every line to a category picked on Review, and leaves the lines alone when it is untouched (D094)', () => {
+    const lines = [line('Labneh', '4.00', { categoryId: 1 }), line('Shampoo', '6.00', { categoryId: 7 }), line('Bread', '1.00')];
+    const categories = (draft: Parameters<typeof payloadFrom>[0]) => payloadFrom(draft).lines.map((item) => item.categoryId);
+
+    const fresh = draftFrom(readSpinneys({ categoryId: null, lines }), NOV_26); // a new scan: no category yet
+    expect(categories({ ...fresh, categoryId: 9 })).toEqual([9, 9, 9]);
+
+    const opened = draftFrom(readSpinneys({ categoryId: 5, lines }), NOV_26);
+    expect(categories(opened)).toEqual([1, 7, null]); // the receipt's category kept: the reader's split stays
+    expect(categories({ ...opened, categoryId: 9 })).toEqual([9, 9, 9]);
+  });
+
   it('converts the whole receipt with the USD / LBP switch, keeping the items adding up (D052)', () => {
     const lbp = { ...draftFrom(readSpinneys(), NOV_26), currency: 'LBP' as const, total: '450000', lines: [line('Manakish', '300000'), line('Ayran', '150000')] };
     const usd = convertDraft(lbp, 'USD', 89500);
