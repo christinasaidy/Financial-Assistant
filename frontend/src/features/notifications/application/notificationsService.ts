@@ -6,6 +6,8 @@ export interface NotificationsRepository {
   list(): Promise<NotificationList>;
   unreadCount(): Promise<number>;
   markAllRead(): Promise<void>;
+  /** One notification, when it was tapped. */
+  markRead(id: number): Promise<void>;
 }
 
 function asNotificationsError(error: unknown): NotificationsError {
@@ -35,6 +37,15 @@ export class NotificationsService {
       return await this.repository.unreadCount();
     } catch {
       return 0;
+    }
+  }
+
+  /** Tapped: this one counts as read; never an error on screen. */
+  async markRead(id: number): Promise<void> {
+    try {
+      await this.repository.markRead(id);
+    } catch {
+      // Read marks catch up next time.
     }
   }
 

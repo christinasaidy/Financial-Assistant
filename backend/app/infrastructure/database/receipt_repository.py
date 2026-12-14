@@ -96,6 +96,15 @@ class SqlReceiptRepository:
             {"start": start, "end": end},
         )
 
+    def earlier_confirmed_at_shop(self, receipt_id: int) -> list[Receipt]:
+        return self._with_lines(
+            "r.status = 'confirmed' AND r.id <> :id "
+            "AND r.vendor_id = (SELECT vendor_id FROM receipts WHERE id = :id) "
+            "AND (r.receipt_date, r.id) < (SELECT receipt_date, id FROM receipts WHERE id = :id)",
+            "r.receipt_date DESC, r.id DESC",
+            {"id": receipt_id},
+        )
+
     def first_confirmed_date(self) -> date | None:
         return self._conn.execute(text("SELECT min(receipt_date) FROM receipts WHERE status = 'confirmed'")).scalar_one()
 

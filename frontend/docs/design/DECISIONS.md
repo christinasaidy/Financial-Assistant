@@ -1700,6 +1700,86 @@ considered, so the reasoning can be explained later.
 - **Consequences:** on the exam the app now refuses 0 of ft10's right answers (was 103). Wrong picks of an item are
   shown with their name instead of being retried; they are fixed in training, not with more words in the app.
 
+## D091: The rating row becomes a note after a tap
+
+- **Status:** Accepted, 2026-12-14.
+- **Context:** Under Beta's latest data answer, "Was this right?" with ✓ and ✗ stayed after a tap, only the chosen
+  button turning ink (D047). After rating, the row still asked a question that was answered.
+- **Options considered:**
+  - **Keep the row:** the buttons stay, the chosen one in ink. Clear, but it keeps asking.
+  - **Replace it with a note:** one small grey line, "Marked as right" or "Marked as wrong", that brings the buttons
+    back on a tap.
+  - **Hide it completely:** nothing after the tap. Quiet, but a mis-tap cannot be seen or changed.
+- **Decision:** Replace it with a note (Christina, 2026-12-14). After a tap the row is one line in the same style as
+  "Was this right?" (size 13, `noteText`) under the same dashed line. Tapping the line shows ✓ and ✗ again, with the
+  chosen one in ink; tapping the chosen button again removes the rating, as before. The line is a button labelled
+  "Marked as right. Change your rating" (or "wrong").
+- **Consequences:** only the presentation changes (`AnswerCard`); the rating is stored as before and `useAssistant`'s
+  rate logic is untouched. No new colours, sizes or styles.
+
+## D092: Receipts read but not reviewed can be reached again
+
+- **Status:** Accepted, 2026-12-14.
+- **Context:** A scanned receipt that was read but not saved (status needs_review) could not be reached once the user
+  left the scan flow: the Receipts tab and Home list only confirmed receipts, and tapping a "Receipt read"
+  notification opened nothing. Found by Christina in her own use.
+- **Options considered:**
+  - A "Waiting for review" section or filter chip on the Receipts tab: a new element and a new look.
+  - Listing the unreviewed receipts in the roll, tinted: they have no date, total or category yet, so they do not fit
+    the rows or the month's total.
+  - One line above the list, opening the review (chosen), plus tapping the notification.
+- **Decision:**
+  - **Receipts tab:** above the list, one tappable line, "1 receipt waiting for review" / "N receipts waiting for
+    review", in the cobalt tint with a cobalt chevron (the tint of CHECK THIS on Review and of the renewal question
+    on Notifications). It opens the review of the oldest waiting receipt (by created date) at /scan/review. Nothing
+    is shown when none wait or while searching. It loads again whenever the tab comes into view, so it updates after
+    a review is saved.
+  - **Notifications:** tapping "Receipt read" or "Could not read" opens that receipt's review, or its page if it
+    was saved meanwhile; a receipt that no longer exists shows the server's sentence in red on the page. The new
+    kinds "Price up" (price_rise) and "Check total" (unusual_receipt) open the receipt page. The notification is
+    marked read when tapped. Budget and subscription notifications are unchanged.
+- **Review opened from outside a scan (Christina, 2026-12-14):** inside a scan, Back and Retake still delete the
+  unsaved receipt and return to the camera. Opened from a notification or the waiting line, Review has no photo
+  being taken: ← becomes Close, which only closes it and keeps the receipt waiting. Retake's place holds
+  "Delete" (cobalt, like Retake), which asks "Delete this receipt? It has not been saved yet. This cannot be
+  undone." and deletes it only on Delete. Reading marks the Review it opens as part of the scan (`fresh=1`); any
+  other way in keeps the receipt unless she deletes it.
+- **Consequences:** Saving goes to Filed as before, and Done returns to the tabs.
+
+## D093: Notifications that matter (price up, unusual total, clearing receipt notifications)
+
+- **Status:** Accepted, 2026-12-14.
+  - **The gap:** "Receipt ready" notifications were noise: they stayed in the bell after the receipt was saved, and a
+    scan whose "Could not read" she had already watched on screen kept a notification with no way back. Christina
+    asked which notifications are worth sending.
+  - **Options:**
+    - Keep sending and only mark them read when handled: the bell still fills with old receipts.
+    - Remove the "ready" and "could not read" notifications once the receipt is handled, and add two that tell her
+      something she may not know (a price went up, a total looks wrong).
+    - Daily or weekly summaries, nudges after days without a receipt, "set a budget" nudges: rejected, they say
+      nothing about a receipt in hand.
+    - A delayed "forgotten receipts" reminder: she chose not to build it.
+- **Decision:**
+  - **Clearing (removed, not just marked read):** when a receipt is confirmed for the first time, or deleted, its
+    "ready" and "could not read" notifications are deleted, in the same step. Retake deletes the scan, so it clears
+    its "Could not read". The bell then only holds receipts that really wait.
+  - **Price up** (`price_rise`), checked on the first confirmation only, never on a later correction. For each line
+    with an item name and an amount, the user's most recent earlier confirmed purchase of the same item at the same
+    shop (same shop, same item words in any order, as item names are matched everywhere else) is found. Unit prices
+    (line total / quantity) are compared in dollars, each receipt at its own saved rate. A rise counts from 10%. One
+    notification per receipt, for the biggest rise. Title "Price up", body "Labneh at Spinneys is up 20%: $4.20, was
+    $3.50 on 2 Dec." (whole percent, dollars with two decimals, the earlier purchase's day and month).
+  - **Unusual total** (`unusual_receipt`), also on the first confirmation only. With at least 3 earlier confirmed
+    receipts at the same shop, a total in dollars of at least 3 times their median. Title "Check total", body "$180
+    at Zaatar w Zeit, about 6 times your usual there. Check the total?" (whole dollars from $10, cents below; "about N
+    times" rounded to a whole number).
+  - Both open the receipt (`receipt_id`) and are sent once per receipt. A check that cannot be made (no shop, a
+    pound amount with no saved rate, no earlier purchase) sends nothing and never stops a confirmation.
+- **Consequences:** two new notification kinds (migration 0025 widens the allowed list); the app must show their
+  titles and open the receipt from them. A receipt entered by hand, and a subscription payment saved as a receipt,
+  are checked like a scanned one. No summaries, inactivity nudges, "set a budget" nudges or forgotten-receipt
+  reminders exist.
+
 ## Open (not decided)
 
 From Christina, to discuss later:

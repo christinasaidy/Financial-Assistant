@@ -13,8 +13,8 @@ import { AppText, Chip, LineIcon, PaperSheet, ReceiptRow, TextLink, type LineIco
 
 import type { ReceiptsService } from '../application/receiptsService';
 import { filterReceipts, filtersFor, groupByMonth, groupReceipts, sameFilter, type Filter, type ReceiptMonth } from '../domain';
-import { dayBlock, errorSentence, listAmount, listApprox, listSubline, matchLines, monthLabel, monthTitle, searchTotal, totalOrShown } from './receiptsText';
-import { useReceiptMonth, useReceiptSearch, useReceiptsService } from './useReceipts';
+import { dayBlock, errorSentence, listAmount, listApprox, listSubline, matchLines, monthLabel, monthTitle, searchTotal, totalOrShown, waitingText } from './receiptsText';
+import { useReceiptMonth, useReceiptSearch, useReceiptsService, useWaitingForReview } from './useReceipts';
 
 type Props = {
   service?: ReceiptsService;
@@ -51,6 +51,7 @@ export function ReceiptsScreen({ service, subscriptions, today = () => new Date(
   const searching = search !== null && search.trim() !== '';
   const open = (id: number) => router.navigate({ pathname: '/receipt/[id]', params: { id: String(id) } });
   const subscriptionList = useSubscriptionList(subscriptions);
+  const waiting = useWaitingForReview(receiptsService);
 
   const changeMonth = (by: number) => {
     setFilter({ key: 'all' });
@@ -78,6 +79,22 @@ export function ReceiptsScreen({ service, subscriptions, today = () => new Date(
             <IconButton icon="search" label="Search receipts" active={search !== null} onPress={() => setSearch((value) => (value === null ? '' : null))} />
           </View>
         </View>
+
+        {waiting && !searching ? (
+          // Receipts read but not saved (D092): one line, in the cobalt tint of the review's CHECK THIS and the renewal question.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={waitingText(waiting.count)}
+            onPress={() => router.push({ pathname: '/scan/review', params: { id: String(waiting.oldestId) } })}
+            style={styles.waiting}
+            testID="waiting-for-review"
+          >
+            <AppText size={14} weight={500} color="cobalt">
+              {waitingText(waiting.count)}
+            </AppText>
+            <LineIcon name="chevronRight" size={16} color="cobalt" />
+          </Pressable>
+        ) : null}
 
         {search !== null ? (
           <View style={styles.search}>
@@ -398,6 +415,7 @@ const styles = StyleSheet.create({
   iconButton: { width: touchTarget, height: touchTarget, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center' },
   iconActive: { backgroundColor: colors.segmentTrack },
   disabled: { opacity: 0.35 },
+  waiting: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: touchTarget, marginTop: 6, marginHorizontal: 20, paddingHorizontal: 10, backgroundColor: colors.cobaltTint },
   search: { marginTop: 6, marginHorizontal: 16 },
   searchInput: {
     minHeight: 44,

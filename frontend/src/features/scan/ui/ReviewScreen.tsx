@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { CategoriesService } from '@/features/categories/application/categoriesService';
@@ -50,7 +50,11 @@ export function ReviewScreen({ service, categoriesService, today = () => new Dat
   const scan = useScanService(service);
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const id = Number(useLocalSearchParams<{ id: string }>().id);
+  const params = useLocalSearchParams<{ id: string; fresh?: string }>();
+  const id = Number(params.id);
+  // Part of a scan only when Reading opened it. Opened from a notification or the Receipts tab's waiting line
+  // (D092) there is no photo being taken: ← closes and keeps the receipt waiting, and there is no Retake.
+  const fresh = params.fresh === '1';
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -87,6 +91,29 @@ export function ReviewScreen({ service, categoriesService, today = () => new Dat
   const retake = () => {
     if (loaded?.receipt.status !== 'confirmed') void scan.discard(id);
     router.dismissTo('/scan');
+  };
+  const leave = fresh ? retake : () => router.back();
+  const [deleting, setDeleting] = useState(false);
+
+  // Opened from outside a scan, a waiting receipt can be deleted here, after asking, as on the receipt page (D092).
+  const remove = () => {
+    Alert.alert('Delete this receipt?', 'It has not been saved yet. This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          setDeleting(true);
+          try {
+            await scan.delete(id);
+            router.back();
+          } catch (error) {
+            setDeleting(false);
+            Alert.alert(scanErrorSentence(error));
+          }
+        },
+      },
+    ]);
   };
 
   const change = (patch: Partial<Draft>) => {
@@ -130,17 +157,34 @@ export function ReviewScreen({ service, categoriesService, today = () => new Dat
   return (
     <KeyboardAvoidingView style={[styles.screen, { paddingTop: insets.top }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined} testID="scan-review">
       <View style={styles.bar}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back to the camera" onPress={retake} style={styles.iconButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel={fresh ? 'Back to the camera' : 'Close'} onPress={leave} style={styles.iconButton}>
           <LineIcon name="back" />
         </Pressable>
         <AppText weight={600} size={16} accessibilityRole="header">
           Check the details
         </AppText>
-        <Pressable accessibilityRole="button" accessibilityLabel="Retake" onPress={retake} style={styles.retake}>
-          <AppText weight={500} size={14} color="cobalt">
-            Retake
-          </AppText>
-        </Pressable>
+        {fresh ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Retake" onPress={retake} style={styles.retake}>
+            <AppText weight={500} size={14} color="cobalt">
+              Retake
+            </AppText>
+          </Pressable>
+        ) : loaded && loaded.receipt.status !== 'confirmed' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Delete receipt"
+            accessibilityState={{ disabled: deleting }}
+            disabled={deleting}
+            onPress={remove}
+            style={[styles.retake, { opacity: deleting ? 0.7 : 1 }]}
+          >
+            <AppText weight={500} size={14} color="cobalt">
+              Delete
+            </AppText>
+          </Pressable>
+        ) : (
+          <View style={styles.iconButton} />
+        )}
       </View>
 
       {!loaded && !loadError ? <ActivityIndicator style={styles.message} color={colors.inkMuted} accessibilityLabel="Loading" /> : null}
@@ -149,7 +193,7 @@ export function ReviewScreen({ service, categoriesService, today = () => new Dat
           <AppText size={14} color="inkMuted">
             {loadError}
           </AppText>
-          <TextLink label="Retake" onPress={retake} />
+          <TextLink label={fresh ? 'Retake' : 'Close'} onPress={leave} />
         </View>
       ) : null}
 

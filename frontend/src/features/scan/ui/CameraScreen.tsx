@@ -44,14 +44,21 @@ export function CameraScreen() {
   };
 
   const upload = async () => {
-    // iPhone photos are often HEIC, which the backend does not read: "Compatible" hands them over as JPEG.
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.8,
-      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-    });
-    const asset = result.canceled ? null : result.assets[0];
-    if (asset) openReading({ uri: asset.uri, mimeType: asset.mimeType === 'image/png' ? 'image/png' : 'image/jpeg' });
+    if (busy) return;
+    setBusy(true);
+    try {
+      // "Current" hands over the original file and no quality means no re-encode (default 1.0, passed through), so
+      // iOS does not convert a 12-48 MP photo before the picker answers. The Reading screen's upload shrinks the
+      // photo and turns anything but a small JPEG (HEIC, PNG) into a JPEG.
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+      });
+      const asset = result.canceled ? null : result.assets[0];
+      if (asset) openReading({ uri: asset.uri, mimeType: asset.mimeType ?? 'image/jpeg' });
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -104,7 +111,14 @@ export function CameraScreen() {
       </AppText>
 
       <View style={styles.controls}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Upload a photo" onPress={() => void upload()} style={styles.side}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Upload a photo"
+          accessibilityState={{ disabled: busy }}
+          disabled={busy}
+          onPress={() => void upload()}
+          style={[styles.side, { opacity: busy ? 0.7 : 1 }]}
+        >
           <LineIcon name="photo" size={24} color="cameraInk" />
           <AppText weight={500} size={12} color="cameraInk">
             Upload
