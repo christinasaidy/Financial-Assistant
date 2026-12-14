@@ -1792,3 +1792,20 @@ From Christina, to discuss later:
 
 Proposed earlier, still to discuss:
 - Interface language: English screens, Arabizi in the assistant only (proposed).
+
+## D094: A category picked on Review moves every line to it
+
+- **Status:** Accepted, 2026-12-14.
+  - **The bug:** a scanned line gets its own category when it is read (category memory, else the reader's guess),
+    and a line's own category counts before the receipt's. Review shows only the receipt's category, so Christina
+    picked "Akel khara", the Filed screen said "Filed under Akel khara", and the money was counted under Dining and
+    Groceries: her Akel khara budget showed 0. 51 of 1,517 confirmed receipts on the dev database had every line in
+    another category than the receipt's.
+  - **Options:** a category picked on Review moves every line to it; only lines that had the old category move; show
+    each line's category on Review (a new design, too late for the demo).
+- **Decision:** when the category on Review differs from the one the receipt had when Review opened (a fresh scan has
+  none), every line is saved with the picked category. Left untouched, the lines keep theirs. A receipt can still be
+  split across categories from its own page after saving. Lines saved with the picked category also teach category
+  memory, so the same items are suggested in that category next time.
+- **Consequences:** a scan no longer splits itself when its category is changed on Review. The 51 existing receipts
+  on the dev database were moved the same way (every line to the receipt's category), with her approval.
