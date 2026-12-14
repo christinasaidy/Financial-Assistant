@@ -5,7 +5,7 @@ import { TextField } from '@/shared/ui';
 
 import { AuthError } from '../domain/errors';
 import type { Gender, PendingCode } from '../domain/types';
-import { checkCode, hasProblems, validateSignUp } from '../domain/validation';
+import { checkCode, checkSignUpField, hasProblems, validateSignUp, type SignUpForm, type SignUpTextField } from '../domain/validation';
 import { messageForError, problemMessages } from './authMessages';
 import { AuthScreenLayout } from './AuthScreenLayout';
 import { CodeField, NewPasswordField } from './fields';
@@ -20,8 +20,9 @@ const noErrors: Errors = { firstName: null, surname: null, email: null, password
 const fieldOrder: readonly Field[] = ['firstName', 'surname', 'email', 'password', 'confirm', 'gender'];
 
 /**
- * Create account (D040, D041, D059): first name, family name, email, password twice and gender, all required. Checked
- * when CREATE ACCOUNT is pressed, not while typing; a field's message goes away as soon as it is edited. Then
+ * Create account (D040, D041, D059): first name, family name, email, password twice and gender, all required. A field is
+ * checked when it is left with something typed in it, and from then on at every keystroke, so its message goes as soon
+ * as it is fixed (D095); CREATE ACCOUNT checks everything, empty fields included. Then
  * Microsoft Entra emails a code, typed on the second step of this same screen. With the right code the account is
  * signed in and the session moves to the tabs by itself.
  */
@@ -49,6 +50,8 @@ export function SignUpScreen() {
   const emailInput = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
   const confirmInput = useRef<ComponentRef<typeof TextInput>>(null);
+  /** Fields left with something typed in them: they are checked at every keystroke from then on (D095). */
+  const [left, setLeft] = useState<ReadonlySet<SignUpTextField>>(() => new Set());
 
   function ready() {
     submitting.current = false;
@@ -77,10 +80,33 @@ export function SignUpScreen() {
     if (formError) setFormError(null);
   }
 
-  function edit(field: Exclude<Field, 'gender'>, setValue: (value: string) => void) {
+  function messageFor(field: SignUpTextField, form: SignUpForm): string | null {
+    const problem = checkSignUpField(field, form);
+    return problem ? problemMessages[problem] : null;
+  }
+
+  function edit(field: SignUpTextField, setValue: (value: string) => void) {
     return (value: string) => {
       setValue(value);
-      clear(field);
+      if (formError) setFormError(null);
+      const form: SignUpForm = { firstName, surname, email, password, confirm, gender, [field]: value };
+      const next = { ...errors };
+      if (left.has(field) || errors[field]) next[field] = messageFor(field, form);
+      // A changed password changes whether the confirmation still matches.
+      if (field === 'password' && form.confirm !== '' && (left.has('confirm') || errors.confirm)) {
+        next.confirm = messageFor('confirm', form);
+      }
+      setErrors(next);
+    };
+  }
+
+  /** Leaving a field checks it, unless it is empty: an empty field is only flagged by CREATE ACCOUNT. */
+  function leave(field: SignUpTextField) {
+    return () => {
+      const form: SignUpForm = { firstName, surname, email, password, confirm, gender };
+      if (form[field] === '') return;
+      setLeft((current) => new Set(current).add(field));
+      setErrors((current) => ({ ...current, [field]: messageFor(field, form) }));
     };
   }
 
@@ -230,6 +256,7 @@ export function SignUpScreen() {
         label="First name"
         value={firstName}
         onChangeText={edit('firstName', setFirstName)}
+        onBlur={leave('firstName')}
         error={errors.firstName}
         textContentType="givenName"
         autoComplete="given-name"
@@ -244,6 +271,7 @@ export function SignUpScreen() {
         label="Family name"
         value={surname}
         onChangeText={edit('surname', setSurname)}
+        onBlur={leave('surname')}
         error={errors.surname}
         textContentType="familyName"
         autoComplete="family-name"
@@ -258,6 +286,7 @@ export function SignUpScreen() {
         label="Email"
         value={email}
         onChangeText={edit('email', setEmail)}
+        onBlur={leave('email')}
         error={errors.email}
         placeholder="name@example.com"
         keyboardType="email-address"
@@ -275,6 +304,7 @@ export function SignUpScreen() {
         label="Password"
         value={password}
         onChangeText={edit('password', setPassword)}
+        onBlur={leave('password')}
         error={errors.password}
         returnKeyType="next"
         submitBehavior="submit"
@@ -285,6 +315,7 @@ export function SignUpScreen() {
         label="Confirm password"
         value={confirm}
         onChangeText={edit('confirm', setConfirm)}
+        onBlur={leave('confirm')}
         error={errors.confirm}
         hint={false}
         // Gender is not a text field: with it chosen, the return key creates the account; without, it closes

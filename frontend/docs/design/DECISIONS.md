@@ -1810,7 +1810,21 @@ Proposed earlier, still to discuss:
 - **Consequences:** a scan no longer splits itself when its category is changed on Review. The 51 existing receipts
   on the dev database were moved the same way (every line to the receipt's category), with her approval.
 
-## D095: The fallback table is drawn as the ruled table ("merge money")
+## D095: Sign-in and create-account fields are checked as they are left
+
+- **Status:** Accepted, 2026-12-14. Replaces "checked when the button is pressed, not while typing" (D040).
+  - **The gap:** a too-short password, a mistyped email or a confirmation that did not match only showed after
+    pressing CREATE ACCOUNT or SIGN IN. Christina asked for the checks to show as she types.
+  - **Options:** check from the first keystroke (a half-typed email is called wrong before it is finished); check when
+    a field is left, then at every keystroke while it shows a message; keep checking on the button only.
+- **Decision:** a field is checked when it is left with something typed in it, and from then on at every keystroke, so
+  its message goes as soon as it is fixed. A field already flagged by the button is re-checked the same way. An empty
+  field is only flagged by the button. Changing the password re-checks a confirmation already typed. Sign in checks
+  only the email this way; its password is only checked for being empty, as before. The messages, the error line and
+  the password rules under the field are unchanged.
+- **Consequences:** password reset keeps checking on its button for now.
+
+## D096: The fallback table is drawn as the ruled table ("merge money")
 
 - **Status:** Accepted, 2026-12-14.
   - **The problem:** when no written answer passes the number check twice, the assistant shows the query's rows as a

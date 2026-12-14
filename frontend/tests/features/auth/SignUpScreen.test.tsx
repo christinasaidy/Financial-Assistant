@@ -119,7 +119,7 @@ describe('SignUpScreen', () => {
     await waitFor(() => expect(screen.getByRole('header', { name: 'Check your email.' })).toBeTruthy());
   });
 
-  it('checks every field when the button is pressed, and does not call Microsoft', async () => {
+  it('checks every field when the button is pressed, empty ones included, and does not call Microsoft', async () => {
     const { provider } = await renderAuthRoutes('/sign-up');
     await fill({ firstName: '   ', surname: '', email: 'rania@example', password: 'short' });
     expect(screen.queryByText('Enter your first name.')).toBeNull();
@@ -134,6 +134,49 @@ describe('SignUpScreen', () => {
     expect(screen.getByText('Choose Female, Male or Prefer not to say.')).toBeTruthy();
     expect(announce).toHaveBeenCalledWith('Enter your first name.');
     expect(provider.calls).toEqual([]);
+  });
+
+  it('checks a field when it is left, and from then on at every keystroke (D095)', async () => {
+    await renderAuthRoutes('/sign-up');
+    const password = screen.getByLabelText('Password');
+    await fireEvent.changeText(password, 'short');
+    expect(screen.queryByText('Use at least 8 characters.')).toBeNull();
+    await fireEvent(password, 'blur');
+    expect(screen.getByText('Use at least 8 characters.')).toBeTruthy();
+    expect(screen.queryByText(HINT, { includeHiddenElements: true })).toBeNull();
+    await fireEvent.changeText(password, rania.password);
+    expect(screen.queryByText('Use at least 8 characters.')).toBeNull();
+    expect(screen.getByText(HINT, { includeHiddenElements: true })).toBeTruthy(); // the rules come back
+    await fireEvent.changeText(password, 'short');
+    expect(screen.getByText('Use at least 8 characters.')).toBeTruthy();
+
+    const email = screen.getByLabelText('Email');
+    await fireEvent.changeText(email, 'rania@example');
+    await fireEvent(email, 'blur');
+    expect(screen.getByText('Enter an email like name@example.com.')).toBeTruthy();
+    await fireEvent.changeText(email, rania.email);
+    expect(screen.queryByText('Enter an email like name@example.com.')).toBeNull();
+  });
+
+  it('tells as soon as the confirmation stops or starts matching the password (D095)', async () => {
+    await renderAuthRoutes('/sign-up');
+    await fireEvent.changeText(screen.getByLabelText('Password'), rania.password);
+    const confirm = screen.getByLabelText('Confirm password');
+    await fireEvent.changeText(confirm, 'Manoushe-2025');
+    await fireEvent(confirm, 'blur');
+    expect(screen.getByText('The passwords do not match.')).toBeTruthy();
+    await fireEvent.changeText(confirm, rania.password);
+    expect(screen.queryByText('The passwords do not match.')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'Manoushe-2027'); // the password changed under it
+    expect(screen.getByText('The passwords do not match.')).toBeTruthy();
+  });
+
+  it('says nothing when an empty field is left', async () => {
+    await renderAuthRoutes('/sign-up');
+    await fireEvent(screen.getByLabelText('First name'), 'blur');
+    await fireEvent(screen.getByLabelText('Email'), 'blur');
+    expect(screen.queryByText('Enter your first name.')).toBeNull();
+    expect(screen.queryByText('Enter your email.')).toBeNull();
   });
 
   it('asks only for the gender when everything else is right, and closes the keyboard to show it', async () => {

@@ -18,6 +18,7 @@ type NewPasswordProps = {
   error: string | null;
   returnKeyType: TextInputProps['returnKeyType'];
   onSubmitEditing: () => void;
+  onBlur?: () => void;
   /** Keeps the keyboard up when the return key moves on to the next field. */
   submitBehavior?: TextInputProps['submitBehavior'];
   /** The rules under the line; the confirmation field leaves them out. */
