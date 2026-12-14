@@ -1809,3 +1809,20 @@ Proposed earlier, still to discuss:
   memory, so the same items are suggested in that category next time.
 - **Consequences:** a scan no longer splits itself when its category is changed on Review. The 51 existing receipts
   on the dev database were moved the same way (every line to the receipt's category), with her approval.
+
+## D095: The fallback table is drawn as the ruled table ("merge money")
+
+- **Status:** Accepted, 2026-12-14.
+  - **The problem:** when no written answer passes the number check twice, the assistant shows the query's rows as a
+    table. It was drawn raw: database column names (`TOTAL_SPENT_USD`), timestamps (`2026-12-01T00:00:00+02:00`),
+    long decimals (`138.5485363128491313`), and columns squeezed into the narrow card.
+  - **Options (drafted side by side on a canvas):** A, merge money: one amount cell per row, LBP over `≈ $x.xx`, a
+    TOTAL row when the rows add up; B, keep every column, only formatted; C, receipt lines, no table.
+- **Decision:** A. The table reuses the ruled table of Home's invoice (§4): 1px ink rule on top, cap labels,
+  `ruleSoft` dividers, numbers in Geist Mono on the right, LBP with `≈ $x.xx` (mono 11 `inkSoft`) under it, and a
+  TOTAL row in USD under the double rule (mono 17/600) only when the figures add up (never prices or averages). Dates
+  read as the answers write them ("2026", "December 2026", "7 December 2026"); column names in words ("Month",
+  "Total", "Shop"). A card holding a table takes the card's full width (88%, 92% in Beta).
+- **Consequences:** only the drawing changes; the saved columns and rows stay exact, so chats saved before are drawn
+  the new way too. The layout lives in `features/assistant/ui/resultTable.ts`. A result with many columns still
+  gets narrow columns; that has not been designed.

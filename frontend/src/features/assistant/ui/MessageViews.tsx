@@ -4,9 +4,10 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { shortMonthName } from '@/shared/format/dates';
 import { colors, radius } from '@/shared/theme';
-import { AppText, Chip, DashedLine, LineIcon, PaperSheet } from '@/shared/ui';
+import { AppText, Chip, DashedLine, DoubleRule, LineIcon, PaperSheet } from '@/shared/ui';
 
 import { answerPieces, relativeDay, type AssistantMode, type Message, type Rating, type Awaiting } from '../domain';
+import { resultTable } from './resultTable';
 
 /** The answer cards' shadow (design/reference/07: .card). */
 const CARD_SHADOW = {
@@ -56,19 +57,53 @@ function AnswerText({ content }: { content: string }) {
   );
 }
 
-/** An answer shown as a table (the backend's fallback when no sentence passed its number check). */
+/**
+ * An answer shown as a table (the backend's fallback when no sentence passed its number check), drawn as the ruled
+ * table of Home and Budgets (DESIGN.md §4, her choice "merge money" of 2026-12-14): 1px ink rule on top, cap labels,
+ * ruleSoft dividers, numbers in mono on the right, LBP over "≈ $x.xx", and a TOTAL row under a double rule when the
+ * rows add up.
+ */
 function AnswerTable({ table }: { table: NonNullable<Message['table']> }) {
+  const { headers, numeric, rows, total } = resultTable(table);
+  const cellStyle = (index: number) => [styles.cell, numeric[index] ? styles.numberCell : styles.textCell];
   return (
-    <View style={styles.table}>
-      {[table.columns, ...table.rows].map((row, rowIndex) => (
-        <View key={rowIndex} style={[styles.tableRow, rowIndex > 0 ? styles.tableRule : null]}>
-          {row.map((cell, cellIndex) => (
-            <AppText key={cellIndex} cap={rowIndex === 0} font="mono" size={rowIndex === 0 ? 10.5 : 13} style={styles.cell}>
-              {cell ?? '—'}
-            </AppText>
+    <View style={styles.table} testID="answer-table">
+      <View style={[styles.tableRow, styles.headRow]}>
+        {headers.map((header, index) => (
+          <View key={index} style={cellStyle(index)}>
+            <AppText cap>{header}</AppText>
+          </View>
+        ))}
+      </View>
+      {rows.map((row, rowIndex) => (
+        <View key={rowIndex} style={[styles.tableRow, styles.bodyRow]}>
+          {row.map((cell, index) => (
+            <View key={index} style={cellStyle(index)}>
+              <AppText font={numeric[index] ? 'mono' : 'sans'} size={numeric[index] ? 14 : 14.5} style={numeric[index] ? styles.numberText : null}>
+                {cell.text}
+              </AppText>
+              {cell.sub ? (
+                <AppText font="mono" size={11} color="inkSoft">
+                  {cell.sub}
+                </AppText>
+              ) : null}
+            </View>
           ))}
         </View>
       ))}
+      {total ? (
+        <>
+          <DoubleRule style={styles.double} />
+          <View style={styles.totalRow} testID="answer-table-total">
+            <AppText cap color="ink">
+              Total
+            </AppText>
+            <AppText font="mono" weight={600} size={17}>
+              {total}
+            </AppText>
+          </View>
+        </>
+      ) : null}
     </View>
   );
 }
@@ -96,7 +131,7 @@ export function AnswerCard({ message, mode, ratable, onRate }: AnswerProps) {
     onRate(message, rating);
   };
   return (
-    <PaperSheet on="bg" shadow={CARD_SHADOW} outerStyle={[styles.card, { maxWidth: beta ? '92%' : '88%' }]} style={styles.paper} testID={`message-${message.id}`}>
+    <PaperSheet on="bg" shadow={CARD_SHADOW} outerStyle={[styles.card, { maxWidth: beta ? '92%' : '88%' }, message.table ? { width: beta ? '92%' : '88%' } : null]} style={styles.paper} testID={`message-${message.id}`}>
       <AppText cap color="cobalt" style={styles.label}>
         {beta ? 'Arabizi · Beta' : 'Assistant'}
       </AppText>
@@ -259,10 +294,17 @@ const styles = StyleSheet.create({
   paper: { paddingTop: 12, paddingHorizontal: 14, paddingBottom: 18 },
   label: { marginBottom: 8 },
   answer: { lineHeight: 21.75 },
-  table: { marginTop: 4 },
-  tableRow: { flexDirection: 'row', gap: 12, paddingVertical: 6 },
-  tableRule: { borderTopWidth: 1, borderTopColor: colors.ruleSoft },
-  cell: { flex: 1 },
+  // The ruled table of Home's invoice (DESIGN.md §4); a table answer takes the card's full width.
+  table: { marginTop: 8, borderTopWidth: 1, borderTopColor: colors.ink },
+  tableRow: { flexDirection: 'row', gap: 10 },
+  headRow: { minHeight: 28 },
+  bodyRow: { minHeight: 46, paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.ruleSoft },
+  cell: { minWidth: 0, justifyContent: 'center' },
+  textCell: { flex: 1.3 },
+  numberCell: { flex: 1, alignItems: 'flex-end' },
+  numberText: { textAlign: 'right' },
+  double: { marginTop: 2 },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 9 },
   section: { marginTop: 10 },
   queryToggle: { minHeight: 36, paddingTop: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   turned: { transform: [{ rotate: '180deg' }] },
