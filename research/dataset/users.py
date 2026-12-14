@@ -165,6 +165,30 @@ SHORT_ITEMS, SHORT_SHOPS = (5, 30), (1, 10)
 assert not set(SHORT_USERS) & ({n for numbers in GENDER_USERS.values() for n in numbers} | set(TEST_USERS))
 GENDERS.update({number: gender for number, (_, gender, _, _) in SHORT_USERS.items()})
 
+# Users with budgets of their own (2026-12-11, her yes to the budgets line in the prompt): every other user has a budget
+# on each of budgets_subs.BUDGET_CATEGORIES, so the line would read the same for everyone and teach nothing. Each of
+# these is a copy of an earlier user's receipts under a new number (so no earlier user's data, and none of her reviewed
+# lines, changes), with budgets on only the categories listed: none, one, or a few, some outside the usual five. The
+# same question then gets a budget answer for one user and a spending answer for another. The copy keeps the earlier
+# user's gender and split.
+# number: (copied user, categories with a budget)
+BUDGET_USERS = {
+    70: (3, ()),
+    71: (8, ("Groceries",)),
+    72: (12, ("Dining", "Transport")),
+    73: (14, ("Health", "Shopping")),
+    74: (16, ("Entertainment", "Groceries", "Household")),
+    75: (21, ("Transport", "Utilities")),
+    76: (33, ("Dining",)),
+    77: (44, ()),
+    78: (46, ("Groceries", "Health", "Transport")),
+    79: (29, ("Groceries", "Health")),  # validation
+    80: (50, ("Shopping",)),  # validation
+}  # fmt: skip
+assert not set(BUDGET_USERS) & ({n for numbers in GENDER_USERS.values() for n in numbers} | set(TEST_USERS) |
+                                set(SHORT_USERS))  # fmt: skip
+GENDERS.update({number: GENDERS[copied] for number, (copied, _) in BUDGET_USERS.items()})
+
 
 def gender_of(number: int) -> Gender:
     """The user's gender as their prompts state it. KeyError for a user not listed in GENDER_USERS."""

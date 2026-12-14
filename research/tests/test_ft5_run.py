@@ -65,7 +65,8 @@ def test_a_question_goes_out_with_the_test_user_s_own_gender():
             raise _Built
 
     run = SimpleNamespace(user=SimpleNamespace(speaker="woman", today=TODAY), user_id=1, names=NAMES,
-                          evaluation=SimpleNamespace(assistant=Assistant()), expected=lambda question: None)  # fmt: skip
+                          evaluation=SimpleNamespace(assistant=Assistant()), expected=lambda question: None,
+                          with_results=tuple)  # fmt: skip
     question = load_behaviours()[0]
     with pytest.raises(_Built):
         ft5_run._ask(run, question, object(), ())
@@ -211,3 +212,26 @@ def test_chats_are_scored_with_the_gold_history_and_reported_with_the_model_s_ow
     free_c01 = [r for r in found["free"] if r.question.chat == "C01"]
     assert free_c01[1].history[0].reply == "SELECT 1 AS one"  # reported with the model's own
     assert sum(gold.values()) == len(gold) - 1
+
+
+def test_history_results_follow_the_app():
+    """Every earlier query that ran shows its result (a WITH query too, as the app saves one for any query); a question
+    back or a chat reply has none; off, the history is sent as it is."""
+    ran = []
+
+    def rows_of(sql):
+        ran.append(sql)
+        return [("Spinneys", 12.5)] if "Spinneys" in sql else []
+
+    history = (Exchange("adey bi Spinneys?", "SELECT SUM(total) FROM r WHERE vendor = 'Spinneys'"),
+               Exchange("w ma3 aya shi?", "  with t AS (SELECT 1) SELECT * FROM t"),
+               Exchange("shu?", "CLARIFY: shu ya3ne?"),
+               Exchange("merci", "UNSUPPORTED"))  # fmt: skip
+    out = ft5_run.results_in_history(history, rows_of)
+    assert [e.result for e in out] == ["Spinneys | 12.5", "nothing found", "", ""]
+    assert len(ran) == 2
+    assert [(e.question, e.reply) for e in out] == [(e.question, e.reply) for e in history]
+
+    off = ft5_run.UserRun(user=None, evaluation=None, user_id=0, names=None)
+    assert off.with_results(history) == history
+    assert all(e.result == "" for e in off.with_results(history))

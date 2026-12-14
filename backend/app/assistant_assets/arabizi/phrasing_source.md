@@ -27,3 +27,8 @@ Check the chunk's phrase counts before showing it.
 [[review-silence-means-approved]].
 - (2026-11-22) Double letters in stored data (3eddele, el marraat, ...): lessen their count where they are the
   overwhelming majority, so single letters lead (her ruling; part 6). Not wrong, just less common.
+
+(2026-12-13) Generated batches built on 8-15 of MY patterns read flat to her ("lack of variation in sentence structures
+and words", no time to review each line). Build generated questions on the sentence structures she already approved
+(her reviewed raw/ft*/drafts lines, names swapped out), spread her spelling variants by weight, and cap each structure
+at ~3 uses.

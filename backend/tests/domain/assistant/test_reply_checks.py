@@ -6,7 +6,6 @@ import json
 import pytest
 
 from app.domain.assistant import reply_checks as rc
-from app.domain.assistant.prompt import Exchange
 from app.infrastructure.sql.query_rules import REPLY_FORMS_FILE
 
 FORMS = rc.ReplyForms.from_dict(json.loads(REPLY_FORMS_FILE.read_text(encoding="utf-8")))
@@ -37,14 +36,6 @@ def test_masculine_words_are_found(text, words):
                                   "Mnih, merci! fi shi fiye se3ed fi?", "Kel shi tamam"])
 def test_neutral_and_womans_text_is_left_alone(text):
     assert rc.masculine_words(text, FORMS) == []
-
-
-def test_a_reply_the_same_as_an_earlier_one_repeats():  # items 30-35
-    earlier = [Exchange("btetzakar shu hkina mn 5 jme3", "REPLY: Sorry, ma betzakkar el chats el adime."),
-               Exchange("aday sarafet?", "SELECT 1")]
-    assert rc.repeats("sorry, ma betzakkar el chats el adime!", earlier)
-    assert not rc.repeats("Hahaha, ma fiye ghanne!", earlier)
-    assert not rc.repeats("SELECT 1", earlier)  # only replies count
 
 
 # --- a reply that says it did something the assistant cannot do (2026-11-26) ---

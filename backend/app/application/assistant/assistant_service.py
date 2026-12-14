@@ -101,6 +101,7 @@ from app.domain.assistant.usage import (
     over_cap,
     turn_usage,
 )
+from app.domain.budgets.budget import budgets_for_month
 from app.domain.receipts.normalization import MAX_NAME_WORDS, names_for_prompt
 from app.domain.receipts.status import ReceiptStatus
 
@@ -118,6 +119,9 @@ DEFAULT_HISTORY_CHARACTERS = 6000
 # A question back may name a small count the user did not type ("azdak awal 3 oshhor mn el sene?", "ekher 10
 # iyem?"): months, weeks or days, never an amount. Her call, 2026-11-24: 27 approved questions back were refused.
 CLARIFY_COUNTS = tuple(Decimal(n) for n in range(1, 32))
+# The support lines a reply may name when a user says they are in distress ("be2tol 7ale"): Embrace Lifeline, Lebanon's
+# emotional support and suicide prevention line, 1564. A short reply may otherwise only repeat the question's numbers.
+SUPPORT_LINES = (Decimal(1564),)
 # A turn still running after this long is taken to be abandoned (its worker stopped or hung) and given up, so the
 # conversation can be asked again. Above the Beta workflow's worst case: four model calls, each up to twice 60 s.
 DEFAULT_TURN_TIMEOUT_SECONDS = 900.0
@@ -433,16 +437,18 @@ class AssistantService:
         question = clean_question(question)
         names = self.prompt_names(user_id)
         attempts: list[Attempt] = []
+        unconfirmed: list[str] = []
         outcome = self._write_sql(user_id, question, names, list(history), attempts, self.item_categories(user_id),
-                                  gender, self.item_words(user_id))  # fmt: skip
+                                  gender, self.item_words(user_id), unconfirmed)  # fmt: skip
         return QuestionOutcome(
             result=outcome if isinstance(outcome, QueryResult) else None,
             reply=outcome if isinstance(outcome, answers.ModelReply) else None,
             attempts=tuple(attempts),
+            unconfirmed=unconfirmed[-1] if unconfirmed and isinstance(outcome, QueryResult) else None,
         )
 
     def prompt_names(self, user_id: int) -> UserNames:
-        """The user's item, vendor, category and brand names exactly as the SQL step's prompt lists them. The research
+        """The user's item, vendor, category, brand, subscription and budget names exactly as the SQL step's prompt lists them. The research
         dataset builds its training prompts with these, so training matches what the app sends."""
         with self._uow(user_id) as work:
             return UserNames(
@@ -451,7 +457,17 @@ class AssistantService:
                 vendors=work.vendors.recent_names(VENDOR_NAMES_LIMIT),
                 categories=[category.name for category in work.categories.list_all()] + list(VIEW_CATEGORIES),
                 brands=[brand.name for brand in work.names.brands(BRAND_NAMES_LIMIT)],
+                subscriptions=sorted({item.name for item in work.subscriptions.list_all()}, key=str.lower),
+                budgets=self._budgeted_categories(work),
             )  # fmt: skip
+
+    def _budgeted_categories(self, work: UnitOfWork) -> list[str]:
+        """The categories with a budget this month, by name (a budget repeats until a new amount is set)."""
+        today = self._today()
+        month = date(today.year, today.month, 1)
+        applying = budgets_for_month(work.budgets.list_up_to(month), month)
+        names = {category.id: category.name for category in work.categories.list_all()}
+        return sorted((names[category_id] for category_id in applying if category_id in names), key=str.lower)
 
     def item_words(self, user_id: int) -> dict[str, tuple[str, ...]]:
         """The words saved with each of the user's items (the receipt reader's search words, the printed text in Latin
@@ -510,11 +526,12 @@ class AssistantService:
 
         result = outcome.result
         if answers.is_empty_result(result.rows):  # nothing matched: no need to ask the model to say so
-            return finished(AnswerKind.ANSWER, for_question(question).no_matches, sql=result.sql,
+            return finished(AnswerKind.ANSWER, app_messages.no_matches(question, result.sql), sql=result.sql,
                             row_count=len(result.rows), result=history_result(()))
         receipt_ids = self._sources(user_id, result.sql)
         text = self._write_answer(question, result, receipt_ids, attempts, gender,
-                                  earlier_questions=tuple(e.question for e in history))  # fmt: skip
+                                  earlier_questions=tuple(e.question for e in history),
+                                  must_name=outcome.unconfirmed)  # fmt: skip
         found: dict[str, object] = {"sql": result.sql, "receipt_ids": receipt_ids or (), "row_count": len(result.rows),
                                     "result": history_result(result.rows)}
         if text is None:  # no answer passed the number check: show the result itself
@@ -554,7 +571,7 @@ class AssistantService:
         found: dict[str, object] = {"sql": sql, "row_count": len(rest), "result": history_result(rest)}
         rest_result = QueryResult(sql, result.columns, rest, result.truncated and bool(rest))
         text = self._write_answer(question, rest_result, None, attempts, gender,
-                                  earlier_questions=tuple(e.question for e in history), name_known=True,
+                                  earlier_questions=tuple(e.question for e in history),
                                   nothing_else=not rest)  # fmt: skip
         if text is None and not rest:  # her forms, when the model's sentence fails twice
             text = follow_ups.nothing_else(question, is_arabizi(question))
@@ -587,7 +604,7 @@ class AssistantService:
         attempts.append(Attempt(Step.SQL, APP_WRITER, earlier.reply))
         receipt_ids = self._sources(user_id, result.sql)
         text = self._write_answer(earlier.question, result, receipt_ids, attempts, gender,
-                                  earlier_questions=tuple(e.question for e in history[:-1]), name_known=True,
+                                  earlier_questions=tuple(e.question for e in history[:-1]),
                                   simpler=(earlier.shown, question))  # fmt: skip
         found: dict[str, object] = {"sql": result.sql, "receipt_ids": receipt_ids or (), "row_count": len(result.rows),
                                     "result": history_result(result.rows)}
@@ -599,10 +616,11 @@ class AssistantService:
     def _write_sql(
         self, user_id: int, question: str, names: UserNames, history: list[Exchange], attempts: list[Attempt],
         item_categories: dict[str, str] | None = None, gender: Gender = Gender.NOT_GIVEN,
-        item_words: dict[str, tuple[str, ...]] | None = None,
+        item_words: dict[str, tuple[str, ...]] | None = None, unconfirmed: list[str] | None = None,
     ) -> QueryResult | answers.ModelReply | None:
         """The query's result, or the model's clarifying question, refusal or reply. None if both attempts failed
-        or the model could not be reached (it already waited and retried once by then)."""
+        or the model could not be reached (it already waited and retried once by then). `unconfirmed` gets the name
+        the query used that the user never mentioned, if any (the answer then has to say it)."""
         today = self._today()  # one date for the prompt and for CURRENT_DATE, so they can never disagree
         # Sign-up's answer (2026-11-27): the man's or woman's forms, or no gendered "you" when the user did not say.
         prompt = build_prompt(question, names, today, history, gender=gender)
@@ -621,7 +639,10 @@ class AssistantService:
                     written = self._guard.check(reply.text)
                     sql = self._rules.prepare(written, names, today)
                     self._rules.check_dates(sql, asked, today)
-                    self._rules.check_meaning(written, question, history, names, today, item_categories, item_words)
+                    name = self._rules.check_meaning(written, question, history, names, today, item_categories,
+                                                     item_words)  # fmt: skip
+                    if name is not None and unconfirmed is not None:
+                        unconfirmed.append(name)
                     try:
                         outcome: QueryResult | answers.ModelReply = self.run_query(user_id, sql)
                     except QueryFailed as exc:  # say which view has a missing column (C1, 2026-11-25)
@@ -633,10 +654,12 @@ class AssistantService:
                     allowed = answers.numbers_in(question)
                     if reply.form is ReplyForm.CLARIFY:
                         allowed = [*allowed, *CLARIFY_COUNTS]
+                    if reply.form is ReplyForm.REPLY:
+                        allowed = [*allowed, *SUPPORT_LINES]
                     answers.check_numbers(reply.text, allowed, "the question")
                     if reply.form is ReplyForm.CLARIFY:
                         self._rules.check_question_back(reply.text, question, history, names)
-                    if reply.form in (ReplyForm.CLARIFY, ReplyForm.REPLY):  # gender and repeats (C1)
+                    if reply.form in (ReplyForm.CLARIFY, ReplyForm.REPLY):  # the user's gender (C1)
                         reply = answers.ModelReply(reply.form, self._rules.check_reply(reply.form.value, reply.text,
                                                                                        question, history, gender))
                     outcome = reply
@@ -701,11 +724,12 @@ class AssistantService:
 
     def _write_answer(
         self, question: str, result: QueryResult, receipt_ids: tuple[int, ...] | None, attempts: list[Attempt],
-        gender: Gender = Gender.NOT_GIVEN, earlier_questions: Sequence[str] = (), name_known: bool = False,
+        gender: Gender = Gender.NOT_GIVEN, earlier_questions: Sequence[str] = (), must_name: str | None = None,
         simpler: tuple[str, str] | None = None, nothing_else: bool = False,
     ) -> str | None:
         """The model's answer, once every number in it is found in the result and the answer checks pass (C1). None if
-        both attempts failed, apart from a list still missing items: the app then writes the list itself."""
+        both attempts failed, apart from a list still missing items (the app then writes the list itself) and an
+        answer that only leaves out `must_name` (the last one is shown: a missing name never costs the answer)."""
         today = self._today()
         totals = answers.column_totals(result.columns, result.rows)
         period = self._rules.period(result.sql, today)  # what the query looked at (her call, 2026-12-05)
@@ -743,7 +767,7 @@ class AssistantService:
                 if not text:
                     raise UnusableReply("The answer is empty")
                 answers.check_numbers(text, allowed, "the result")
-                self._rules.check_answer(text, question, result, today, name_known)  # the name, the day, a list
+                self._rules.check_answer(text, question, result, today, must_name)  # the name, the day, a list
             except ModelFailed as exc:
                 attempts.append(Attempt(Step.ANSWER, self._model.answer_model, None, str(exc)))
                 return None
@@ -754,6 +778,8 @@ class AssistantService:
                 continue
             attempts.append(Attempt(Step.ANSWER, self._model.answer_model, output))
             return self._rules.fix_answer(text, result, today)
+        if problem is not None and str(problem).startswith(answer_checks.UNNAMED) and output:
+            return self._rules.fix_answer(output.strip(), result, today)  # its numbers passed: only the name is missing
         if isinstance(problem, ListIncomplete):  # the repair still left items out: the app writes the list
             text = answer_checks.app_list(question, result.columns, result.rows)
             attempts.append(Attempt(Step.ANSWER, APP_WRITER, text))

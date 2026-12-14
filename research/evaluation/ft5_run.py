@@ -165,6 +165,12 @@ class UserRun:
     evaluation: object
     user_id: int
     names: object
+    history_results: bool = False  # each earlier query's result under it, as the app sends with ASSISTANT_HISTORY_RESULTS
+
+    def with_results(self, history: Sequence[Exchange]) -> tuple[Exchange, ...]:
+        if not self.history_results:
+            return tuple(history)
+        return results_in_history(history, lambda sql: self.gold(sql).rows)
 
     def expected(self, question: Ft5Question) -> tuple[QueryResult | None, ...]:
         guard, rules = SqlGlotGuard(), SqlGlotQueryRules()
@@ -181,7 +187,21 @@ class UserRun:
                                                                                self.user.today))  # fmt: skip
 
 
-def seeded(settings, model, user: TestUser, storage: Path, catalogue) -> UserRun:
+def results_in_history(history: Sequence[Exchange], rows_of) -> tuple[Exchange, ...]:
+    """The history with each query's result under it, as the app writes it (prompt.recent_exchanges: every answer
+    whose query ran has its result). `rows_of` runs a reply's query on the test user's receipts."""
+    from dataclasses import replace
+
+    from app.domain.assistant.prompt import history_result
+
+    return tuple(replace(e, result=history_result(rows_of(e.reply))) if _is_query(e.reply) else e for e in history)
+
+
+def _is_query(reply: str) -> bool:
+    return reply.lstrip().upper().startswith(("SELECT", "WITH"))
+
+
+def seeded(settings, model, user: TestUser, storage: Path, catalogue, history_results: bool = False) -> UserRun:
     from research.dataset.users import seed_user
 
     evaluation = build_evaluation(settings, model, user.today, storage)
@@ -191,7 +211,7 @@ def seeded(settings, model, user: TestUser, storage: Path, catalogue) -> UserRun
     except Exception:
         _remove(evaluation, user_id)
         raise
-    return UserRun(user, evaluation, user_id, names)
+    return UserRun(user, evaluation, user_id, names, history_results)
 
 
 def _remove(evaluation, user_id: int) -> None:
@@ -213,22 +233,24 @@ def own_reply(outcome: QuestionOutcome) -> str | None:
 
 
 def run_sets(settings, model, sets: Sequence[str], answer_step: AnswerStep | None = None, free_running: bool = True,
-             held_out: Path | None = None) -> dict:  # fmt: skip
+             held_out: Path | None = None, history_results: bool = False) -> dict:  # fmt: skip
     from research.dataset.catalogue import BATCH3_EXTENSION, BATCH4_EXTENSION, load_catalogue
 
     catalogue = load_catalogue(extension=(BATCH3_EXTENSION, BATCH4_EXTENSION))
     if held_out is not None:  # the held-out test: its own users, questions and chats, in one file outside the repo
         return _run(settings, model, load_users(held_out), load_chats(held_out), [], load_behaviours(held_out), [],
-                    catalogue, answer_step, free_running)
+                    catalogue, answer_step, free_running, history_results)
     users = load_users()
     chats = load_chats() if "chats" in sets else []
     names = load_names(users=users) if "names" in sets else []
     behaviours = load_behaviours() if "behaviours" in sets else []
     items = load_answers() if "answers" in sets else []
-    return _run(settings, model, users, chats, names, behaviours, items, catalogue, answer_step, free_running)
+    return _run(settings, model, users, chats, names, behaviours, items, catalogue, answer_step, free_running,
+                history_results)
 
 
-def _run(settings, model, users, chats, names, behaviours, items, catalogue, answer_step, free_running) -> dict:
+def _run(settings, model, users, chats, names, behaviours, items, catalogue, answer_step, free_running,
+         history_results: bool = False) -> dict:  # fmt: skip
     by_user: dict[str, list] = defaultdict(list)
     for chat in chats:
         by_user[chat.user].append(chat)
@@ -241,7 +263,7 @@ def _run(settings, model, users, chats, names, behaviours, items, catalogue, ans
     for key, work in by_user.items():
         user = users[key]
         with tempfile.TemporaryDirectory() as storage:
-            run = seeded(settings, model, user, Path(storage), catalogue)
+            run = seeded(settings, model, user, Path(storage), catalogue, history_results)
             try:
                 for piece in work:
                     if isinstance(piece, Chat):
@@ -260,6 +282,7 @@ def _run(settings, model, users, chats, names, behaviours, items, catalogue, ans
 def _ask(run: UserRun, question: Ft5Question, model, history: Sequence[Exchange], register: bool = True) -> Report:
     """`register`: tell the stand-in model the gold of this prompt (never in the free-running pass, so a stand-in
     that went wrong earlier in a chat is not handed the next turn's gold)."""
+    history = run.with_results(history)
     if isinstance(model, ExpectedFt5Model) and register:
         model.add(prompt_key(_prompt_of(run, question, history)), question)
     expected = run.expected(question)
@@ -418,9 +441,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--check-gold", action="store_true", help="only check that every gold tests something")
     parser.add_argument("--thinking", choices=["on", "off"], default="off",
                         help="the model's thinking; off (default), as the fine-tune was trained (pre-flight, 2026-11-24)")
-    parser.add_argument("--prompt", choices=["current", "ft5"], default="current",
+    parser.add_argument("--prompt", choices=["current", "ft5", "short"], default="current",
                         help="current (default): the app's prompt, as fine-tune 6 is trained on it; ft5: fine-tune 5's "
-                             "prompt, without the brands line and with the earlier brand rule (ft5_prompt.py)")
+                             "prompt, without the brands line and with the earlier brand rule (ft5_prompt.py); short: "
+                             "the short prompt ft11 is trained on (short_prompt.py)")
+    parser.add_argument("--history-results", action="store_true",
+                        help="each earlier query's result under it in a chat's history, as ft10 and ft11 were trained "
+                             "and the app sends with ASSISTANT_HISTORY_RESULTS on")
     parser.add_argument("--yes", action="store_true", help="confirm a real model run (on the pod, with her OK)")
     parser.add_argument("--held-out", type=Path, help="run the held-out test in this file (kept outside the repo) "
                                                       "instead of the sets")
@@ -435,7 +462,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     model = _pod_model(args, settings) if real else ExpectedFt5Model()
     step = AppAnswerStep() if real else ExpectedAnswerStep()
     started = datetime.now(UTC)
-    found = run_sets(settings, model, args.sets, step, free_running=not args.check_gold, held_out=args.held_out)
+    from contextlib import nullcontext
+
+    from research.evaluation.short_prompt import short_instructions
+
+    with short_instructions() if args.prompt == "short" else nullcontext():
+        found = run_sets(settings, model, args.sets, step, free_running=not args.check_gold, held_out=args.held_out,
+                         history_results=args.history_results)
     if args.check_gold:
         problems = gold_problems(found)
         print("\n".join(problems) or "Every gold returns rows and every expect_empty gold returns none.")
@@ -450,7 +483,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     path = RESULTS_DIR / f"{name}-{started.strftime('%Y%m%d-%H%M%S')}-{args.model}.json"
     run = {"started": started.isoformat(timespec="seconds"), "model": args.model, "sets": args.sets,
            "thinking": args.thinking if real else None, "base_url": args.base_url if real else None,
-           "prompt": args.prompt if real else None}
+           "prompt": args.prompt if real else None, "history_results": args.history_results}
     results = results_json(found, run)
     path.write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")
     print(f"\nFull results: {path}")

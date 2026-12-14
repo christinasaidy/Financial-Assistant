@@ -256,7 +256,7 @@ def test_the_apps_checks_the_speakers_gender_and_her_forms():
     shop = _job("fa-followup-082")
     assert fa.answer_problems(shop, "El shaher li mara2 sarafet 3al Carrefour $67.45 bel dollar.")  # 3and
     assert fa.answer_problems(shop, "El shaher li mara2 sarafet 3and Carrefour $67.50 bel dollar.")  # a number
-    assert fa.answer_problems(shop, "El shaher li mara2 sarafet $67.45 bel dollar.")  # the app: name the shop
+    assert not fa.answer_problems(shop, "El shaher li mara2 sarafet $67.45 bel dollar.")  # D090: naming it is not required
     assert fa.answer_problems(shop, "El shaher li mara2 sraft 3and Carrefour $67.45 bel dollar.")  # ruled out
     assert fa.answer_problems(shop, "El shaher li mara2 sarafet 3and Carrefour $67.45\nbel dollar.")
 

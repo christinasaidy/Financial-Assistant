@@ -3,6 +3,7 @@
 Offline checks: no database. The gold is run through the app in test_ft5_run.py.
 """
 
+import json
 import re
 from collections import Counter
 
@@ -340,12 +341,31 @@ KEY_FIXES = ft5_sets.load_key_fixes()
 APPROVED_FIXES = {("chats", "C05.1"), ("chats", "C05.2"), ("chats", "C27.1"), ("behaviours", "B26"),
                   ("behaviours", "B32"), ("behaviours", "K19"), ("behaviours", "K01"), ("behaviours", "B47"),
                   ("chats", "C26.3"), ("chats", "C31.2"), ("old155", "Q147"),
-                  ("behaviours", "B44"), ("behaviours", "B45")}  # fmt: skip  # B44/B45: her advice ruling, 2026-11-27
+                  ("behaviours", "B44"), ("behaviours", "B45"),  # B44/B45: her advice ruling, 2026-11-27
+                  # her yes of 2026-12-13: B07 "dafa3et bl lira" = paid in lira; B18 a category's spending reads its budget
+                  ("behaviours", "B07"), ("behaviours", "B18"),
+                  ("chats", "C13.3")}  # her yes of 2026-12-13: "and my budget?" = this month's budgets  # fmt: skip
 
 
 def test_key_fixes_are_exactly_the_approved_ones():
     assert set(KEY_FIXES) == APPROVED_FIXES
     assert ft5_sets.KEY_FIXES_FILE.name not in {p.name for p in ft5_sets.SET_FILES}  # never part of the freeze
+
+
+def test_answer_key_fixes_are_exactly_the_approved_ones():
+    # her yes of 2026-12-13: "marra we7de" for A06
+    assert ft5_sets.load_answer_key_fixes() == {
+        "A06": {"marra wa7de|mara wa7de|1 marra": ("marra we7de", "mara we7de", "marra wehde", "mara wehde")}}
+
+
+def test_an_answer_key_fix_must_name_a_real_item_and_one_of_its_facts(tmp_path):
+    path = tmp_path / "fixes.json"
+    for entry, error in (({"id": "A999", "why": "w", "must_also": {"x": ["y"]}}, "no such answer item"),
+                         ({"id": "A06", "why": "w", "must_also": {"once": ["y"]}}, "not one of its must facts"),
+                         ({"id": "A06", "must_also": {"Sushi Co": ["y"]}}, "reason")):  # fmt: skip
+        path.write_text(json.dumps({"fixes": [], "answer_fixes": [entry]}), encoding="utf-8")
+        with pytest.raises(SetError, match=error):
+            ft5_sets.load_answer_key_fixes(path)
 
 
 def test_key_fixes_point_at_real_questions_and_are_safe():

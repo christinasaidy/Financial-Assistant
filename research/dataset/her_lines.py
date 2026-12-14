@@ -105,6 +105,21 @@ def questions_of(path: Path) -> tuple[dict, list]:
     return load_users(path), found
 
 
+def test_users(blind: Path = m7.BLIND) -> dict[int, object]:
+    """user number -> the user her lines were written on, as build() seeds it (history_results seeds them again to put
+    each earlier query's result in the history)."""
+    from research.dataset.catalogue import BATCH3_EXTENSION, BATCH4_EXTENSION, load_catalogue  # noqa: PLC0415
+    from research.evaluation.ft5_sets import make_test_user  # noqa: PLC0415
+
+    catalogue = load_catalogue(extension=(BATCH3_EXTENSION, BATCH4_EXTENSION))
+    found = {}
+    for file in FILES.values():
+        users, _ = questions_of(blind / file)
+        for user in users.values():
+            found[user.number] = make_test_user(user, catalogue)
+    return found
+
+
 def build(blind: Path = m7.BLIND, out_dir: Path = OUT_DIR) -> dict:
     from app.domain.assistant.errors import QueryFailed, QueryRejected, UnsafeQuery  # noqa: PLC0415
     from app.infrastructure.sql.query_rules import SqlGlotQueryRules  # noqa: PLC0415

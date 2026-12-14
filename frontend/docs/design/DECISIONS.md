@@ -1680,6 +1680,26 @@ considered, so the reasoning can be explained later.
   launch tear (14 x 7) and the launch-only colours are no longer used. The slips' tiles are Home's neutral letter
   tiles, not the ink-tinted ones of the mockup, so they match Home's rows exactly.
 
+## D090: The app stops refusing the fine-tune's answers on word lists (Beta)
+
+- **Status:** Accepted, 2026-12-08 (her decision, after her ft10 chats of 2026-12-07).
+  - **What she saw:** 102 messages, 45 wrong answers; the app's own checks stepped in 11 times, turned 3 right answers
+    wrong ("hi" became "Sorry, ma 2deret se3dik!", "la kel 3and Pepsi", "cigs" refused) and fixed none.
+  - **Every real Beta chat (24 times a check stepped in, ft6 to ft10):** the repeat check never helped (12 times, 2
+    right answers broken); the "name the item" answer check helped 2 times and hurt 2; the name check never helped.
+  - **The exam (3,950 answers):** the name checks refused 103 of ft10's 3,446 right answers. They judge meaning from
+    word lists ("cigs", "sader djej" against "chicken"), which can never list every word people type.
+- **Decision:**
+  1. A reply the same as an earlier one is shown; it is no longer sent back for a stock line.
+  2. An answer no longer has to name every shop, item or category it is about.
+  3. A name the user never mentioned, or only some items of a kind word in the question, no longer stops the query:
+     it runs, and the answer has to say the name it looked up, so a wrong pick shows and can be corrected. If the
+     repair still leaves it out, the answer is shown anyway (never "Here are the results:").
+  4. Kept: the safety guard (read-only, the user's own rows), dates, numbers from the result, the woman's and neutral
+     forms, the kept period and currency, pharmacies, lists. Each of these fixed real mistakes and broke none.
+- **Consequences:** on the exam the app now refuses 0 of ft10's right answers (was 103). Wrong picks of an item are
+  shown with their name instead of being retried; they are fixed in training, not with more words in the app.
+
 ## D091: The rating row becomes a note after a tap
 
 - **Status:** Accepted, 2026-12-14.
@@ -1803,3 +1823,20 @@ Proposed earlier, still to discuss:
   only the email this way; its password is only checked for being empty, as before. The messages, the error line and
   the password rules under the field are unchanged.
 - **Consequences:** password reset keeps checking on its button for now.
+
+## D096: The fallback table is drawn as the ruled table ("merge money")
+
+- **Status:** Accepted, 2026-12-14.
+  - **The problem:** when no written answer passes the number check twice, the assistant shows the query's rows as a
+    table. It was drawn raw: database column names (`TOTAL_SPENT_USD`), timestamps (`2026-12-01T00:00:00+02:00`),
+    long decimals (`138.5485363128491313`), and columns squeezed into the narrow card.
+  - **Options (drafted side by side on a canvas):** A, merge money: one amount cell per row, LBP over `≈ $x.xx`, a
+    TOTAL row when the rows add up; B, keep every column, only formatted; C, receipt lines, no table.
+- **Decision:** A. The table reuses the ruled table of Home's invoice (§4): 1px ink rule on top, cap labels,
+  `ruleSoft` dividers, numbers in Geist Mono on the right, LBP with `≈ $x.xx` (mono 11 `inkSoft`) under it, and a
+  TOTAL row in USD under the double rule (mono 17/600) only when the figures add up (never prices or averages). Dates
+  read as the answers write them ("2026", "December 2026", "7 December 2026"); column names in words ("Month",
+  "Total", "Shop"). A card holding a table takes the card's full width (88%, 92% in Beta).
+- **Consequences:** only the drawing changes; the saved columns and rows stay exact, so chats saved before are drawn
+  the new way too. The layout lives in `features/assistant/ui/resultTable.ts`. A result with many columns still
+  gets narrow columns; that has not been designed.

@@ -28,6 +28,8 @@ from collections import Counter
 from pathlib import Path
 
 from research.dataset import ft7_mix as m7
+from research.dataset.fixes import SUBSCRIPTION_VENDORS
+from research.dataset.why_query import counted
 from research.dataset import ft8_mix as m8
 from research.dataset import ft9_mix as m9
 from research.dataset.audit_fixes import dropped_copies
@@ -47,8 +49,6 @@ TREND = ("SELECT date_trunc('month', receipt_date) AS month, SUM(total_usd) AS t
 # spec -> (builder, argument, period), or the SQL itself (the audit of 2026-12-04)
 RELABEL = {**m9.RELABEL,
            "b5-talk-t-305": ("whyspent", "fuel", "tm"),  # after "adesh dafa3et benzine hal shaher?"
-           "ft6-ch-cd-f28": ("bycat", "", "tm"),  # after this month's whole total
-           "ft6-ch-cd-f27": ("bycat", "", "tw"),  # "w er hal2ad dafa3et?" after this week's whole total
            "b5-talk-t-318": TREND, "b5-talk-t-319": TREND}  # as b5-talk-t-316 / 317 ask it  # fmt: skip
 # Her call of 2026-12-05: a bare reaction ("hal2ad?!", "w er", "3anjad?", "😭") gets a neutral offer, never "Eh, ktir!"
 # (the model never sees the amount, so "Eh, ktir!" is a guess, and ~20 such lines tied "hal2ad" to it). Her two
@@ -63,13 +63,36 @@ NEUTRAL = ({"man": "REPLY: Badak nshuf el tafasil sawa?", "woman": "REPLY: Badik
 TM = "receipt_date >= date_trunc('month', CURRENT_DATE) AND receipt_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'"
 TW = "receipt_date >= date_trunc('week', CURRENT_DATE) AND receipt_date < date_trunc('week', CURRENT_DATE) + INTERVAL '1 week'"
 GOLD_FIXES = {"ft6-ch-cd-n10_10": (TM, TW)}  # "def3a ktir aal tyeb hal jemaa, 2ele adesh": this week, not this month
+# Her yes of 2026-12-08: a yes / no question gives the count and the last date (R29; 20 of the 23 lines did), and "what did
+# I buy only once" gives each item's date and shop, oldest first (R34; m-t-159's form, 24 lines did, these 8 had no shop).
+_YES_NO = ("AS times FROM purchases", "AS times, MAX(receipt_date) AS last_date FROM purchases")
+_ONCE = ("MIN(receipt_date) AS bought_on FROM purchases GROUP BY item_name HAVING COUNT(DISTINCT receipt_id) = 1 ORDER BY "
+         "bought_on DESC", "MIN(receipt_date) AS receipt_date, MIN(vendor) AS vendor FROM purchases GROUP BY item_name "
+         "HAVING COUNT(DISTINCT receipt_id) = 1 ORDER BY receipt_date")
+GOLD_FIXES |= {spec: _YES_NO for spec in ("ft6-ch-x-db05", "ft6-cd-m35", "ft6-ch-x-db06")}
+GOLD_FIXES |= {spec: _ONCE for spec in ("ft6-cd-vo1", "ft6-cd-vo2", "ft6-cd-vo2b", "ft6-cd-vo2c", "ft6-cd-vo2d",
+                                        "ft6-cd-vo2e", "ft6-cd-vo2f", "ft6-cd-vo2g")}
 # Her review of the ft6 audit (reports/ft6_audit_review.md, 2026-12-05): lines she cannot read are dropped (wherever
 # the question appears, its own turn or an earlier one), and her spelling fixes apply to every question.
 NOT_HERS_COPIES: frozenset[str] = frozenset()  # was "kam marra jebet HP?" (a repo test question): in since 2026-12-06
 AUDIT_DROPS = (re.compile(r"\bel (shahrain|shahrein|set shhour|sab3a ayyam|sab3a ayam|7 iyem) el shaher li mara2", re.I),
                re.compile(r"tfajja?3ne aktar", re.I), re.compile(r"\bbi (2ab|ab|7ab) m2ass?am", re.I),
-               re.compile(r"\b(hayda|heda) bas (li|yalli|yali) jebton", re.I))  # fmt: skip
-AUDIT_FIXES = ((re.compile(r"\bghele el salad"), "ghelet el salad"),
+               re.compile(r"\b(hayda|heda) bas (li|yalli|yali) jebton", re.I),
+               # her ruling of 2026-12-08 on #29 of the period answers: "complete gibberish" (question and answer);
+               # the same question of b2-16-24 and b2-23-24 goes with it, in any of the build's spellings
+               re.compile(r"\b3tine masrouf hal shaher la (halla2|hala2|hll2|hl2) w masrouf nafs el iyem men (awal )?el "
+                          r"shaher li mara2 (jamb|7ad|had) ba3e?d", re.I))  # fmt: skip
+SIDE_BY_SIDE = ("7ad ba3ed", "had ba3d")  # her forms (2026-12-08: "7ad ba3ed" is more Lebanese than "jamb ba3ed"; both)
+
+
+def _side_by_side(found: re.Match) -> str:
+    """One of her two forms, picked by the whole question, so a line keeps the same one in every build."""
+    digest = hashlib.md5(f"side by side {found.string}".encode("utf-8")).hexdigest()  # this seed splits her 5 lines 3 / 2
+    return SIDE_BY_SIDE[int(digest, 16) % len(SIDE_BY_SIDE)]
+
+
+AUDIT_FIXES = ((re.compile(r"\bjamb ba3ed\b", re.I), _side_by_side),
+               (re.compile(r"\bghele el salad"), "ghelet el salad"),
                (re.compile(r"\bba3za2et fi aktar(?! shi)"), "ba3za2et fi aktar shi"),
                (re.compile(r"\bkelo ekher (l|el) shaher"), "kelo ekher shaher"),
                (re.compile(r"\b(eh|Eh) hek tamam"), r"\1 hek tamem"),
@@ -91,8 +114,53 @@ AUDIT_FIXES = ((re.compile(r"\bghele el salad"), "ghelet el salad"),
                (re.compile(r"^La hadit halla2, baadne b3ide"), "La hadit hala2, baadne b3ide"),
                (re.compile(r"^Over budget ana bel rent\?"), "Over budget ana bel rent shi?"),
                (re.compile(r"^check el budget lal shopping, tkhatayto\?"), "check iza el budget lal shopping tkhatayto?"),
-               (re.compile(r"^fik check if I'm over my shopping budget\?"), "fik to check if I'm over my shopping budget?"))  # fmt: skip
+               (re.compile(r"^fik check if I'm over my shopping budget\?"), "fik to check if I'm over my shopping budget?"),
+               # her rulings of 2026-12-08 (reports/ft11_her_edits_2026-12-08.md, section C, "apply all"): a subscription
+               # takes "3a / aa", never "3al / aal"; "yenda3" is not a word ("lezem yendafa3"); ella -> ela; eshtarayt ->
+               # shtarayt
+               (re.compile(rf"\b3al ({'|'.join(SUBSCRIPTION_VENDORS)})\b", re.I), r"3a \1"),
+               (re.compile(rf"\baal ({'|'.join(SUBSCRIPTION_VENDORS)})\b", re.I), r"aa \1"),
+               (re.compile(r"\b7a yenda3\b"), "lezem yendafa3"),
+               (re.compile(r"\bella\b"), "ela"),
+               (re.compile(r"\beshtarayt\b"), "shtarayt"),
+               # her review of the "why so much" answers (2026-12-08)
+               (re.compile(r"^ma fhmt leh l saref aal groceries"), "ma fhmt leh saref aal groceries"))  # fmt: skip
+# Her rulings and edits of 2026-12-08 on the assistant's own words (replies and answers, as the line's target and as an
+# earlier reply in its history): 2elak / 2elik with one l; you use a ride app, you don't go to it; ela; and her edits of
+# approved replies (habibi-2, habibi-3, bored-1 with no gender, vent-her to a woman: "shu sayer?" when nothing was said
+# to be upsetting)
+REPLY_FIXES = ((re.compile(r"\b2ellak\b"), "2elak"), (re.compile(r"\b2ellik\b"), "2elik"),
+               (re.compile(r"\brehet aa Bolt\b"), "sta3malt Bolt"),
+               (re.compile(r"\bella\b"), "ela"),
+               (re.compile(r"\bktir hboub(e?)\b"), r"ktir haboub\1"),
+               (re.compile(r"\b3al kalam el 7elo\b"), "3al kalem el 7elo"),
+               (re.compile(r"\bya hala w sahla! Fi shi bel fwatir\?"), "ya ahla w sahla! Fiye se3id b shi?"),
+               (re.compile(r"\bya hala w sahla\b"), "ya ahla w sahla"),
+               (re.compile(r"\bbado yetshaf bel fwatir\?"), "bado yenshef bel fwatir?"),
+               (re.compile(r"\bYi, shu ze3jik\?"), "Yi, shu sayer?"))  # fmt: skip
 _QUESTION_LINE = re.compile(r"^(Question: )(.*)$", re.M)
+# an answer prompt names the chat's earlier questions as a list: "Earlier questions in this chat (...):" then "- <question>"
+_EARLIER_LIST = re.compile(r"^(Earlier questions in this chat[^\n]*:\n)((?:- [^\n]*\n?)+)", re.M)
+_LIST_LINE = re.compile(r"^(- )(.*)$", re.M)
+_REPLY_LINE = re.compile(r"^(Reply: )(.*)$", re.M)
+_QUERY = re.compile(r"^\s*(SELECT|WITH)\b", re.I)
+
+
+def _questions(prompt: str) -> list[str]:
+    """Every question the prompt holds: its own and earlier ones, as "Question:" lines or an answer prompt's list."""
+    listed = [line for block in _EARLIER_LIST.finditer(prompt) for _, line in _LIST_LINE.findall(block.group(2))]
+    return [question for _, question in _QUESTION_LINE.findall(prompt)] + listed
+
+
+def _sub_all(text: str, fixes: tuple) -> str:
+    """The fixes in order; a query is never changed (the reply fixes are for words, not SQL)."""
+    if _QUERY.match(text):
+        return text
+    for pattern, new in fixes:
+        text = pattern.sub(new, text)
+    return text
+
+
 _VISITS_SUM = re.compile(r"SELECT currency, SUM\(total\) AS total_spent, SUM\(total_usd\) AS total_spent_usd FROM receipts "
                          r"WHERE (vendor = '[^']+' AND [^\n]*?) GROUP BY currency")  # fmt: skip
 
@@ -140,22 +208,43 @@ def gold_fixed(row: dict) -> dict | None:
 
 
 def audit_dropped(row: dict) -> bool:
-    questions = [question for _, question in _QUESTION_LINE.findall(row["messages"][0]["content"])]
-    return any(pattern.search(question) for question in questions for pattern in AUDIT_DROPS)
+    return any(pattern.search(question) for question in _questions(row["messages"][0]["content"])
+               for pattern in AUDIT_DROPS)
+
+
+def why_counted(row: dict) -> dict | None:
+    """Her ruling of 2026-12-08: "why so much" names how many times, so its query counts every purchase (why_counts);
+    the gold and the earlier replies, wherever they are."""
+    prompt, target = row["messages"][0]["content"], row["messages"][-1]["content"]
+    new_prompt = _REPLY_LINE.sub(lambda found: found.group(1) + counted(found.group(2)), prompt)
+    new_target = counted(target)
+    if (new_prompt, new_target) == (prompt, target):
+        return None
+    return {"messages": [{**row["messages"][0], "content": new_prompt}, *row["messages"][1:-1],
+                         {**row["messages"][-1], "content": new_target}],
+            "labels": {**row["labels"], "why_counted": True}}
 
 
 def audit_fixed(row: dict) -> dict | None:
+    """Her spellings in every question (its own, earlier ones, an answer prompt's list of them), and her rulings on the
+    assistant's words in every reply and answer (the target, and earlier replies); a query is left as it is."""
     def fix(found: re.Match) -> str:
-        text = found.group(2)
-        for pattern, new in AUDIT_FIXES:
-            text = pattern.sub(new, text)
-        return found.group(1) + text
+        return found.group(1) + _sub_all(found.group(2), AUDIT_FIXES)
+
+    def fix_reply(found: re.Match) -> str:
+        return found.group(1) + _sub_all(found.group(2), REPLY_FIXES)
+
+    def fix_list(found: re.Match) -> str:
+        return found.group(1) + _LIST_LINE.sub(fix, found.group(2))
 
     prompt = row["messages"][0]["content"]
-    new = _QUESTION_LINE.sub(fix, prompt)
-    if new == prompt:
+    new = _REPLY_LINE.sub(fix_reply, _EARLIER_LIST.sub(fix_list, _QUESTION_LINE.sub(fix, prompt)))
+    target = row["messages"][-1]["content"]
+    new_target = _sub_all(target, REPLY_FIXES)
+    if new == prompt and new_target == target:
         return None
-    return {"messages": [{**row["messages"][0], "content": new}, *row["messages"][1:]],
+    return {"messages": [{**row["messages"][0], "content": new}, *row["messages"][1:-1],
+                         {**row["messages"][-1], "content": new_target}],
             "labels": {**row["labels"], "audit_fixed": True}}
 
 
@@ -171,10 +260,35 @@ def gender_of(row: dict) -> str:
     return "not given"
 
 
+# Her rule of 2026-12-09 (reports/ft11_shock_drafts.md, her edits): a reaction right after the details were shown (the
+# lines, the top items, the categories) never gets the offer to show them again; it confirms the amount in the user's
+# form ("Eh hal2ad dafa3et / dafa3ti!"; no gender given: her "Eh hal2ad, ktir fi ghala!"). After a total, the offer.
+SHOWN = {"man": "REPLY: Eh hal2ad dafa3et!", "woman": "REPLY: Eh hal2ad dafa3ti!",
+         "not given": "REPLY: Eh hal2ad, ktir fi ghala!"}
+# the details: a query whose columns name what the money went to (a total per currency names none); a budget's status
+# is not the details of the spending
+_DETAIL_COLUMNS = re.compile(r"\b(category|vendor|item_name|item|brand|receipt_date|name)\b")
+
+
+def details_shown(prompt: str) -> bool:
+    """Whether the turn just before the final question showed the details of the spending."""
+    last = _LAST_REPLY.search(prompt)
+    if not last or not last.group(1).startswith(("SELECT", "WITH")):
+        return False
+    query = last.group(1)
+    columns = query.split(" FROM ", 1)[0]
+    return "FROM budgets" not in query and bool(_DETAIL_COLUMNS.search(columns))
+
+
 def neutral_reaction(row: dict) -> dict | None:
-    """A "REPLY: Eh, ktir..." reaction as one of her neutral offers, in the user's form."""
+    """A "REPLY: Eh, ktir..." reaction as one of her neutral offers, in the user's form (after the details: her
+    confirmation, SHOWN)."""
     if not row["messages"][-1]["content"].startswith("REPLY: Eh, ktir"):
         return None
+    if details_shown(row["messages"][0]["content"]):
+        reply = SHOWN[gender_of(row)]
+        return {"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": reply}],
+                "labels": {**row["labels"], "neutral_reaction": True}}
     question = row["messages"][0]["content"].rsplit("Question: ", 1)[-1]
     # "3a shu ra7o" only when the user speaks of the money itself (her ruling, 2026-12-05); otherwise the first offer
     pick = 1 if _MONEY.search(question) else 0
@@ -199,10 +313,17 @@ _OFFERS = {"nshuf": ("Badak nshuf el tafasil sawa?", "Badik nshuf el tafasil saw
 _LAST_REPLY = re.compile(r"\nReply: (.*)\n\nQuestion: [^\n]*\nReply:$")
 
 
+# The batch-5 wordings of the "farjik" offer ("sheflak" = "farjik"), every one in the mix (swept 2026-12-09): after a
+# query they must follow the same rules, or venting after the details still gets the offer (v00736)
+_SHEFLAK = ("badak sheflak 3a shu sarafet aktar shi?", "badik sheflik 3a shu sarafte aktar shi?",
+            "Badak sheflak adde sarafet 3al akel?", "Badik sheflik adde sarafte 3al akel?")
+
+
 def reaction_offer(row: dict) -> dict | None:
     """A reaction's offer as her answers set it (above), or None when the line has no such offer or keeps it."""
     gold = row["messages"][-1]["content"]
-    found = next(((kind, text) for kind, forms in _OFFERS.items() for text in forms
+    offers = {**_OFFERS, "farjik": (*_OFFERS["farjik"], *_SHEFLAK)}
+    found = next(((kind, text) for kind, forms in offers.items() for text in forms
                   if gold.startswith("REPLY:") and gold.endswith(text)), None)  # fmt: skip
     if found is None:
         return None
@@ -217,6 +338,10 @@ def reaction_offer(row: dict) -> dict | None:
     if kind == "farjik" and sympathy and not after_query:  # a first-message complaint: an invitation fits
         return None
     gender = gender_of(row)
+    if details_shown(prompt):  # the details were just shown: never offer them again (her rule, 2026-12-09)
+        new = f"REPLY: {sympathy}" if sympathy else SHOWN[gender]
+        return {"messages": [*row["messages"][:-1], {**row["messages"][-1], "content": new}],
+                "labels": {**row["labels"], "reaction_offer": True}}
     pick = int(hashlib.sha256(str(row["labels"].get("spec")).encode()).hexdigest(), 16)
     if gender == "not given":
         offer = _OFFERS["nshuf"][2]
@@ -248,7 +373,8 @@ SORRY = ("REPLY: Sorry, ma 2deret se3ed! Fi shi tene be2dar se3ed fi?", "REPLY: 
 
 # The rule-by-rule check of 2026-12-05: lines that contradict a prompt rule are dropped.
 # - "adde el fare2 / show me the difference" answered with each period as a row: the answer step may not compute
-#   (R48: every difference is computed in the query; 46 lines do it, these 27 did not);
+#   (R48: every difference is computed in the query; 46 lines do it, these 27 did not). Since E1 (2026-12-08) a
+#   split by month, week or year is allowed too (her option A): the app gives the difference;
 # - a visits ranking that keeps the bills in ("tab w el ba2yin?" after the right ranking, R13).
 _ASKS_DIFFERENCE = re.compile(r"\b(aday|adde|adesh|addesh|adaysh|shu|sho|what'?s|how much|show me)\b.{0,12}\b(el |l |the )?"
                               r"(fare2|far2|difference)\b|\bfare2 (bi|ben|bayn)\b|\bdifference (between|in)\b", re.I)  # fmt: skip
@@ -262,8 +388,14 @@ def contradicts_a_rule(row: dict) -> bool:
     gold = row["messages"][-1]["content"]
     if row["labels"].get("spec") in CONTRADICTS_A_RULE:
         return True
+    # her call of 2026-12-08 (option A): since E1 the app gives each period's total and the difference for a result
+    # split by month, week or year, so that split answers a difference question too
     return bool(_ASKS_DIFFERENCE.search(question) and gold.startswith("SELECT")
-                and not re.search(r"FILTER|- SUM|difference|diff", gold, re.I))  # fmt: skip
+                and not re.search(r"FILTER|\)\s*-\s*(SUM|AVG|MIN|MAX)\(|- SUM|difference|diff", gold, re.I)
+                and not _PERIOD_SPLIT.match(gold))  # a difference of two aggregates is computed in the query (R48)
+
+
+_PERIOD_SPLIT = re.compile(r"SELECT date_trunc\('(month|week|year)', receipt_date\) AS (month|week|year)\b")
 
 
 # Her rule of 2026-12-05: from 11 on, the singular ("12 mara / marra", "13 marra / mara"), never "marat / marrat".
@@ -421,7 +553,10 @@ def tweet_copies(found: dict[str, list[str]]) -> dict[str, list[str]]:
             if (kept := [p for p in problems if p.startswith("copies a test question")])}  # fmt: skip
 
 
-def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PLAIN_DIR, blind: Path = m7.BLIND) -> dict:
+def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PLAIN_DIR, blind: Path = m7.BLIND,
+          sources: dict = SOURCES, seed: str = SEED, finish=None) -> dict:
+    """The mix. `finish(rows, split) -> (rows, report)` runs last, on the finished lines (ft11_mix: her rewritten
+    answers replace their old lines)."""
 
     # her decision (2026-12-05, again 2026-12-06): test sentences are training lines too ("the actual test is the
     # chatting"); only a copy of a tweet (held-out B, unknown licence) is left out
@@ -435,7 +570,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
         old = [row for row in old if str(row["labels"].get("spec")) not in leaking]
         old = [m7.retargeted_where(row) or relabelled(row) or visits_fixed(row) or gold_fixed(row) or row for row in old]
         new, missing = [], []
-        for source, names in SOURCES.items():
+        for source, names in sources.items():
             for name in names:
                 path = data_dir / source / f"{name}_{split}.jsonl"
                 if not path.exists():
@@ -443,9 +578,14 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                     continue
                 new += [row | {"labels": {**row["labels"], "source": f"{source}/{name}"}} for row in _read(path)
                         if row["labels"].get("spec") not in NOT_HERS_COPIES]
-        dropped = sum(audit_dropped(row) for row in old)
-        old = [audit_fixed(row) or row for row in old if not audit_dropped(row)]
-        rows = [neutral_reaction(row) or row for row in [*old, *new]]
+        # her drops and fixes hold wherever the line came from (2026-12-08: some of her rulings are on ft7-ft10 lines;
+        # her gold fixes of 2026-12-08 are on ft6 lines replayed by ft11_chats too)
+        new = [gold_fixed(row) or row for row in new]
+        rows = [*old, *new]
+        dropped = sum(map(audit_dropped, rows))
+        rows = [audit_fixed(row) or row for row in rows if not audit_dropped(row)]
+        rows = [why_counted(row) or row for row in rows]
+        rows = [neutral_reaction(row) or row for row in rows]
         rows = [reaction_offer(row) or row for row in rows]
         rows = [every_shop(row) or insult_sorry(row) or row for row in rows]
         rows = [eleven_plus(row) or row for row in rows]
@@ -462,16 +602,20 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
         rows = [row for row in rows if not drops_its_period(row)]
         no_period = sum(1 for row in rows if is_answer(row) and with_period(row) is None)
         rows = [new for row in rows if (new := with_period(row) if is_answer(row) else row) is not None]
-        random.Random(f"{SEED}/{split}/order").shuffle(rows)
+        finished = {}
+        if finish is not None:
+            rows, finished = finish(rows, split)
+        random.Random(f"{seed}/{split}/order").shuffle(rows)
         splits[split] = rows
         source = Counter(str(r["labels"].get("source", "ft6")).split("/")[0] for r in rows)
         share = lambda test: round(sum(map(test, rows)) / len(rows), 3)  # noqa: E731
-        report[split] = {"lines": len(rows), **{s: source[s] for s in ("ft6", "ft7", "ft8", "ft9", "ft10", "her")},
+        report[split] = {"lines": len(rows), **{s: source[s] for s in ("ft6", *sources)},
                          "not there yet": missing,
                          "relabelled": sum(bool(r["labels"].get("why_relabelled")) for r in rows),
                          "visits fixed": sum(bool(r["labels"].get("visits_fixed")) for r in rows),
                          "her audit: dropped": dropped,
                          "her audit: respelled": sum(bool(r["labels"].get("audit_fixed")) for r in rows),
+                         "why so much: counted": sum(bool(r["labels"].get("why_counted")) for r in rows),
                          "gold fixed": sum(bool(r["labels"].get("gold_fixed")) for r in rows),
                          "contradicting a rule, dropped": broken,
                          "every shop": sum(bool(r["labels"].get("every_shop")) for r in rows),
@@ -486,7 +630,7 @@ def build(old_dir: Path = OLD_DIR, data_dir: Path = DATA_DIR, out_dir: Path = PL
                          "where fixed": sum(bool(r["labels"].get("where_fixed")) for r in rows),
                          "brand filter share": share(m9.is_brand_filter), "CLARIFY share": share(m8.is_clarify),
                          "REPLY share": share(lambda r: r["messages"][-1]["content"].startswith("REPLY")),
-                         "old leaking left out": len(leaking)}  # fmt: skip
+                         "old leaking left out": len(leaking), **finished}  # fmt: skip
     found = tweet_copies({spec: problems for rows in splits.values() for spec, problems in m7.leaks(rows, copied).items()})
     # Her own sentences are meant to copy the tests they came from (held-out C is also in the repo's sets, in her
     # spelling); every other check (the kept-out items) still holds for them.

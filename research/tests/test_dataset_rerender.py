@@ -90,6 +90,17 @@ def test_a_prompt_reads_back_into_the_parts_it_was_built_from():
             assert (list(parts.names.items), list(parts.names.vendors)) == (list(names.items), list(names.vendors))
 
 
+def test_a_prompt_reads_back_its_subscriptions_and_one_stored_before_them_reads_as_none():
+    names = UserNames(["milk"], ["Spinneys", "Netflix"], ["Groceries", "Subscriptions"],
+                      subscriptions=["Claude Max", "Netflix"])  # fmt: skip
+    prompt = build_prompt("adesh bdafe3 3al Claude Max?", names, TODAY, gender=Gender.WOMAN)
+    assert list(read_prompt(prompt).names.subscriptions) == ["Claude Max", "Netflix"]
+    assert list(read_prompt(prompt).names.categories) == ["Groceries", "Subscriptions"]
+    before = re.sub(r"\nThe user's subscriptions: [^\n]*", "", prompt)
+    assert list(read_prompt(before).names.subscriptions) == []
+    assert read_prompt(before).question == "adesh bdafe3 3al Claude Max?"
+
+
 def test_a_stored_example_gets_the_users_gender_the_new_rule_and_her_reply_form():
     old = old_example(WOMAN, "aday sarafet bi awal el shaher?", "CLARIFY: azdak mn emta la emta?")
     new = rerender(old)

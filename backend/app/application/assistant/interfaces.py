@@ -52,14 +52,15 @@ class QueryRules(Protocol):
 
     def check_meaning(self, sql: str, question: str, history: Sequence[Exchange], names: UserNames,
                       today: date, item_categories: Mapping[str, str] | None = None,
-                      item_words: Mapping[str, Sequence[str]] | None = None) -> None:  # fmt: skip
+                      item_words: Mapping[str, Sequence[str]] | None = None) -> str | None:  # fmt: skip
         """`item_words`: the words saved with each of the user's items (search words, printed text in Latin
         letters); a specific one the user typed names that item when the word table does not know it.
         `item_categories`: the category the user's receipts give each item they bought (the word table is used
         only for what they never bought). Raise QueryRejected if the SQL (as written, with CURRENT_DATE read as
-        `today`) filters on a name the user never mentioned (NotMentioned, with the question the app asks after the repair), leaves out some of a kind
+        `today`) leaves out some of a kind
         the user named, reads a pharmacy word the wrong way, or, on a short follow-up, drops the previous turn's
-        period or currency choice (domain/assistant/checks.py, 2026-11-25)."""
+        period or currency choice (domain/assistant/checks.py, 2026-11-25). A name the user never mentioned does not
+        stop the query (2026-12-08): it is returned, and the answer has to say it."""
 
     def check_question_back(self, text: str, question: str, history: Sequence[Exchange], names: UserNames) -> None:
         """Raise QueryRejected if a question back (CLARIFY) should have been answered: "el saydaliyet" (all the
@@ -68,13 +69,13 @@ class QueryRules(Protocol):
     def check_reply(self, form: str, text: str, question: str, history: Sequence[Exchange],
                     gender: PromptGender = PromptGender.NOT_GIVEN) -> str:  # fmt: skip
         """The question back or reply as it may be shown, for the user's gender (her woman's or neutral form of a
-        masculine line); raise AppAsks / AppReplies for other wrong-gender text or a repeated reply."""
+        masculine line); raise AppAsks / AppReplies for other wrong-gender text."""
 
 
-    def check_answer(self, text: str, question: str, result: QueryResult, today: date, name_known: bool = False
+    def check_answer(self, text: str, question: str, result: QueryResult, today: date, must_name: str | None = None
                      ) -> None:  # fmt: skip
-        """Raise UnusableReply (ListIncomplete for a list) if the answer misses the one name its query filtered on,
-        says yesterday or today about other days, or leaves items of a list out."""
+        """Raise UnusableReply (ListIncomplete for a list) if the answer misses `must_name` (a name the query used that
+        the user never mentioned), says yesterday or today about other days, or leaves items of a list out."""
 
     def period(self, sql: str, today: date) -> str | None:
         """The days the query looked at, in words ("all receipts", "1 December 2026 to 31 December 2026 (this

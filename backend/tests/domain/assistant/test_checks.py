@@ -372,18 +372,16 @@ PREVIOUS = QueryFacts(dated=True, period=THIS_MONTH, money=Money.BOTH)
 
 
 @pytest.mark.parametrize("question", ["w shu jebet?", "what did I get there?", "w sho tole3 majmou3 fwatire?"])
-def test_a_follow_up_that_drops_the_period_is_sent_back(question):
-    with pytest.raises(QueryRejected, match="Keep the period from the previous question \\(2026-11-01 to 2026-11-30\\)"):
-        kept(QueryFacts(dated=False), PREVIOUS, question)
+def test_a_follow_up_without_the_period_is_not_sent_back(question):  # her decision, 2026-12-08: a note, not a block
+    kept(QueryFacts(dated=False), PREVIOUS, question)
 
 
 def test_a_follow_up_that_keeps_the_period_passes():
     kept(QueryFacts(dated=True, period=THIS_MONTH), PREVIOUS, "w shu jebet?")
 
 
-def test_a_follow_up_that_changes_the_period_on_its_own_is_sent_back():
-    with pytest.raises(QueryRejected, match="not 2026-10-01 to 2026-10-31"):
-        kept(QueryFacts(dated=True, period=LAST_MONTH), PREVIOUS, "w shu jebet?")
+def test_a_follow_up_with_another_period_is_not_sent_back():  # the answer says which period (its Period line)
+    kept(QueryFacts(dated=True, period=LAST_MONTH), PREVIOUS, "w shu jebet?")
 
 
 @pytest.mark.parametrize("question", ["w el shaher el madi?", "and in October?", "w men awal ma sajalet?",
@@ -515,9 +513,8 @@ def test_after_the_user_chose_one_pharmacy_both_is_wrong():
 AFTER_QUESTION_BACK = (Exchange("adesh dafa3et bel saydaliye hal sene?", "CLARIFY: Pharmacie Mazloum aw Pharmacie Nassar?"),)
 
 
-def test_the_answer_to_a_question_back_keeps_the_period_of_the_question():
-    with pytest.raises(QueryRejected, match="Keep the period of the question before the question back"):
-        checks.check_kept_filters(QueryFacts(dated=False), None, Asked("Nassar", AFTER_QUESTION_BACK))
+def test_the_answer_to_a_question_back_is_not_sent_back_for_its_period():  # her decision, 2026-12-08
+    checks.check_kept_filters(QueryFacts(dated=False), None, Asked("Nassar", AFTER_QUESTION_BACK))
     checks.check_kept_filters(QueryFacts(dated=True, period=THIS_MONTH), None, Asked("Nassar", AFTER_QUESTION_BACK))
 
 

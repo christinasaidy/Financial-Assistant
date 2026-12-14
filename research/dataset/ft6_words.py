@@ -53,7 +53,8 @@ LAST_REVIEW = RAW_DIR / f"review_round{ROUND - 1}_her_edits.md"  # as she edited
 LAST_DRAFTS = RAW_DIR / f"drafts_round{ROUND - 1}.txt"
 MIX_TRAIN = build.DATA_DIR / "mix" / "train.jsonl"
 EVALUATION_DATA = Path(__file__).resolve().parents[1] / "evaluation" / "data"
-VALIDATION = frozenset({28, 29, 30, 40, 41, 50, 51})  # build.VALIDATION_USERS and batches 3-4's VALIDATION
+# build.VALIDATION_USERS and batches 3-4's VALIDATION, and the copies of them with budgets of their own (79, 80)
+VALIDATION = frozenset({28, 29, 30, 40, 41, 50, 51, 79, 80})
 LANGUAGES = {"ar": "arabizi", "mix": "mixed", "en": "english"}
 FORMS = ("SQL", "CLARIFY", "UNSUPPORTED", "REPLY")
 PRICE = t.UNIT_PRICE
@@ -151,6 +152,13 @@ def _with_extra(user):
 
 @cache
 def user_data(number: int) -> UserData:
+    from research.dataset.users import BUDGET_USERS  # noqa: PLC0415
+
+    if number in BUDGET_USERS:  # a copy of an earlier user's receipts, with budgets of its own
+        copied = user_data(BUDGET_USERS[number][0])
+        from dataclasses import replace  # noqa: PLC0415
+
+        return UserData(replace(copied.user, number=number), copied.catalogue)
     if number <= build.USER_COUNT:
         catalogue = build.load_catalogue()
         from research.dataset.users import make_user  # noqa: PLC0415
@@ -217,7 +225,16 @@ def word_table_kinds() -> dict[str, frozenset[str]]:
     return {name: frozenset({entry.get("kind"), *entry.get("kinds", ())} - {None}) for name, entry in items.items()}
 
 
+def _brand_items(brand: str, data: UserData) -> list[str]:
+    found = sorted({line.item for _, line in data.lines if line.brand == brand})
+    if not found:
+        raise DraftError(f"user {data.user.number} has no item of the brand {brand}")
+    return found
+
+
 def _items(arg: str, data: UserData) -> list[str]:
+    if arg.startswith("#"):  # a brand named alone (2026-11-29): its items, for the size unit only
+        return _brand_items(arg[1:], data)
     if arg.startswith("@"):
         kind = arg[1:]
         table = word_table_kinds()
@@ -225,6 +242,11 @@ def _items(arg: str, data: UserData) -> list[str]:
         if not found:
             raise DraftError(f"user {data.user.number} has no items of the kind {kind}")
         return found
+    if "@" in arg:  # "pasta@barilla": the item and its brand, both said
+        item, _, brand = arg.partition("@")
+        if item not in _brand_items(brand, data):
+            raise DraftError(f"user {data.user.number} never bought {item} of the brand {brand}")
+        return [item]
     names = [name.strip() for name in arg.split(",")]
     missing = [name for name in names if name not in data.items]
     if missing:
@@ -233,6 +255,14 @@ def _items(arg: str, data: UserData) -> list[str]:
 
 
 def _item_filter(arg: str, data: UserData) -> str:
+    """The item filter; "#brand" is a brand named alone and filters on the brand only, never on an item the question
+    does not say (her ruling of 2026-11-29; ft11's exam put "chocolate spread" beside "ajax")."""
+    if arg.startswith("#"):
+        _brand_items(arg[1:], data)
+        return _brand(arg[1:])
+    if "@" in arg and not arg.startswith("@"):  # the item and its brand, both said: both filters
+        item = _items(arg, data)[0]
+        return f"{t.item_is(item)} AND {_brand(arg.partition('@')[2])}"
     names = _items(arg, data)
     return t.items_in(names) if len(names) > 1 or arg.startswith("@") else t.item_is(names[0])
 
@@ -245,6 +275,8 @@ def _shop(shop: str, data: UserData) -> str:
 
 def _unit(arg: str, data: UserData) -> str | None:
     units = {line.size_unit for _, line in data.lines if line.item in _items(arg, data)}
+    if len(units) > 1 and arg.startswith("#"):  # a brand alone is priced per item and size (audit_sql_fixes.per_item)
+        return None
     if len(units) != 1:
         raise DraftError(f"{arg}: more than one size unit {units}")
     return next(iter(units))
@@ -328,7 +360,12 @@ def b_share(a, p, s, d):
 
 
 def b_receipts(a, p, s, d):
-    return f"SELECT COUNT(*) AS receipt_count FROM receipts{_w(_shop(s, d) if s else '', p)}"
+    """ "kam fatoura": receipts in the period (at a shop if named); a ">20" counts only those over $20 ("w over 20$?",
+    her H092, ft14)."""
+    over = f"total_usd > {float(a[1:]):g}" if a.startswith(">") else ""
+    if a and not over:
+        raise DraftError(f"receipts: {a!r} is not an amount (\">20\")")
+    return f"SELECT COUNT(*) AS receipt_count FROM receipts{_w(_shop(s, d) if s else '', p, over)}"
 
 
 def b_catreceipts(a, p, s, d):
@@ -344,7 +381,8 @@ def b_times(a, p, s, d):
 
 
 def b_pieces(a, p, s, d):
-    return f"SELECT SUM(quantity) AS quantity_bought FROM purchases{_w(_item_filter(a, d), p)}"
+    """How many of an item (SUM(quantity)), at a shop if one is named ("how many coffees?" after a shop, her H060)."""
+    return f"SELECT SUM(quantity) AS quantity_bought FROM purchases{_w(_item_filter(a, d), _shop(s, d) if s else '', p)}"
 
 
 def b_litres(a, p, s, d):

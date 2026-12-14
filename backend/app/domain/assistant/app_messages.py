@@ -21,6 +21,8 @@ class Messages:
     scan: str  # ... about adding or scanning a receipt (2026-11-26)
     receipts: str  # ... about changing or deleting one (2026-11-26)
     no_matches: str
+    no_subscriptions: str  # nothing matched in the subscriptions (her call, 2026-12-10: ishtirak, not fatoura)
+    no_budgets: str  # ... in the budgets
     failure: str
     not_available: str
     table_intro: str
@@ -35,6 +37,8 @@ ENGLISH = Messages(
     scan="To add a receipt, see the Scan screen.",
     receipts="To change or delete a receipt, see the Receipts screen.",
     no_matches=english.NO_MATCHES,
+    no_subscriptions="I couldn't find any subscriptions matching that.",
+    no_budgets="I couldn't find any budgets matching that.",
     failure=english.FAILURE,
     not_available=english.NOT_AVAILABLE,
     table_intro=english.TABLE_INTRO,
@@ -47,6 +51,8 @@ ARABIZI = Messages(
     scan="Lal fwatir el jdide, fi safhet el Scan.",  # approved 2026-11-26
     receipts="Lal ta3dil aw el ma7e, fi safhet el Receipts.",  # ⚠ for her review
     no_matches="Ma la2ayt wala fatoura.",
+    no_subscriptions="Ma la2ayt wala ishtirak.",  # her word, 2026-12-10
+    no_budgets="Ma la2ayt wala budget.",  # her word, 2026-12-10
     failure="Sorry, ma 2deret jeweb 3a hal su2al.",
     not_available="El assistant msh shaghal halla2.",
     table_intro="Hayde el natije:",
@@ -98,13 +104,36 @@ def for_question(question: str) -> Messages:
     return ARABIZI if is_arabizi(question) else ENGLISH
 
 
+_READS = re.compile(r"\b(?:from|join)\s+(budgets|subscriptions)\b", re.IGNORECASE)
+
+
+def no_matches(question: str, sql: str) -> str:
+    """Nothing matched, said about what the query read (her call, 2026-12-10: "Ma la2ayt wala fatoura" came back for a
+    subscription and a budget that were not there): a budget when it reads the budgets, a subscription when it reads
+    the subscriptions, else a receipt."""
+    messages, tables = for_question(question), {table.lower() for table in _READS.findall(sql)}
+    if "budgets" in tables:
+        return messages.no_budgets
+    if "subscriptions" in tables:
+        return messages.no_subscriptions
+    return messages.no_matches
+
+
 # Someone else's spending ("w marti?", "shu aam yedfa3 khaye...", "aday def3a ekhti..."): her own refusal (her review of
 # 2026-12-05), in the user's form; with no gender given, the general refusal (it says no "you").
+# The words are people the user is related to or lives near: a near-finite set of relations, not an open set of
+# phrasings (2026-12-08). "jar / jarna" (neighbour) is from her own message "3tini masruf jarna"; English relations were
+# added on her yes of 2026-12-08, with her refusal in English and in the no-gender form.
 _SOMEONE_ELSE = re.compile(r"(?<![a-z0-9])(marti|mart(?:e|i)|jowze|jawze|zawji|khaye|khayye|khayi|5aye|5ayi|akhi|ekhte|"
                            r"ekhti|okhti|2ekhte|2ekhti|emme|emmi|mama|bayye|bayi|baba|rfi2e|rfi2i|rfi2te|rfi2ti|sa7ebte|"
-                           r"sa7be|3amti|3ame|khalte|khale|ahle|ibne|bente)(?![a-z0-9])")  # fmt: skip
+                           r"sa7be|3amti|3ame|khalte|khale|ahle|ibne|bente|jare|jarna|jarte|jiranna"
+                           r"|my (?:mom|mum|mother|dad|father|parents|brother|sister|wife|husband|son|daughter|friend|"
+                           r"neighbou?r|boss|colleague|roommate|partner|family|cousin|aunt|uncle))(?![a-z0-9])")  # fmt: skip
 _HER_REFUSAL = {"man": ("bas fiye jewbak 3an fwatirak", "bas be2dar jewbak 3an fwatirak"),
-                "woman": ("bas fiye jewbik 3an fwatirik", "bas be2dar jewbik 3an fwatirik")}
+                "woman": ("bas fiye jewbik 3an fwatirik", "bas be2dar jewbik 3an fwatirik"),
+                # ⚠ a draft for her review (2026-12-08): no "you" form, for a user who did not give a gender
+                "not given": ("bas fiye jaweb 3an el fwatir el msajale hon", "bas be2dar jaweb 3an el fwatir el msajale hon")}
+_HER_REFUSAL_EN = "I can only answer about your own receipts, not someone else's spending."
 
 
 def unsupported(question: str, gender: str = "not given") -> str:
@@ -112,9 +141,12 @@ def unsupported(question: str, gender: str = "not given") -> str:
     `gender`: the user's ("man", "woman" or "not given"), for her own refusal to a question about someone else."""
     messages = for_question(question)
     lines = [messages.unsupported]
-    if messages is ARABIZI and gender in _HER_REFUSAL and _SOMEONE_ELSE.search(fold(question)):
-        forms = _HER_REFUSAL[gender]  # fiye / be2dar, one or the other by the question, so a chat does not repeat one
-        lines = [forms[sum(map(ord, question)) % len(forms)]]
+    if _SOMEONE_ELSE.search(fold(question)):
+        if messages is ENGLISH:
+            lines = [_HER_REFUSAL_EN]
+        else:
+            forms = _HER_REFUSAL.get(gender, _HER_REFUSAL["not given"])  # fiye / be2dar, by the question, so a chat
+            lines = [forms[sum(map(ord, question)) % len(forms)]]  # does not repeat one
     if _BUDGET.search(fold(question)):
         lines.append(messages.budgets)
     if (screen := receipt_screen(question)) is not None:

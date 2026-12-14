@@ -102,6 +102,20 @@ def test_a_user_with_no_brands_gets_none_yet_and_the_default_is_no_brands():
     assert UserNames(["a"], ["b"], ["c"]).brands == []
 
 
+def test_the_prompt_lists_the_users_subscriptions_after_their_categories():  # 2026-12-10: her Claude Max had no receipt
+    names = UserNames(items=["laban"], vendors=["Spinneys"], categories=["Groceries"], brands=[],
+                      subscriptions=["Claude Max", "Netflix"])  # fmt: skip
+    lines = build_prompt("hi", names, TODAY, gender=Gender.NOT_GIVEN).split("\n")
+    at = lines.index('The user\'s categories: "Groceries"')
+    assert lines[at + 1] == 'The user\'s subscriptions: "Claude Max", "Netflix"'
+    assert lines.index(lines[at + 1]) < lines.index("Question: hi")
+
+
+def test_a_user_with_no_subscriptions_gets_none_yet_and_the_default_is_none():
+    assert "The user's subscriptions: (none yet)" in build_prompt("hi", NAMES, TODAY, gender=Gender.NOT_GIVEN)
+    assert UserNames(["a"], ["b"], ["c"]).subscriptions == []
+
+
 def test_the_brand_rule_says_to_use_a_brand_exactly_as_listed():  # approved 2026-11-30
     prompt = build_prompt("hi", NAMES, TODAY, gender=Gender.NOT_GIVEN)
     assert ("\n- Filter on brand = '<brand>' only when the user names a brand, using a brand exactly as listed "
@@ -258,6 +272,28 @@ def test_the_answer_prompt_states_the_users_gender_after_the_date():
         assert lines[today + 1] == GENDER_LINES[gender] and lines[today + 2] == "Question: aday sarafet?"
 
 
+def test_year_buckets_are_shown_as_the_year_and_other_dates_as_before():
+    """Her app chat of 2026-12-14: "compare last year to this year" with only 2026 receipts returned two 2026 rows
+    (LBP, USD), shown as 2026-01-01T00:00:00+02:00; ft17 called one of them "last year". Shown as 2026 it did not."""
+    beirut = timezone.utc  # the offset does not matter: midnight on 1 January in the timestamp's own zone
+    year_2026, year_2025 = datetime(2026, 1, 1, tzinfo=beirut), datetime(2025, 1, 1, tzinfo=beirut)
+    rows = [(year_2026, "LBP", Decimal("23166094.00")), (year_2026, "USD", Decimal("271.38"))]
+    prompt = build_answer_prompt("compare last year to this year", ["year", "currency", "total_spent"], rows, {}, 25,
+                                 False, date(2026, 12, 14), gender=Gender.NOT_GIVEN)  # fmt: skip
+    assert "Row: 2026 | LBP | 23166094.00\nRow: 2026 | USD | 271.38" in prompt
+    two_years = build_answer_prompt("?", ["year", "total"], [(year_2025, Decimal("1.00")), (year_2026, Decimal("2.00"))],
+                                    {}, None, False, date(2026, 12, 14), gender=Gender.NOT_GIVEN)  # fmt: skip
+    assert "Row: 2025 | 1.00\nRow: 2026 | 2.00" in two_years
+    # month buckets, a mix of a year and a month, and plain dates stay as the training showed them
+    month = datetime(2026, 3, 1, tzinfo=beirut)
+    months = build_answer_prompt("?", ["month", "total"], [(year_2026, Decimal("1.00")), (month, Decimal("2.00"))],
+                                 {}, None, False, date(2026, 12, 14), gender=Gender.NOT_GIVEN)  # fmt: skip
+    assert f"Row: {year_2026.isoformat()} | 1.00\nRow: {month.isoformat()} | 2.00" in months
+    days = build_answer_prompt("?", ["receipt_date", "total"], [(date(2026, 1, 1), Decimal("1.00"))], {}, None, False,
+                               date(2026, 12, 14), gender=Gender.NOT_GIVEN)  # fmt: skip
+    assert "Row: 2026-01-01 | 1.00" in days
+
+
 def test_small_figures_keep_enough_places_and_a_cut_off_result_is_announced():
     prompt = build_answer_prompt("price per ml?", ["per_ml"], [(Decimal("0.00375"),)] * 3, {}, None, True,
                                  date(2026, 11, 3), gender=Gender.NOT_GIVEN)  # fmt: skip
@@ -320,7 +356,8 @@ def test_the_prompt_states_the_unit_price_and_size_conventions():
     assert "A unit price is COALESCE(unit_price, line_total / quantity). Per kilo or litre: unit price / size_amount * 1000." in prompt
     assert "per 100 g or 100 ml (unit price / size_amount * 100); per piece for sizes in pcs" in prompt
     assert "by unit price for lines with no size" in prompt
-    assert "Compare only lines with the same size_unit (or\n  both without a size) and the same currency" in prompt
+    # Changed requirement, her decision of 2026-12-10: prices compared between shops are in USD, not per currency
+    assert "Compare only lines with the same size_unit (or\n  both without a size), in USD (line_total_usd / quantity" in prompt
     assert "SUM(quantity * size_amount) FILTER (WHERE size_unit = 'g') / 1000" in prompt
     assert "a dozen is 12 pieces" in prompt
     assert "COUNT(*) FILTER (WHERE size_amount IS NULL) AS purchases_without_size" in prompt

@@ -9,26 +9,13 @@ from app.infrastructure.sql.word_table import load_word_table
 
 TABLE = load_word_table()
 TODAY = date(2026, 11, 26)
-TOTALS = ("currency", "total_spent", "total_spent_usd")
 
 
-def shop(name: str) -> QueryFacts:
-    return QueryFacts(names=(NameFilter("vendor", name),), shape="total")
-
-
-def test_an_answer_about_one_shop_names_it():  # item 5: the user had chosen Bou Khalil
-    answer = "Sarafet 3al spinneys $457.60 w 3,620,000 LBP, ya3ne ta2riban $498.05 bel majmou3."
-    assert ac.name_problem(answer, "eh", TOTALS, shop("Bou Khalil"), TABLE) == (
-        "The answer does not say which shop it is about: name Bou Khalil")
-    assert ac.name_problem("Sarafet $96.45 3and H&M.", "aday sarafet 3and H&M?", TOTALS, shop("H&M"), TABLE) is None
-
-
-def test_the_rows_name_it_or_the_users_word_does():
-    assert ac.name_problem("Spinneys: $8.00", "q", ("vendor", "total"), shop("Bou Khalil"), TABLE) is None
-    burger = QueryFacts(names=(NameFilter("item_name", "burger"),), shape="total")
-    assert ac.name_problem("You spent $12.60 on burgers.", "burgers?", TOTALS, burger, TABLE) is None
-    fuel = QueryFacts(names=(NameFilter("category", "Transport"),), shape="total")
-    assert ac.name_problem("3al banzine: $50.85.", "w 3al banzine?", TOTALS, fuel, TABLE) is None  # item 72
+def test_a_name_she_never_mentioned_must_be_in_the_answer():  # her decision, 2026-12-08 ("how much on cigs")
+    assert ac.unnamed("154,800 LBP 3al cigs, ya3ne ta2riban $1.73.", "cigarettes") == (
+        "The answer does not say what it looked up: name cigarettes, as the query has it")
+    assert ac.unnamed("Dafa3te 264,600 LBP 3al cigarettes.", "cigarettes") is None
+    assert ac.unnamed("You spent $12.60 on burgers.", "burger") is None  # matched as the name checks match words
 
 
 def test_yesterday_must_be_the_rows_day():  # item 71: "w el weekend?" answered "Mbere7 ..." about 21 November
@@ -82,27 +69,6 @@ def test_la_stays_for_a_company_the_user_pays():  # her ruling: "la" for EDL, Og
     assert ac.fix_place_words("You spent $4 at Sushi Co.", ["Sushi Co"], TABLE) == "You spent $4 at Sushi Co."
 
 
-def test_an_item_named_by_its_arabizi_word_is_named():  # her chat: "kam mara jebet bayd" -> "Jebet bayd 3 marrat." ✅
-    eggs = QueryFacts(names=(NameFilter("item_name", "eggs"),), shape="total")
-    assert ac.name_problem("Jebet bayd 3 marrat.", "kam mara jebet bayd", ("times",), eggs, TABLE) is None
-
-
 def test_an_english_answer_is_left_as_it_is():
     assert ac.fix_place_words("You paid $9.00 at la Rotisserie.", ["Rotisserie"], TABLE) == (
         "You paid $9.00 at la Rotisserie.")
-
-
-def test_a_follow_up_need_not_repeat_the_name_it_got_from_the_chat():  # her pepsi chat, 2026-12-01
-    pepsi = QueryFacts(names=(NameFilter("item_name", "pepsi"),), shape="list")
-    columns, rows = ("receipt_date", "vendor"), [(date(2026, 11, 28), "Le poulet")]
-    answer = "Mn Le poulet, bi 28 November 2026."
-    assert ac.name_problem(answer, "from where", columns, pepsi, TABLE, rows) is None
-    # the question says it: the answer still has to
-    assert ac.name_problem(answer, "mn wein jebt el pepsi?", columns, pepsi, TABLE, rows) == (
-        "The answer does not say which item it is about: name pepsi")
-
-
-def test_a_follow_up_that_names_another_one_is_still_sent_back():  # item 5 again, with the rows' words left out
-    answer = "Sarafet 3al spinneys $457.60."
-    assert ac.name_problem(answer, "eh", TOTALS, shop("Bou Khalil"), TABLE, [("USD", 457.60, 457.60)]) == (
-        "The answer does not say which shop it is about: name Bou Khalil")

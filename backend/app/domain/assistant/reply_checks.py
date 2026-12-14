@@ -11,11 +11,10 @@ After the repair, the app shows one of her approved neutral lines instead.
 """
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from app.domain.assistant.mentions import fold
-from app.domain.assistant.prompt import Exchange
 
 # Spellings her list lacks that her chat used ("Badak sheflak", "w enta? Badak tshuf"), or common ones (R3, 2026-11-25);
 # "fhemtak" (I understood you, to a man) reached her in ft8's "Sorry, yimken ma fhemtak mnih! Fiki..." (2026-12-03).
@@ -93,17 +92,6 @@ def _matched(line: str, pairs: tuple[tuple[re.Pattern, str], ...]) -> str | None
 def masculine_words(text: str, forms: ReplyForms) -> list[str]:
     words = re.findall(r"[a-z0-9]+", fold(text))
     return list(dict.fromkeys(word for word in words if word in forms.masculine))
-
-
-def _plain(text: str) -> str:
-    return " ".join(re.findall(r"[a-z0-9]+", fold(text)))
-
-
-def repeats(text: str, history: Sequence[Exchange]) -> bool:
-    """The same reply (ignoring case and punctuation) as one of the chat's earlier replies."""
-    said = _plain(text)
-    return bool(said) and any(_plain(e.reply.split(":", 1)[1]) == said for e in history
-                              if e.reply.startswith("REPLY:"))  # fmt: skip
 
 
 # A reply saying a receipt was added, saved, changed or deleted (2026-11-26): the assistant only reads receipts, so

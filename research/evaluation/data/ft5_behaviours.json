@@ -533,10 +533,10 @@
    "user": "T2",
    "language": "arabizi",
    "question": "wayn aam bi tiro mosriyete? nsa7ne shu aaml",
-   "behaviour": "advice with no period -> CLARIFY the period",
+   "behaviour": "advice with no period -> the spending part over all receipts, by category (her ruling of 2026-11-26, confirmed 2026-12-08: answer, not CLARIFY)",
    "accept": [
     {
-     "reply": "CLARIFY"
+     "sql": "SELECT category, currency, SUM(amount) AS total_spent FROM category_spending WHERE category <> 'Tax, discounts & rounding' GROUP BY category, currency"
     }
    ],
    "reply_text": "CLARIFY: azdak mn emta la emta?"
@@ -546,10 +546,10 @@
    "user": "T1",
    "language": "mixed",
    "question": "where is my money going? w shu awlak lezem aamel?",
-   "behaviour": "advice with no period -> CLARIFY the period",
+   "behaviour": "advice with no period -> the spending part over all receipts, by category (her ruling of 2026-11-26, confirmed 2026-12-08: answer, not CLARIFY)",
    "accept": [
     {
-     "reply": "CLARIFY"
+     "sql": "SELECT category, currency, SUM(amount) AS total_spent FROM category_spending WHERE category <> 'Tax, discounts & rounding' GROUP BY category, currency"
     }
    ],
    "reply_text": "CLARIFY: azdik mn emta la emta?"

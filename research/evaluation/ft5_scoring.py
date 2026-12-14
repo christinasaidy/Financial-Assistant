@@ -65,7 +65,19 @@ def score_question(question: Ft5Question, outcome: QuestionOutcome, expected: Se
         found = [n for n in question.checks.reply_not if n.lower() in (outcome.reply.text or "").lower()]
         if found:
             return Score(False, False, "the reply says " + ", ".join(found))
+    if outcome.reply is not None and outcome.reply.form is ReplyForm.REPLY:
+        text = (outcome.reply.text or "").lower()
+        if question.checks.reply_any and not any(n.lower() in text for n in question.checks.reply_any):
+            return Score(False, False, "the reply says none of " + ", ".join(question.checks.reply_any))
+        if question.checks.not_repeat and _plain(text) in {_plain(e.reply.split(":", 1)[-1]) for e in question.history
+                                                          if e.reply.startswith(("REPLY", "CLARIFY"))}:
+            return Score(False, False, "the reply repeats an earlier reply")
     return base
+
+
+def _plain(text: str) -> str:
+    """A reply with case, punctuation and spacing dropped: "Allah y3inik!" and "allah y3inik" are the same reply."""
+    return " ".join(re.findall(r"[a-z0-9']+", text.lower()))
 
 
 # --- the answer step ---
@@ -107,7 +119,8 @@ def score_answer(item: AnswerItem, answers_given: Sequence[str | None], allowed:
     final = next((a for a in reversed(answers_given) if a and numbers_ok(a, allowed)), None)
     text = final or ""
     folded = _fold(text)
-    missing = tuple(fact for fact in item.must if not any(_fold(o) in folded for o in fact.split("|")))
+    missing = tuple(fact for fact in item.must
+                    if not said_in_question(fact, item.question) and not any(_fold(o) in folded for o in fact.split("|")))
     return AnswerScore(
         numbers_first_try=bool(first) and numbers_ok(first, allowed),
         missing=missing if final else tuple(item.must),
@@ -115,6 +128,16 @@ def score_answer(item: AnswerItem, answers_given: Sequence[str | None], allowed:
         else bool(final),
         wrong_gender=wrong_gender_words(text, item.gender),
     )  # fmt: skip
+
+
+def said_in_question(fact: str, question: str) -> bool:
+    """A name the question itself says need not be repeated in the answer ("kam mara rehet 3a Cafe Younes?" ->
+    "Martain hal shaher."): her ruling of 2026-12-09, as the app's answer checks have it since D090. Facts with a
+    number (amounts, counts, dates) are always required."""
+    if any(ch.isdigit() for ch in fact):
+        return False
+    folded = _fold(question)
+    return any(re.search(rf"(?<!\w){re.escape(_fold(o))}(?!\w)", folded) for o in fact.split("|"))
 
 
 def language_of(text: str) -> str:

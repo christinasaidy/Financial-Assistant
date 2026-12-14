@@ -160,13 +160,18 @@ c.BUILDERS.update({
     "subs": lambda a, p, s, d: bs.SUBSCRIPTIONS_SQL,
     "subsdue": lambda a, p, s, d: bs.subscriptions_due_sql(int(a) if a else None),
     "subsmonthly": lambda a, p, s, d: bs.SUBSCRIPTIONS_MONTHLY_SQL,
+    # by price, as "a8la ishtirak" (ORDER BY amount DESC LIMIT 1) does: the cheapest one, or every one dearest first
+    # (the full audit, A11, 2026-12-09: these were ordered by the next payment)
+    "subscheap": lambda a, p, s, d: bs.SUBSCRIPTIONS_SQL.replace("ORDER BY next_payment", "ORDER BY amount LIMIT 1"),
+    "subsbyprice": lambda a, p, s, d: bs.SUBSCRIPTIONS_SQL.replace("ORDER BY next_payment", "ORDER BY amount DESC"),
 })  # fmt: skip
 c.WHAT.update({"budgets": "this month's budget (for {a}, or every one) with spent and remaining",
                "budgetslm": "last month's budget (for {a}, or every one) with spent and remaining",
                "budgetsused": "the budgets used up this month", "budgethist": "{a}'s budget month by month",
                "subs": "every subscription with its price and next payment",
-               "subsdue": "the subscriptions due in the next {a} days (none: by the end of this month)",
-               "subsmonthly": "what the monthly subscriptions add up to"})  # fmt: skip
+               "subsdue": lambda a: f"the subscriptions due in the next {a} days" if a else "the subscriptions due by the end of this month",
+               "subsmonthly": "what the monthly subscriptions add up to",
+               "subscheap": "the cheapest subscription", "subsbyprice": "every subscription, dearest first"})  # fmt: skip
 # Her friend's chat (2026-12-05): "shu hene haw l 90$?" after a category's total is that category's purchases; "adey
 # saref aktar she be 7ayete kela?" is the biggest receipt of all.
 c.BUILDERS.update({
@@ -401,7 +406,10 @@ def b_risers(a, p, s, d):
             f"ORDER BY {key}, receipt_date), "
             f"l AS (SELECT DISTINCT ON ({key}) {key}, receipt_date AS last_date, price AS last_price FROM d "
             f"ORDER BY {key}, receipt_date DESC) "
-            "SELECT f.item_name, f.first_date, l.last_date FROM f JOIN l ON f.item_name = l.item_name AND "
+            # the prices and the change, or the answer cannot say how much (the full audit, A4, 2026-12-09)
+            "SELECT f.item_name, f.currency, f.unit, f.first_date, ROUND(f.first_price, 2) AS first_price, l.last_date, "
+            "ROUND(l.last_price, 2) AS last_price, ROUND(100.0 * (l.last_price - f.first_price) / f.first_price, 1) "
+            "AS percent_change FROM f JOIN l ON f.item_name = l.item_name AND "
             "f.currency = l.currency AND f.unit = l.unit WHERE l.last_price > f.first_price "
             "ORDER BY (l.last_price - f.first_price) / f.first_price DESC LIMIT 3")
 

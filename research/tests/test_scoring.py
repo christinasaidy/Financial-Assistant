@@ -136,3 +136,43 @@ def test_columns_may_come_in_any_order_with_extra_ones_first():
     want = result(("USD", Decimal("8.00")), ("LBP", Decimal("530000")))
     got = result((Decimal("8.00"), Decimal("8.00"), "USD"), (Decimal("5.92"), Decimal("530000"), "LBP"))
     assert results_match(want, got)
+
+
+# A column the question pins down need not be returned (her call, 2026-12-12): ft13 listed New Foodies' lines without
+# the shop column and was scored wrong although the answer reads the same.
+FOODIES_GOLD = "SELECT receipt_date, vendor, item_name FROM purchases WHERE vendor = 'New Foodies' ORDER BY receipt_date"
+FOODIES_MODEL = "SELECT receipt_date, item_name FROM purchases WHERE vendor = 'New Foodies' ORDER BY receipt_date"
+FOODIES_ROWS = [(date(2026, 11, 2), "New Foodies", "fries"), (date(2026, 11, 9), "New Foodies", "burger")]
+
+
+def foodies(sql: str, rows, columns) -> QueryResult:
+    return QueryResult(sql, columns, list(rows), False)
+
+
+def test_a_column_pinned_by_the_same_filter_may_be_missing():
+    gold = foodies(FOODIES_GOLD, FOODIES_ROWS, ["receipt_date", "vendor", "item_name"])
+    model = foodies(FOODIES_MODEL, [(d, i) for d, _, i in FOODIES_ROWS], ["receipt_date", "item_name"])
+    assert results_match(gold, model)
+
+
+def test_without_the_same_filter_the_column_is_still_needed():
+    gold = foodies(FOODIES_GOLD, FOODIES_ROWS, ["receipt_date", "vendor", "item_name"])
+    other = "SELECT receipt_date, item_name FROM purchases WHERE vendor = 'Spinneys' ORDER BY receipt_date"
+    unfiltered = "SELECT receipt_date, item_name FROM purchases ORDER BY receipt_date"
+    for sql in (other, unfiltered):
+        model = foodies(sql, [(d, i) for d, _, i in FOODIES_ROWS], ["receipt_date", "item_name"])
+        assert not results_match(gold, model)
+
+
+def test_a_filter_inside_or_pins_nothing():
+    gold = foodies("SELECT receipt_date, vendor, item_name FROM purchases WHERE vendor = 'New Foodies' OR vendor = "
+                   "'Zara'", FOODIES_ROWS, ["receipt_date", "vendor", "item_name"])
+    model = foodies("SELECT receipt_date, item_name FROM purchases WHERE vendor = 'New Foodies' OR vendor = 'Zara'",
+                    [(d, i) for d, _, i in FOODIES_ROWS], ["receipt_date", "item_name"])
+    assert not results_match(gold, model)
+
+
+def test_a_missing_column_that_is_not_pinned_is_still_wrong():
+    gold = foodies(FOODIES_GOLD, FOODIES_ROWS, ["receipt_date", "vendor", "item_name"])
+    model = foodies(FOODIES_MODEL, [(d, "New Foodies") for d, _, _ in FOODIES_ROWS], ["receipt_date", "vendor"])
+    assert not results_match(gold, model)  # the items are not pinned: dropping them changes the answer

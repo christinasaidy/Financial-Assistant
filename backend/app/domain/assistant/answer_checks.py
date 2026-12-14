@@ -1,9 +1,8 @@
 """Checks on the answer sentence, after the number check (C1, approved by the user on 2026-11-25, from her fine-tune 5
 chat review). A failed check sends the answer back once with the reason, like the number check:
-- the name: a query on one shop, item or category whose rows do not show it must name it in the answer (item 5:
-  "Sarafet 3al spinneys" after the user chose Bou Khalil). The user's own word for it counts. Only a name the
-  question itself says (2026-12-02, her pepsi chat): a follow-up such as "from where?" got its name from the chat, and
-  "Mn Le poulet, bi 28 November." was sent back twice for not repeating it;
+- the name: only a name the query used that the user never mentioned must be in the answer, as the query has it
+  (her decision, 2026-12-08: naming every shop, item or category broke as many right answers as it fixed in her
+  real chats);
 - the day: an answer that says yesterday or today must be about rows of that day (item 71: "Mbere7" for 21 November);
 - a list: a list of purchases with at most 30 different items names every one (items 10 and 19 gave two of 10 and
   18). After the repair the app writes the list itself (her rule of 2026-11-17: templates only as the fallback).
@@ -26,7 +25,6 @@ class ListIncomplete(UnusableReply):
 
 
 LIST_LIMIT = 30  # over this many different items, her summary forms 20/21 stay ("Fi N fatoura; aktar shi kenet ...")
-_NAME_COLUMNS = {"item_name": ("item_name", "item"), "vendor": ("vendor",), "category": ("category",)}
 _GENERIC = frozenset({"pharmacie", "pharmacy", "cafe", "restaurant", "the", "and", "el", "al", "de", "shop", "store",
                       "market", "supermarket"})  # fmt: skip
 _DAY_WORDS = {"yesterday": -1, "mbere7": -1, "mbereh": -1, "mberha": -1, "mberi7": -1, "embere7": -1, "mbare7": -1,
@@ -55,31 +53,15 @@ def _spellings(column: str, value: str, table: WordTable) -> set[str]:
     return found
 
 
-def name_problem(answer: str, question: str, columns: Sequence[str], facts: QueryFacts, table: WordTable,
-                 rows: Sequence[Sequence[object]] = ()) -> str | None:  # fmt: skip
-    for column in ("vendor", "item_name", "category"):
-        values = facts.values(column)
-        if len(values) != 1 or any(c in columns for c in _NAME_COLUMNS[column]):
-            continue
-        spellings = _spellings(column, values[0], table)
-        # A follow-up that does not say the name ("from where?") got it from the chat: the answer need not repeat it,
-        # unless it names another one of the same kind (item 5: "eh" answered "Sarafet 3al spinneys" for Bou Khalil).
-        if not _says(question, spellings) and not _names_another(answer, column, values[0], table, rows):
-            continue
-        if not _says(answer, spellings):
-            label = {"vendor": "shop", "item_name": "item", "category": "category"}[column]
-            return f"The answer does not say which {label} it is about: name {values[0]}"
-    return None
+UNNAMED = "The answer does not say what it looked up"
 
 
-def _names_another(answer: str, column: str, value: str, table: WordTable, rows: Sequence[Sequence[object]]) -> bool:
-    """The answer names a known shop, item or category other than `value`. The rows' own words are taken out first:
-    the shop "Le poulet" in a row is not an item, even one the matcher would read in "poulet"."""
-    others = {"vendor": table.shops, "item_name": table.items, "category": table.categories}[column]
-    rest = answer
-    for cell in sorted({cell for row in rows for cell in row if isinstance(cell, str) and cell}, key=len, reverse=True):
-        rest = re.sub(re.escape(cell), " ", rest, flags=re.IGNORECASE)
-    return any(other != value and _says(rest, _spellings(column, other, table)) for other in others)
+def unnamed(answer: str, name: str) -> str | None:
+    """A name the query used that the user never mentioned (check 1 lets such a query run, 2026-12-08) must be in the
+    answer as it is, so a wrong pick shows ("cigs" answered "3al cigarettes" can be corrected)."""
+    if _says(answer, {name}):
+        return None
+    return f"{UNNAMED}: name {name}, as the query has it"
 
 
 def _row_dates(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> set[date]:

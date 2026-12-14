@@ -168,3 +168,20 @@ def test_regression_pass_mark():
     assert not s.regression_verdict(128, with_checks=True).passed
     assert s.regression_verdict(128, with_checks=False).passed
     assert not s.regression_verdict(127, with_checks=False).passed
+
+
+def test_a_name_the_question_says_need_not_be_repeated():
+    """Her ruling of 2026-12-09: "Martain hal shaher." answers "kam mara rehet 3a Cafe Younes hal shaher?"; a name
+    the question does not say, and every number, is still required."""
+    item = AnswerItem("A05", "T1", "kam mara rehet 3a Cafe Younes hal shaher?", "arabizi", Gender.WOMAN, "SELECT ...",
+                      ("martain|2 marrat", "Cafe Younes"), "ref")  # fmt: skip
+    allowed = [Decimal(2)]
+    assert s.score_answer(item, ["Martain hal shaher."], allowed).correct
+    assert s.score_answer(item, ["Rehte 3a Cafe Younes martain hal shaher."], allowed).correct
+    assert s.score_answer(item, ["Mara wa7de hal shaher."], allowed).missing == ("martain|2 marrat",)
+    other = AnswerItem("A", "T1", "kam mara rehet 3al cafe hal shaher?", "arabizi", Gender.WOMAN, "SELECT ...",
+                       ("martain|2 marrat", "Cafe Younes"), "ref")  # fmt: skip
+    assert s.score_answer(other, ["Martain hal shaher."], allowed).missing == ("Cafe Younes",)
+    zara = AnswerItem("A", "T1", "aday sarafet bi zarabi?", "arabizi", Gender.WOMAN, "SELECT ...", ("Zara",), "ref")
+    assert s.score_answer(zara, ["Ma fi shi."], allowed).missing == ("Zara",)  # a whole word, not part of one
+    assert not s.said_in_question("2 marrat", "kam mara, 2 marrat?")  # numbers always required
