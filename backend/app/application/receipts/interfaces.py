@@ -74,6 +74,10 @@ class ReceiptRepository(Protocol):
     def list_confirmed_between(self, start: date, end: date) -> list[Receipt]:
         """Confirmed receipts dated from `start` up to but not including `end`, with their lines."""
 
+    def earlier_confirmed_at_shop(self, receipt_id: int) -> list[Receipt]:
+        """The user's other confirmed receipts at the same shop (vendor) dated before this one (the same date counts
+        when saved earlier), with their lines, newest first. Empty when this receipt has no shop or no date."""
+
     def first_confirmed_date(self) -> date | None:
         """The date of the user's earliest confirmed receipt (the forecast counts the usual day from it)."""
 

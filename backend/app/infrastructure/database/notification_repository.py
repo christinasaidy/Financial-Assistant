@@ -1,4 +1,5 @@
 import json
+from collections.abc import Sequence
 
 from sqlalchemy import Connection, text
 
@@ -71,3 +72,8 @@ class SqlNotificationRepository:
             ),
             {"answer": answer, "key": dedup_key},
         )
+
+    def remove(self, dedup_keys: Sequence[str]) -> int:
+        return self._conn.execute(
+            text("DELETE FROM notifications WHERE dedup_key = ANY(:keys)"), {"keys": list(dedup_keys)}
+        ).rowcount

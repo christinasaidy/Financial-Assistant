@@ -7,7 +7,16 @@ Budget notifications, checked after anything that changes a budget's numbers, fo
   even if spending drops back and crosses again. A budget that has reached its limit gets no pace warning.
 
 Receipt notifications: `receipt_ready` when a receipt has been read and waits for review, and
-`receipt_failed` when it could not be read. One per receipt.
+`receipt_failed` when it could not be read. One per receipt. They are removed (not just marked read) once the
+receipt is handled: when it is confirmed for the first time or deleted (Retake deletes), so the bell only holds
+receipts that really wait (D093, 2026-12-14).
+
+Checked when a receipt is confirmed for the first time, never on a later correction (D093; rules in `receipt_insights`):
+- `price_rise` ("Price up"): an item costs at least 10% more per unit, in USD, than the last earlier time it was bought
+  at the same shop. At most one per receipt, for the biggest rise.
+- `unusual_receipt` ("Check total"): the receipt's USD total is at least 3 times the median of at least 3 earlier
+  receipts at the same shop.
+Each is sent once per receipt, and neither can make the confirmation fail.
 """
 
 from dataclasses import dataclass, field
@@ -27,6 +36,8 @@ class NotificationKind(StrEnum):
     RECEIPT_FAILED = "receipt_failed"
     SUBSCRIPTION_DUE = "subscription_due"  # "Your Netflix is due in 2 days" (D065)
     SUBSCRIPTION_RENEWAL = "subscription_renewal"  # "Did Netflix renew today?" (D065)
+    PRICE_RISE = "price_rise"  # "Labneh at Spinneys is up 20%" (D093)
+    UNUSUAL_RECEIPT = "unusual_receipt"  # "$180 at Zaatar w Zeit, about 6 times your usual there" (D093)
 
 
 @dataclass(frozen=True)
@@ -129,3 +140,9 @@ def receipt_failed_notification(receipt_id: int, uploaded_on: date) -> NewNotifi
         dedup_key=f"receipt_failed:{receipt_id}",
         data={"receipt_id": receipt_id},
     )
+
+
+def receipt_notification_keys(receipt_id: int) -> list[str]:
+    """The dedup keys of a receipt's `receipt_ready` and `receipt_failed` notifications, which are removed once the
+    receipt is confirmed or deleted."""
+    return [f"receipt_ready:{receipt_id}", f"receipt_failed:{receipt_id}"]

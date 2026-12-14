@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from app.application.notifications.budget_alerts import BudgetAlerts
+from app.application.notifications.receipt_insights import notify_after_first_confirmation
 from app.application.receipts.dtos import (
     ConfirmReceiptRequest,
     ReceiptPhoto,
@@ -22,6 +23,7 @@ from app.application.receipts.interfaces import (
 from app.application.shared.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.domain.notifications.notification import (
     receipt_failed_notification,
+    receipt_notification_keys,
     receipt_ready_notification,
 )
 from app.domain.receipts.errors import (
@@ -320,6 +322,7 @@ class ReceiptService:
             if receipt is None:
                 raise ReceiptNotFound
             work.receipts.delete(receipt_id)
+            work.notifications.remove(receipt_notification_keys(receipt_id))  # "ready" / "could not read" are moot now
             self._alerts.check(work)
         # Only after the row is really gone, so a failed delete never loses the image. The receipt is deleted
         # either way; a file that cannot be removed now is left for the orphan clean-up, not reported as an error.
@@ -415,7 +418,8 @@ class ReceiptService:
         currency = validate_confirmation(request.currency, request.total, request.lines, request.vendor_name)
 
         # Correcting an already confirmed receipt keeps it confirmed. Otherwise the move must be allowed.
-        if receipt.status is not ReceiptStatus.CONFIRMED:
+        first_confirmation = receipt.status is not ReceiptStatus.CONFIRMED
+        if first_confirmation:
             status = receipt.status
             if status is ReceiptStatus.FAILED:  # extraction failed, the user typed the values in
                 status = transition(status, ReceiptStatus.NEEDS_REVIEW)
@@ -461,6 +465,9 @@ class ReceiptService:
             rate_source,
         )
         self._alerts.check(work)  # covers confirming, correcting and manual entry
+        if first_confirmation:  # D093: only the first confirmation, never a later correction
+            work.notifications.remove(receipt_notification_keys(receipt.id))  # no longer waiting or failed
+            notify_after_first_confirmation(work, receipt.id)
 
     def _remove_file(self, path: str) -> bool:
         """Remove the file from the laptop and from the archive. False when either copy is left behind."""
