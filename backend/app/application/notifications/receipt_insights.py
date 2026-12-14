@@ -5,11 +5,9 @@ from app.domain.notifications.receipt_insights import (
     PriceRise,
     biggest_price_rise,
     price_rise_notification,
-    to_usd,
-    unit_price_usd,
     unusual_receipt_notification,
 )
-from app.domain.receipts.normalization import name_key
+from app.domain.receipts.prices import to_usd, unit_prices_usd
 from app.domain.receipts.receipt import Receipt
 from app.domain.receipts.status import ReceiptStatus
 
@@ -47,37 +45,14 @@ def _total_usd(receipt: Receipt) -> Decimal | None:
     return to_usd(receipt.total, receipt.currency, receipt.lbp_per_usd)
 
 
-def _unit_prices_usd(receipt: Receipt) -> dict[str, tuple[str, Decimal]]:
-    """Per item (same words in any order, as `name_key`), its display name and unit price in USD on this receipt.
-    Lines of one item are added up first, so a repeated line counts as one purchase. Lines without a name or a usable
-    price are left out."""
-    if receipt.currency is None:
-        return {}
-    sums: dict[str, tuple[str, Decimal, Decimal]] = {}
-    for line in receipt.lines:
-        name = (line.normalized_name or "").strip()
-        total = to_usd(line.line_total, receipt.currency, receipt.lbp_per_usd)
-        if not name or total is None or total <= 0 or line.quantity <= 0:
-            continue
-        key = name_key(name)
-        shown, spent, quantity = sums.get(key, (name, Decimal(0), Decimal(0)))
-        sums[key] = (shown, spent + total, quantity + line.quantity)
-    prices = {}
-    for key, (shown, spent, quantity) in sums.items():
-        price = unit_price_usd(spent, quantity)
-        if price is not None:
-            prices[key] = (shown, price)
-    return prices
-
-
 def _biggest_rise(receipt: Receipt, earlier_newest_first: list[Receipt]) -> PriceRise | None:
-    new_prices = _unit_prices_usd(receipt)
+    new_prices = unit_prices_usd(receipt)
     if not new_prices:
         return None
     candidates: list[PriceRise] = []
     for key, (shown, new_price) in new_prices.items():
         for before in earlier_newest_first:  # the most recent earlier purchase of this item at this shop
-            previous = _unit_prices_usd(before).get(key)
+            previous = unit_prices_usd(before).get(key)
             if previous is not None and before.receipt_date is not None:
                 candidates.append(PriceRise(shown, new_price, previous[1], before.receipt_date))
                 break

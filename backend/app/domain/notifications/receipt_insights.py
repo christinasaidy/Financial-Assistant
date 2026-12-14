@@ -15,9 +15,8 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from app.domain.notifications.notification import NewNotification, NotificationKind
-from app.domain.shared.currency import Currency
+from app.domain.receipts.prices import is_price_rise
 
-PRICE_RISE_MIN = Decimal("1.10")  # a rise counts from +10%
 UNUSUAL_MIN_RECEIPTS = 3  # earlier receipts at the shop needed before "unusual" means anything
 UNUSUAL_FACTOR = Decimal(3)  # times the shop's median total
 
@@ -35,27 +34,6 @@ class PriceRise:
     @property
     def ratio(self) -> Decimal:
         return self.new_unit_usd / self.previous_unit_usd
-
-
-def to_usd(amount: Decimal, currency: Currency, lbp_per_usd: Decimal | None) -> Decimal | None:
-    """The amount in dollars at the receipt's own rate, or None when it is in pounds and no usable rate is saved."""
-    if currency is Currency.USD:
-        return amount
-    if lbp_per_usd is None or lbp_per_usd <= 0:
-        return None
-    return amount / lbp_per_usd
-
-
-def unit_price_usd(line_total_usd: Decimal, quantity: Decimal) -> Decimal | None:
-    """What one unit cost, or None when there is nothing to compare (no quantity, no price)."""
-    if quantity <= 0 or line_total_usd <= 0:
-        return None
-    return line_total_usd / quantity
-
-
-def is_price_rise(previous_unit_usd: Decimal, new_unit_usd: Decimal) -> bool:
-    """At least 10% above the previous unit price."""
-    return previous_unit_usd > 0 and new_unit_usd >= previous_unit_usd * PRICE_RISE_MIN
 
 
 def biggest_price_rise(candidates: Sequence[PriceRise]) -> PriceRise | None:

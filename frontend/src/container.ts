@@ -29,6 +29,8 @@ import { ApiScanUploader } from './features/scan/data/apiScanUploader';
 import { ApiHomeRepository } from './features/home/data/apiHomeRepository';
 import { NotificationsService } from './features/notifications/application/notificationsService';
 import { ApiNotificationsRepository } from './features/notifications/data/apiNotificationsRepository';
+import { TrendsService } from './features/trends/application/trendsService';
+import { ApiTrendsRepository } from './features/trends/data/apiTrendsRepository';
 import { SubscriptionsService } from './features/subscriptions/application/subscriptionsService';
 import { ApiSubscriptionsRepository } from './features/subscriptions/data/apiSubscriptionsRepository';
 import { ExpoReminders } from './features/subscriptions/data/expoReminders';
@@ -45,6 +47,7 @@ export type Container = {
   scan: ScanService;
   subscriptions: SubscriptionsService;
   notifications: NotificationsService;
+  trends: TrendsService;
 };
 
 export function createContainer(): Container {
@@ -102,7 +105,9 @@ export function createContainer(): Container {
 
   const notifications = new NotificationsService(new ApiNotificationsRepository(http));
 
-  return { auth, home, budgets, categories, assistant, memories, receipts, scan, subscriptions, notifications };
+  const trends = new TrendsService(new ApiTrendsRepository(http));
+
+  return { auth, home, budgets, categories, assistant, memories, receipts, scan, subscriptions, notifications, trends };
 }
 
 let instance: Container | null = null;

@@ -5,7 +5,7 @@ import { colors, radius, touchTarget } from '@/shared/theme';
 import { LineIcon, Wordmark, type LineIconName } from '@/shared/ui';
 
 /**
- * Home's header (DESIGN.md §4): the wordmark, the ف tile with "Fatourati" beside it (D070), and on the right the account button, which opens settings
+ * Home's header (DESIGN.md §4): the wordmark, the ف tile with "Fatourati" beside it (D070), and on the right the Trends button, which opens the Trends page (D097), the account button, which opens settings
  * (D045), then the bell, which opens the Notifications page (D065), each a 44 px button with a 20 px line icon.
  */
 export function HomeHeader({ unread = 0 }: { unread?: number }) {
@@ -14,6 +14,7 @@ export function HomeHeader({ unread = 0 }: { unread?: number }) {
     <View style={styles.header}>
       <Wordmark testID="home-brand" />
       <View style={styles.actions}>
+        <IconButton icon="trends" label="Trends" onPress={() => router.navigate('/trends')} testID="home-trends" />
         <IconButton icon="account" label="Account and settings" onPress={() => router.navigate('/settings')} testID="home-settings" />
         {/* The bell opens the Notifications page; a cobalt dot while something is unread (D065). */}
         <IconButton

@@ -61,6 +61,7 @@ async function renderHome(home: FakeHomeRepository, auth = signedIn(), subs = no
       'subscription/[id]': () => <Text>A subscription page</Text>,
       'subscription-form': () => <Text>New subscription form</Text>,
       notifications: () => <Text>Notifications page</Text>,
+      trends: () => <Text>Trends page</Text>,
     },
     { initialUrl: '/' },
   );
@@ -139,11 +140,23 @@ describe('Home with a month of receipts (design/screens/03-home.png)', () => {
     ['the note', 'invoice-note', '/assistant'],
     ['See all', 'recent-see-all', '/receipts'],
     ['the account button', 'home-settings', '/settings'],
+    ['the Trends button', 'home-trends', '/trends'],
   ])('opens a screen from %s', async (_what, testID, path) => {
     const router = await renderHome(new FakeHomeRepository());
     await loaded();
     await fireEvent.press(screen.getByTestId(testID));
     await waitFor(() => expect(router.getPathname()).toBe(path));
+  });
+
+  it('has a Trends button, labelled for VoiceOver, left of the account button (D097)', async () => {
+    await renderHome(new FakeHomeRepository());
+    await loaded();
+    expect(screen.getByLabelText('Trends')).toBe(screen.getByTestId('home-trends'));
+    expect(screen.getByTestId('home-trends').props.accessibilityRole).toBe('button');
+    expect(screen.getByTestId('line-icon-trends', { includeHiddenElements: true })).toBeTruthy();
+    const buttons = screen.getAllByRole('button').map((button) => button.props.testID);
+    expect(buttons.indexOf('home-trends')).toBeGreaterThanOrEqual(0);
+    expect(buttons.indexOf('home-trends')).toBe(buttons.indexOf('home-settings') - 1);
   });
 
   it('does not ring Scan', async () => {

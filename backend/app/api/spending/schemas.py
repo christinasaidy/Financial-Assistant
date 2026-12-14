@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
-from app.application.spending.dtos import CurrencySummary, MonthlySummary
+from app.application.spending.dtos import CurrencySummary, MonthlySummary, Trends
 from app.domain.spending.forecast import Forecast
 
 
@@ -77,3 +77,36 @@ class ForecastOut(BaseModel):
     def from_forecast(cls, forecast: Forecast) -> "ForecastOut":
         due = [DueRowOut(**vars(row)) for row in forecast.due]
         return cls(**{**vars(forecast), "currency": forecast.currency.value, "due": due})
+
+
+class TrendMonthOut(BaseModel):
+    year: int
+    month: int
+    total_usd: Decimal
+    lbp_share: Decimal | None  # 0 to 1; null in a month with no spending
+
+
+class PriceRiseOut(BaseModel):
+    item_name: str
+    shop_name: str
+    was_usd: Decimal
+    now_usd: Decimal
+    percent: int
+    first_date: date
+    last_date: date
+
+
+class TrendsOut(BaseModel):
+    """The Trends page (D097), in USD. `months` is oldest first and ends with the current month."""
+
+    months: list[TrendMonthOut]
+    average_usd: Decimal | None
+    price_rises: list[PriceRiseOut]
+
+    @classmethod
+    def from_trends(cls, trends: Trends) -> "TrendsOut":
+        return cls(
+            months=[TrendMonthOut(**vars(item)) for item in trends.months],
+            average_usd=trends.average_usd,
+            price_rises=[PriceRiseOut(**vars(item)) for item in trends.price_rises],
+        )
