@@ -147,9 +147,38 @@ describe('Arabizi Beta with the fine-tuned Qwen (screen 08)', () => {
 
   it('asks "Was this right?" on the latest answer and stores the rating', async () => {
     const repository = await openBeta();
+    expect(screen.getByText('Was this right?')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Yes, correct' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Yes, correct' }).props.accessibilityState).toMatchObject({ selected: true }));
+    await waitFor(() => expect(screen.getByText('Marked as right')).toBeTruthy());
     expect(repository.calls).toContain('rate 4 up');
+  });
+
+  it('replaces the row with one grey line after a tap, and a tap on the line brings the buttons back (D091)', async () => {
+    const repository = await openBeta();
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, correct' }));
+    await waitFor(() => expect(screen.getByText('Marked as right')).toBeTruthy());
+    expect(screen.queryByText('Was this right?')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yes, correct' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'No, wrong' })).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Marked as right. Change your rating' }));
+    expect(screen.getByText('Was this right?')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Yes, correct' }).props.accessibilityState).toMatchObject({ selected: true });
+
+    await fireEvent.press(screen.getByRole('button', { name: 'No, wrong' }));
+    await waitFor(() => expect(screen.getByText('Marked as wrong')).toBeTruthy());
+    expect(screen.queryByText('Marked as right')).toBeNull();
+    expect(repository.calls).toContain('rate 4 down');
+  });
+
+  it('tapping the chosen button again removes the rating and keeps the buttons', async () => {
+    await openBeta();
+    await fireEvent.press(screen.getByRole('button', { name: 'No, wrong' }));
+    await waitFor(() => expect(screen.getByText('Marked as wrong')).toBeTruthy());
+    await fireEvent.press(screen.getByRole('button', { name: 'Marked as wrong. Change your rating' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'No, wrong' }));
+    await waitFor(() => expect(screen.queryByText('Marked as wrong')).toBeNull());
+    expect(screen.getByText('Was this right?')).toBeTruthy();
   });
 
   it('keeps each mode’s conversation when switching back', async () => {

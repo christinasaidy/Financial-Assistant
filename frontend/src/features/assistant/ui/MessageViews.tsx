@@ -88,7 +88,13 @@ type AnswerProps = {
  */
 export function AnswerCard({ message, mode, ratable, onRate }: AnswerProps) {
   const [queryShown, setQueryShown] = useState(false);
+  const [changing, setChanging] = useState(false);
   const beta = mode === 'beta';
+  // After a tap the row becomes a one-line note; a tap on the note brings the buttons back (D091).
+  const rate = (rating: Rating) => {
+    setChanging(false);
+    onRate(message, rating);
+  };
   return (
     <PaperSheet on="bg" shadow={CARD_SHADOW} outerStyle={[styles.card, { maxWidth: beta ? '92%' : '88%' }]} style={styles.paper} testID={`message-${message.id}`}>
       <AppText cap color="cobalt" style={styles.label}>
@@ -127,13 +133,28 @@ export function AnswerCard({ message, mode, ratable, onRate }: AnswerProps) {
       {ratable ? (
         <View style={styles.section}>
           <DashedLine />
-          <View style={styles.rateRow}>
-            <AppText size={13} color="noteText" style={styles.rateQuestion}>
-              Was this right?
-            </AppText>
-            <RateButton label="Yes, correct" icon="check" chosen={message.rating === 'up'} onPress={() => onRate(message, 'up')} />
-            <RateButton label="No, wrong" icon="cross" chosen={message.rating === 'down'} onPress={() => onRate(message, 'down')} />
-          </View>
+          {message.rating && !changing ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${message.rating === 'up' ? 'Marked as right' : 'Marked as wrong'}. Change your rating`}
+              onPress={() => setChanging(true)}
+              hitSlop={{ top: 6, bottom: 6 }}
+              style={styles.rateRow}
+              testID="rate-note"
+            >
+              <AppText size={13} color="noteText">
+                {message.rating === 'up' ? 'Marked as right' : 'Marked as wrong'}
+              </AppText>
+            </Pressable>
+          ) : (
+            <View style={styles.rateRow}>
+              <AppText size={13} color="noteText" style={styles.rateQuestion}>
+                Was this right?
+              </AppText>
+              <RateButton label="Yes, correct" icon="check" chosen={message.rating === 'up'} onPress={() => rate('up')} />
+              <RateButton label="No, wrong" icon="cross" chosen={message.rating === 'down'} onPress={() => rate('down')} />
+            </View>
+          )}
         </View>
       ) : null}
     </PaperSheet>
