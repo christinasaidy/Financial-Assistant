@@ -343,9 +343,11 @@ def test_normal_reading_and_the_manual_fallback_still_work(container, engine, al
     bad = max(r.id for r in container.receipts.list_all(alice))
     container.receipts.process(alice, bad)
     assert receipt_row(engine, alice, bad).status == "failed"
+    assert notification_kinds(engine, alice) == ["receipt_ready", "receipt_failed"]
     container.receipts.confirm(alice, bad, receipt("3", groceries_id(engine, alice)))  # typed in by hand
     assert receipt_row(engine, alice, bad).status == "confirmed"
-    assert notification_kinds(engine, alice) == ["receipt_ready", "receipt_failed"]
+    # D093: confirming the receipt removes its "Could not read"; the other receipt still waits for review
+    assert notification_kinds(engine, alice) == ["receipt_ready"]
 
 
 def test_only_the_current_attempt_may_finish_a_receipt(container, engine, alice):
