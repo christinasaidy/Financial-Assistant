@@ -128,7 +128,22 @@ class AppRefuses(AppAsks):
 
 
 class NotMentioned(AppAsks):
-    """A name the user never mentioned (check 1)."""
+    """A name the user never mentioned (check 1). `name` is that name (check_query lets the query run and returns it)."""
+
+    def __init__(self, message: str, question: str, name: str = "") -> None:
+        super().__init__(message, question)
+        self.name = name
+
+
+class SomeOfAKind(QueryRejected):
+    """Some of the user's items of a kind word in the question, not all of them ("sader djej" answered with chicken
+    breast only). Like NotMentioned, check_query lets the query run and returns `name`, the item it picked, for the
+    answer to say (her decision, 2026-12-08: on the exam it refused 8 right answers, 7 of them a specific item she
+    named, and in her real chats it never helped)."""
+
+    def __init__(self, message: str, name: str) -> None:
+        super().__init__(message)
+        self.name = name
 
 
 class OnePharmacy(QueryRejected):
@@ -182,7 +197,8 @@ def check_names(facts: QueryFacts, asked: Asked, names: UserNames, mentions: Men
         first = missing[0]
         word, way = _the_way(first, asked, names, mentions, bought, chosen)
         label = {"item_name": "item", "category": "category", "vendor": "shop"}[first.column]
-        raise NotMentioned(f"'{first.value}' ({label}) {_NOT_MENTIONED}; {way}", app_question(asked.question, word))
+        raise NotMentioned(f"'{first.value}' ({label}) {_NOT_MENTIONED}; {way}", app_question(asked.question, word),
+                           first.value)
     _check_kind_not_category(facts, asked, names, mentions, bought, chosen)
     for kind in sorted(kinds):
         if kind.startswith(NAME_WORD):  # one word several of the user's names share ("protein") is like a kind
@@ -199,8 +215,9 @@ def check_names(facts: QueryFacts, asked: Asked, names: UserNames, mentions: Men
         left_out = [item for item in all_of_kind if item not in chosen]
         if left_out:
             listed = ", ".join(f"'{item}'" for item in all_of_kind)
-            raise QueryRejected(f"The user asked about all their {kind} items, not only some: use item_name IN "
-                                f"({listed})")  # fmt: skip
+            picked = next((item for item in all_of_kind if item in chosen), min(chosen) if chosen else "")
+            raise SomeOfAKind(f"The user asked about all their {kind} items, not only some: use item_name IN "
+                              f"({listed})", picked)  # fmt: skip
 
 
 def _own_word_written(item: str, own: Mapping[str, Sequence[str]], names: UserNames, mentions: Mentions,
@@ -655,9 +672,6 @@ _ALL_TIME = ("kel shi", "kelshi", "men awal ma", "mn awal ma", "awal ma sajal", 
              "first question", "awal su2al", "su2ale el awal", "su2al el awal",
              # "usually" has its own period (the last 3 complete months, or per visit)
              "3adatan", "aadatan", "adatan", "bel 3ade", "usually", "normally", "on average", "m3adal", "how often")
-# "Which shop was it from?" after an item: the latest purchase, as the training examples answer it.
-_WHICH_SHOP = ("which shop", "which store", "what shop", "where did i buy", "where did i get", "shop name",
-               "aya el shop", "aya shop", "aya mahal", "aya ma7al", "men wayn", "mn wayn", "wayn jebto")  # fmt: skip
 _CURRENCY_WORDS = frozenset({"dollar", "dollars", "dolar", "usd", "lira", "lera", "lbp", "leb", "currency",
                              "currencies", "omle", "fresh", "lebnene", "lebneni", "lebnane"})  # fmt: skip
 
@@ -678,14 +692,6 @@ def is_short_follow_up(question: str) -> bool:
     return 0 < len(words) <= 9 and (joined or any(w in _BACK for w in words))
 
 
-_ANSWER_STARTS = frozenset({"la2", "la", "eh", "ah", "aywa", "ok", "okay", "yes", "no", "akid", "mazbout"})
-_ANSWER_STARTS = frozenset(p for w in _ANSWER_STARTS for p in words_of(w))
-
-
-def is_short_answer(question: str) -> bool:
-    """An answer to a question back: a name or a few words ("Nassar", "el tnen"), or a short "la2, ..." / "eh, ..."."""
-    words = words_of(question)
-    return 0 < len(words) <= 3 or (len(words) <= 6 and words[0] in _ANSWER_STARTS)
 
 
 def names_a_period(question: str, own_time: bool = True) -> bool:
@@ -734,13 +740,12 @@ def previous_exchange(history: Sequence[Exchange]) -> Exchange | None:
 
 
 def check_kept_filters(facts: QueryFacts, previous: QueryFacts | None, asked: Asked) -> None:
+    """The list and the currency a short follow-up keeps. The period is no longer checked here (her decision,
+    2026-12-08, as with D090): whether a message names a period of its own is a judgment of meaning that word lists
+    cannot make ("overall", "3tini overal" were refused), so the query runs with the period it has, and the answer
+    states that period (the answer step's "Period:" line)."""
     history = asked.history
     if history and history[-1].reply.startswith("CLARIFY:"):
-        asked_first = history[-1].question  # the question the user is now answering
-        if (is_short_answer(asked.question) and names_a_period(asked_first, own_time=False)
-                and not names_a_period(asked.question) and not facts.dated):  # fmt: skip
-            raise QueryRejected("Keep the period of the question before the question back: this answer names no "
-                                f"period of its own (the question was: {asked_first})")  # fmt: skip
         return
     earlier = previous_exchange(asked.history)
     if previous is None or earlier is None or previous.latest or not is_short_follow_up(asked.question):
@@ -749,14 +754,6 @@ def check_kept_filters(facts: QueryFacts, previous: QueryFacts | None, asked: As
         raise QueryRejected("Keep the list: the previous question listed the purchases, and this follow-up asks for no "
                             "amount or count of its own, so list the purchases again (the same columns), changing only "
                             "what the follow-up changes")  # fmt: skip
-    which_shop = facts.latest and any(f" {_words(p)} " in f" {_words(asked.question)} " for p in _WHICH_SHOP)
-    if not names_a_period(asked.question) and previous.dated and previous.period is not None and not which_shop:
-        if not facts.dated:
-            raise QueryRejected(f"Keep the period from the previous question ({_days(previous.period)}): this "
-                                "follow-up names no period of its own")  # fmt: skip
-        if facts.period is not None and facts.period != previous.period:
-            raise QueryRejected(f"Keep the period from the previous question ({_days(previous.period)}), not "
-                                f"{_days(facts.period)}: this follow-up names no period of its own")  # fmt: skip
     if names_a_currency(asked.question) or not names_a_currency(earlier.question):
         return
     chose = previous.currency or (previous.money if previous.money in (Money.USD, Money.LBP) else None)
@@ -771,21 +768,24 @@ def check_kept_filters(facts: QueryFacts, previous: QueryFacts | None, asked: As
         raise QueryRejected(f"Keep {keep} from the previous question: this follow-up names no currency of its own")
 
 
-def _days(period: tuple[date | None, date | None]) -> str:
-    start, end = period
-    if start and end:
-        return f"{start.isoformat()} to {end.isoformat()}"
-    return f"from {start.isoformat()}" if start else f"until {end.isoformat()}" if end else "all dates"
-
-
 # --- all of them, in order ---
 
 
 def check_query(facts: QueryFacts, previous: QueryFacts | None, asked: Asked, names: UserNames,
                 mentions: Mentions, bought: Mapping[str, str] | None = None,
-                own: Mapping[str, Sequence[str]] | None = None) -> None:  # fmt: skip
-    """Raise QueryRejected (NotMentioned for check 1) with the first problem found. `bought`: the category the
-    user's receipts give each item they bought."""
+                own: Mapping[str, Sequence[str]] | None = None) -> str | None:  # fmt: skip
+    """Raise QueryRejected with the first problem found. `bought`: the category the user's receipts give each item
+    they bought.
+
+    A name the user never mentioned (check 1) no longer stops the query (her decision, 2026-12-08): in her real
+    chats the repair it asked for never came out right, and it refused right answers whenever her word was not in
+    the word table ("cigs"). Its name is returned instead, and the answer has to say it, so a wrong pick shows. The
+    same for only some of a kind ("sader djej" as chicken breast: SomeOfAKind)."""
     check_pharmacies(facts, asked, names)
-    check_names(facts, asked, names, mentions, bought, own)
+    try:
+        check_names(facts, asked, names, mentions, bought, own)
+        unconfirmed = None
+    except (NotMentioned, SomeOfAKind) as note:
+        unconfirmed = note.name
     check_kept_filters(facts, previous, asked)
+    return unconfirmed

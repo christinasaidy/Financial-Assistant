@@ -98,11 +98,32 @@ def result_numbers(rows: Sequence[Sequence[object]]) -> list[Decimal]:
 PART_COLUMN = "part"  # two questions in one query: which question a row answers (2026-11-26)
 
 
+# A price or an average receipt, or one figure for all the rows repeated on each ("receipts_in_all", 2026-12-10: the
+# "why so much" lines with their receipts and total): rows of it never add up.
+_NOT_ADDED = re.compile(r"price|cheapest|average_receipt|_in_all$")
+
+
 def column_totals(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> dict[str, Decimal]:
+    """Every total that means something: prices (the shops' prices of a comparison, 2026-12-10: "$5.03 and $5.30"
+    gave "average_price_usd = 10.33") and average receipts are not added up; amounts are."""
+    return {name: total for name, total in _column_totals(columns, rows).items() if adds_up(name)}
+
+
+def adds_up(name: str) -> bool:
+    """Can a column's rows be added up into a total? Not prices, average receipts or figures for all the rows."""
+    return not _NOT_ADDED.search(name.split(" (", 1)[0])
+
+
+def _column_totals(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> dict[str, Decimal]:
     """The total of each numeric column over two or more rows, exactly (rounded only when shown). With a `part`
-    column, each part is totalled on its own ("amount_usd (Carrefour)"), never two questions' numbers together."""
+    column, each part is totalled on its own ("amount_usd (Carrefour)"), never two questions' numbers together.
+
+    Rows split by a period (a column of date_trunc timestamps, by month, week or year) are never added across periods (2026-12-08, her chat:
+    "this month against last month" answered with both months added, $437.36): each period's USD total is given on
+    its own, its currencies together ("total_spent_usd (November 2026)"), and for two periods the difference."""
     if PART_COLUMN not in columns:
-        return _totals(columns, rows)
+        period = _period_index(columns, rows)
+        return _totals(columns, rows) if period is None else _period_totals(columns, rows, *period)
     index = list(columns).index(PART_COLUMN)
     totals: dict[str, Decimal] = {}
     for part in dict.fromkeys(row[index] for row in rows):
@@ -125,6 +146,83 @@ def _totals(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> dict[st
         numbers = [_as_decimal(value) for value in values if _as_decimal(value) is not None]
         if numbers:
             totals[name] = sum(numbers, Decimal(0))
+    return totals
+
+
+def splits_by_period(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> bool:
+    """Whether the rows are split by a month, week or year (date_trunc timestamps): their totals are per period."""
+    return PART_COLUMN not in columns and _period_index(columns, rows) is not None
+
+
+def _timestamp(value: object) -> datetime | None:
+    """A timestamp (date_trunc's output), not a plain date: the views' own dates (receipt_date, next_payment) are
+    dates, so a list's dates are never read as periods. The research rows hold them as ISO text."""
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str) and "T" in value:
+        try:
+            return datetime.fromisoformat(value)
+        except ValueError:
+            return None
+    return None
+
+
+def _period_kind(name: str, days: Sequence[date]) -> str | None:
+    """The unit the values were truncated to, from the values themselves; the column's name only breaks a tie (a
+    week that starts on the 1st)."""
+    kinds = []
+    if all(day.month == 1 and day.day == 1 for day in days):
+        kinds.append("year")
+    if all(day.day == 1 for day in days):
+        kinds.append("month")
+    if all(day.weekday() == 0 for day in days):
+        kinds.append("week")
+    if name.lower() in kinds:
+        return name.lower()
+    return kinds[0] if kinds else None  # all on 1 January: years; else months; else weeks
+
+
+def _period_index(columns: Sequence[str], rows: Sequence[Sequence[object]]) -> tuple[int, str] | None:
+    """The column splitting the rows by period, and its unit: the first whose every value is a timestamp truncated to
+    a month, week or year (whatever the query named it). None when there is no such column."""
+    for index, name in enumerate(columns):
+        stamps = [_timestamp(row[index]) if index < len(row) else None for row in rows]
+        if rows and all(stamp is not None for stamp in stamps):
+            kind = _period_kind(name, [stamp.date() for stamp in stamps])
+            if kind is not None:
+                return index, kind
+    return None
+
+
+def _period_label(kind: str, day: date) -> str:
+    if kind == "month":
+        return f"{day:%B} {day.year}"
+    if kind == "year":
+        return str(day.year)
+    return f"the week of {day.day} {day:%B} {day.year}"
+
+
+def _period_totals(columns: Sequence[str], rows: Sequence[Sequence[object]], index: int, kind: str
+                   ) -> dict[str, Decimal]:  # fmt: skip
+    """Each period's total of each USD column, and the difference of two periods; nothing across periods. A
+    period with a single row needs no total (it is the row), so a month-by-month list gets none."""
+    usd = [i for i, name in enumerate(columns) if name.endswith("_usd")]
+    groups: dict[date, list[Sequence[object]]] = {}
+    for row in rows:
+        groups.setdefault(_timestamp(row[index]).date(), []).append(row)  # _period_index checked every value
+    if len(groups) < 2:
+        return _totals(columns, rows)
+    totals: dict[str, Decimal] = {}
+    for i in usd:
+        name = columns[i]
+        sums = {day: sum((_as_decimal(row[i]) or Decimal(0) for row in group), Decimal(0))
+                for day, group in sorted(groups.items())}  # fmt: skip
+        if any(len(group) > 1 for group in groups.values()):
+            totals |= {f"{name} ({_period_label(kind, day)})": total for day, total in sums.items()}
+        if len(sums) == 2:
+            (first, a), (second, b) = sums.items()
+            label = f"{name} (difference between {_period_label(kind, first)} and {_period_label(kind, second)})"
+            totals[label] = abs(b - a)
     return totals
 
 

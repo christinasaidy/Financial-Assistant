@@ -289,7 +289,7 @@ def test_a_chat_is_read_with_its_turns_flags_and_role(tmp_path):
     "@ x | list | 12 | ar\n= a | list;;tm\n> b | list;;tm\n",  # the final not last
     "@ x | list | 12 | ar\n> a | !list;;tm\n= b | list;;tm\n",  # a wrong reply outside a retry chat
     "@ x | retry | 12 | ar\n> a | list;;tm\n= b | !list;;tm\n",  # a wrong final reply
-    "@ x | list | 12 | ar\n" + "> a | list;;tm\n" * 6 + "= b | list;;tm\n",  # 6 earlier turns
+    "@ x | list | 12 | ar\n" + "> a | list;;tm\n" * (c.MAX_EARLIER + 1) + "= b | list;;tm\n",  # one earlier turn past the app's 6
     "@ x | talk | 12 | ar\n> a | list;;tm\n= b | list;;tm\n",  # an unknown part
     "@ x | list | 950 | ar\n> a | list;;tm\n= b | list;;tm\n",  # a test user
     "@ x | list | 12 | ar | indip\n> a | list;;tm\n= b | list;;tm\n",  # an unknown header field

@@ -181,10 +181,15 @@ class Swapper:
             mapping[shop] = self._new_name(SHOPS[shop]["kind"], rng, set(vendors) | set(mapping.values()))
 
         def in_question(text: str) -> str:
-            for shop, new in mapping.items():
-                for spelling in _spellings(shop):
-                    text = _replace(text, spelling, new)
-            return text
+            # One pass over every spelling, longest first: text already replaced is never read again, so a short
+            # spelling ("furn" for Furn el Hara) cannot match inside the new name ("Furn Ibrahim" -> "Furn Ibrahim
+            # Ibrahim", 2026-12-09).
+            pairs = sorted(((sp, new) for shop, new in mapping.items() for sp in _spellings(shop)),
+                           key=lambda p: len(p[0]), reverse=True)  # fmt: skip
+            if not pairs:
+                return text
+            alternatives = "|".join(f"((?i:{re.escape(sp)}))" if _flags(sp) else f"({re.escape(sp)})" for sp, _ in pairs)
+            return re.sub(rf"(?<![\w'])(?:{alternatives})(?![\w'])", lambda m: pairs[m.lastindex - 1][1], text)
 
         def in_reply(text: str) -> str:
             for shop, new in mapping.items():

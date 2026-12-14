@@ -21,7 +21,7 @@ Arabizi answer says "sarafte" to a woman and "sarafet" to a man (decided 2026-11
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 
@@ -140,7 +140,8 @@ Rules:
 - A unit price is COALESCE(unit_price, line_total / quantity). Per kilo or litre: unit price / size_amount * 1000.
   Compare prices between shops per 100 g or 100 ml (unit price / size_amount * 100); per piece for sizes in pcs
   (unit price / size_amount); by unit price for lines with no size. Compare only lines with the same size_unit (or
-  both without a size) and the same currency; also return how many purchases each figure is based on.
+  both without a size), in USD (line_total_usd / quantity, so lira and dollar prices compare); also return how many
+  purchases each figure is based on.
 - "How many kilos / litres" is SUM(quantity * size_amount) FILTER (WHERE size_unit = 'g') / 1000 (or 'ml'); pieces
   are SUM(quantity * size_amount) FILTER (WHERE size_unit = 'pcs'), and a dozen is 12 pieces. Lines with no size
   are left out; also return COUNT(*) FILTER (WHERE size_amount IS NULL) AS purchases_without_size.
@@ -201,7 +202,8 @@ Rules:
 - "When was the last time I bought X / went to <shop>": the latest date, MAX(receipt_date).
 - "When did I go to <shop> / buy X" in a period: list the dates (receipt_date, vendor), by date.
 - A summary of a period (tolkhis, telkhis, mlakhas, lakhesle) is spending by category for that period.
-- Compute every difference, percentage or average in the query itself.
+- Compute every difference, percentage or average in the query itself. Two months, weeks or years compared can be
+  one row per period instead: the app gives each period's total and the difference.
 - Use earlier questions in the chat to fill in what a follow-up leaves out ("and last month?"), but never reuse
   numbers from earlier answers.
 - In a chat, what the new question says replaces the earlier item, shop, period or measure; what it leaves out
@@ -253,6 +255,12 @@ class UserNames:
     # The brands printed on the user's items, lower case, most recently used first (2026-11-30). Last and empty by
     # default only so the research jobs saved before it (names without brands) still load; the app always passes it.
     brands: Sequence[str] = field(default_factory=list)
+    # The user's subscriptions by name (2026-12-10): one entered by hand may have no receipt at all (her Claude Max),
+    # so the names and vendors alone never showed the model it exists. Empty by default for the saved research jobs.
+    subscriptions: Sequence[str] = field(default_factory=list)
+    # The categories with a budget this month (2026-12-11, her yes): "kif saraft 3al transport hal shaher" is the
+    # Transport budget when there is one, else the spending total, so the model must see which exist.
+    budgets: Sequence[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -298,6 +306,8 @@ def build_prompt(
         "The user's brands: " + _quoted(names.brands),
         "The user's vendors: " + _quoted(names.vendors),
         "The user's categories: " + _quoted(names.categories),
+        "The user's subscriptions: " + _quoted(names.subscriptions),
+        "The user's budgets this month: " + _quoted(names.budgets),
     ]
     if history:
         parts += ["", "Earlier in this chat:"]
@@ -400,7 +410,9 @@ def build_answer_prompt(
     if period is not None:
         lines.append(f"Period: {period}")
     lines.append("Result columns: " + " | ".join(columns))
-    lines += ["Row: " + " | ".join(_shown(value) for value in row) for row in rows]
+    years = _year_columns(rows)
+    lines += ["Row: " + " | ".join(str(value.year) if i in years else _shown(value) for i, value in enumerate(row))
+              for row in rows]
     if column_totals:
         lines.append(
             "Column totals: " + ", ".join(f"{name} = {_shown(total)}" for name, total in column_totals.items())
@@ -442,6 +454,20 @@ def _reply_of(answer: Message) -> str | None:
 
 def _quoted(names: Sequence[str]) -> str:
     return ", ".join(f'"{name}"' for name in names) or "(none yet)"
+
+
+def _year_columns(rows: Sequence[Sequence[object]]) -> set[int]:
+    """The columns that hold whole years: every value a timestamp at midnight on 1 January, as date_trunc('year', ...)
+    gives. The answer step shows them as the year ("2026"): shown as 2026-01-01T00:00:00+02:00, ft17 took two rows of
+    one year for two years and called one "last year" (her app chat, 2026-12-14; with "2026" it said there was no
+    last year, 5 of 5 tries). Plain dates (receipt_date) and month buckets are shown as before, as the training was."""
+    if not rows:
+        return set()
+    return {
+        i for i in range(len(rows[0]))
+        if all(isinstance(row[i], datetime) and (row[i].month, row[i].day, row[i].hour, row[i].minute, row[i].second,
+                                                 row[i].microsecond) == (1, 1, 0, 0, 0, 0) for row in rows)
+    }  # fmt: skip
 
 
 def _shown(value: object) -> str:

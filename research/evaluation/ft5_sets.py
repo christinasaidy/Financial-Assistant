@@ -53,6 +53,8 @@ class Checks:
     exact_columns: bool = False  # the result must have exactly the gold's columns ("bel dollar", "bel lira")
     clarify_names: tuple[str, ...] = ()  # a CLARIFY must name each of these (the pharmacy ruling)
     reply_not: tuple[str, ...] = ()  # a REPLY / CLARIFY must hold none of these (her ft7 chat: the stock replies)
+    reply_any: tuple[str, ...] = ()  # a REPLY must hold at least one of these (a birthday gets "yen3ad" or ...)
+    not_repeat: bool = False  # a REPLY must not repeat a reply already in the history (ft13 copied its own)
 
 
 @dataclass(frozen=True)
@@ -301,6 +303,26 @@ def with_key_fixes(question: PilotQuestion, set_name: str, fixes: dict[tuple[str
     return replace(question, accept=question.accept + extra) if extra else question
 
 
+def load_answer_key_fixes(path: Path = KEY_FIXES_FILE) -> dict[str, dict[str, tuple[str, ...]]]:
+    """Answer item id -> {a `must` fact as frozen: the other spellings her key fixes accept for it} (2026-12-13)."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    known = {item.id: item for item in load_answers()}
+    fixes: dict[str, dict[str, tuple[str, ...]]] = {}
+    for entry in data.get("answer_fixes", []):
+        ident = entry["id"]
+        if ident in fixes:
+            raise SetError(f"{ident}: fixed twice")
+        if ident not in known:
+            raise SetError(f"{ident}: no such answer item")
+        if not entry.get("why") or not entry.get("must_also"):
+            raise SetError(f"{ident}: an answer key fix needs its reason and the spellings it adds")
+        for fact in entry["must_also"]:
+            if fact not in known[ident].must:
+                raise SetError(f"{ident}: {fact!r} is not one of its must facts")
+        fixes[ident] = {fact: tuple(spellings) for fact, spellings in entry["must_also"].items()}
+    return fixes
+
+
 # --- freezing ---
 
 
@@ -324,7 +346,7 @@ def _question(entry: dict, ident: str, user: str, language: str, history: tuple[
     checks = entry.get("checks", {})
     if checks.get("clarify_names") and not (entry.get("history_reply") or entry.get("reply_text")):
         raise SetError(f"{ident}: a CLARIFY that must name shops needs its reply_text")
-    unknown = set(checks) - {"exact_columns", "clarify_names", "reply_not"}
+    unknown = set(checks) - {"exact_columns", "clarify_names", "reply_not", "reply_any", "not_repeat"}
     if unknown:
         raise SetError(f"{ident}: unknown checks {sorted(unknown)}")
     text = " ".join((question if question is not None else entry["question"]).split())
@@ -334,7 +356,8 @@ def _question(entry: dict, ident: str, user: str, language: str, history: tuple[
         id=ident, question=text, language=_language(language, ident), type=entry.get("behaviour", ""),
         accept=accept, history=history, group=entry.get("group"), user=user, behaviour=entry.get("behaviour", ""),
         checks=Checks(bool(checks.get("exact_columns", False)), tuple(checks.get("clarify_names", ())),
-                      tuple(checks.get("reply_not", ()))),
+                      tuple(checks.get("reply_not", ())), tuple(checks.get("reply_any", ())),
+                      bool(checks.get("not_repeat", False))),
         expect_empty=bool(entry.get("expect_empty", False)), tags=tuple(entry.get("tags", ())),
         reply_text=entry.get("history_reply") or entry.get("reply_text"),
     )  # fmt: skip

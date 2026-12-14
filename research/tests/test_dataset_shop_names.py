@@ -71,6 +71,19 @@ def test_a_swapped_shop_changes_in_the_list_the_question_and_the_sql_together(mo
     assert made_up in parts.names.vendors and "Spinneys" not in parts.names.vendors
 
 
+def test_a_short_spelling_is_never_read_again_inside_the_new_name(monkeypatch):
+    # Furn el Hara is also written "furn": replaced one spelling after another, the "Furn" of the new name "Furn
+    # Ibrahim" was swapped again, giving "Furn Ibrahim Ibrahim" (14 questions in mix11, 2026-12-09).
+    monkeypatch.setattr(shop_names, "SWAP_SHARE", 1.0)
+    monkeypatch.setattr(shop_names, "LOWER_SHARE", 0.0)
+    monkeypatch.setattr(shop_names.Swapper, "_new_name", lambda self, kind, rng, avoid: "Furn Ibrahim")
+    sql = f"SELECT COUNT(DISTINCT receipt_id) AS visits FROM receipts WHERE vendor = {t.quoted('Furn el Hara')}"
+    row = _row("kam mara rehet aa Furn el Hara hal shaher?", sql, vendors=["Spinneys", "Furn el Hara"])
+    new = shop_names.Swapper("train").swapped(row, 0)
+    assert read_prompt(new["messages"][0]["content"]).question == "kam mara rehet aa Furn Ibrahim hal shaher?"
+    assert new["messages"][1]["content"] == sql.replace("'Furn el Hara'", "'Furn Ibrahim'")
+
+
 def test_the_shop_total_is_swapped_only_where_it_is_written_as_the_shop(monkeypatch):
     monkeypatch.setattr(shop_names, "SWAP_SHARE", 1.0)
     monkeypatch.setattr(shop_names, "LOWER_SHARE", 0.0)  # lower case has its own test

@@ -1,7 +1,7 @@
 """Reading the model's replies and checking the numbers in its answers. Decisions and examples approved by the user
 on 2026-11-03; do not change an expected value to make a test pass."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -84,6 +84,54 @@ def test_column_totals_need_two_rows_and_skip_text_and_dates():
     assert answers.column_totals(["amount"], [(Decimal("8.00"),)]) == {}
 
 
+# Two periods (2026-12-08, her chat: "aday fara2 masrufe bi hal shaher aan l shaher el madi" answered "bel majmou3
+# ya3ne ta2riban $437.36", the two months added). Her rows of 7 December 2026, at 20:13.
+TWO_MONTHS = (["month", "currency", "total_spent", "total_spent_usd"],
+              [(datetime(2026, 11, 1), "LBP", Decimal("9276000.00"), Decimal("103.6424581005586592")),
+               (datetime(2026, 11, 1), "USD", Decimal("172.57"), Decimal("172.57")),
+               (datetime(2026, 12, 1), "LBP", Decimal("10500094.00"), Decimal("117.3194860335195530")),
+               (datetime(2026, 12, 1), "USD", Decimal("43.83"), Decimal("43.83"))])  # fmt: skip
+
+
+def test_two_periods_get_each_total_and_the_difference_never_the_sum():
+    totals = answers.column_totals(*TWO_MONTHS)
+    assert totals == {
+        "total_spent_usd (November 2026)": Decimal("276.2124581005586592"),
+        "total_spent_usd (December 2026)": Decimal("161.1494860335195530"),
+        "total_spent_usd (difference between November 2026 and December 2026)": Decimal("115.0629720670391062"),
+    }
+    assert all(answers.is_usd_total(name) for name in totals)  # all shown to the answer step
+    allowed = [*answers.result_numbers(TWO_MONTHS[1]), *totals.values()]
+    check_numbers("Hal shaher ≈ $161.15, w el shaher el madi ≈ $276.21: sarafte a2al b ta2riban $115.06.", allowed,
+                  "the result")  # fmt: skip
+    with pytest.raises(UnusableReply, match="437.36"):
+        check_numbers("bel majmou3 ya3ne ta2riban $437.36", allowed, "the result")
+
+
+def test_a_month_by_month_list_gets_no_total_across_months():
+    columns = ["month", "total_spent_usd"]
+    rows = [(datetime(2026, 1, 1), Decimal("316.61")), (datetime(2026, 2, 1), Decimal("301.67")),
+            (datetime(2026, 3, 1), Decimal("528.36"))]  # fmt: skip
+    assert answers.column_totals(columns, rows) == {}
+    weeks = [("2026-11-23T00:00:00+02:00", Decimal(10)), ("2026-11-30T00:00:00+02:00", Decimal(4))]
+    assert answers.column_totals(["week", "total_spent_usd"], weeks) == {
+        "total_spent_usd (difference between the week of 23 November 2026 and the week of 30 November 2026)": Decimal(6)}
+
+
+def test_a_period_column_is_found_by_its_timestamps_whatever_its_name():  # not a list of names (2026-12-08)
+    renamed = (["period", *TWO_MONTHS[0][1:]], TWO_MONTHS[1])
+    assert answers.column_totals(*renamed) == answers.column_totals(*TWO_MONTHS)
+    years = [(datetime(2025, 1, 1), Decimal(100)), (datetime(2026, 1, 1), Decimal(40))]
+    assert answers.column_totals(["y", "total_spent_usd"], years) == {
+        "total_spent_usd (difference between 2025 and 2026)": Decimal(60)}
+
+
+def test_a_list_of_plain_dates_is_still_totalled():  # receipt_date is a date, never a period split
+    columns = ["receipt_date", "item_name", "currency", "line_total_usd"]
+    rows = [(date(2026, 11, 1), "laban", "USD", Decimal("3.50")), (date(2026, 12, 1), "bread", "USD", Decimal("1.25"))]
+    assert answers.column_totals(columns, rows) == {"line_total_usd": Decimal("4.75")}
+
+
 # Two questions in one query (2026-11-26, "aday sarafet 3al benzine w shu jebet mn Carrefour?"): a `part` column says
 # which question each row answers, so each part is totalled on its own and never the two together (on test user T1,
 # the mixed $164.08 passed the number check before).
@@ -158,3 +206,30 @@ def test_fixed_messages_are_the_approved_texts():
 def test_a_table_is_saved_as_exact_text():
     rows = [(date(2026, 10, 5), "Spinneys", Decimal("16.2011173184"), None, 2)]
     assert answers.as_text(rows) == (("2026-10-05", "Spinneys", "16.2011173184", None, "2"),)
+
+
+def test_splits_by_period_says_which_results_get_period_totals():  # used to re-render training prompts (E1)
+    assert answers.splits_by_period(*TWO_MONTHS)
+    assert not answers.splits_by_period(["category", "currency", "total_spent_usd"],
+                                        [("Dining", "LBP", Decimal(1)), ("Groceries", "USD", Decimal(2))])  # fmt: skip
+
+
+def test_prices_and_average_receipts_are_never_added_up():  # 2026-12-10: two shops' prices summed to "10.33"
+    prices = (["vendor", "item_name", "purchase_count", "average_price_usd", "more_than_cheapest_usd"],
+              [("Spinneys", "shower gel", 1, Decimal("5.03"), Decimal("0.00")),
+               ("Bou Khalil", "shower gel", 1, Decimal("5.30"), Decimal("0.27"))])
+    assert answers.column_totals(*prices) == {"purchase_count": Decimal("2")}
+    receipts = (["currency", "receipts", "average_receipt", "average_receipt_usd"],
+                [("LBP", 5, Decimal("859000.00"), Decimal("9.60")), ("USD", 10, Decimal("30.92"), Decimal("30.92"))])
+    assert answers.column_totals(*receipts) == {"receipts": Decimal("15")}
+    spent = (["currency", "total_spent", "total_spent_usd"],
+             [("LBP", Decimal("900000"), Decimal("10.05")), ("USD", Decimal("20.00"), Decimal("20.00"))])
+    assert answers.column_totals(*spent)["total_spent_usd"] == Decimal("30.05")  # amounts still add up
+
+
+def test_a_figure_for_all_the_rows_repeated_on_each_is_never_added_up():  # 2026-12-10: "why so much", 9 lines of 1 receipt
+    why = (["item_name", "currency", "line_total", "line_total_usd", "lines_in_all", "receipts_in_all", "spent_usd_in_all"],
+           [("chicken sandwich", "LBP", Decimal("2520000"), Decimal("28.16"), 9, 1, Decimal("92.02")),
+            ("coffee", "LBP", Decimal("1440000"), Decimal("16.09"), 9, 1, Decimal("92.02"))])
+    assert answers.column_totals(*why) == {"line_total": Decimal("3960000"), "line_total_usd": Decimal("44.25")}
+    assert answers.adds_up("spent_usd_in_all (Carrefour)") is False and answers.adds_up("in_all_shops") is True

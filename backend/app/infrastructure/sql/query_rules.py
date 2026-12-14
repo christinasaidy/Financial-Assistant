@@ -180,8 +180,9 @@ class SqlGlotQueryRules:
         """The text of a question back or a short reply (domain/assistant/reply_checks.py), for the user's gender
         (sign-up asks it, 2026-11-27). A man's form is right for a man. For a woman, a masculine line her forms know
         becomes her woman's form; for a user who did not say, her neutral one. Any other masculine text for a woman or
-        a user who did not say, or a reply the same as an earlier one, is sent back (AppReplies / AppAsks: after the
-        repair, the app shows her approved neutral line)."""
+        a user who did not say, is sent back (AppReplies / AppAsks: after the repair, the app shows her approved neutral
+        line). A reply the same as an earlier one is no longer sent back (her decision, 2026-12-08): in her real chats
+        that never helped, turned her second "hi" into an apology and sent stock lines six times."""
         forms = load_reply_forms()
         if gender is not Gender.MAN:
             line = f"{form.upper()}: {text}"
@@ -202,23 +203,21 @@ class SqlGlotQueryRules:
         if words:
             raise fallback(f"The user's gender is not given: write it with no 'you' forms (not {', '.join(words)}), "
                            "as the neutral examples do", line)  # fmt: skip
-        if form == "reply" and reply_checks.repeats(text, history):
-            raise fallback("This reply is the same as an earlier one in this chat: answer the new message with a "
-                           "different reply", line)  # fmt: skip
         return text
 
-    def check_answer(self, text: str, question: str, result: QueryResult, today: date, name_known: bool = False
+    def check_answer(self, text: str, question: str, result: QueryResult, today: date, must_name: str | None = None
                      ) -> None:  # fmt: skip
-        """The answer checks (domain/assistant/answer_checks.py): the name (not for a "w ghayro?" continuing an
-        answer that named it: `name_known`), the day, then a list's items."""
+        """The answer checks (domain/assistant/answer_checks.py): `must_name`, a name the query used that the user
+        never mentioned (check_meaning returns it), the day, then a list's items. The answer no longer has to name
+        every item, shop or category it is about (her decision, 2026-12-08: in her real chats that check broke as many
+        right answers as it fixed, "la kel 3and Pepsi", "Here are the results:")."""
         from app.infrastructure.sql.query_facts import read_facts
 
         try:
             facts = read_facts(result.sql, today)
         except QueryRejected:
             return
-        named = None if name_known else answer_checks.name_problem(
-            text, question, result.columns, facts, self._table, result.rows)
+        named = answer_checks.unnamed(text, must_name) if must_name else None
         problem = (named or answer_checks.day_problem(text, result.columns, result.rows, facts, today))  # fmt: skip
         if problem:
             raise UnusableReply(problem)
@@ -271,6 +270,7 @@ class SqlGlotQueryRules:
             return None
         tree.set("limit", None)
         tree.set("offset", None)
+        _without_rank_pick(tree)
         return tree.sql(dialect="postgres")
 
     def failure_hint(self, sql: str, error: str) -> str:
@@ -299,7 +299,7 @@ class SqlGlotQueryRules:
 
     def check_meaning(self, sql: str, question: str, history: Sequence[Exchange], names: UserNames,
                       today: date, item_categories: Mapping[str, str] | None = None,
-                      item_words: Mapping[str, Sequence[str]] | None = None) -> None:  # fmt: skip
+                      item_words: Mapping[str, Sequence[str]] | None = None) -> str | None:  # fmt: skip
         from app.infrastructure.sql.query_facts import read_facts  # it reads dates with this module's helpers
 
         earlier = checks.previous_exchange(history)
@@ -312,8 +312,8 @@ class SqlGlotQueryRules:
                 previous = read_facts(earlier.reply, today)
             except QueryRejected:  # an earlier reply that is not SQL any more: nothing to keep
                 previous = None
-        checks.check_query(read_facts(sql, today), previous, checks.Asked(question, tuple(history)), names,
-                           self._mentions, item_categories, item_words)  # fmt: skip
+        return checks.check_query(read_facts(sql, today), previous, checks.Asked(question, tuple(history)), names,
+                                  self._mentions, item_categories, item_words)  # fmt: skip
 
     def check_question_back(self, text: str, question: str, history: Sequence[Exchange], names: UserNames) -> None:
         checks.check_pharmacy_question(text, checks.Asked(question, tuple(history)), names)
@@ -419,6 +419,26 @@ class SqlGlotQueryRules:
                 kind = _NAME_COLUMNS[named[0].name]
                 found[kind] |= {side.this for side in sides if isinstance(side, exp.Literal) and side.is_string}
         return found
+
+
+def _without_rank_pick(tree: exp.Select) -> None:
+    """ "The 2nd / 3rd most" keeps the rows tied at one place of a ranking: WHERE n = (SELECT n FROM counted ORDER BY n
+    DESC LIMIT 1 OFFSET k). Without that condition the rows are the whole ranking, in the subquery's order, as a plain
+    LIMIT 1 OFFSET k gives without its limit (ft13, 2026-12-11: "ghayro?" after the 2nd found nothing left)."""
+    where = tree.args.get("where")
+    if where is None:
+        return
+    conditions = list(where.this.flatten()) if isinstance(where.this, exp.And) else [where.this]
+    picks = [c for c in conditions if isinstance(c, exp.EQ) and isinstance(c.left, exp.Column)
+             and isinstance(c.right, exp.Subquery) and isinstance(c.right.this, exp.Select)
+             and c.right.this.args.get("limit") is not None and c.right.this.args.get("order") is not None]  # fmt: skip
+    if len(picks) != 1:
+        return
+    kept = [c for c in conditions if c is not picks[0]]
+    tree.set("where", exp.Where(this=exp.and_(*kept)) if kept else None)
+    outer = tree.args.get("order")
+    ranking = [e.copy() for e in picks[0].right.this.args["order"].expressions]
+    tree.set("order", exp.Order(expressions=ranking + ([e.copy() for e in outer.expressions] if outer else [])))
 
 
 def _parse(sql: str) -> exp.Expression:

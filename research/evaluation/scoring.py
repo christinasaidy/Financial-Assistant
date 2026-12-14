@@ -8,7 +8,10 @@ the same data on the same day:
 - row order is ignored, unless the expected query has ORDER BY and LIMIT ("latest", "top 3");
 - amounts are compared to the cent; dates and text exactly (a timestamp at midnight, with or without a time
   zone, counts as its date: date_trunc('month', ...) is the same month as a date);
-- no rows, a row of only NULLs and a row of only zeros all mean "nothing matched", and count as the same answer.
+- no rows, a row of only NULLs and a row of only zeros all mean "nothing matched", and count as the same answer;
+- an expected column the question already pins down need not be returned (her call, 2026-12-12): when both queries
+  filter on the same `column = 'value'` (a top-level AND condition), that column may be missing from the model's
+  result ("shu jebet men foodies" listed without the shop column is the same answer).
 A question expecting CLARIFY, UNSUPPORTED or REPLY is right when the model replied with that form (its wording is
 not scored). Some questions accept more than one answer. Right "on the first try" means no repair was needed.
 """
@@ -49,6 +52,11 @@ def score(question: PilotQuestion, outcome: QuestionOutcome, expected: Sequence[
 
 
 def results_match(expected: QueryResult, actual: QueryResult, ordered: bool = False) -> bool:
+    pinned = {name for name, _ in _equality_filters(expected.sql) & _equality_filters(actual.sql)}
+    keep = [i for i, name in enumerate(expected.columns) if name.lower() not in pinned]
+    if keep and len(keep) < len(expected.columns):
+        expected = QueryResult(expected.sql, [expected.columns[i] for i in keep],
+                               [tuple(row[i] for i in keep) for row in expected.rows], expected.truncated)
     want = [tuple(_normal(value) for value in row) for row in expected.rows]
     got = [tuple(_normal(value) for value in row) for row in actual.rows]
     if _nothing(want) or _nothing(got):
@@ -70,6 +78,29 @@ def results_match(expected: QueryResult, actual: QueryResult, ordered: bool = Fa
         if (picked == want) if ordered else (Counter(picked) == Counter(want)):
             return True
     return False
+
+
+def _equality_filters(sql: str) -> set[tuple[str, str]]:
+    """The `column = 'value'` conditions a query's WHERE requires outright (joined by AND, not inside OR or NOT)."""
+    try:
+        tree = sqlglot.parse_one(sql, read="postgres")
+    except sqlglot.errors.ParseError:
+        return set()
+    where = tree.args.get("where") if isinstance(tree, exp.Select) else None
+    if where is None:
+        return set()
+    found, todo = set(), [where.this]
+    while todo:
+        node = todo.pop()
+        if isinstance(node, exp.Paren):
+            todo.append(node.this)
+        elif isinstance(node, exp.And):
+            todo += [node.left, node.right]
+        elif isinstance(node, exp.EQ):
+            column, value = (node.left, node.right) if isinstance(node.left, exp.Column) else (node.right, node.left)
+            if isinstance(column, exp.Column) and isinstance(value, exp.Literal) and value.is_string:
+                found.add((column.name.lower(), value.this.lower()))
+    return found
 
 
 def is_ordered(sql: str) -> bool:

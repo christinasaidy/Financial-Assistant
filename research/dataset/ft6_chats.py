@@ -6,7 +6,7 @@ documentation/research_critique/PLAN_2026-11-25.md, sections A1 and A3; the six 
     python -m research.dataset.ft6_chats --audit     # copies, the variant table, skew, leaks: drafts, and drafts + mix
     python -m research.dataset.ft6_chats --replay    # her reviewed chats -> data/ft6/chats_{train,validation}.jsonl
 
-Each item is a CHAT: 1-5 earlier turns (questions with their gold replies) and the final turn, whose gold is the
+Each item is a CHAT: 1-6 earlier turns (questions with their gold replies) and the final turn, whose gold is the
 example. The parts:
 1. list: a follow-up after a list keeps the list (its kind, shop, item) and changes only what it names ("w el shaher
    li ata3?" after a shop's purchases lists that shop's purchases for last month, never an older total);
@@ -77,7 +77,7 @@ PART_TITLES = {"list": "A follow-up after a list keeps the list", "currency": "O
                "twoago": "mn shahrein / mn jem3ten in a chat", "trend": "The monthly trend and price history",
                "retry": "A retry after \"that's wrong\"", "plain": "Plain long chats"}  # fmt: skip
 WANTED = {"list": 40, "currency": 20, "twoago": 15, "trend": 25, "retry": 20, "plain": 15}  # the plan's "about"
-MAX_EARLIER = 5
+MAX_EARLIER = 6  # the app sends at most 6 earlier exchanges (ASSISTANT_HISTORY_EXCHANGES); 5 before ft14 (2026-12-12)
 MAX_EXCHANGES, MAX_CHARACTERS = 6, 6000  # the app's DEFAULT_HISTORY_EXCHANGES / _CHARACTERS
 MOST_SAME = 2  # copies of one final question with the same history
 
@@ -363,9 +363,9 @@ def drafted(turn: Turn) -> str:
     return "UNSUPPORTED" if turn.form == "UNSUPPORTED" else turn.gold
 
 
-def build_gold(turn: Turn, user: int) -> str:
+def build_gold(turn: Turn, user: int, data: "w.UserData | None" = None) -> str:
     """The reply for a turn: its SQL (built from the user's own data), CLARIFY / REPLY text in the user's form, or
-    UNSUPPORTED."""
+    UNSUPPORTED. `data` is the user's data when the user is not a training user (a test user, research.evaluation)."""
     if turn.form == "UNSUPPORTED":
         return "UNSUPPORTED"
     if turn.form in ("CLARIFY", "REPLY"):
@@ -376,18 +376,28 @@ def build_gold(turn: Turn, user: int) -> str:
     kind, arg, period, shop = gold_parts(turn.gold)
     if kind not in BUILDERS:
         raise DraftError(f"{turn.question!r}: unknown builder {kind!r}")
-    data = w.user_data(user)
+    data = w.user_data(user) if data is None else data
     try:
-        return BUILDERS[kind](arg, period_sql(period, data.today), shop, data)
+        sql = BUILDERS[kind](arg, period_sql(period, data.today), shop, data)
     except w.DraftError as exc:
         raise DraftError(f"{turn.question!r}: {exc}") from exc
+    from research.dataset.audit_sql_fixes import as_budget, in_dollars, per_item  # noqa: PLC0415
+    from research.dataset.budgets_subs import budget_categories  # noqa: PLC0415
+
+    # a brand named alone in a price question shows each of its items; prices set side by side are in USD (2026-12-10);
+    # a category's spending this month reads its budget when it has one (2026-12-11)
+    return as_budget(in_dollars(per_item(sql, turn.question)), frozenset(budget_categories(user)))
 
 
 def describe(turn: Turn, user: int) -> str:
     if turn.form != "SQL":
         return turn.form if turn.form == "UNSUPPORTED" else build_gold(turn, user)
     kind, arg, period, shop = gold_parts(turn.gold)
-    what = WHAT[kind].format(a=arg.replace(",", ", ").lstrip("@") + (" items" if arg.startswith("@") else ""))
+    words = WHAT[kind]  # a template, or a function of the argument when an empty one means something else
+    shown = re.sub(r"^#([^>]*)", r"\1 (the brand)", arg)  # "#milka>A,B": a brand named alone
+    shown = re.sub(r"^([^@#>]+)@([^>]+)", r"\1 \2", shown)  # "pasta@barilla": the item and its brand
+    what = words(arg) if callable(words) else words.format(
+        a=shown.replace(",", ", ").replace(">", " — ").lstrip("@") + (" items" if arg.startswith("@") else ""))
     what = "the top category" if (kind, arg) == ("topcats", "1") else what
     when = period_words(period, w.user_data(user).today) if period != "none" else ""
     return ("(wrong) " if turn.wrong else "") + "SQL: " + what + (f" at {shop}" if shop else "") + (
@@ -478,10 +488,10 @@ def _app_turn(services, user_id: int, standin: StandIn, turn: Turn, gold: str, e
     shown = ""
     if outcome.result is not None:
         from app.domain.assistant.answer import is_empty_result
-        from app.domain.assistant.app_messages import for_question
+        from app.domain.assistant.app_messages import no_matches
 
         # an empty result is answered by the app itself with its no-match line (AssistantService._answer)
-        shown = (for_question(turn.question).no_matches if is_empty_result(outcome.result.rows)
+        shown = (no_matches(turn.question, outcome.result.sql) if is_empty_result(outcome.result.rows)
                  else shown_text(turn.question, outcome.result.columns, outcome.result.rows))  # fmt: skip
     elif outcome.reply is not None and found["form"] == "UNSUPPORTED":
         from app.domain.assistant import app_messages  # noqa: PLC0415
@@ -492,7 +502,9 @@ def _app_turn(services, user_id: int, standin: StandIn, turn: Turn, gold: str, e
     return found, shown, checked
 
 
-def prepare(chats: list[Chat] | None = None, jobs_file: Path = JOBS_FILE) -> list[dict]:
+def prepare(chats: list[Chat] | None = None, jobs_file: Path = JOBS_FILE, after_seed=None) -> list[dict]:
+    """`after_seed(services, user_id, number)`: what a batch adds through the app once the user is seeded (ft13: the
+    subscriptions entered by hand, which no receipt makes), before the prompt names are read."""
     chats = read_drafts() if chats is None else chats
     settings = build.load_settings()
     if not settings.readonly_database_url:
@@ -510,6 +522,8 @@ def prepare(chats: list[Chat] | None = None, jobs_file: Path = JOBS_FILE) -> lis
             services = build.build_evaluation(settings, standin, data.today, Path(storage))
             user_id = seed_user(services, data.user)
             try:
+                if after_seed is not None:
+                    after_seed(services, user_id, number)
                 names = services.assistant.prompt_names(user_id)
                 for chat in mine:
                     jobs.append(_prepare_chat(services, user_id, standin, chat, names, data.today))
@@ -704,9 +718,10 @@ def audit(chats: list[Chat] | None = None, mix: list[tuple[str, str]] | None = N
 
 def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, chats: list[Chat] | None = None,
            titles: dict[str, str] | None = None, heading: str = "Fine-tune 6, batch 3: conversations (her chat's failures)",
-           ) -> str:
+           app_takes: frozenset[str] = frozenset()) -> str:
     """Her review file: the flagged chats first (with why), then the rest by part. Each chat: the earlier turns, then
-    the final one in bold, each with what the assistant does."""
+    the final one in bold, each with what the assistant does. `app_takes`: chats whose last turn the app answers
+    itself on purpose (their answer step is the example), so that turn is not flagged."""
     chats = read_drafts() if chats is None else chats
     jobs = {j["id"]: j for j in (read_jobs() if jobs is None else jobs)}
     copied = test_copies(all_questions(chats))
@@ -721,7 +736,8 @@ def review(jobs: list[dict] | None = None, path: Path = REVIEW_FILE, chats: list
             for n, entry in enumerate(job["turns"], 1):
                 if not entry["outcome"]["passed"]:
                     why.append(f"turn {n}: the app sent the gold back: {'; '.join(entry['outcome']['problems']) or entry['outcome']}")
-        why += wording_problems(chat)
+        last = f"turn {len(chat.turns)}: the app answers it itself"
+        why += [x for x in wording_problems(chat) if not (chat.id in app_takes and x.startswith(last))]
         why += [f"{q!r}: {'; '.join(x)}" for q, x in copied.items() if q in {t_.question for t_ in chat.turns}]
         entry = _chat_entry(chat)
         if why:

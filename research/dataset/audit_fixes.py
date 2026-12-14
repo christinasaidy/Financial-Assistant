@@ -1,8 +1,8 @@
 """What the read-only audit of the mix found before fine-tune 6 training (2026-11-30), kept apart from the batches.
 
 1. EXCLUDED: nothing (no reviewed line is dropped). GOLD_DISAGREES_WITH_THE_APP lists the approved golds the app's own
-   checks disagree with; they stay in as approved. RETARGETED: one gold the app's check_meaning refused (manicure), back
-   in with a corrected target (a not-found question back, an existing sentence) and the question untouched. Key: the
+   checks disagree with (none since 2026-12-08); they stay in as approved. APP_NOW_AGREES: those it refused once.
+   RETARGETED: one gold the app's check_meaning refused (manicure), back in with a corrected target (a not-found question back, an existing sentence) and the question untouched. Key: the
    spec and the question as the mix writes it.
 2. relabel_kinds: a stored row labelled "sql" whose gold is a question back (5 rows of b4-43-11, kind B12) gets its
    kind from its gold.
@@ -23,20 +23,22 @@ from research.dataset.rerender import UnreadablePrompt, read_prompt
 EXCLUDED: dict[tuple[str, str], str] = {}  # no reviewed line is dropped (her ruling, 2026-11-30: this is the only run)
 
 # Golds her approved lines have and the app's own checks disagree with. They stay in the mix exactly as approved; the list
-# makes the disagreement visible (test_audit_fixes.py checks each one is in the mix and still disagrees).
-GOLD_DISAGREES_WITH_THE_APP = {
+# makes the disagreement visible (test_audit_fixes.py checks each one is in the mix and still disagrees). Empty since
+# 2026-12-08: every entry left for APP_NOW_AGREES.
+GOLD_DISAGREES_WITH_THE_APP: dict[tuple[str, str], str] = {}
+
+# Approved golds the app refused once and runs now, with the change that made it agree (test_audit_fixes.py checks each
+# is in the mix and passes prepare, check_dates and check_meaning). b5-sl-v-68 ("aday dafa3et 3al djej hal chaher?",
+# 'whole chicken' for 'djej') agreed on 2026-12-02, before this list existed.
+APP_NOW_AGREES = {
     ("ft6-b2-sh15", "ekher ma7al rehet aalay, w adesh dafa3et honik?"):
-        "check_dates: the follow-up names no period; the check wants the earlier question's (the gold may mean ever)",
+        "2026-12-08, her decision 1: the kept-period check no longer sends a follow-up back (the gold may mean ever)",
     ("ft6-cd-j7", "laban?"):
-        "check_dates: the answer after a question back names no period; the check wants the earlier question's year",
+        "2026-12-08, her decision 1: the answer after a question back may name no period",
     ("ft6-cd-n7_8", "el dekhan ghele aw ba3do nafs el se3er?"):
-        "check_dates: the follow-up names no period; the check wants the earlier question's (July 2025)",
+        "2026-12-08, her decision 1: the follow-up may name no period",
     ("ft6-cd-n6_11", "bokra ra7 nekol bara, wen akalet ekher mara w aday dafa3et?"):
-        "check_meaning: the sentence names eating out only through 'nekol bara' and 'akalet', which the word table does not "
-        "know; it was accepted by accident ('bokra' read as 'bakery') until the matcher stopped loose-matching everyday words",
-    # ("b5-sl-v-68", "aday dafa3et 3al djej hal chaher?") left this list on 2026-12-02: the app now agrees with its
-    # gold ('whole chicken' for 'djej'), since the table's word for an item the user never bought names their items
-    # with that item's name in theirs (checks._table_word_in_name).
+        "2026-12-08, D090: a word the table does not know ('nekol bara', 'akalet') is a note, not a refusal",
 }  # fmt: skip
 
 # Three of the first eight went back in (her decision, 2026-11-30: no line is dropped); two get a corrected target, with
@@ -71,7 +73,7 @@ def retargeted(row: dict) -> dict:
     if gold is None:
         return row
     return {**row, "messages": [row["messages"][0], {**row["messages"][1], "content": gold}, *row["messages"][2:]],
-            "labels": {**row["labels"], "kind": "clarify", "retargeted": True}}
+            "labels": {**row["labels"], "kind": kind_of(gold), "retargeted": True}}
 
 
 def excluded(row: dict) -> bool:

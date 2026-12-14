@@ -64,13 +64,14 @@ def test_her_rulings_on_small_talk_are_never_in_a_reply():
 
 
 def test_the_apps_reply_check_is_live():
-    """A masculine form and a repeat are both sent back by the app's own check (query_rules.check_reply)."""
+    """A masculine form is sent back by the app's own check (query_rules.check_reply); a repeat no longer is (her
+    decision, 2026-12-08)."""
     man = t.REPLIES["sing-1"].of(Gender.MAN)
     assert t.reply_check(man, "ghannile shi", []) is not None
     neutral = t.REPLIES["sing-1"].of(Gender.NOT_GIVEN)
     assert t.reply_check(neutral, "ghannile shi", []) is None
     history = [Exchange("ghanni", neutral)]
-    assert "same as an earlier" in t.reply_check(neutral, "ghannile ba2a", history)
+    assert t.reply_check(neutral, "ghannile ba2a", history) is None
 
 
 def test_the_apps_own_swap_counts_as_a_problem():

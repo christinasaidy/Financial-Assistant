@@ -70,17 +70,14 @@ def test_the_data_catches_the_tempting_wrong_queries(settings):
                "AND receipt_date < '2026-11-01' GROUP BY 1, 2",
     }  # fmt: skip
     refused_twice = {"P16": "SELECT SUM(line_total) FROM purchases WHERE item_name ILIKE '%laban%'"}
-    # Since the assistant checks (2026-11-26) the app itself asks back when the query adds an item the question
-    # does not name, so these never reach the scorer as a wrong result (P18's, P23's and P37's tempting mistakes
-    # before). For P37 ("adde sraft 3al djej?") asking back is the right answer.
-    asked_back_by_the_app = {"P23": MONEY.format(where="item_name IN ('tea', 'iced tea')"),
-                             "P37": MONEY.format(where="item_name IN ('chicken', 'chicken shawarma')")}
-    reports = evaluated(settings, ScriptedModel({**wrong, **right_in_another_shape, **refused_twice,
-                                                 **asked_back_by_the_app}))
+    # From 2026-11-26 the app asked back itself when a query added an item the question does not name (P23, P37). Since
+    # D090 (2026-12-08) that is a note, not a block: the query runs, and the grader finds the wrong result.
+    added_an_item = {"P23": MONEY.format(where="item_name IN ('tea', 'iced tea')"),
+                     "P37": MONEY.format(where="item_name IN ('chicken', 'chicken shawarma')")}
+    reports = evaluated(settings, ScriptedModel({**wrong, **right_in_another_shape, **refused_twice, **added_an_item}))
 
-    assert {qid: reports[qid].score.reason for qid in wrong} == dict.fromkeys(wrong, "wrong result")
-    assert reports["P23"].score.reason == "asked a clarifying question instead of answering"
-    assert reports["P37"].score.correct
+    assert {qid: reports[qid].score.reason for qid in {**wrong, **added_an_item}} == dict.fromkeys(
+        {**wrong, **added_an_item}, "wrong result")
     assert all(reports[qid].score.correct for qid in right_in_another_shape)
     assert reports["P16"].score.reason.startswith("failed: Item names must match exactly")
     assert len(reports["P16"].outcome.attempts) == 2

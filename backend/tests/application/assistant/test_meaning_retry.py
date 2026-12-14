@@ -1,15 +1,19 @@
-"""The SQL step with the meaning checks (2026-11-25): a reply a check sends back gets the one repair with its reason,
-and when the repair still uses a name the user never mentioned, the app asks the user itself. The model and the
+"""The SQL step with the meaning checks (2026-11-25): a reply a check sends back gets the one repair with its reason.
+A name the user never mentioned no longer sends the query back (her decision, 2026-12-08): it runs, and the name
+comes back for the answer to say. The model and the
 database are fakes; nothing is saved or run for real."""
 
 from contextlib import contextmanager
 from datetime import date
+from decimal import Decimal
 from types import SimpleNamespace
 
 from app.application.assistant.assistant_service import APP_WRITER, BRAND_NAMES_LIMIT, AssistantService
 from app.application.assistant.dtos import QueryResult
 from app.domain.assistant.errors import QueryFailed
 from app.domain.assistant.names import KnownName
+from app.domain.budgets.budget import Budget
+from app.domain.shared.currency import Currency
 from app.infrastructure.sql.query_rules import SqlGlotQueryRules
 from app.infrastructure.sql.sql_guard import SqlGlotGuard
 from tests.fakes import FakeAssistantModel
@@ -33,14 +37,24 @@ def _spellings(limit: int) -> list[tuple[KnownName, tuple[str, ...]]]:
 
 
 NAMES = SimpleNamespace(brands=_brands, item_spellings=_spellings)  # the names port: brands, item spellings
+# Listed by next payment, as the repository gives them; one entered by hand with no receipt (her Claude Max).
+SUBSCRIPTIONS = SimpleNamespace(list_all=lambda: [SimpleNamespace(name=n) for n in ("netflix", "Claude Max", "Anghami")])
+CATEGORIES = SimpleNamespace(list_all=lambda: [SimpleNamespace(id=i, name=n) for i, n in ((1, "Groceries"), (2, "Health"),
+                                                                                     (3, "Dining"))])
+# Groceries since October (it repeats), Dining set only from January: this month (November) has Groceries alone.
+BUDGETS = SimpleNamespace(list_up_to=lambda month: [b for b in (
+    Budget(1, date(2026, 10, 1), Currency.USD, Decimal("50")), Budget(3, date(2027, 1, 1), Currency.USD, Decimal("30")))
+    if b.month <= month])
 
 
 def unit_of_work(user_id: int):
     work = SimpleNamespace(
         receipts=SimpleNamespace(known_item_names=lambda limit, words: ["rice", "bread", "eggs"]),
         vendors=SimpleNamespace(recent_names=lambda limit: ["Spinneys", "Pharmacie Mazloum", "Pharmacie Nassar"]),
-        categories=SimpleNamespace(list_all=lambda: [SimpleNamespace(name=n) for n in ("Groceries", "Health", "Dining")]),
+        categories=CATEGORIES,
+        budgets=BUDGETS,
         names=NAMES,
+        subscriptions=SUBSCRIPTIONS,
     )
 
     @contextmanager
@@ -54,8 +68,10 @@ def one_pharmacy(user_id: int):
     work = SimpleNamespace(
         receipts=SimpleNamespace(known_item_names=lambda limit, words: ["rice"]),
         vendors=SimpleNamespace(recent_names=lambda limit: ["Spinneys", "Pharmacie Mazloum"]),
-        categories=SimpleNamespace(list_all=lambda: [SimpleNamespace(name="Health")]),
+        categories=SimpleNamespace(list_all=lambda: [SimpleNamespace(id=2, name="Health")]),
+        budgets=SimpleNamespace(list_up_to=lambda month: []),
         names=NAMES,
+        subscriptions=SUBSCRIPTIONS,
     )
 
     @contextmanager
@@ -120,19 +136,17 @@ def service(model: FakeAssistantModel, runner: Runner) -> AssistantService:
     return AssistantService(unit_of_work, SqlGlotGuard(), runner, SqlGlotQueryRules(), model, lambda: TODAY)
 
 
-def test_a_random_item_gets_the_repair_with_the_reason():
-    model, runner = FakeAssistantModel(sql=[BREAD, RICE]), Runner()
-    outcome = service(model, runner).run_question(1, "aday sarafet 3al roz?")
-    assert outcome.result is not None and "'rice'" in outcome.result.sql
-    assert "'bread' (item) is not something the user mentioned" in model.sql_prompts[1]
-    assert len(runner.ran) == 1  # the sent-back query never ran
-
-
-def test_when_the_repair_fails_check_1_too_the_app_asks():
-    model, runner = FakeAssistantModel(sql=[BREAD, EGGS]), Runner()
+def test_a_name_she_never_mentioned_runs_and_comes_back_to_be_named():  # her decision, 2026-12-08
+    model, runner = FakeAssistantModel(sql=[BREAD]), Runner()
     outcome = service(model, runner).run_question(1, "aday sarafet 3al zawrate?")
-    assert outcome.reply is not None and outcome.reply.text == "7a2 shu bel zabt? fi tafasil aktar?"
-    assert outcome.attempts[-1].model == APP_WRITER and runner.ran == []
+    assert outcome.result is not None and "'bread'" in outcome.result.sql
+    assert outcome.unconfirmed == "bread" and len(model.sql_prompts) == 1 and len(runner.ran) == 1
+
+
+def test_her_own_word_leaves_nothing_to_name():
+    model, runner = FakeAssistantModel(sql=[RICE]), Runner()
+    outcome = service(model, runner).run_question(1, "aday sarafet 3al roz?")
+    assert outcome.result is not None and outcome.unconfirmed is None
 
 
 def test_when_the_repair_still_does_not_ask_which_pharmacy_the_app_asks():  # the lead's decision, 2026-11-25
@@ -151,12 +165,6 @@ def test_with_one_pharmacy_a_question_asked_twice_goes_through():  # the lead's 
     outcome = one.run_question(1, "aday sarafet bel saydaliye?")
     assert outcome.reply is not None and outcome.reply.text == "aya saydaliye bel zabt?"
     assert "The user has one pharmacy, Pharmacie Mazloum" in model.sql_prompts[1]
-
-
-def test_when_the_repair_fails_another_check_there_is_no_answer():
-    model, runner = FakeAssistantModel(sql=[BREAD, "CLARIFY: Pharmacie Mazloum aw Pharmacie Nassar?"]), Runner()
-    outcome = service(model, runner).run_question(1, "aday sarafet bel saydaliyet?")
-    assert outcome.reply is None and outcome.result is None
 
 
 def test_a_question_back_is_checked_too():
@@ -190,7 +198,28 @@ def test_the_prompt_names_carry_the_users_brands_newest_first_with_the_limit(): 
     assert names.brands == ["terea", "almarai"] and ASKED_LIMITS == [BRAND_NAMES_LIMIT] == [100]
 
 
+def test_the_prompt_names_carry_every_subscription_by_name_even_with_no_receipt():  # 2026-12-10
+    assert service(FakeAssistantModel(), Runner()).prompt_names(1).subscriptions == ["Anghami", "Claude Max", "netflix"]
+
+
+def test_the_subscriptions_reach_the_prompt_the_model_is_sent():
+    model = FakeAssistantModel(sql=[RICE])
+    service(model, Runner()).run_question(1, "aday sarafet 3al roz?")
+    assert 'The user\'s subscriptions: "Anghami", "Claude Max", "netflix"' in model.sql_prompts[0]
+
+
 def test_the_brands_reach_the_prompt_the_model_is_sent():
     model = FakeAssistantModel(sql=[RICE])
     service(model, Runner()).run_question(1, "aday sarafet 3al roz?")
     assert 'The user\'s brands: "terea", "almarai"' in model.sql_prompts[0]
+
+
+def test_the_prompt_names_carry_the_categories_budgeted_this_month_only():  # her yes of 2026-12-11
+    # Groceries was set in October and repeats; Dining starts in January, after this month (TODAY is in November)
+    assert service(FakeAssistantModel(), Runner()).prompt_names(1).budgets == ["Groceries"]
+
+
+def test_the_budgets_reach_the_prompt_the_model_is_sent():
+    model = FakeAssistantModel(sql=[RICE])
+    service(model, Runner()).run_question(1, "kif saraft 3al groceries hal shaher?")
+    assert "The user's budgets this month: \"Groceries\"" in model.sql_prompts[0]
