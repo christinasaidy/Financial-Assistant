@@ -2,6 +2,7 @@
  * The scan screens with a fake backend, inside expo-router's test router (design/screens/09-12).
  */
 import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import * as ImagePicker from 'expo-image-picker';
 import { Text } from 'react-native';
 
 import { ScanService } from '@/features/scan/application/scanService';
@@ -21,7 +22,10 @@ jest.mock('expo-camera', () => {
     useCameraPermissions: () => [globalThis.__cameraPermission, jest.fn()],
   };
 });
-jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: jest.fn(),
+  UIImagePickerPreferredAssetRepresentationMode: { Automatic: 'automatic', Compatible: 'compatible', Current: 'current' },
+}));
 
 declare global {
   var __cameraPermission: { granted: boolean; canAskAgain: boolean } | null;
@@ -66,6 +70,45 @@ describe('the camera (screen 09)', () => {
   });
 });
 
+describe('the photo library hand-over', () => {
+  const picker = ImagePicker.launchImageLibraryAsync as jest.Mock;
+  const heic = { canceled: false, assets: [{ uri: 'file:///IMG_1.heic', mimeType: 'image/heic' }] };
+  async function renderCamera() {
+    globalThis.__cameraPermission = { granted: true, canAskAgain: true };
+    return renderRouter(
+      { index: () => <CameraScreen />, 'scan/reading': () => <Text>Reading</Text> },
+      { initialUrl: '/' },
+    );
+  }
+
+  beforeEach(() => picker.mockReset());
+
+  it('asks for the original photo, with no quality, and passes its real type to Reading', async () => {
+    picker.mockResolvedValue(heic);
+    const router = await renderCamera();
+    await fireEvent.press(screen.getByRole('button', { name: 'Upload a photo' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/scan/reading'));
+    const options = picker.mock.calls[0][0];
+    expect(options.preferredAssetRepresentationMode).toBe('current');
+    expect(options).not.toHaveProperty('quality');
+    expect(router.getSearchParams()).toMatchObject({ uri: 'file:///IMG_1.heic', type: 'image/heic' });
+  });
+
+  it('disables Upload and the shutter while the picker answers, and a second tap does nothing', async () => {
+    let finish!: (value: unknown) => void;
+    picker.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const router = await renderCamera();
+    await fireEvent.press(screen.getByRole('button', { name: 'Upload a photo' }));
+    expect(screen.getByRole('button', { name: 'Upload a photo' }).props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByRole('button', { name: 'Take photo' }).props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(screen.getByRole('button', { name: 'Upload a photo' }));
+    expect(picker).toHaveBeenCalledTimes(1);
+    finish({ canceled: true, assets: null });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Upload a photo' }).props.accessibilityState).toMatchObject({ disabled: false }));
+    expect(router.getPathname()).toBe('/');
+  });
+});
+
 describe('reading (screen 10)', () => {
   it('sends the photo, ticks off what was found, then opens Review', async () => {
     const { router, repository } = await renderScan('/scan/reading?uri=file%3A%2F%2F%2Fr.jpg&type=image%2Fjpeg');
@@ -73,6 +116,24 @@ describe('reading (screen 10)', () => {
     await waitFor(() => expect(screen.getByTestId('step-Store')).toBeTruthy(), { timeout: 8000 });
     expect(repository.calls[0]).toBe('upload image/jpeg');
     await waitFor(() => expect(router.getPathname()).toBe('/scan/review'), { timeout: 8000 });
+  });
+
+  it('discards a receipt that arrives after Cancel was tapped, and does not open Review', async () => {
+    const repository = new FakeScanRepository();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const upload = repository.upload.bind(repository);
+    repository.upload = async (photo) => {
+      await gate;
+      return upload(photo);
+    };
+    const { router } = await renderScan('/scan/reading?uri=file%3A%2F%2F%2Fr.jpg&type=image%2Fjpeg', repository);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel and go back to camera' }));
+    expect(repository.calls).not.toContain('remove 100');
+    release();
+    await waitFor(() => expect(repository.calls.filter((call) => call === 'remove 100')).toHaveLength(1));
+    expect(router.getPathname()).not.toBe('/scan/review');
+    expect(repository.calls.some((call) => call.startsWith('receipt'))).toBe(false);
   });
 
   it('offers Retake and filling it in by hand when the photo could not be read', async () => {
